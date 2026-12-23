@@ -502,6 +502,8 @@ static UTest cases{"mstudio.editors", [] {
                                                                        .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .presence = desk.workbench.governance().presence,
                                                                        .approvals = rule.approvals, .levels = rule.levels});
         std::string answered;
+        desk.headless.settle();
+        const auto alone = desk.bounds("preview.preview");  // the picture, nobody else there yet
         helper.request(R"({"op":"select","subject":"poster","at":["sky/sun"]})", [&](std::string_view record) { answered += record; });
         helper.request(R"({"op":"claim","subject":"poster","at":"ground/house","property":"fill","intent":"a warmer roof"})", [&](std::string_view record) { answered += record; });
         expect(answered.find("\"exitCode\":0") != std::string::npos && !answered.contains("\"kind\":\"error\"")) << answered;
@@ -517,8 +519,10 @@ static UTest cases{"mstudio.editors", [] {
         expect(said("outline.outline.ground.house.marks") == "helper holds fill · a warmer roof") << said("outline.outline.ground.house.marks");
         expect(desk.bounds("outline.outline.sky.sun.marks").width > 0 && desk.bounds("outline.outline.ground.house.marks").width > 0) << "drawn beside their rows";
         expect(said("outline.outline.sky.marks").empty() || said("outline.outline.sky.marks") == "(none)") << "nobody at the sky itself";
-        // Above the preview, everyone inside what it shows (the poster: all of it).
+        // Beside the preview's controls, everyone inside what it shows (the poster: all of it); the picture has not moved.
         expect(said("preview.preview.marks") == "helper has this selected; helper holds fill · a warmer roof") << said("preview.preview.marks");
+        const auto joined = desk.bounds("preview.preview");
+        expect(alone.height > 0 && joined.y == alone.y && joined.height == alone.height) << alone.y << " " << alone.height << " then " << joined.y << " " << joined.height;
         // The person's own selection is not marked: they know where they are.
         expect(desk.press("outline.outline.ground"));
         desk.studio->refresh();

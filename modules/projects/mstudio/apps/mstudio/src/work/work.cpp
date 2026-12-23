@@ -372,7 +372,7 @@ namespace {
 class Played final : public Film {
 public:
     Played(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, int fps, const Opens& opens)
-        : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), fps_(fps), opens_(opens), frames_(window_, cut_, fps, std::string(caption_slot), Step{this}) {}
+        : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), fps_(fps), opens_(opens), frames_(window_, cut_, {fps, 1}, std::string(caption_slot), Step{this}) {}
 
     std::expected<void, std::string> open() {
         auto opened = Stage::open(work_, look_, opens_);

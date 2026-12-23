@@ -212,6 +212,18 @@ void Tracks::seek(double time) {
     changed();
 }
 
+lanes::View Tracks::whole() const noexcept {
+    double low = std::numeric_limits<double>::infinity(), high = -low;
+    for (const lanes::Span& span : model_.spans) low = std::min(low, span.start), high = std::max(high, span.start + span.length);
+    if (!model_.markers.empty()) low = std::min(low, model_.markers.front().at), high = std::max(high, model_.markers.back().at);
+    if (low > high) low = 0, high = 1;
+    const double room = std::max((high - low) * 0.04, 0.1);
+    const double start = std::max(0.0, low - room);
+    return lanes::in_range({start, static_cast<double>(std::max(size_.width - lanes::header, 1.0f)) / std::max(high + room - start, 0.1), props.time});
+}
+
+lanes::View Tracks::view() const noexcept { return props.zoom == 0 ? whole() : lanes::in_range({props.start, props.zoom, props.time}); }
+
 void Tracks::write_view(double start, double zoom) {
     write_start(std::max(0.0, start));
     write_zoom(std::clamp(zoom, lanes::zoom_least, lanes::zoom_most));
@@ -286,7 +298,10 @@ bool Tracks::on_event(EventContext& ctx, const InputEvent& e) {
         }
         return false;
     }
-    if (event->kind == PointerKind::down) services().focus(node());
+    if (event->kind == PointerKind::down) {
+        services().focus(node());
+        if (props.zoom == 0) write_view(view().start, view().zoom);  // taken hold of: what is dragged does not change it
+    }
     const lanes::Done done = lanes::pointer(model_, view(), gesture_, chosen_, *event, ctx.local, true);
     if (!done.consumed) return false;
     if (done.capture) services().capture_pointer(node());
@@ -438,20 +453,16 @@ ActResult Tracks::seek_to(ActContext&, const Value& time) {
 ActResult Tracks::scale_view(ActContext&, const ScaleViewArgs& args) {
     const auto factor = number_of(args.factor), about = number_of(args.about);
     if (!factor || *factor <= 0 || !about) return ActResult::fail("`scale_view` takes a factor above 0 and a time: {\"factor\": 2, \"about\": 1}");
-    const double before = props.zoom;
-    const double zoom = std::clamp(props.zoom * *factor, lanes::zoom_least, lanes::zoom_most);
-    write_view(*about - (*about - props.start) * props.zoom / zoom, zoom);
+    const lanes::View now = view();
+    const double before = now.zoom;
+    const double zoom = std::clamp(now.zoom * *factor, lanes::zoom_least, lanes::zoom_most);
+    write_view(*about - (*about - now.start) * now.zoom / zoom, zoom);
     return ActResult::done(Value{}.set("start", props.start).set("zoom", props.zoom)).undo_by("scale_view", Value{}.set("factor", before / props.zoom).set("about", *about));
 }
 
 ActResult Tracks::fit_view(ActContext&) {
-    double low = std::numeric_limits<double>::infinity(), high = -low;
-    for (const lanes::Span& span : model_.spans) low = std::min(low, span.start), high = std::max(high, span.start + span.length);
-    if (!model_.markers.empty()) low = std::min(low, model_.markers.front().at), high = std::max(high, model_.markers.back().at);
-    if (low > high) low = 0, high = 1;
-    const double room = std::max((high - low) * 0.04, 0.1);
-    const double start = std::max(0.0, low - room);
-    write_view(start, static_cast<double>(std::max(size_.width - lanes::header, 1.0f)) / std::max(high + room - start, 0.1));
+    const lanes::View all = whole();
+    write_view(all.start, all.zoom);
     return ActResult::done(Value{}.set("start", props.start).set("zoom", props.zoom));
 }
 
@@ -486,7 +497,7 @@ void Tracks::semantics(SemanticsContext&, spec::SemanticNode& node) const {
                            : std::format("{} rows, {} spans, {} markers, {} chosen; the playhead at {}", model_.rows.size(), model_.spans.size(), model_.markers.size(), chosen_.size(), seconds_text(props.time));
     Value::List rows;
     for (const lanes::Row& row : model_.rows) rows.push_back(Value{}.set("id", row.id).set("label", row.label));
-    node.value = Value{}.set("rows", Value(std::move(rows))).set("selected", ids_of(chosen_)).set("time", props.time).set("start", props.start).set("zoom", props.zoom);
+    node.value = Value{}.set("rows", Value(std::move(rows))).set("selected", ids_of(chosen_)).set("time", props.time).set("start", view().start).set("zoom", view().zoom);
     if (props.disabled) node.states.set(State::disabled, true);
 }
 

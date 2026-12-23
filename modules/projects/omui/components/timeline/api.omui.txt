@@ -114,7 +114,7 @@ namespace omui::lanes {
     double time = 0;
   };
   inline constexpr float ruler = 26, row_height = 46, header = 112, edge = 6, snap_reach = 6;
-  inline constexpr double zoom_least = 4, zoom_most = 4000;
+  inline constexpr double zoom_least = 0.01, zoom_most = 4000;
   inline constexpr double time_most = 1e9, rate_most = 1000;
   [[nodiscard]] View in_range(View view) noexcept;
   [[nodiscard]] float x_of(const View& view, double seconds) noexcept;

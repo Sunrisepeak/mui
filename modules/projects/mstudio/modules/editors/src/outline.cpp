@@ -115,9 +115,16 @@ Nodes read_nodes(Studio& studio, const Area& area, const std::string& query, con
 omui::Value rows_of(Studio& studio, const Nodes& nodes, bool found) {
     omui::Value::List rows;
     rows.reserve(nodes.all.size());
+    // A node's kind is written where nothing else says it: not where it is its name (`cues`), nor beside each of a group
+    // that is of one kind (every animation a `document`). Its icon says it in any case.
+    std::map<std::string, std::set<std::string>, std::less<>> beside;  // the kinds in each
+    for (const Nodes::One& node : nodes.all) beside[node.inside].insert(node.kind);
+    const auto note = [&](const Nodes::One& node) {
+        return node.address.empty() || node.kind == node.label || (!found && beside[node.inside].size() == 1) ? std::string() : node.kind;
+    };
     for (const Nodes::One& node : nodes.all) {
         omui::Value row;
-        row.set("key", node.key).set("label", node.label).set("icon", node.address.empty() ? subject_icon(node.subject) : kind_icon(node.kind)).set("note", node.address.empty() ? std::string() : node.kind);
+        row.set("key", node.key).set("label", node.label).set("icon", node.address.empty() ? subject_icon(node.subject) : kind_icon(node.kind)).set("note", note(node));
         // A search lists what it found; else each under the one it is in, saying what it has inside before it is opened.
         if (!found) row.set("parent", node.inside.empty() ? std::string() : id_of(node.inside)).set("children", static_cast<std::int64_t>(node.children));
         // Dragged in the tree (a list of what was found has no places to drop to); a subject's row is its top, beside nothing.

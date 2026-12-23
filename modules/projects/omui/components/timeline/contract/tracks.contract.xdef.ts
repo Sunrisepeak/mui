@@ -30,7 +30,7 @@ export default defineContract({
       time: { type: "f64", default: 0, bindable: true, doc: "The playhead, in seconds." },
       start: { type: "f64", default: 0, bindable: true, doc: "The time at the left edge of the rows, in seconds." },
       row_height: { type: "f64", default: 46, doc: "A row's height." },
-      zoom: { type: "f64", default: 120, bindable: true, doc: "Pixels a second." },
+      zoom: { type: "f64", default: 0, bindable: true, doc: "Pixels a second; 0: every span and marker in the width there is, until someone takes hold of the view." },
       rate: { type: "f64", default: 30, doc: "Frames a second: what is dragged goes to a frame, or to a nearby end, marker or the playhead; Ctrl (Cmd) held: free." },
       disabled: { type: "bool", default: false, doc: "Shown, not edited." },
       label: { type: "string", default: "Tracks", doc: "Its name." },

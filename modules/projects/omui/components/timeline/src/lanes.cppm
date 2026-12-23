@@ -63,7 +63,7 @@ struct View {
 // The layout, in the node's coordinates: the ruler's height, a row's where none is asked for, the heads' width, how near a span's end the
 // pointer drags it, how near a moment a dragged one snaps to it.
 inline constexpr float ruler = 26, row_height = 46, header = 112, edge = 6, snap_reach = 6;
-inline constexpr double zoom_least = 4, zoom_most = 4000;
+inline constexpr double zoom_least = 0.01, zoom_most = 4000;  // a day's work in the width of a window, a frame wider than a hand
 // Of a time a view or a ruler is drawn for, in seconds, and of frames a second.
 inline constexpr double time_most = 1e9, rate_most = 1000;
 

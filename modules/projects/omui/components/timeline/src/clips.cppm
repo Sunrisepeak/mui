@@ -52,7 +52,8 @@ private:
         bool splits = false, removes = false, closes = false;
     };
 
-    [[nodiscard]] lanes::View view() const noexcept { return lanes::in_range({props.start, props.zoom, props.time}); }
+    [[nodiscard]] lanes::View view() const noexcept;
+    [[nodiscard]] lanes::View whole() const noexcept;  // every span and marker in the width there is
     void read();
     void read_others();
     void changed();

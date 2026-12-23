@@ -49,13 +49,13 @@ float y_of(int row) { return 26 + 46.0f * static_cast<float>(row) + 23; }
 struct Board {
     Headless h;
     std::vector<std::pair<std::string, std::string>> told;  // each event's name and arguments
-    explicit Board(Value given = spans(), Value others = {}, Value marked = markers(), Size size = {772, 200}) : h([size] {
+    explicit Board(Value given = spans(), Value others = {}, Value marked = markers(), Size size = {772, 200}, double zoom = 120) : h([size] {
         HeadlessOptions options;
         options.size = size;
         options.fonts = &fonts();
         return options;
     }()) {
-        Element e = tracks({.id = "cut", .markers = std::move(marked), .others = std::move(others), .rate = 30, .rows = rows(), .spans = std::move(given)});
+        Element e = tracks({.id = "cut", .markers = std::move(marked), .others = std::move(others), .rate = 30, .rows = rows(), .spans = std::move(given), .zoom = zoom});
         for (const std::string_view name : {"moved", "begun", "ended", "stretched", "split", "removed", "selected", "sought"})
             e.on(std::string(name), [this, name = std::string(name)](const Value& args) { told.emplace_back(name, args.json()); });
         h.mount("main", std::move(e));
@@ -160,6 +160,27 @@ UTest cases{"omui.ui.timeline.tracks", [] {
         expect(act("title") == 1) << "under the person's hand";
         expect(act("fight") == 0) << "another clip";
         board.h.step({board.event(PointerKind::up, {x_of(1.5), y_of(0)})});
+    };
+
+    test("shown whole until someone takes hold of the view, whatever its length and its width; from then on it stays as it is") = [] {
+        for (const double length : {4.5, 64.25, 3600.0}) {
+            Board board(Value::List{span("first", "v", 0, length / 2), span("last", "a", length / 2, length)}, {}, Value::List{}, {772, 200}, 0);
+            const auto ends = [&] {
+                const auto box = board.part().box_of("last");
+                return box ? box->x + box->width : 0.0f;
+            };
+            expect(ends() > 772 * 0.9f && ends() <= 772) << length << " s ends at " << ends();
+            const auto node = board.h.runtime().find("main");
+            expect(board.h.runtime().get(node, "zoom").as_double() == 0) << "nobody has";
+            // Pressed on the ruler: the view is the one it was, and the person's from here.
+            const float was = ends();
+            board.h.step({board.event(PointerKind::down, {300, 10})});
+            board.h.step({board.event(PointerKind::up, {300, 10})});
+            expect(std::abs(ends() - was) < 0.01f && board.h.runtime().get(node, "zoom").as_double() > 0) << ends() << " " << was;
+            board.h.runtime().set(node, "spans", Value::List{span("first", "v", 0, length / 2), span("last", "a", length / 2, length * 2)});
+            board.h.step();
+            expect(ends() > 772) << "one longer does not change it";
+        }
     };
 
     test("a zoom, a start and a rate no view can be are brought into theirs") = [] {
@@ -331,7 +352,7 @@ static Bench tracks_scroll{"omui/tracks/scroll-200-5000", at_most{"frame.p95", 0
         options.fonts = &fonts();
         return options;
     }());
-    h.mount("main", tracks({.id = "cut", .markers = Value(std::move(marked)), .rows = Value(std::move(rows_given)), .spans = Value(std::move(spans_given))}));
+    h.mount("main", tracks({.id = "cut", .markers = Value(std::move(marked)), .rows = Value(std::move(rows_given)), .spans = Value(std::move(spans_given)), .zoom = 120}));
     h.step();
     WheelEvent wheel;
     wheel.position = {600, 200};

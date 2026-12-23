@@ -123,6 +123,16 @@ struct Studio::Impl {
     // Reads a plugin view's models again when what they were read for changed (or always, `again`).
     void fill(std::string_view area, PluginShown& shown, Studio& studio, bool again);
     std::map<std::string, PluginShown, std::less<>> plugin_views;
+    // What areas' views keep (`Studio::kept`), by "<area>/<editor>".
+    std::map<std::string, std::shared_ptr<void>, std::less<>> kept;
+    // Lets go of what is kept for areas the layout no longer has, in a window or as a card on the canvas.
+    void forget_closed() {
+        const Layout& layout = workbench->layout();
+        std::set<std::string_view> open;
+        for (const Area* each : areas_of(layout)) open.insert(each->id);
+        for (const Card& each : layout.canvas.cards) open.insert(each.id);
+        std::erase_if(kept, [&](const auto& one) { return !open.contains(std::string_view(one.first).substr(0, one.first.rfind('/'))); });
+    }
     std::uint64_t domains_state = 0;  // the domains' states as the last refresh read them
     std::map<const meng::agent::Subject*, std::uint64_t> states;  // each one's
     std::map<std::string, omui::Signal<std::uint64_t>, std::less<>> followed;  // each that an area follows, by name (Studio::reads)
@@ -831,6 +841,8 @@ void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
 
 void Studio::refresh(std::string_view operation) { read_again(operation, nullptr); }
 
+std::shared_ptr<void>& Studio::keeping(const std::string& key) { return impl_->kept[key]; }
+
 void Studio::Impl::dress() {
     if (!runtime) return;
     const auto wanted = omui::parse_json(workbench->setting("window.appearance"));
@@ -887,6 +899,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
     // How others' work is shown, before what of it is: turned off, nothing of them is, neither on the rows nor at the top.
     if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
     const bool alone = impl_->acts.off(*impl_->workbench);
+    impl_->forget_closed();
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
         // The layout without its areas' states, and the states apart: a moment moved draws again what shows it alone.

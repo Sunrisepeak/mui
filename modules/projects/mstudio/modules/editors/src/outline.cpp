@@ -176,11 +176,16 @@ omui::Element menu_of(Studio& studio, const std::string& base, omui::Signal<bool
                                item("up", 2, Structure::up), item("down", 3, Structure::down), item("remove", 1, Structure::remove)});
 }
 
+// What an outline is searched for: kept while its area is.
+struct Searched {
+    omui::Signal<std::string> query = omui::signal<std::string>("");
+};
+
 }  // namespace
 
 omui::Element outline(Studio& studio, const Area& area) {
     const std::string area_id = area.id, base = "outline." + id_of(area.id);
-    const auto query = omui::signal<std::string>("");
+    const auto query = studio.kept<Searched>(area)->query;
     // What the area keeps open ("expanded", by name): none kept, the outline opens what a glance takes in.
     using Open = std::optional<std::vector<std::string>>;
     const omui::Computed<Open> kept([&studio, area_id]() -> Open {

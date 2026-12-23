@@ -18,13 +18,24 @@ omui::Element said(std::string what, std::string id, std::string_view colour = "
     return omui::text({.id = std::move(id), .text = std::move(what), .style = "caption", .color = std::string(colour)});
 }
 
+// What an annotations area keeps while it is open: the remark begun, and each thread's reply being typed.
+struct Written {
+    omui::Signal<std::string> begun = omui::signal<std::string>(std::string());
+    std::map<std::uint64_t, omui::Signal<std::string>> replies;
+    [[nodiscard]] omui::Signal<std::string> reply(std::uint64_t thread) {
+        auto found = replies.find(thread);
+        if (found == replies.end()) found = replies.emplace(thread, omui::signal<std::string>(std::string())).first;
+        return found->second;
+    }
+};
+
 }  // namespace
 
 omui::Element annotations(Studio& studio, const Area& area) {
     const std::string base = "annotations." + id_of(area.id), of = area.of;
     auto acted = omui::signal<std::int64_t>(0);
-    auto drafts = std::make_shared<std::map<std::uint64_t, std::string>>();
-    auto begun = omui::signal<std::string>(std::string());
+    const std::shared_ptr<Written> written = studio.kept<Written>(area);
+    const omui::Signal<std::string> begun = written->begun;
     const auto act = [&studio, acted](const std::string& request) {
         const auto reply = studio.ask(request);
         acted.set(acted.peek() + 1);
@@ -33,7 +44,7 @@ omui::Element annotations(Studio& studio, const Area& area) {
     };
     return omui::scroll(
         {.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("annotations.label")},
-        {omui::column({.gap = 8}, {omui::dynamic([&studio, base, of, acted, drafts, begun, act] {
+        {omui::column({.gap = 8}, {omui::dynamic([&studio, base, of, acted, written, begun, act] {
              (void)acted.get();
              (void)studio.remarks.get();
              (void)studio.domains.get();
@@ -85,19 +96,20 @@ omui::Element annotations(Studio& studio, const Area& area) {
                                                 .text = std::format("{}: {}", remark["by"].text().value_or(""), remark["text"].text().value_or("")),
                                                 .style = "body",
                                                 .color = resolved ? "text_muted" : "text"}));
+                 const omui::Signal<std::string> draft = written->reply(id);
                  if (!resolved)
                      rows.push_back(omui::row({.gap = 6, .align = "center"},
                                               {omui::text_box({.id = key + ".reply",
                                                                .label = spoken("annotations.reply"),
                                                                .placeholder = spoken("annotations.reply"),
-                                                               .on_changed = [drafts, id](std::string text) { (*drafts)[id] = std::move(text); },
+                                                               .text = draft,
+                                                               .on_changed = [draft](std::string text) { draft.set(std::move(text)); },
                                                                .grow = 1}),
                                                omui::button({.id = key + ".send",
                                                              .text = words("annotations.send"),
                                                              .variant = omui::ButtonVariant::secondary,
-                                                             .on_activated = [act, drafts, id] {
-                                                                 const std::string text = drafts->contains(id) ? drafts->at(id) : std::string();
-                                                                 if (act(std::format(R"({{"op":"annotate","id":{},"text":{}}})", id, mlibs::quote::json(text)))) drafts->erase(id);
+                                                             .on_activated = [act, draft, id] {
+                                                                 if (act(std::format(R"({{"op":"annotate","id":{},"text":{}}})", id, mlibs::quote::json(draft.peek())))) draft.set(std::string());
                                                              }})}));
                  out.push_back(omui::column({.id = key, .padding = omui::Edges(6), .gap = 2, .background = resolved ? "surface_variant" : "accent_subtle", .radius = 6},
                                             std::move(rows)));

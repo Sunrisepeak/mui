@@ -120,20 +120,36 @@ struct Granting {
     }
 };
 
-omui::Element granting_form(Studio& studio, const std::string& base) {
-    auto form = std::make_shared<Granting>();
-    const auto box = [&base](std::string_view name, omui::Signal<std::string> into) {
+// What the last check of the chain or its export answered.
+struct Checked {
+    omui::Signal<std::string> answer = omui::signal<std::string>(std::string());
+};
+
+omui::Element granting_form(Studio& studio, const std::string& base, const std::shared_ptr<Granting>& form) {
+    // Each box shows what the form holds, so that what is given is what is shown.
+    const auto box = [&base](std::string_view name, omui::Signal<std::string> held) {
         return omui::text_box({.id = std::format("{}.grant.{}", base, name), .label = words(std::format("grants.{}", name)), .placeholder = words(std::format("grants.{}_example", name)),
-                               .on_changed = [into](std::string text) { into.set(std::move(text)); }, .grow = 1});
+                               .text = held, .on_changed = [held](std::string text) { held.set(std::move(text)); }, .grow = 1});
     };
     return omui::column(
         {.id = base + ".grant", .padding = omui::Edges(6), .gap = 4, .background = "surface", .radius = 6},
         {omui::text({.text = words("grants.give_label"), .style = "label"}),
          omui::row({.gap = 6, .align = "center"},
                    {box("who", form->who),
-                    omui::field({.id = base + ".grant.effect", .type = "choice", .value = "\"reversible\"", .values = {"read", "reversible", "irreversible", "external"},
+                    omui::field({.id = base + ".grant.effect", .type = "choice", .value = mlibs::quote::json(form->effect.peek()), .values = {"read", "reversible", "irreversible", "external"},
                                  .label = words("grants.effect"), .on_changed = [form](std::string chosen) { form->effect.set(chosen.size() > 1 ? chosen.substr(1, chosen.size() - 2) : chosen); }})}),
          omui::row({.gap = 6}, {box("operations", form->operations), box("places", form->places)}),
+         // A list left empty limits nothing: said before the grant is given.
+         omui::dynamic([form, base] {
+             const bool operations = !form->operations.get().empty(), places = !form->places.get().empty();
+             std::vector<omui::Element> out;
+             if (!operations || !places)
+                 out.push_back(omui::text({.id = base + ".grant.reach",
+                                           .text = words(operations ? "grants.reach_places" : places ? "grants.reach_operations" : "grants.reach_all"),
+                                           .style = "caption",
+                                           .color = "warning"}));
+             return out;
+         }),
          omui::row({.gap = 6}, {box("until", form->until), box("runs", form->runs), box("answers", form->answers)}),
          omui::row({.gap = 6, .align = "center"},
                    {omui::button({.id = base + ".grant.give", .text = words("grants.give"), .variant = omui::ButtonVariant::primary,
@@ -166,6 +182,7 @@ omui::Element granting_form(Studio& studio, const std::string& base) {
 
 omui::Element participants(Studio& studio, const Area& area) {
     const std::string base = "participants." + id_of(area.id);
+    const std::shared_ptr<Granting> form = studio.kept<Granting>(area);
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("participants.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
         (void)studio.policy.get();
         (void)studio.domains.get();
@@ -291,13 +308,13 @@ omui::Element participants(Studio& studio, const Area& area) {
             }
         }
         return out;
-    }), granting_form(studio, base)})});
+    }), granting_form(studio, base, form)})});
 }
 
 omui::Element activity(Studio& studio, const Area& area) {
     const std::string base = "activity." + id_of(area.id);
     // What the last check of the chain or export said (the plan 2026-12-21's CO3): the answer of workbench.facts.*.
-    auto checked = omui::signal<std::string>(std::string());
+    const omui::Signal<std::string> checked = studio.kept<Checked>(area)->answer;
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("activity.label")}, {omui::column({.gap = 4}, {omui::dynamic([&studio, base, checked] {
         (void)studio.domains.get();
         (void)studio.layout.get();

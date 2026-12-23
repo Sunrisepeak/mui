@@ -313,12 +313,16 @@ omui::Element timeline(Studio& studio, const Area& area) {
          })})});
 }
 
+// What an operations area keeps while it is open: each operation's parameters as given so far, and its last answer.
+struct Asked {
+    std::map<std::string, std::string> given, answered;
+};
+
 omui::Element operations(Studio& studio, const Area& area) {
     const std::string area_id = area.id;
     const std::string base = "operations." + id_of(area_id);
-    // Each operation's parameters as given so far, and its last answer: kept while the area is.
-    auto given = std::make_shared<std::map<std::string, std::string>>();
-    auto answered = std::make_shared<std::map<std::string, std::string>>();
+    const std::shared_ptr<Asked> asked = studio.kept<Asked>(area);
+    const std::shared_ptr<std::map<std::string, std::string>> given(asked, &asked->given), answered(asked, &asked->answered);
     auto shown = omui::signal<std::int64_t>(0);
     return omui::scroll(
         {.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("operations.label")},

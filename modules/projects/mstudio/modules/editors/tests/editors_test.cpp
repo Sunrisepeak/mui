@@ -12,6 +12,7 @@ import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.testing;
+import mlibs.trace;
 import mlibs.image;
 import mcpplibs.os;
 import mlibs.crypto;
@@ -1512,6 +1513,175 @@ static UTest cases{"mstudio.editors", [] {
         std::string open;
         desk.studio->session().request(R"({"op":"annotations","open":true})", [&](std::string_view record) { open += record; });
         expect(open.contains(R"("annotations":[])")) << open;
+    };
+
+    "a grant half composed is the area's: kept over a change of the layout, given as the boxes show it, and one with an empty list said to be for everything"_test = [] {
+        Desk desk;
+        mstudio::Governance rule = governed();
+        desk.govern(rule);
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"participants"})").done));
+        desk.headless.settle();
+        auto& runtime = desk.headless.runtime();
+        const auto box = [&](std::string_view name) { return desk.node(std::format("participants.outline.grant.{}", name)); };
+        const auto put = [&](std::string_view name, std::string_view text) {
+            expect(runtime.perform(box(name), "set_value", omui::Value{}.set("value", std::string(text)))) << name;
+            desk.headless.settle();
+        };
+        const auto held = [&](std::string_view name) { return std::string(runtime.get(box(name), "text").as_string()); };
+        const auto reach = [&] { return runtime.valid(box("reach")) ? std::string(desk.headless.text("participants.outline.grant.reach")) : std::string(); };
+        expect(reach().contains("every operation") && reach().contains("everywhere")) << reach();
+        put("who", "agent:helper");
+        put("operations", "poster.*");
+        expect(!reach().contains("every operation") && reach().contains("everywhere")) << reach();
+        put("places", "sky/sun");
+        expect(reach().empty()) << reach();
+        expect(desk.studio->ask(R"({"op":"workbench.area.resize","area":"outline","share":0.4})").done);
+        desk.headless.settle();
+        expect(held("who") == "agent:helper" && held("operations") == "poster.*" && held("places") == "sky/sun") << held("operations");
+        put("who", "agent:ada");
+        expect(runtime.perform(box("give"), "activate", {}));
+        desk.headless.settle();
+        expect(fatal(rule.access->given().size() == 1u));
+        expect(openas::format(rule.access->given()[0].grant) == "agent:ada=reversible@poster.*#sky/sun") << openas::format(rule.access->given()[0].grant);
+    };
+
+    "the console's answers, its line and its trace are the area's: kept over a change of the layout, the trace stopped where it was started, and ended with the area"_test = [] {
+        Desk desk;
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.area.open","editor":"console","beside":"preview","side":"right","id":"con"})").done));
+        desk.headless.settle();
+        auto& runtime = desk.headless.runtime();
+        const auto put = [&](std::string_view id, std::string_view text) {
+            expect(runtime.perform(desk.node(id), "set_value", omui::Value{}.set("value", std::string(text)))) << id;
+            desk.headless.settle();
+        };
+        put("console.con.line", "subjects");
+        expect(runtime.perform(desk.node("console.con.line"), "focus", {}));
+        desk.headless.key(omui::Key::enter);
+        desk.headless.settle();
+        expect(fatal(runtime.valid(desk.node("console.con.answer.0"))));
+        expect(desk.press("console.con.trace"));
+        expect(mlibs::trace::enabled());
+        put("console.con.line", R"({"op":"subj)");
+        expect(desk.studio->ask(R"({"op":"workbench.area.resize","area":"outline","share":0.4})").done);
+        desk.headless.settle();
+        expect(runtime.valid(desk.node("console.con.answer.0"))) << "what was answered is still there";
+        expect(runtime.get(desk.node("console.con.line"), "text").as_string() == R"({"op":"subj)") << "and what is being typed";
+        // Another area beside it: its view is made anew.
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"con","side":"bottom","id":"past"})").done);
+        desk.headless.settle();
+        expect(runtime.valid(desk.node("console.con.answer.0"))) << "still there in the view made anew";
+        expect(runtime.get(desk.node("console.con.line"), "text").as_string() == R"({"op":"subj)") << "and the line";
+        expect(desk.press("console.con.trace"));
+        expect(!mlibs::trace::enabled()) << "stopped by the button that started it";
+        expect(runtime.valid(desk.node("console.con.trace.0"))) << "what it summed";
+        expect(desk.press("console.con.trace"));
+        expect(mlibs::trace::enabled());
+        expect(desk.studio->ask(R"({"op":"workbench.area.close","area":"con"})").done);
+        desk.headless.settle();
+        expect(!mlibs::trace::enabled()) << "closed: nothing records for it any more";
+        (void)mlibs::trace::stop();
+    };
+
+    "a reply half typed, a remark begun and an operation's parameters are the area's: sent as they are shown after the layout changed"_test = [] {
+        Desk desk;
+        mstudio::Governance rule = governed();
+        desk.govern(rule);
+        expect(desk.press("outline.outline/sky.sun"));
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"annotations","beside":"preview","side":"right","id":"notes"})").done);
+        desk.headless.settle();
+        auto& runtime = desk.headless.runtime();
+        const auto put = [&](std::string_view id, std::string_view text) {
+            expect(runtime.perform(desk.node(id), "set_value", omui::Value{}.set("value", std::string(text)))) << id;
+            desk.headless.settle();
+        };
+        const auto resize = [&](std::string_view share) {
+            expect(desk.studio->ask(std::format(R"({{"op":"workbench.area.resize","area":"outline","share":{}}})", share)).done);
+            desk.headless.settle();
+        };
+        put("annotations.notes.text", "warmer?");
+        expect(fatal(desk.press("annotations.notes.add")));
+        put("annotations.notes.1.reply", "yes, a little");
+        put("annotations.notes.text", "and the ground");
+        resize("0.4");
+        expect(runtime.get(desk.node("annotations.notes.1.reply"), "text").as_string() == "yes, a little");
+        expect(runtime.get(desk.node("annotations.notes.text"), "text").as_string() == "and the ground");
+        expect(runtime.perform(desk.node("annotations.notes.1.send"), "activate", {}));
+        desk.headless.settle();
+        std::string threads;
+        desk.studio->session().request(R"({"op":"annotations"})", [&](std::string_view record) { threads += record; });
+        expect(threads.contains("yes, a little")) << threads;
+        expect(runtime.get(desk.node("annotations.notes.1.reply"), "text").as_string().empty()) << "sent: the box empty";
+        // An operation's form.
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"notes","editor":"operations"})").done);
+        desk.headless.settle();
+        const auto fill = [&](std::string_view id, std::string_view text) {
+            put(id, text);
+            expect(runtime.perform(desk.node(id), "focus", {})) << id;
+            desk.headless.key(omui::Key::enter);
+            desk.headless.settle();
+        };
+        fill("operations.notes.poster.set.at", "sky/sun");
+        fill("operations.notes.poster.set.property", "fill");
+        fill("operations.notes.poster.set.value", "\"#3366ff\"");
+        resize("0.3");
+        expect(runtime.perform(desk.node("operations.notes.poster.set.run"), "activate", {}));
+        desk.headless.settle();
+        expect(desk.poster.text().contains("#3366ff")) << desk.poster.text();
+    };
+
+    "Mod+Z after looking around takes back the edit: a moment scrubbed, an outline unfolded and another's scrubbing are no changes of the design"_test = [] {
+        Desk desk;
+        desk.govern(governed());
+        const std::string before = desk.poster.text();
+        expect(desk.studio->ask(R"({"op":"poster.set","at":"sky/sun","property":"x","value":41})").done);
+        expect(desk.studio->ask(R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})").done);
+        expect(desk.studio->ask(R"({"op":"workbench.area.state","area":"outline","state":{"expanded":["sky"]}})").done);
+        const mstudio::Governance rule = desk.workbench.governance();
+        agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
+                                                                       .changes = rule.changes, .claims = rule.claims, .approvals = rule.approvals, .levels = rule.levels});
+        std::string answered;
+        helper.request(R"({"op":"workbench.area.state","area":"preview","state":{"time":1.0}})", [&](std::string_view record) { answered += record; });
+        expect(answered.contains("\"exitCode\":0")) << answered;
+        desk.headless.settle();
+        desk.headless.key(omui::Key::z, omui::Modifiers{omui::Modifier::ctrl});
+        desk.headless.settle();
+        expect(desk.poster.text() == before) << desk.poster.text();
+        expect(desk.state("preview") == R"({"time":1.0})") << desk.state("preview");
+    };
+
+    "a gesture over boxes with a transaction open already stops and says so: nothing of it goes into the transaction, which stays"_test = [] {
+        Desk desk;
+        desk.govern(governed());
+        expect(fatal(desk.studio->ask(R"({"op":"begin"})").done));
+        expect(desk.studio->ask(R"({"op":"poster.set","at":"ground/house","property":"fill","value":"#3366ff"})").done);
+        desk.studio->refresh();
+        desk.headless.settle();
+        const std::string held = desk.poster.text();
+        desk.studio->tell({});
+        expect(fatal(desk.drag("preview.preview.boxes/n0", 30, 20)));
+        expect(desk.poster.text() == held) << "nothing written: " << desk.poster.text();
+        expect(desk.studio->told.peek().refused && desk.studio->told.peek().text.contains("transaction")) << desk.studio->told.peek().text;
+        const auto kept = desk.studio->ask(R"({"op":"commit"})");
+        expect(kept.done && desk.poster.text().contains("#3366ff")) << kept.text;
+    };
+
+    "keys written back with a transaction open already stop and say so: the transaction is neither committed nor discarded"_test = [] {
+        Desk desk;
+        desk.govern(governed());
+        expect(fatal(desk.studio->ask(R"({"op":"begin"})").done));
+        expect(desk.studio->ask(R"({"op":"poster.set","at":"ground/house","property":"fill","value":"#3366ff"})").done);
+        const std::string held = desk.poster.text();
+        // Two rows of a sheet, moved: each written by its property's request.
+        const auto parsed = omui::parse_json(R"([[{"id":"x","at":"sky/sun","property":"x","offset":0,"keys":[{"at":0,"value":1}]},{"id":"y","at":"sky/sun","property":"y","offset":0,"keys":[{"at":0,"value":1}]}],
+                                                  [{"id":"x","keys":[{"at":1,"value":1}]},{"id":"y","keys":[{"at":1,"value":1}]}]])");
+        expect(fatal(parsed.has_value() && parsed->list() && parsed->list()->size() == 2u));
+        desk.studio->tell({});
+        const auto written = desk.studio->write_keys("poster", (*parsed->list())[1], (*parsed->list())[0]);
+        expect(!written && written.error().contains("transaction")) << (written ? std::string("written") : written.error());
+        expect(desk.studio->told.peek().refused && desk.studio->told.peek().text.contains("transaction")) << desk.studio->told.peek().text;
+        expect(desk.poster.text() == held);
+        const auto kept = desk.studio->ask(R"({"op":"commit"})");
+        expect(kept.done && desk.poster.text().contains("#3366ff")) << kept.text;
     };
 
     "the canvas: a card is its editor at its place under the view; its title dragged is one move, the ground dragged one view; zoomed, it is drawn nearer; expanded, an area"_test = [] {

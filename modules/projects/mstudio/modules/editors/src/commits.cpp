@@ -68,14 +68,21 @@ std::string short_id(std::string_view id) { return std::string(id.substr(0, 8));
 
 }  // namespace
 
+namespace {
+
+// What a commits area keeps while it is open: what the last gesture answered when it was refused (a switch with changes
+// not committed) and its ways out (a merge both changed: theirs taken at a place, or ours kept), and what is being typed.
+struct Gestured {
+    omui::Signal<std::string> refused = omui::signal<std::string>(std::string()), ways = omui::signal<std::string>(std::string()),
+                              name = omui::signal<std::string>(std::string()), message = omui::signal<std::string>(std::string());
+};
+
+}  // namespace
+
 omui::Element commits(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of, base = "commits." + id_of(area.id);
-    // What the last gesture answered when it was refused (a switch with changes not committed), said until the next.
-    auto refused = omui::signal<std::string>(std::string());
-    // Its ways out — a merge both changed: theirs taken at a place, or ours kept — each a press.
-    auto ways = omui::signal<std::string>(std::string());
-    auto name = omui::signal<std::string>(std::string());
-    auto message = omui::signal<std::string>(std::string());
+    const std::shared_ptr<Gestured> gestured = studio.kept<Gestured>(area);
+    const omui::Signal<std::string> refused = gestured->refused, ways = gestured->ways, name = gestured->name, message = gestured->message;
     // The area's state with a member set: the request an agent sends to show the same.
     const auto show = [&studio, area_id](std::string_view key, std::string_view value) {
         (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(area_id),

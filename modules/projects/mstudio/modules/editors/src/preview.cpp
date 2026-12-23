@@ -232,7 +232,9 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
                      auto writes = box_writes(studio, domain, *placed, changes);
                      if (!writes || writes->empty()) return;
                      const bool together = writes->size() > 1;
-                     if (together) (void)studio.ask(R"({"op":"begin"})");
+                     // A transaction already open is its owner's work: the gesture writes nothing and says why.
+                     if (together)
+                         if (const Studio::Reply begun = studio.ask(R"({"op":"begin"})"); !begun.done) return studio.say(begun.text.empty() ? begun.code : begun.text);
                      bool done = true;
                      for (const std::string& write : *writes) done = studio.ask(write).done && done;
                      if (together) (void)studio.ask(done ? std::string_view(R"({"op":"commit"})") : std::string_view(R"({"op":"discard"})"));

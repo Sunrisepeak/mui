@@ -119,7 +119,10 @@ omui::Element source(Studio& studio, const Area& area) {
         const std::map<std::string, std::string> refusals = typing.get();
         const std::vector<std::string> selection = studio.chosen(domain);
         std::vector<omui::Element> out;
-        const auto texts = studio.sources(domain);
+        // (A film is written in the project's modules, which another subject keeps: theirs is then followed too.)
+        const std::string keeper = studio.written_in(domain);
+        if (keeper != domain) (void)studio.reads({.subject = keeper});
+        const auto texts = studio.sources(keeper);
         if (texts.empty()) {
             out.push_back(omui::text({.id = base + ".none", .text = words("source.none"), .style = "caption", .color = "text_muted"}));
             return out;
@@ -173,9 +176,9 @@ omui::Element source(Studio& studio, const Area& area) {
                                          .mark_to = shown->to,
                                          .readonly = !writes,
                                          .text = text.text,
-                                         .on_changed = [&studio, shown, name, domain, from = text.conflict ? typed->second.from : chosen->second](std::string now) {
+                                         .on_changed = [&studio, shown, name, keeper, from = text.conflict ? typed->second.from : chosen->second](std::string now) {
                                              shown->text = now;
-                                             put_typed(studio, name, now == from ? std::nullopt : std::optional(Studio::Typed{.subject = domain, .from = from, .text = std::move(now), .refused = {}}));
+                                             put_typed(studio, name, now == from ? std::nullopt : std::optional(Studio::Typed{.subject = keeper, .from = from, .text = std::move(now), .refused = {}}));
                                          }}));
         return out;
     })})});

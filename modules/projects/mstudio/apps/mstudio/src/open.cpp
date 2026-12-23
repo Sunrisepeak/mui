@@ -118,7 +118,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         person = openas::Actor{openas::Kind::person, "owner", {}};
     }
     Opening opening{.directory = dir, .domains = domains({}, served(program)), .plugins = {}, .installed = installed_plugins(dir), .carried = {}, .document = arguments.value("document").value_or(""),
-                    .follows = std::move(follows), .person = person,
+                    .follows = std::move(follows), .person = person, .record = !arguments.value("png"),  // (a picture of it is no work)
                     .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what); }};
     if (const auto given = arguments.value("plugins")) opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
     // The workbench's own designers, laid once in this user's cache.

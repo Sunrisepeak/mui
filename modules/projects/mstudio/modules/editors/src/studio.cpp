@@ -423,6 +423,17 @@ std::map<std::string, std::string> Studio::sources(std::string_view of) {
     return kept ? kept->texts() : std::map<std::string, std::string>{};
 }
 
+std::string Studio::written_in(std::string_view of) {
+    meng::agent::Subject* subject = impl_->designed(of);
+    if (!subject || subject->design()->sources()) return std::string(of);
+    const auto first = subject->design()->children("");
+    if (!first || first->empty()) return std::string(of);
+    if (const auto place = subject->design()->source_of(first->front().address))
+        for (meng::agent::Subject* const each : subjects())
+            if (meng::agent::Sources* const kept = each->design() ? each->design()->sources() : nullptr; kept && kept->texts().contains(place->path)) return std::string(each->name());
+    return std::string(of);
+}
+
 std::optional<meng::agent::SourcePlace> Studio::place_of(std::string_view address, std::string_view of) {
     meng::agent::Subject* subject = impl_->designed(of);
     if (!subject) return std::nullopt;

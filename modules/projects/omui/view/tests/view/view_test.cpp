@@ -372,6 +372,11 @@ static UTest cases{"view", [] {
         rt.frame();
         expect(eq(rt.get(save, "text").as_string(), std::string_view("保存")));
         expect(eq(l.tag(), std::string("zh-Hant")));
+        // Another package's messages stand beside these; a key given again is the later one's.
+        expect(l.add_messages(zh, R"({"$format": "messages@1", "messages": {"close": "关闭", "save": "存储"}})", "window.zh-Hans.messages.xdef.json").has_value());
+        rt.frame();
+        expect(eq(l.translate("close").text, std::string("关闭")) && eq(rt.get(greeting, "text").as_string(), std::string_view("你好，小明！"))) << "what was there stays";
+        expect(eq(rt.get(save, "text").as_string(), std::string_view("存储")));
         l.request({en});
         rt.frame();
         expect(eq(rt.get(save, "text").as_string(), std::string_view("Save")));

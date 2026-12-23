@@ -82,6 +82,7 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element source(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element history(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element commits(Studio& studio, const Area& area);
+  [[nodiscard]] std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std::string address);
   [[nodiscard]] omui::Element annotations(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);

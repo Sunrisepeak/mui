@@ -677,7 +677,8 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             if (rule.facts) given += std::format("f{};", rule.facts->last());
             governed.set(given.empty() ? 0 : mlibs::hash::fnv1a(given));
         }
-        // Who else is where: the others' selections and the claims held in the designed subject (the kernel's books).
+        // Who else is where: where the others point, type and select, and the claims held in the designed subject (the
+        // kernel's books).
         const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");
         const double moment = rule.clock ? rule.clock() : 0;
         const std::vector<meng::agent::Claim> claimed = rule.claims ? rule.claims->held(moment) : std::vector<meng::agent::Claim>{};
@@ -688,7 +689,6 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
                 return omui::Rect{};
             },
             &impl_->came);
-        std::erase_if(marks, [](const omui::ParticipantMark& mark) { return mark.kind != omui::MarkKind::selection && mark.kind != omui::MarkKind::claim; });
         presence.set(std::move(marks));
     });
 }
@@ -752,7 +752,8 @@ Studio::Reply Studio::ask(std::string_view request) {
     Reply out = *said;
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
     const std::string operation = meng::agent::operation_of(request);
-    if (out.done && (operation == "undo" || operation == "select" || operation == "point" || impl_->changes(operation))) refresh(operation);
+    // (The person's own pointer changes nothing they are shown.)
+    if (out.done && operation != "point" && (operation == "undo" || operation == "select" || impl_->changes(operation))) refresh(operation);
     return out;
 }
 

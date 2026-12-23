@@ -45,6 +45,7 @@ export default defineContract({
       changing: { args: { what: "string", item: "string" }, coalesce: "frame", doc: "While a gesture is under way: what it would make (`move_object`, `rotate_object`, `scale_object`) and the object." },
       edited: { args: { what: "string", item: "string", scene: "any" }, doc: "An edit was made (a gesture's end, a key, an agent): what, where, and the scene as it now is." },
       picked: { args: { item: "string" }, doc: "A click on a pixel chose the object that drew it, or the part of it there (`picks`; empty: the background)." },
+      hovered: { args: { item: "string" }, doc: "What is under the pointer changed: as `picked` would choose it there (empty: nothing, the background or a handle)." },
     },
     actions: {
       select: { effect: "reversible", args: { item: "string" }, doc: "Chooses an object, or a part of one, by its address (empty: nothing)." },

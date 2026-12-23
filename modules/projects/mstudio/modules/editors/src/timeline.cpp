@@ -54,6 +54,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
         {omui::column({.gap = 4}, {omui::dynamic([&studio, area_id, of] {
              (void)studio.state.get();
              (void)studio.layout.get();
+             (void)studio.presence.get();  // who else is where: marked on their rows
              const std::vector<std::string>& selected = studio.selection.get();
              std::vector<omui::Element> out;
              const std::string domain = studio.domain();
@@ -101,7 +102,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                  const double start = span["start"].number().value_or(0), end = span["end"].number().value_or(start);
                  const bool held = std::ranges::contains(selected, address);
                  out.push_back(omui::row(
-                     {.gap = 8, .align = "center"},
+                     {.gap = 8, .align = "center", .on = points_at(studio, address)},
                      {omui::text({.text = span["label"].text().value_or(address), .style = "caption", .max_lines = 1, .width = 140}),
                       omui::row({.grow = 1, .background = "surface_variant", .radius = 3},
                                 {omui::box({.width = mlibs::layout::Length::percent(share(start, length))}),
@@ -113,7 +114,8 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                                        (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(address)));
                                                    },
                                                .width = mlibs::layout::Length::percent(std::max(share(end - start, length), 2.0f)),
-                                               .label = words("timeline.span", omui::Value{}.set("address", address).set("start", std::format("{}", start)).set("end", std::format("{}", end)))})})}));
+                                               .label = words("timeline.span", omui::Value{}.set("address", address).set("start", std::format("{}", start)).set("end", std::format("{}", end)))})}),
+                      omui::presence_marks(studio.presence_at(address), std::format("{}.{}.marks", base, id_of(address)))}));
              }
              if (root["spans"].size() == 0) out.push_back(say(words("timeline.empty", omui::Value{}.set("of", document)), base + ".empty"));
              return out;

@@ -74,7 +74,7 @@ omui::Element outline(Studio& studio, const Area& area) {
                                                .depth = static_cast<std::size_t>(node["depth"].integer().value_or(1))};
                                  const bool held = std::ranges::contains(selected, row.address);
                                  const std::string address = row.address;
-                                 out.push_back(omui::row({.align = "center"},
+                                 out.push_back(omui::row({.align = "center", .on = points_at(studio, address)},
                                                          {omui::box({.width = static_cast<float>(row.depth - 1) * 14.0f}),
                                                           omui::button({.id = "outline." + id_of(area_id) + "." + id_of(row.address),
                                                                         .text = row.label,
@@ -93,6 +93,14 @@ omui::Element outline(Studio& studio, const Area& area) {
                              if (out.empty()) out.push_back(note(words("outline.empty", omui::Value{}.set("domain", domain).set("at", of)), "outline." + id_of(area_id) + ".empty"));
                              return out;
                          })})});
+}
+
+std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std::string address) {
+    return {{"pointer_enter",
+             [&studio, address = std::move(address)](const omui::Value&) {
+                 (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(address)));
+             }},
+            {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}};
 }
 
 // ── Direct manipulation over the preview (the plan 2026-12-21's ED3) ──
@@ -235,7 +243,7 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
             return out;
         };
         auto grabbed = std::make_shared<std::vector<std::string>>();
-        out.push_back(omui::manipulator(
+        omui::Element boxes = omui::manipulator(
             {.id = "preview." + id_of(area_id) + ".boxes",
              .fit = omui::Value{}.set("width", width).set("height", height),
              .frame = omui::Value{}.set("x", 0.0).set("y", 0.0).set("width", width).set("height", height),
@@ -271,7 +279,24 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
                              (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain),
                                                           mlibs::json::quote(placed->at(id).address), mlibs::json::quote(property)));
                      if (what == "marquee") (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(domain), addresses(chosen.peek())));
-                 }}));
+                 }});
+        // Where the preview shows a node of what it previews: its box; a point of the document, at that point.
+        boxes.shows = [domain, of, placed, width, height](const omui::Showing& asked) -> std::optional<omui::Rect> {
+            if (asked.target.subject != domain) return std::nullopt;
+            if (asked.place && asked.place->count == 2 && asked.target.at == of) {
+                const omui::Rect area = asked.services.bounds(asked.node);
+                const double fit = std::min(area.width / width, area.height / height);
+                return omui::Rect{static_cast<float>(area.x + (area.width - width * fit) / 2 + asked.place->at[0] * fit),
+                                  static_cast<float>(area.y + (area.height - height * fit) / 2 + asked.place->at[1] * fit), 0, 0};
+            }
+            for (const auto& [id, place] : *placed) {
+                if (place.address != asked.target.at) continue;
+                for (const auto& item : asked.services.virtual_items(asked.node))
+                    if (item.id.ends_with("/" + id) && item.bounds) return omui::Rect{item.bounds->x, item.bounds->y, item.bounds->width, item.bounds->height};
+            }
+            return std::nullopt;
+        };
+        out.push_back(std::move(boxes));
         return out;
     });
 }
@@ -496,7 +521,30 @@ omui::Element preview(Studio& studio, const Area& area) {
                        .grow = 1})});
     // The picture, and over it the boxes a person moves by hand.
     return omui::column({.gap = 4, .align = "stretch", .grow = 1},
-                        {std::move(marks), std::move(controls), omui::stack({.grow = 1}, {std::move(picture), manipulation(studio, area_id, of)})});
+                        {std::move(marks), std::move(controls),
+                         // The pointer over the picture is the person's pointer (`point`): at that point of the document the area
+                         // shows, or, where it names none, at the node that drew the pixel (nothing drew it: at nothing).
+                         omui::stack({.grow = 1,
+                                      .on = {{"pointer_move",
+                                              [&studio, of, placed](const omui::Value& args) {
+                                                  const omui::Value *x = args.get("x"), *y = args.get("y");
+                                                  const omui::Rect dest = placed->dest;
+                                                  if (!x || !y || !(placed->scale > 0)) return;
+                                                  const double across = x->as_double() - dest.x, down = y->as_double() - dest.y;
+                                                  if (across < 0 || down < 0 || across >= dest.width || down >= dest.height)
+                                                      return (void)studio.ask(R"({"op":"point"})");
+                                                  const double px = across / placed->scale, py = down / placed->scale;
+                                                  if (!of.empty())
+                                                      return (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{},"place":[{:.2f},{:.2f}]}})", mlibs::json::quote(studio.domain()),
+                                                                                          mlibs::json::quote(of), px, py));
+                                                  const auto found = studio.ask(std::format(R"({{"op":"at","subject":{},"of":"","x":{},"y":{},"time":{}}})", mlibs::json::quote(studio.domain()),
+                                                                                            px, py, placed->time));
+                                                  auto parsed = mlibs::json::Document::parse(found.data.empty() ? std::string_view("{}") : std::string_view(found.data), "at");
+                                                  const std::string drawn = found.done && parsed ? std::string(parsed->root()["address"].text().value_or("")) : std::string();
+                                                  (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(drawn)));
+                                              }},
+                                             {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
+                                     {std::move(picture), manipulation(studio, area_id, of)})});
 }
 
 void add_editors(Workbench& workbench) {

@@ -157,6 +157,66 @@ static UTest cases{"geom.bvh", [] {
         expect(fatal(far.has_value()));
         expect(!geom::nearest(tree, along, [&](std::uint32_t item) { return geom::meet(along, boxes[item]); }, far->distance * 0.5f).has_value());
     };
+    "the walk asks the same things in the same order as one that tests a box at a time"_test = [] {
+        // The walk `nearest` makes, a box at a time with `meet`: the library tests a node's two children at once.
+        const auto by_one = [](const geom::Bvh& tree, const geom::Ray& ray, const auto& meets) {
+            std::vector<std::uint32_t> asked;
+            std::optional<geom::RayHit> best;
+            std::vector<std::pair<std::uint32_t, float>> stack;
+            if (const auto root = geom::meet(ray, tree.nodes[0].bounds)) stack.emplace_back(0, *root);
+            while (!stack.empty()) {
+                const auto [at, entry] = stack.back();
+                stack.pop_back();
+                if (best && entry > best->distance) continue;
+                const geom::Bvh::Node& node = tree.nodes[at];
+                if (node.count) {
+                    for (std::uint32_t index = node.first; index < node.first + node.count; ++index) {
+                        const std::uint32_t item = tree.order[index];
+                        asked.push_back(item);
+                        const auto distance = meets(item);
+                        if (distance && (!best || *distance < best->distance || (*distance == best->distance && item < best->item))) best = geom::RayHit{item, *distance};
+                    }
+                    continue;
+                }
+                const auto first = geom::meet(ray, tree.nodes[node.first].bounds), second = geom::meet(ray, tree.nodes[node.first + 1].bounds);
+                if (first && second) {
+                    const bool first_nearer = *first <= *second;
+                    stack.emplace_back(first_nearer ? node.first + 1 : node.first, first_nearer ? *second : *first);
+                    stack.emplace_back(first_nearer ? node.first : node.first + 1, first_nearer ? *first : *second);
+                } else if (first) {
+                    stack.emplace_back(node.first, *first);
+                } else if (second) {
+                    stack.emplace_back(node.first + 1, *second);
+                }
+            }
+            return std::pair(asked, best);
+        };
+        auto boxes = scattered(1000, 23);
+        for (std::size_t which = 0; which < boxes.size(); which += 5) boxes[which].high.y = boxes[which].low.y;  // flat, as a wall's triangle makes them
+        const geom::Bvh tree = geom::bvh_of(boxes);
+        math::SplitMix64 random{9};
+        std::size_t differ = 0, hits = 0;
+        for (int query = 0; query < 3000; ++query) {
+            const geom::Box3& aim = boxes[static_cast<std::size_t>(query) % boxes.size()];
+            Vec3 from{unit(random) * 100.0f, unit(random) * 100.0f, unit(random) * 100.0f};
+            if (query % 3 == 0) from.y = aim.low.y;  // in a face's plane
+            Vec3 along = query % 2 ? aim.centre() - from : Vec3{unit(random) - 0.5f, unit(random) - 0.5f, unit(random) - 0.5f};
+            if (query % 7 == 0) along.y = query % 14 ? 0.0f : -0.0f;  // along the faces
+            const geom::Ray ray{from, math::normalized(along)};
+            const auto meets = [&](std::uint32_t item) { return geom::meet(ray, boxes[item]); };
+            const auto [asked, best] = by_one(tree, ray, meets);
+            std::vector<std::uint32_t> in_pairs;
+            const auto found = geom::nearest(tree, ray, [&](std::uint32_t item) {
+                in_pairs.push_back(item);
+                return meets(item);
+            });
+            differ += in_pairs != asked || found.has_value() != best.has_value() || (best && (found->item != best->item || found->distance != best->distance));
+            hits += best.has_value();
+        }
+        expect(eq(differ, std::size_t{0}));
+        expect(gt(hits, 500u)) << hits;
+    };
+
     "a ray and a mesh: a ball of radius 2 is met at its skin from outside and from within; beside it, nothing"_test = [] {
         const geom::Mesh ball = geom::sphere(2.0f, 24, 48);
         const geom::Bvh tree = geom::bvh_of(ball);

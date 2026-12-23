@@ -21,6 +21,54 @@ import mlibs.math;
 import :solid;
 import :mesh;
 
+// The walks' test of a node's two children at once (not exported; named, so an importer's walk may use it).
+namespace mlibs::geom::walking {
+
+// Four floats in one register (GNU vector types: SSE, NEON or wasm SIMD), each lane computed as one float is.
+using Lanes [[gnu::vector_size(16)]] = float;
+
+// A ray as two boxes are tested against it: x and y of both in one register, z of both in another.
+struct Probe {
+    Lanes from_across, along_across, from_deep, along_deep;
+    bool  flat;  // it runs along some axis' faces: tested a box at a time
+    explicit Probe(const Ray& ray) noexcept
+        : from_across{ray.from.x, ray.from.y, ray.from.x, ray.from.y}, along_across{ray.along.x, ray.along.y, ray.along.x, ray.along.y}, from_deep{ray.from.z, ray.from.z, ray.from.z, ray.from.z},
+          along_deep{ray.along.z, ray.along.z, ray.along.z, ray.along.z}, flat(ray.along.x == 0 || ray.along.y == 0 || ray.along.z == 0) {}
+};
+
+struct Pair {
+    float first, second;  // how far along the ray each box is met; below 0: it is not
+};
+
+// What `meet(ray, box)` says of each of two boxes, to the bit: the same subtractions, divisions and comparisons, a
+// lane each, so two boxes cost little more than one did.
+[[nodiscard]] inline Pair meet_both(const Ray& ray, const Probe& probe, const Box3& first, const Box3& second) noexcept {
+    static_assert(sizeof(Box3) == 6 * sizeof(float) && std::is_trivially_copyable_v<Box3>);
+    if (probe.flat) {
+        const std::optional<float> one = meet(ray, first), other = meet(ray, second);
+        return {one ? *one : -1.0f, other ? *other : -1.0f};
+    }
+    // A box's six floats in two reads: low.x low.y low.z high.x, and low.z high.x high.y high.z.
+    Lanes first_low, first_high, second_low, second_high;
+    __builtin_memcpy(&first_low, &first, sizeof(Lanes)), __builtin_memcpy(&first_high, reinterpret_cast<const char*>(&first) + 2 * sizeof(float), sizeof(Lanes));
+    __builtin_memcpy(&second_low, &second, sizeof(Lanes)), __builtin_memcpy(&second_high, reinterpret_cast<const char*>(&second) + 2 * sizeof(float), sizeof(Lanes));
+    const Lanes low_across = __builtin_shufflevector(first_low, second_low, 0, 1, 4, 5), high_across = __builtin_shufflevector(first_high, second_high, 1, 2, 5, 6);
+    const Lanes low_deep = __builtin_shufflevector(first_low, second_low, 2, 2, 6, 6), high_deep = __builtin_shufflevector(first_high, second_high, 3, 3, 7, 7);
+    const Lanes to_low = (low_across - probe.from_across) / probe.along_across, to_high = (high_across - probe.from_across) / probe.along_across;
+    const Lanes deep_low = (low_deep - probe.from_deep) / probe.along_deep, deep_high = (high_deep - probe.from_deep) / probe.along_deep;
+    const Lanes in = to_low > to_high ? to_high : to_low, out = to_low > to_high ? to_low : to_high;
+    const Lanes deep_in = deep_low > deep_high ? deep_high : deep_low, deep_out = deep_low > deep_high ? deep_low : deep_high;
+    const Lanes none{}, all = Lanes{} + std::numeric_limits<float>::max();
+    // As `std::max` and `std::min` keep them, x then y then z: lanes 0 and 2 hold the two boxes' x, 1 and 3 their y.
+    const Lanes in_y = __builtin_shufflevector(in, in, 1, 1, 3, 3), out_y = __builtin_shufflevector(out, out, 1, 1, 3, 3);
+    Lanes nearest = none < in ? in : none, farthest = out < all ? out : all;
+    nearest = nearest < in_y ? in_y : nearest, farthest = out_y < farthest ? out_y : farthest;
+    nearest = nearest < deep_in ? deep_in : nearest, farthest = deep_out < farthest ? deep_out : farthest;
+    return {!first.empty() && nearest[0] <= farthest[0] ? nearest[0] : -1.0f, !second.empty() && nearest[2] <= farthest[2] ? nearest[2] : -1.0f};
+}
+
+}  // namespace mlibs::geom::walking
+
 export namespace mlibs::geom {
 
 [[nodiscard]] constexpr bool overlap(const Box3& one, const Box3& other) noexcept {
@@ -120,6 +168,7 @@ requires std::invocable<Meet&, std::uint32_t>
     };
     std::array<Waiting, bvh_stack> stack{};
     std::size_t held = 0;
+    const walking::Probe probe(ray);
     if (const auto root = meet(ray, tree.nodes[0].bounds); root && *root <= farthest) stack[held++] = {0, *root};
     while (held) {
         const Waiting next = stack[--held];
@@ -134,18 +183,18 @@ requires std::invocable<Meet&, std::uint32_t>
             }
             continue;
         }
-        const auto first = meet(ray, tree.nodes[node.first].bounds), second = meet(ray, tree.nodes[node.first + 1].bounds);
-        const bool take_first = first && *first <= farthest, take_second = second && *second <= farthest;
+        const auto [first, second] = walking::meet_both(ray, probe, tree.nodes[node.first].bounds, tree.nodes[node.first + 1].bounds);
+        const bool take_first = first >= 0 && first <= farthest, take_second = second >= 0 && second <= farthest;
         if (held + 2 > stack.size()) continue;
         // The nearer child is walked first (it is pushed last); as near, the first.
         if (take_first && take_second) {
-            const bool first_nearer = *first <= *second;
-            stack[held++] = first_nearer ? Waiting{node.first + 1, *second} : Waiting{node.first, *first};
-            stack[held++] = first_nearer ? Waiting{node.first, *first} : Waiting{node.first + 1, *second};
+            const bool first_nearer = first <= second;
+            stack[held++] = first_nearer ? Waiting{node.first + 1, second} : Waiting{node.first, first};
+            stack[held++] = first_nearer ? Waiting{node.first, first} : Waiting{node.first + 1, second};
         } else if (take_first) {
-            stack[held++] = {node.first, *first};
+            stack[held++] = {node.first, first};
         } else if (take_second) {
-            stack[held++] = {node.first + 1, *second};
+            stack[held++] = {node.first + 1, second};
         }
     }
     return best;
@@ -159,6 +208,7 @@ requires std::invocable<Meet&, std::uint32_t>
     if (tree.nodes.empty()) return false;
     std::array<std::uint32_t, bvh_stack> stack{};
     std::size_t held = 0;
+    const walking::Probe probe(ray);
     if (const auto root = meet(ray, tree.nodes[0].bounds); root && *root <= farthest) stack[held++] = 0;
     while (held) {
         const Bvh::Node& node = tree.nodes[stack[--held]];
@@ -168,11 +218,11 @@ requires std::invocable<Meet&, std::uint32_t>
             continue;
         }
         if (held + 2 > stack.size()) continue;
-        const auto first = meet(ray, tree.nodes[node.first].bounds), second = meet(ray, tree.nodes[node.first + 1].bounds);
-        const bool take_first = first && *first <= farthest, take_second = second && *second <= farthest;
+        const auto [first, second] = walking::meet_both(ray, probe, tree.nodes[node.first].bounds, tree.nodes[node.first + 1].bounds);
+        const bool take_first = first >= 0 && first <= farthest, take_second = second >= 0 && second <= farthest;
         // The nearer child first: what is near is the likelier to stop the ray.
         if (take_first && take_second) {
-            const bool first_nearer = *first <= *second;
+            const bool first_nearer = first <= second;
             stack[held++] = first_nearer ? node.first + 1 : node.first;
             stack[held++] = first_nearer ? node.first : node.first + 1;
         } else if (take_first) {

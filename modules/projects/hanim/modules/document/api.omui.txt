@@ -39,6 +39,8 @@ namespace hanim::document {
     double size = 48, weight = 600, spacing = 0;
     Split split = Split::none;
     Align align = Align::centre;
+    enum class Face : std::uint8_t { sans, mono };
+    Face face = Face::sans;
   };
   struct TextPiece {
     std::string path;

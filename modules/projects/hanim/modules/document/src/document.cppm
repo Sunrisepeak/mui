@@ -93,6 +93,8 @@ struct TextSpec {
     double size = 48, weight = 600, spacing = 0;  // pixels an em; 100 … 900; pixels after each letter
     Split split = Split::none;
     Align align = Align::centre;                  // which part of a line stands at the object's origin
+    enum class Face : std::uint8_t { sans, mono };
+    Face face = Face::sans;                       // mono: every letter as wide as the others (mlibs.text's pack)
 };
 struct TextPiece {
     std::string path;     // SVG path data about its own middle

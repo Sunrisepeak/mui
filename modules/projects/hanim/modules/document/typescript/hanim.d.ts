@@ -28,7 +28,7 @@ export type Picture = { size: Vec2; radius?: number; start?: number; speed?: num
 export type Shape =
     | { rect: Vec2 | { size: Vec2; radius?: number } } | { circle: number } | { ellipse: Vec2 }
     | { polygon: Vec2[] } | { star: { points: number; outer: number; inner: number } } | { path: string }
-    | { text: string | { text: string; size?: number; weight?: number; spacing?: number; split?: "none" | "letters" | "words"; align?: "centre" | "left" | "right" } }
+    | { text: string | { text: string; size?: number; weight?: number; spacing?: number; split?: "none" | "letters" | "words"; align?: "centre" | "left" | "right"; face?: "sans" | "mono" } }
     | { formula: { latex: string; size?: number } }
     | { graph: { x: number[]; y: number[]; size: Vec2; functions: { y: string; color?: Color }[] } }
     | { combine: { how: "unite" | "subtract" | "intersect" | "exclude"; of: string[]; keep?: boolean } }
@@ -55,7 +55,7 @@ export interface PlaneObject {
 /** What a node of the world is: one key says it. */
 export type Mesh =
     | { box: Vec3 } | { sphere: number } | { cylinder: { radius: number; height: number } }
-    | { text: { text: string; size?: number; weight?: number; spacing?: number; thickness?: number } }
+    | { text: { text: string; size?: number; weight?: number; spacing?: number; thickness?: number; face?: "sans" | "mono" } }
     | { plate: { path: string; thickness?: number; unit?: number } }
     | { surface: { y: string; x?: Vec2; z?: Vec2; cells?: number } } | { axes: number } | { gltf: string }
     | { cloud: { form: Form; count?: number; size?: number; color?: Color | Color[]; along?: Vec3; light?: number; lamps?: number; rim?: number; vary?: number; seed?: number } };

@@ -59,9 +59,10 @@ constexpr std::array parts{
     {"version": 1, "size": [180, 100], "objects": [{"id": "dot", "shape": {"circle": 12}, "fill": "#ff8a3d", "at": [30, 50]}], "program": {"do": "move_to", "object": "dot", "to": [150, 50], "duration": 1}}}}, "at": [200, 100]}],
   "program": {"do": "wait", "duration": 2})json"},
     FormatPart{"text", "words, whole or a letter at a time",
-        "`text` words, or {\"text\", \"size\": pixels an em, \"weight\": 100 … 900, \"spacing\", \"align\": centre | left | right}. Its origin is the middle of the line (its left or right end by `align`). Whole, it is one outline: it morphs into and out of any shape. "
+        "`text` words, or {\"text\", \"size\": pixels an em, \"weight\": 100 … 900, \"spacing\", \"align\": centre | left | right, \"face\": sans | mono}. Its origin is the middle of the line (its left or right end by `align`). Whole, it is one outline: it morphs into and out of any shape. `mono`: every letter as wide as the others. "
         "`split`: \"letters\" or \"words\": a step on it is taken by each in turn, `each` seconds apart. A gradient lies over all of it.",
-        R"json("objects": [{"id": "title", "shape": {"text": {"text": "hello", "size": 90, "weight": 800, "split": "letters"}}, "fill": {"linear": [[-120, 0], [120, 0]], "stops": ["#ffb35c", "#8a5cff"]}, "at": [240, 160]}],
+        R"json("objects": [{"id": "title", "shape": {"text": {"text": "hello", "size": 90, "weight": 800, "split": "letters"}}, "fill": {"linear": [[-120, 0], [120, 0]], "stops": ["#ffb35c", "#8a5cff"]}, "at": [240, 160]},
+    {"id": "code", "shape": {"text": {"text": "mcpp build", "size": 32, "face": "mono"}}, "fill": "#8af", "at": [240, 250]}],
   "program": {"do": "sequence", "items": [{"do": "pop_in", "object": "title", "each": 0.05}, {"do": "sink_out", "object": "title", "each": 0.03}]})json"},
     FormatPart{"fill", "one colour, or a gradient along a line or out from a centre",
         "`fill` \"#rrggbb\" (a `stroke`'s `color` alike), or {\"linear\": [[x, y], [x, y]], \"stops\": […]}, or {\"radial\": [x, y, r], \"stops\": […]}, in the object's own coordinates. `stops`: colours evenly apart, or each with its place [0 … 1, colour].",

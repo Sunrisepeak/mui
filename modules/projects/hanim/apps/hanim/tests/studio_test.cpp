@@ -335,6 +335,24 @@ UTest cases{"hanim.studio", [] {
             << "cut by where the sheet is, seen or not";
     };
 
+    "a mono face sets every letter as wide as every other"_test = [] {
+        auto stage = opened_in({}, R"json({"version": 1, "size": [400, 300], "objects": [
+            {"id": "narrow", "shape": {"text": {"text": "|il|", "size": 60, "face": "mono"}}, "fill": "#fff", "at": [200, 60]},
+            {"id": "wide", "shape": {"text": {"text": "|WM|", "size": 60, "face": "mono"}}, "fill": "#fff", "at": [200, 150]},
+            {"id": "plain", "shape": {"text": {"text": "|il|", "size": 60}}, "fill": "#fff", "at": [200, 240]},
+            {"id": "broad", "shape": {"text": {"text": "|WM|", "size": 60}}, "fill": "#fff", "at": [200, 270]}],
+          "program": {"do": "wait", "duration": 1}})json");
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const auto states = stage->state(hanim::seconds(0));
+        expect(fatal(states.has_value()));
+        const auto wide = [&](std::string_view id) { return find(*states, id).high.x - find(*states, id).low.x; };
+        expect(std::abs(wide("narrow") - wide("wide")) < 0.05) << wide("narrow") << " " << wide("wide");
+        expect(wide("broad") - wide("plain") > 20) << "and the face said none is not: " << wide("plain") << " " << wide("broad");
+        const auto wrong = hanim::document::read(R"json({"version": 1, "objects": [{"id": "a", "shape": {"text": {"text": "x", "face": "serif"}}, "fill": "#fff"}],
+            "program": {"do": "wait", "duration": 1}})json", studio::extensions());
+        expect(!wrong.has_value() && says(wrong.error(), "/objects/0/shape/text/face", "mono"));
+    };
+
     "a camera follows a node as it is at each moment, late by its lag, and is a function of the time"_test = [] {
         auto stage = filmed(R"json({"at": {"node": "runner", "plus": [0, 1, 5]}, "look": {"node": "runner", "plus": [0, 1, 0]}, "fov": 40})json",
                             R"json({"id": "runner", "mesh": {"sphere": 0.2}})json",

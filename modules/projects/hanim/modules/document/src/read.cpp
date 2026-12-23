@@ -123,6 +123,12 @@ public:
     }
 
     void problem(std::string where, std::string text) { problems.push_back({std::move(where), std::move(text)}); }
+    // A text's `face`: "sans" (as when none is said) or "mono".
+    TextSpec::Face face_of(const Json& value, const std::string& where) {
+        const std::string said = value.is_string() ? value.get<std::string>() : std::string();
+        if (said != "sans" && said != "mono") problem(where, "a face is \"sans\" or \"mono\"");
+        return said == "mono" ? TextSpec::Face::mono : TextSpec::Face::sans;
+    }
 
     // Only the keys a thing may have; a misspelt one is named with what it may be.
     void keys(const Json& value, const std::string& where, std::initializer_list<std::string_view> allowed) {
@@ -390,12 +396,13 @@ public:
                 problem(at, "words in space are {\"text\": \"hi\", \"size\": 1, \"weight\": 800, \"thickness\": 0.2}");
                 return result;
             }
-            keys(body, at, {"text", "size", "weight", "spacing", "thickness"});
+            keys(body, at, {"text", "size", "weight", "spacing", "thickness", "face"});
             constexpr double drawn = 1000;  // the outline's own size: its numbers are to a hundredth
             const double size = body.contains("size") ? number(body["size"], at + "/size", 1e-3, 1e4).value_or(1) : 1;
             TextSpec spec{.text = text(body["text"], at + "/text").value_or(""), .size = drawn};
             if (body.contains("weight")) spec.weight = number(body["weight"], at + "/weight", 100, 900).value_or(600);
             if (body.contains("spacing")) spec.spacing = number(body["spacing"], at + "/spacing", -1e3, 1e3).value_or(0) * drawn / size;
+            if (body.contains("face")) spec.face = face_of(body["face"], at + "/face");
             result.thickness = body.contains("thickness") ? number(body["thickness"], at + "/thickness", 1e-4, 1e4).value_or(0.2) : size / 5;
             result.unit = size / drawn;
             if (spec.text.empty()) return result;
@@ -1079,7 +1086,7 @@ public:
         const std::string at = where + "/shape/text";
         TextSpec spec;
         if (body.is_object()) {
-            keys(body, at, {"text", "size", "weight", "spacing", "split", "align"});
+            keys(body, at, {"text", "size", "weight", "spacing", "split", "align", "face"});
             if (body.contains("text")) spec.text = text(body["text"], at + "/text").value_or("");
             else problem(at, "a text has its `text`");
             if (body.contains("size")) spec.size = number(body["size"], at + "/size", 1, 4000).value_or(48);
@@ -1094,6 +1101,7 @@ public:
             constexpr std::array<std::string_view, 3> splits{"none", "letters", "words"}, aligns{"centre", "left", "right"};
             if (body.contains("split")) spec.split = static_cast<TextSpec::Split>(one_of("split", splits));
             if (body.contains("align")) spec.align = static_cast<TextSpec::Align>(one_of("align", aligns));
+            if (body.contains("face")) spec.face = face_of(body["face"], at + "/face");
         } else {
             spec.text = text(body, at).value_or("");
         }

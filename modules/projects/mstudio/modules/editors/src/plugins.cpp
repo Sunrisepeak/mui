@@ -11,10 +11,19 @@ import mlibs.quote;
 
 namespace mstudio::editors {
 
+namespace {
+
+// The plugin whose enabling waits for a yes, and what was asked of the person.
+struct Asking {
+    omui::Signal<std::pair<std::string, std::string>> waiting = omui::signal<std::pair<std::string, std::string>>({});
+};
+
+}  // namespace
+
 omui::Element plugins(Studio& studio, const Area& area) {
     const std::string base = "plugins." + id_of(area.id);
-    // The plugin whose enabling waits for a yes, and what was asked.
-    auto asked = std::make_shared<omui::Signal<std::pair<std::string, std::string>>>(omui::signal<std::pair<std::string, std::string>>({}));
+    const std::shared_ptr<Asking> asking = studio.kept<Asking>(area);
+    const std::shared_ptr<omui::Signal<std::pair<std::string, std::string>>> asked(asking, &asking->waiting);
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("plugins.label")}, {omui::column({.gap = 10}, {omui::dynamic([&studio, base, asked] {
         (void)studio.plugins.get();
         const auto [waiting, question] = asked->get();

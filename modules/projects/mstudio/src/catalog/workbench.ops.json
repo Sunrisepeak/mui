@@ -7,9 +7,9 @@
     {"name": "workbench.layout.get", "description": "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.layout.get"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "workbench.layout.set", "description": "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`: workbench.layout.set with the layout before", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "workbench.layout.set", "description": "Put a whole layout in place (its snapshot, `workbench@1`), or some of its areas, each editor a type known here", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`: workbench.layout.set with the layout before, of the areas the change was of", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"home":"canvas","windows":[{"id":"main","root":{"area":"outline","editor":"outline"}}]}}}],
-     "inputSchema": {"type": "object", "properties": {"layout": {"description": "{\"$format\":\"workbench@1\",\"workbench\":{…}}, as workbench.layout.get answers it"}}, "required": ["layout"]}},
+     "inputSchema": {"type": "object", "properties": {"layout": {"description": "{\"$format\":\"workbench@1\",\"workbench\":{…}}, as workbench.layout.get answers it"}, "was": {"description": "with `areas`: the layout as the change being taken back left it, so that only what it did is put back"}, "areas": {"description": "[\"preview\", …]: only these areas and cards are put as `layout` has them (closed where it has none), the others left as they are"}}, "required": ["layout"]}},
     {"name": "workbench.layout.reset", "description": "The project's layout again, without what was laid over it", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.area.open", "description": "Open an editor in an area: as a tab beside an area, or split beside it on one side", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "workbench.area.close of the answer's `area`", "undoable": false, "cancellable": false, "result": "json",
@@ -133,7 +133,7 @@
   ],
   "tiers": [],
   "tasks": [
-    {"name": "lay-out-the-workbench", "summary": "See the layout, open a properties editor beside the preview, and take it back", "doc": "workbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is.", "steps": [
+    {"name": "lay-out-the-workbench", "summary": "See the layout, open a properties editor beside the preview, and take it back", "doc": "workbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is. How an area is looked at (its state, the tab in front, one over its window, the canvas's view) is no change of the design: the kernel's `undo` does not take it back.", "steps": [
       {"op":"workbench.layout.get"},
       {"op":"workbench.editors"},
       {"op":"workbench.area.open","editor":"properties","side":"right"}

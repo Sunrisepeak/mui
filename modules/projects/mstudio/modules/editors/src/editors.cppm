@@ -111,6 +111,16 @@ public:
     Reply look(std::string_view request);
     omui::Signal<std::uint64_t> answered = omui::signal<std::uint64_t>(0);
 
+    // What an area's view keeps while the area is open — a form half filled, a console's answers and its trace, a reply
+    // being typed: one `Kept` for each area and the editor in it, made the first time it is asked for. A view is made
+    // anew when the layout changes; this is the same object each time, and it goes when the area is closed.
+    template <class Kept>
+    [[nodiscard]] std::shared_ptr<Kept> kept(const Area& area) {
+        std::shared_ptr<void>& held = keeping(std::format("{}/{}", area.id, area.editor));
+        if (!held) held = std::make_shared<Kept>();
+        return std::static_pointer_cast<Kept>(held);
+    }
+
     [[nodiscard]] Workbench& workbench() noexcept;
     // The session the person's requests go through, and the subjects it holds (the workbench first).
     [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
@@ -369,6 +379,7 @@ public:
     [[nodiscard]] omui::Element plugin_view(const Area& area);
 
 private:
+    [[nodiscard]] std::shared_ptr<void>& keeping(const std::string& key);
     Reply asked(meng::agent::SubjectSession& session, std::string_view request);
     [[nodiscard]] omui::Element plugin_element(const Area& area);
     // `only`: the subjects whose states are read again, the others as they were read last (none: every one).

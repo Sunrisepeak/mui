@@ -33,6 +33,22 @@ omui::Element caption(std::string text, std::string id, std::string_view colour 
     return omui::text({.id = std::move(id), .text = std::move(text), .style = "caption", .color = std::string(colour)});
 }
 
+// What a console area keeps while it is open: what was sent and answered, what is being typed, the log's filters, and a
+// trace it records — which ends with the area.
+struct Console {
+    std::vector<Sent> sent;
+    std::vector<mlibs::trace::Stat> traced;
+    omui::Signal<std::int64_t> said = omui::signal<std::int64_t>(0);
+    omui::Signal<std::string> line = omui::signal<std::string>(std::string()), subject = omui::signal<std::string>(std::string());
+    omui::Signal<bool> failed = omui::signal<bool>(false), recording = omui::signal<bool>(false);
+    Console() = default;
+    Console(const Console&) = delete;
+    Console& operator=(const Console&) = delete;
+    ~Console() {
+        if (recording.peek()) (void)mlibs::trace::stop();
+    }
+};
+
 }  // namespace
 
 std::vector<std::string> log_lines(Studio& studio, std::string_view subject, bool failed, std::size_t limit) {
@@ -51,13 +67,12 @@ std::vector<std::string> log_lines(Studio& studio, std::string_view subject, boo
 
 omui::Element console(Studio& studio, const Area& area) {
     const std::string base = "console." + id_of(area.id);
-    auto sent = std::make_shared<std::vector<Sent>>();
-    auto said = omui::signal<std::int64_t>(0);
-    auto line = omui::signal<std::string>(std::string());
-    auto subject = omui::signal<std::string>(std::string());
-    auto failed = omui::signal<bool>(false);
-    auto recording = omui::signal<bool>(false);
-    auto traced = std::make_shared<std::vector<mlibs::trace::Stat>>();
+    const std::shared_ptr<Console> kept = studio.kept<Console>(area);
+    const std::shared_ptr<std::vector<Sent>> sent(kept, &kept->sent);
+    const std::shared_ptr<std::vector<mlibs::trace::Stat>> traced(kept, &kept->traced);
+    const omui::Signal<std::int64_t> said = kept->said;
+    const omui::Signal<std::string> line = kept->line, subject = kept->subject;
+    const omui::Signal<bool> failed = kept->failed, recording = kept->recording;
     const auto send = [&studio, sent, said](const std::string& line) {
         if (line.empty()) return;
         const std::string request = request_of(line);
@@ -85,7 +100,7 @@ omui::Element console(Studio& studio, const Area& area) {
                                  }}),
              // A trace of the window while it records: each span's name, how many, how long in all and at most. Under the
              // line, above what grows: the answers and the log push it nowhere.
-             omui::dynamic([base, recording, traced] {
+             omui::dynamic([base, recording, traced, kept] {
                  const bool on = recording.get();
                  std::vector<omui::Element> out;
                  out.push_back(omui::button({.id = base + ".trace",
@@ -125,8 +140,9 @@ omui::Element console(Studio& studio, const Area& area) {
              omui::row({.gap = 8, .align = "center"},
                        {omui::text({.text = spoken("console.log"), .style = "label"}),
                         omui::text_box({.id = base + ".subject", .label = spoken("console.subject"), .placeholder = spoken("console.every"),
+                                        .text = subject,
                                         .on_changed = [subject](std::string text) { subject.set(std::move(text)); }}),
-                        omui::field({.id = base + ".failed", .type = "boolean", .value = "false", .label = words("console.failed"),
+                        omui::field({.id = base + ".failed", .type = "boolean", .value = failed.peek() ? "true" : "false", .label = words("console.failed"),
                                      .on_changed = [failed](std::string value) { failed.set(value == "true"); }})}),
              omui::dynamic([&studio, base, subject, failed, said] {
                  (void)studio.domains.get();

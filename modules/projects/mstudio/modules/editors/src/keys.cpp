@@ -53,6 +53,11 @@ struct Clock {
     double rate = 0, duration = 0;
 };
 
+// The keys chosen in a sheet: the sheet is drawn again after each edit, and the choice stays with its area.
+struct Chosen {
+    omui::Signal<omui::Value> keys = omui::signal<omui::Value>(omui::Value(omui::Value::List{}));
+};
+
 }  // namespace
 
 std::expected<std::size_t, std::string> Studio::write_keys(std::string_view subject, const omui::Value& rows, const omui::Value& places) {
@@ -92,16 +97,28 @@ std::expected<std::size_t, std::string> Studio::write_keys(std::string_view subj
         }
     // Together: one transaction, one batch of the book of changes, one undo.
     const bool together = requests.size() > 1;
-    if (together) (void)ask(R"({"op":"begin"})");
     std::string failed;
+    bool opened = false;
+    if (together) {
+        const Reply begun = ask(R"({"op":"begin"})");
+        opened = begun.done;
+        // One already open is its owner's work: nothing is written into it, and it is neither committed nor discarded here.
+        if (!opened) {
+            failed = begun.text.empty() ? begun.code : begun.text;
+            requests.clear();
+        }
+    }
     for (const std::string& request : requests)
         if (const Reply reply = ask(request); !reply.done && failed.empty()) failed = reply.text.empty() ? reply.code : reply.text;
-    if (together) (void)ask(failed.empty() ? std::string_view(R"({"op":"commit"})") : std::string_view(R"({"op":"discard"})"));
+    if (opened) (void)ask(failed.empty() ? std::string_view(R"({"op":"commit"})") : std::string_view(R"({"op":"discard"})"));
     // The gesture is over: what it held, let go.
     for (const auto& [id, place] : where)
         (void)ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::quote::json(subject), mlibs::quote::json(text_of(place->get("at"))),
                               mlibs::quote::json(text_of(place->get("property")))));
-    if (!failed.empty()) return std::unexpected(failed);
+    if (!failed.empty()) {
+        say(failed);
+        return std::unexpected(failed);
+    }
     return requests.size();
 }
 
@@ -115,8 +132,7 @@ void Studio::hold_keys(std::string_view subject, const omui::Value& places) {
 
 omui::Element keys(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
-    // The keys chosen, kept while the area is: the sheet is drawn again after each edit, the choice stays with it.
-    auto chosen = omui::signal<omui::Value>(omui::Value(omui::Value::List{}));
+    const omui::Signal<omui::Value> chosen = studio.kept<Chosen>(area)->keys;
     return omui::column({.id = "keys." + id_of(area_id), .padding = omui::Edges(8), .gap = 6, .grow = 1}, {omui::dynamic([&studio, area, area_id, of, chosen] {
         const std::string domain = studio.reads(area);
         const std::vector<std::string> selected = studio.chosen(domain);

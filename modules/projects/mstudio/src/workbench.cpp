@@ -199,6 +199,290 @@ std::expected<double, std::string> resize(Layout& layout, std::string_view area,
 
 }  // namespace arrange
 
+// ── some areas put back: what takes a change of theirs back, the other areas as they are ──
+
+namespace {
+
+using Ids = std::set<std::string, std::less<>>;
+
+void gather(const LayoutNode& node, Ids& out) {
+    if (node.kind == LayoutNode::Kind::area) return void(out.insert(node.area.id));
+    for (const LayoutNode& child : node.children) gather(child, out);
+}
+Ids ids_under(const LayoutNode& node) {
+    Ids out;
+    gather(node, out);
+    return out;
+}
+
+// A node's shape without these areas, as `take` would leave it (a split or a group of one is that one): no sizes, nothing
+// an area shows.
+std::string shape(const LayoutNode& node, const Ids& without) {
+    if (node.kind == LayoutNode::Kind::area) return without.contains(node.area.id) ? std::string() : node.area.id;
+    std::string parts;
+    std::size_t count = 0;
+    for (const LayoutNode& child : node.children)
+        if (const std::string part = shape(child, without); !part.empty()) parts += (count++ ? "," : "") + part;
+    if (count < 2) return parts;
+    return std::format("{}({})", node.kind == LayoutNode::Kind::tabs ? 't' : node.row ? 'r' : 'c', parts);
+}
+// Where everything stands without them: the windows' shapes and the cards.
+std::string arrangement(const Layout& layout, const Ids& without) {
+    std::string out;
+    for (const Window& window : layout.windows)
+        if (const std::string root = shape(window.root, without); !root.empty()) out += std::format("{}={};", window.id, root);
+    for (const Card& card : layout.canvas.cards)
+        if (!without.contains(card.id)) out += "+" + card.id;
+    return out;
+}
+
+const LayoutNode* holding(const LayoutNode& node, const Ids& leaves) {
+    if (node.kind == LayoutNode::Kind::area) return nullptr;
+    if (ids_under(node) == leaves) return &node;
+    for (const LayoutNode& child : node.children)
+        if (const LayoutNode* found = holding(child, leaves)) return found;
+    return nullptr;
+}
+const LayoutNode* holding(const Layout& layout, const Ids& leaves) {
+    for (const Window& window : layout.windows)
+        if (const LayoutNode* found = holding(window.root, leaves)) return found;
+    return nullptr;
+}
+
+const Area* area_in(const Layout& layout, std::string_view id) {
+    for (const Area* each : areas_of(layout))
+        if (each->id == id) return each;
+    return nullptr;
+}
+const Card* card_in(const Layout& layout, std::string_view id) {
+    const auto found = std::ranges::find(layout.canvas.cards, id, &Card::id);
+    return found == layout.canvas.cards.end() ? nullptr : &*found;
+}
+
+// An area put back: what it is, `then`'s; how it is looked at, as it is now where it still shows the same.
+Area put_back(const Area& then, const Area* now) {
+    Area out = then;
+    if (now && now->editor == then.editor && now->of == then.of && now->subject == then.subject) out.state = now->state;
+    return out;
+}
+
+// The shares of a split the change gave its children — `from`'s and `was`'s differ — put back; the others as `node` has them.
+void shares_back(LayoutNode& node, const LayoutNode& from, const Layout& was) {
+    const LayoutNode* const left = holding(was, ids_under(from));
+    const bool alike = left && left->kind == from.kind && left->sizes.size() == from.sizes.size() && node.sizes.size() == from.sizes.size();
+    for (std::size_t child = 0; child < from.sizes.size() && child < node.sizes.size(); ++child)
+        if (!alike || left->sizes[child] != from.sizes[child]) node.sizes[child] = from.sizes[child];
+}
+
+// Nothing else moved meanwhile: the layout `from` has, with what the change did not do as it is now.
+void as_now(LayoutNode& node, const Layout& now, const Layout& was, const Ids& areas) {
+    if (node.kind == LayoutNode::Kind::area) {
+        const Area* const there = area_in(now, node.area.id);
+        if (areas.contains(node.area.id)) node.area = put_back(node.area, there);
+        else if (there) node.area = *there;
+        return;
+    }
+    const LayoutNode from = node;
+    for (LayoutNode& child : node.children) as_now(child, now, was, areas);
+    const LayoutNode* const same = holding(now, ids_under(node));
+    if (!same || same->kind != node.kind) return;
+    if (node.kind == LayoutNode::Kind::tabs) node.active = same->active;
+    else if (same->row == node.row && same->sizes.size() == node.sizes.size()) node.sizes = same->sizes, shares_back(node, from, was);
+}
+Layout whole_as(const Layout& now, const Layout& from, const Layout& was, const Ids& areas) {
+    Layout out = from;
+    for (Window& window : out.windows) {
+        as_now(window.root, now, was, areas);
+        const auto there = std::ranges::find(now.windows, window.id, &Window::id);
+        if (there == now.windows.end()) continue;
+        window.title = there->title;
+        if (!there->maximized.empty() && ids_under(window.root).contains(there->maximized)) window.maximized = there->maximized;
+    }
+    for (Card& card : out.canvas.cards) {
+        const Card* const there = card_in(now, card.id);
+        if (!there) continue;
+        if (!areas.contains(card.id)) card = *there;
+        else if (there->editor == card.editor && there->of == card.of && there->subject == card.subject) card.state = there->state;
+    }
+    out.canvas.x = now.canvas.x, out.canvas.y = now.canvas.y, out.canvas.zoom = now.canvas.zoom;
+    if (now.home == "canvas" || area_in(out, now.home)) out.home = now.home;
+    return out;
+}
+
+// The lowest node that holds all of these.
+LayoutNode* lowest(LayoutNode& node, const Ids& leaves) {
+    const Ids held = ids_under(node);
+    if (!std::ranges::includes(held, leaves)) return nullptr;
+    if (node.kind == LayoutNode::Kind::split)
+        for (LayoutNode& child : node.children)
+            if (LayoutNode* found = lowest(child, leaves)) return found;
+    return &node;
+}
+
+// An area that is nowhere in `out` put where it stood in `from`: in its group of tabs, else on the side of the areas it
+// stood with, with the share it had.
+void stand(Layout& out, const Layout& from, Area area, const Ids& areas) {
+    const std::string id = area.id;
+    Layout then = from;
+    for (Window& window : then.windows) {
+        arrange::Standing chain;
+        if (!arrange::standing(window.root, id, chain)) continue;
+        LayoutNode* position = chain.empty() ? &window.root : &chain.back().first->children[chain.back().second];
+        if (position->kind == LayoutNode::Kind::tabs)
+            for (std::size_t tab = 0; tab < position->children.size(); ++tab) {
+                const std::string& other = position->children[tab].area.id;
+                if (other == id || !arrange::find(out, other)) continue;
+                const std::size_t index = static_cast<std::size_t>(std::ranges::find(position->children, id, [](const LayoutNode& each) { return each.area.id; }) - position->children.begin());
+                (void)arrange::place(out, other, std::move(area), arrange::Side::tab);
+                LayoutNode& group = *arrange::find(out, id)->node;
+                const auto at = static_cast<std::ptrdiff_t>(std::min(index, group.children.size() - 1));
+                std::rotate(group.children.begin() + at, group.children.end() - 1, group.children.end());
+                group.active = static_cast<std::size_t>(at);
+                return;
+            }
+        // The first split around it that has other areas still here.
+        for (std::size_t depth = chain.size(); depth-- > 0;) {
+            const LayoutNode& split = *chain[depth].first;
+            const std::size_t index = chain[depth].second;
+            Ids before, after, all;
+            for (std::size_t child = 0; child < split.children.size(); ++child)
+                if (child != index)
+                    for (const std::string& each : ids_under(split.children[child]))
+                        if (!areas.contains(each) && arrange::find(out, each)) (child < index ? before : after).insert(each), all.insert(each);
+            if (all.empty()) continue;
+            LayoutNode* node = nullptr;
+            for (Window& each : out.windows)
+                if (!node) node = lowest(each.root, all);
+            if (!node) return void(arrange::place(out, *all.begin(), std::move(area), arrange::Side::right));
+            const double its = split.sizes[index], whole = std::accumulate(split.sizes.begin(), split.sizes.end(), 0.0);
+            if (node->kind == LayoutNode::Kind::split && node->row == split.row) {
+                std::size_t at = 0;
+                for (std::size_t child = 0; child < node->children.size(); ++child)
+                    if (std::ranges::any_of(ids_under(node->children[child]), [&](const std::string& each) { return before.contains(each); })) at = child + 1;
+                const double there = std::accumulate(node->sizes.begin(), node->sizes.end(), 0.0);
+                node->children.insert(node->children.begin() + static_cast<std::ptrdiff_t>(at), arrange::area_node(std::move(area)));
+                node->sizes.insert(node->sizes.begin() + static_cast<std::ptrdiff_t>(at), there * its / (whole - its));
+                return;
+            }
+            LayoutNode wrapped;
+            wrapped.kind = LayoutNode::Kind::split;
+            wrapped.row = split.row;
+            LayoutNode rest = std::move(*node);
+            if (before.empty()) wrapped.children = {arrange::area_node(std::move(area)), std::move(rest)}, wrapped.sizes = {its, whole - its};
+            else wrapped.children = {std::move(rest), arrange::area_node(std::move(area))}, wrapped.sizes = {whole - its, its};
+            *node = std::move(wrapped);
+            return;
+        }
+        // It had its window to itself, or nothing it stood with is left.
+        const auto there = std::ranges::find(out.windows, window.id, &Window::id);
+        if (there == out.windows.end()) return out.windows.push_back({.id = window.id, .title = window.title, .root = arrange::area_node(std::move(area))});
+        const std::string beside = *ids_under(there->root).begin();
+        return void(arrange::place(out, beside, std::move(area), arrange::Side::right));
+    }
+}
+
+// An area or a card taken out of wherever it is. Error: it is the main window's only area.
+std::expected<void, std::string> taken_out(Layout& layout, const std::string& id) {
+    std::erase_if(layout.canvas.cards, [&](const Card& card) { return card.id == id; });
+    const auto found = arrange::find(layout, id);
+    if (!found) return {};
+    if (!found->parent && !found->tab && found->window != &layout.windows.front()) {
+        layout.windows.erase(layout.windows.begin() + (found->window - layout.windows.data()));
+        return {};
+    }
+    const auto taken = arrange::take(layout, id);
+    if (!taken) return std::unexpected(taken.error());
+    return {};
+}
+
+// The share an area leaves goes back to the neighbour it was taken from: the one beside it that has less of their split
+// than `from` gave it.
+void give_back(Layout& out, const Layout& from, const std::string& id) {
+    for (Window& window : out.windows) {
+        arrange::Standing chain;
+        if (!arrange::standing(window.root, id, chain) || chain.empty()) continue;
+        LayoutNode& split = *chain.back().first;
+        const std::size_t index = chain.back().second;
+        if (split.children[index].kind != LayoutNode::Kind::area) return;  // a tab leaves its group its room
+        const auto part = [](const LayoutNode& of, std::size_t child) { return of.sizes[child] / std::accumulate(of.sizes.begin(), of.sizes.end(), 0.0); };
+        for (const std::size_t beside : {index - 1, index + 1}) {
+            if (beside >= split.children.size()) continue;
+            const Ids leaves = ids_under(split.children[beside]);
+            const std::function<std::optional<double>(const LayoutNode&)> had = [&](const LayoutNode& node) -> std::optional<double> {
+                for (std::size_t child = 0; child < node.children.size(); ++child) {
+                    if (node.kind == LayoutNode::Kind::split && ids_under(node.children[child]) == leaves) return part(node, child);
+                    if (const auto found = had(node.children[child])) return found;
+                }
+                return std::nullopt;
+            };
+            for (const Window& then : from.windows)
+                if (const auto share = had(then.root); share && *share > part(split, beside)) {
+                    split.sizes[beside] += split.sizes[index];
+                    split.sizes[index] = 0;
+                    return;
+                }
+        }
+        return;
+    }
+}
+
+// The layout with these areas and cards as `from` has them — where it has none, closed —, every other as it is now.
+// `was`: the layout as the change being taken back left it.
+std::expected<Layout, std::string> restored(const Layout& now, const Layout& from, const Layout& was, const Ids& areas) {
+    if (arrangement(now, areas) == arrangement(from, areas)) return whole_as(now, from, was, areas);
+    Layout out = now;
+    for (const std::string& id : areas) {
+        const Card* const card = card_in(from, id);
+        const Area* const then = area_in(from, id);
+        const Area* const there = area_in(out, id);
+        if (card) {
+            Card made = *card;
+            if (const Card* const held = card_in(out, id); held && held->editor == card->editor && held->of == card->of) made.state = held->state;
+            if (const auto removed = taken_out(out, id); !removed) return std::unexpected(removed.error());
+            const auto at = static_cast<std::ptrdiff_t>(std::min(static_cast<std::size_t>(card - from.canvas.cards.data()), out.canvas.cards.size()));
+            out.canvas.cards.insert(out.canvas.cards.begin() + at, std::move(made));
+            continue;
+        }
+        if (!then) {
+            give_back(out, from, id);
+            if (const auto removed = taken_out(out, id); !removed) return std::unexpected(removed.error());
+            continue;
+        }
+        // Where it stands as it stood, it stays; else it is taken out and stood again.
+        Layout here = out, before = from;
+        const auto beside = [&](Layout& layout) {
+            const auto found = arrange::find(layout, id);
+            if (!found) return std::string("-");
+            if (!found->parent) return std::format("{}:{}", found->window->id, shape(*found->node, areas));
+            return std::format("{}{}:{}", found->parent->row ? 'r' : 'c', shape(*found->parent, areas), shape(*found->node, areas));
+        };
+        if (there && beside(here) == beside(before)) {
+            *find_area(out, id) = put_back(*then, there);
+            continue;
+        }
+        Area made = put_back(*then, there);
+        give_back(out, from, id);
+        if (const auto removed = taken_out(out, id); !removed) return std::unexpected(removed.error());
+        stand(out, from, std::move(made), areas);
+    }
+    // The shares the change gave, where the split is still the one it was.
+    const std::function<void(const LayoutNode&)> resize = [&](const LayoutNode& split) {
+        if (split.kind != LayoutNode::Kind::split) return;
+        const Ids leaves = ids_under(split);
+        LayoutNode* same = nullptr;
+        for (Window& window : out.windows)
+            if (!same) same = lowest(window.root, leaves);
+        if (same && same->kind == LayoutNode::Kind::split && same->row == split.row && std::ranges::equal(same->children, split.children, {}, ids_under, ids_under))
+            shares_back(*same, split, was);
+        for (const LayoutNode& child : split.children) resize(child);
+    };
+    for (const Window& window : from.windows) resize(window.root);
+    if (out.home != "canvas" && !area_in(out, out.home)) out.home = from.home != "canvas" && area_in(out, from.home) ? from.home : "canvas";
+    return out;
+}
+
+}  // namespace
+
 // ── the workbench ──
 
 namespace {
@@ -443,24 +727,47 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
     const auto cannot = [&](std::string text) { answer.fail(openas::error_code::failed, text); };
     const auto missing = [&](std::string text) { answer.fail(openas::error_code::not_found, text, openas::exit_code::failed, std::format("[{}]", lookup_ways)); };
     const auto wrong = [&](std::string text) { answer.fail(openas::error_code::invalid_argument, text); };
-    // A change of the layout: answered with what it made and the request that puts the layout before back.
-    const auto laid = [&](std::string members) {
-        // An area over its whole window is one the window holds.
+    // An area over its whole window is one the window holds.
+    const auto held = [&] {
         for (Window& window : impl.layout.windows) {
             arrange::Standing there;
             if (!window.maximized.empty() && !arrange::standing(window.root, window.maximized, there)) window.maximized.clear();
         }
-        const std::string undo = std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before);
-        answer.changed("layout", {}, "set");
+    };
+    // A change of the layout's structure — areas opened, closed, split, moved, docked, sized, what one is — is in the book
+    // of changes by the areas it is of (none named: the whole), so that one's areas do not stand in the way of another's.
+    // It is answered with what it made and the request that takes it back: those areas put as they were, the others left.
+    const auto laid = [&](std::string members, std::vector<std::string> areas, std::string_view kind) {
+        held();
+        std::string named;
+        for (const std::string& id : areas) {
+            named += std::format("{}{}", named.empty() ? "" : ",", json_text(id));
+            answer.changed(std::format("areas/{}", id), {}, kind);
+        }
+        if (areas.empty()) answer.changed("areas", {}, kind);
+        const std::string some = areas.empty() ? std::string() : std::format(R"(,"was":{},"areas":[{}])", strip(write_layout(impl.layout)), named);
+        const std::string undo = std::format(R"({{"op":"workbench.layout.set","layout":{}{}}})", before, some);
         answer.undo(undo);
         answer.data(std::format("{{{}{}\"undo\":{}}}", members, members.empty() ? "" : ",", undo));
         answer.result();
         impl.changed(operation);
     };
-    // An area placed, or brought to the front, is seen: one that is over the whole of its window gives way.
-    const auto placed_area = [&](const std::string& id) {
+    // How an area is looked at — its state, the tab in front, one over its window, where the canvas looks — is no change
+    // of the design: in no book of changes and in nobody's undo (the record of work has the request). It is answered
+    // with the request that takes it back all the same.
+    const auto looked = [&](std::string members, const std::string& undo) {
+        held();
+        answer.data(std::format("{{{}{}\"undo\":{}}}", members, members.empty() ? "" : ",", undo));
+        answer.result();
+        impl.changed(operation);
+    };
+    // An area placed is seen: one that is over the whole of its window gives way.
+    const auto seen = [&](const std::string& id) {
         if (const auto found = arrange::find(impl.layout, id); found && found->window->maximized != id) found->window->maximized.clear();
-        return laid(std::format("\"area\":{}", json_text(id)));
+    };
+    const auto placed_area = [&](const std::string& id, std::string_view kind) {
+        seen(id);
+        return laid(std::format("\"area\":{}", json_text(id)), {id}, kind);
     };
     const auto known_editor = [&](std::string_view editor) -> bool {
         if (std::ranges::contains(impl.editor_ids(), editor)) return true;
@@ -478,12 +785,26 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         auto read = read_layout(given.dump(), "layout");
         if (!read) return wrong(to_text(read.error()));
         if (const auto problems = check_editors(*read, impl.editor_ids()); !problems.empty()) return wrong(to_text(problems));
-        impl.layout = std::move(*read);
-        return laid("");
+        std::vector<std::string> areas;
+        for (const auto& id : request["areas"].items()) areas.emplace_back(id.text().value_or(""));
+        if (areas.empty()) {
+            impl.layout = std::move(*read);
+            return laid("", {}, "set");
+        }
+        Layout was = impl.layout;
+        if (const auto left = request["was"]) {
+            auto as_left = read_layout(left.dump(), "was");
+            if (!as_left) return wrong(to_text(as_left.error()));
+            was = std::move(*as_left);
+        }
+        auto made = restored(impl.layout, *read, was, {areas.begin(), areas.end()});
+        if (!made) return cannot(made.error());
+        impl.layout = std::move(*made);
+        return laid("", std::move(areas), "set");
     }
     if (operation == "workbench.layout.reset") {
         impl.layout = impl.project;
-        return laid("");
+        return laid("", {}, "set");
     }
     if (operation == "workbench.editors") {
         std::string out = "{\"editors\":[";
@@ -522,7 +843,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
-        return placed_area(id);
+        return placed_area(id, operation == "workbench.area.open" ? "insert" : "move");
     }
     // A window of its own for an area (WB1), and back: the area keeps its id, editor, what it shows and its state, so
     // what names it — a selection, a claim, an agent's request — names it in either place.
@@ -541,7 +862,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             return cannot(std::format("a window `{}` is here already: name another (`window`)", name));
         const std::string title = request["title"].text().value_or(taken->of.empty() ? taken->editor : std::format("{} · {}", taken->editor, taken->of));
         impl.layout.windows.push_back({.id = name, .title = title, .root = arrange::area_node(std::move(*taken))});
-        return laid(std::format("\"area\":{},\"window\":{}", json_text(id), json_text(name)));
+        return laid(std::format("\"area\":{},\"window\":{}", json_text(id), json_text(name)), {id}, "move");
     }
     if (operation == "workbench.area.dock") {
         const std::string id = request["area"].text().value_or("");
@@ -568,66 +889,70 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
-        return placed_area(id);
+        return placed_area(id, "move");
     }
     if (operation == "workbench.area.resize") {
         const std::string id = request["area"].text().value_or("");
         const auto share = request["share"].number();
         if (!share || !(*share > 0 && *share < 1)) return wrong("`share` is more than 0 and less than 1: of the room the two sides have together");
-        const auto given = arrange::resize(impl.layout, id, request["beside"].text().value_or(""), *share);
+        const std::string beside = request["beside"].text().value_or("");
+        const auto given = arrange::resize(impl.layout, id, beside, *share);
         if (!given) return given.error().contains("no area") ? missing(given.error()) : cannot(given.error());
-        return laid(std::format("\"area\":{},\"share\":{}", json_text(id), *given));
+        std::vector<std::string> areas{id};
+        if (!beside.empty()) areas.push_back(beside);
+        return laid(std::format("\"area\":{},\"share\":{}", json_text(id), *given), std::move(areas), "set");
     }
     if (operation == "workbench.area.maximize") {
         const std::string id = request["area"].text().value_or("");
         const auto found = arrange::find(impl.layout, id);
         if (!found) return missing(std::format("no area `{}` is here (ask workbench.layout.get)", id));
-        const bool on = request["on"].boolean().value_or(found->window->maximized != id);
+        const std::string over = found->window->maximized;
+        const bool on = request["on"].boolean().value_or(over != id);
+        const std::string back = std::format(R"({{"op":"workbench.area.maximize","area":{},"on":{}}})", json_text(over.empty() ? id : over), !over.empty());
         if (on) found->window->maximized = id;
         else found->window->maximized.clear();
         if (on && found->tab) found->node->active = *found->tab;  // a tab of a group: the one in front
-        return laid(std::format("\"area\":{},\"maximized\":{}", json_text(id), on));
+        return looked(std::format("\"area\":{},\"maximized\":{}", json_text(id), on), back);
     }
     if (operation == "workbench.area.close") {
         const std::string id = request["area"].text().value_or("");
         auto taken = arrange::take(impl.layout, id);
         if (!taken) return taken.error().contains("last area") ? wrong(taken.error()) : missing(taken.error());
-        return laid(std::format("\"closed\":{}", json_text(id)));
+        return laid(std::format("\"closed\":{}", json_text(id)), {id}, "remove");
     }
     if (operation == "workbench.area.show") {
         const std::string id = request["area"].text().value_or("");
-        bool shown = false;
-        const std::function<void(LayoutNode&)> visit = [&](LayoutNode& node) {
-            if (node.kind == LayoutNode::Kind::tabs)
-                for (std::size_t tab = 0; tab < node.children.size(); ++tab)
-                    if (node.children[tab].area.id == id) node.active = tab, shown = true;
-            for (LayoutNode& child : node.children) visit(child);
-        };
-        for (Window& window : impl.layout.windows) visit(window.root);
-        if (!shown) {
-            if (find_area(impl.layout, id)) return placed_area(id);  // no tab of a group: it is in front
-            return missing(std::format("no area `{}` is here", id));
-        }
-        return placed_area(id);
+        const auto found = arrange::find(impl.layout, id);
+        if (!found) return missing(std::format("no area `{}` is here", id));
+        // Taken back: what was over the window over it again, else the tab that was in front.
+        std::string front = found->tab ? found->node->children[found->node->active].area.id : id;
+        std::string back = std::format(R"({{"op":"workbench.area.show","area":{}}})", json_text(front));
+        if (const std::string& over = found->window->maximized; !over.empty() && over != id)
+            back = std::format(R"({{"op":"workbench.area.maximize","area":{},"on":true}})", json_text(over));
+        if (found->tab) found->node->active = *found->tab;
+        seen(id);
+        return looked(std::format("\"area\":{}", json_text(id)), back);
     }
     if (operation == "workbench.area.switch" || operation == "workbench.area.state") {
         const std::string id = request["area"].text().value_or("");
         Area* area = find_area(impl.layout, id);
         if (!area) return missing(std::format("no area `{}` is here", id));
-        if (operation == "workbench.area.switch") {
-            const std::string editor = request["editor"].text().value_or("");
-            if (!known_editor(editor)) return;
-            area->editor = editor;
-            area->state.clear();
-            // Another thing shown is in the subject said with it; none said, in the first that has it. An editor that
-            // follows the choice takes over no place from the one before it.
-            if (const auto of = request["of"].text()) area->of = *of, area->subject.clear();
-            else if (std::ranges::any_of(impl.editors(), [&](const EditorType& type) { return type.id == editor && type.follows; })) area->of.clear(), area->subject.clear();
-            if (const auto subject = request["subject"].text()) area->subject = *subject;
-        } else {
-            area->state = request["state"].dump();
+        if (operation == "workbench.area.state") {
+            const std::string back = std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", json_text(id), area->state.empty() ? std::string("{}") : area->state);
+            const std::string state = request["state"].dump();
+            area->state = state == "{}" ? std::string() : state;  // nothing kept
+            return looked(std::format("\"area\":{}", json_text(id)), back);
         }
-        return laid(std::format("\"area\":{}", json_text(id)));
+        const std::string editor = request["editor"].text().value_or("");
+        if (!known_editor(editor)) return;
+        area->editor = editor;
+        area->state.clear();
+        // Another thing shown is in the subject said with it; none said, in the first that has it. An editor that
+        // follows the choice takes over no place from the one before it.
+        if (const auto of = request["of"].text()) area->of = *of, area->subject.clear();
+        else if (std::ranges::any_of(impl.editors(), [&](const EditorType& type) { return type.id == editor && type.follows; })) area->of.clear(), area->subject.clear();
+        if (const auto subject = request["subject"].text()) area->subject = *subject;
+        return laid(std::format("\"area\":{}", json_text(id)), {id}, "set");
     }
     if (operation == "workbench.canvas.place") {
         const std::string editor = request["editor"].text().value_or("");
@@ -641,7 +966,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (!(card.w > 0 && card.h > 0)) return wrong("a card's width and height are more than 0");
         const std::string id = card.id;
         impl.layout.canvas.cards.push_back(std::move(card));
-        return laid(std::format("\"card\":{}", json_text(id)));
+        return laid(std::format("\"card\":{}", json_text(id)), {id}, "insert");
     }
     if (operation == "workbench.canvas.move" || operation == "workbench.canvas.remove" || operation == "workbench.canvas.expand") {
         const std::string id = request["card"].text().value_or("");
@@ -654,11 +979,11 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             card->w = request["w"].number().value_or(card->w);
             card->h = request["h"].number().value_or(card->h);
             if (!(card->w > 0 && card->h > 0)) return wrong("a card's width and height are more than 0");
-            return laid(std::format("\"card\":{}", json_text(id)));
+            return laid(std::format("\"card\":{}", json_text(id)), {id}, "move");
         }
         if (operation == "workbench.canvas.remove") {
             cards.erase(card);
-            return laid(std::format("\"removed\":{}", json_text(id)));
+            return laid(std::format("\"removed\":{}", json_text(id)), {id}, "remove");
         }
         // Expanded: the same editor and its state, placed in the window as an area.
         const auto side = arrange::parse_side(request["side"].text().value_or("right"));
@@ -672,7 +997,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
-        return placed_area(id);
+        return placed_area(id, "move");
     }
     if (operation == "workbench.canvas.collapse") {
         const std::string id = request["area"].text().value_or("");
@@ -683,7 +1008,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         card.x = request["x"].number().value_or(0);
         card.y = request["y"].number().value_or(0);
         impl.layout.canvas.cards.push_back(std::move(card));
-        return laid(std::format("\"card\":{}", json_text(id)));
+        return laid(std::format("\"card\":{}", json_text(id)), {id}, "move");
     }
     if (operation == "workbench.canvas.view") {
         Canvas& canvas = impl.layout.canvas;
@@ -693,11 +1018,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         canvas.x = request["x"].number().value_or(canvas.x);
         canvas.y = request["y"].number().value_or(canvas.y);
         canvas.zoom = zoom;
-        answer.changed("canvas", "view", "set");
-        answer.undo(undo);
-        answer.data(std::format(R"({{"x":{},"y":{},"zoom":{},"undo":{}}})", canvas.x, canvas.y, canvas.zoom, undo));
-        answer.result();
-        return impl.changed(operation);
+        return looked(std::format(R"("x":{},"y":{},"zoom":{})", canvas.x, canvas.y, canvas.zoom), undo);
     }
     // The book of facts (the plan 2026-12-21's CO3): verified as its chain says, a copy checked against a head kept.
     if (operation == "workbench.facts.verify" || operation == "workbench.facts.export") {
@@ -985,12 +1306,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             return wrong("`zoom` is above 0");
         }
         const std::string undo = std::format(R"({{"op":"workbench.view.set","area":{},"x":{},"y":{},"zoom":{}}})", json_text(was.area), was.x, was.y, was.zoom);
-        answer.changed(std::format("views/{}", participant), {}, "set");
-        answer.undo(undo);
-        answer.data(std::format(R"({{"participant":{},"area":{},"x":{},"y":{},"zoom":{},"undo":{}}})", json_text(participant), json_text(view.area), view.x, view.y,
-                                view.zoom, undo));
-        answer.result();
-        return impl.changed(operation);
+        return looked(std::format(R"("participant":{},"area":{},"x":{},"y":{},"zoom":{})", json_text(participant), json_text(view.area), view.x, view.y, view.zoom), undo);
     }
     if (operation == "workbench.plugin.list") {
         std::string out = "{\"plugins\":[";

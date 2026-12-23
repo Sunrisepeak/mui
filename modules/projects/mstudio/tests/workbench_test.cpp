@@ -141,6 +141,94 @@ static UTest cases{"mstudio.workbench", [] {
         }
     };
 
+    "how an area is looked at is no change of the design: a moment, a tab brought forward, an area over its window, the canvas's view are in no book and no undo"_test = [] {
+        Desk bench;
+        std::vector<std::string> recorded;
+        const auto acts = bench.workbench->governance().acts;
+        const auto heard = acts->on_act([&](const agent::Act& act) {
+            if (act.kind != agent::ActKind::look) recorded.push_back(act.operation);
+        });
+        agent::SubjectSession session({bench.workbench.get()}, {.actor = {openas::Kind::person, "ana", {}}, .presence = bench.workbench->governance().presence, .acts = acts});
+        const auto ask = [&](std::string_view line) {
+            std::string said;
+            session.request(line, [&](std::string_view record) { said += record; });
+            return said;
+        };
+        expect(ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"more"})").contains(R"("exitCode":0)"));
+        const std::array<std::string_view, 5> looks{R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})",
+                                                     R"({"op":"workbench.area.state","area":"outline","state":{"expanded":["sky"]}})",
+                                                     R"({"op":"workbench.area.show","area":"source"})",
+                                                     R"({"op":"workbench.area.maximize","area":"preview"})",
+                                                     R"({"op":"workbench.canvas.view","zoom":2})"};
+        for (const std::string_view look : looks) {
+            const std::string said = ask(look);
+            expect(said.contains(R"("exitCode":0)") && said.contains(R"("undo":)")) << look << " → " << said;
+        }
+        for (const std::string_view operation : {"workbench.area.state", "workbench.area.show", "workbench.area.maximize", "workbench.canvas.view"})
+            expect(std::ranges::contains(recorded, operation)) << operation << ": the record of work has it";
+        const std::string changes = ask(R"({"op":"changes","since":0})");
+        expect(changes.contains("areas/more") && !changes.contains("areas/outline") && !changes.contains("areas/source") && !changes.contains("canvas")) << changes;
+        // What is taken back is the last change of the layout's structure, the looks as they are.
+        const std::string undone = ask(R"({"op":"undo"})");
+        expect(undone.contains(R"("exitCode":0)")) << undone;
+        mstudio::Layout now = bench.workbench->layout();
+        expect(!mstudio::find_area(now, "more")) << bench.layout();
+        expect(mstudio::find_area(now, "preview")->state == R"({"time":0.5})" && now.canvas.zoom == 2) << bench.layout();
+    };
+
+    "two participants' areas do not block one another: each takes back its own areas, the others left as they are"_test = [] {
+        Desk bench;
+        const auto changes = std::make_shared<agent::Changes>();
+        const auto session_of = [&](openas::Actor actor) {
+            return std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{bench.workbench.get()},
+                                                           agent::SessionOptions{.actor = actor, .changes = changes, .presence = bench.workbench->governance().presence});
+        };
+        const auto ana = session_of({openas::Kind::person, "ana", {}}), helper = session_of({openas::Kind::agent, "helper", {}});
+        const auto ask = [&](const std::unique_ptr<agent::SubjectSession>& session, std::string_view line) {
+            std::string said;
+            session->request(line, [&](std::string_view record) { said += record; });
+            return said;
+        };
+        const auto done = [&](const std::unique_ptr<agent::SubjectSession>& session, std::string_view line) {
+            const std::string said = ask(session, line);
+            expect(said.contains(R"("exitCode":0)")) << line << " → " << said;
+        };
+        const auto has = [&](std::string_view id) {
+            mstudio::Layout now = bench.workbench->layout();
+            return mstudio::find_area(now, id) != nullptr;
+        };
+        const std::string begun = bench.layout();
+        // Opened by each, apart: each takes back its own.
+        done(ana, R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"mine"})");
+        done(helper, R"({"op":"workbench.area.open","editor":"properties","beside":"outline","side":"right","id":"theirs"})");
+        done(ana, R"({"op":"undo"})");
+        expect(!has("mine") && has("theirs")) << bench.layout();
+        done(helper, R"({"op":"undo"})");
+        expect(bench.layout() == begun) << bench.layout();
+        // One closed by a person is back where it was; what another opened meanwhile stays.
+        done(ana, R"({"op":"workbench.area.close","area":"outline"})");
+        done(helper, R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"bottom","id":"theirs"})");
+        done(ana, R"({"op":"undo"})");
+        expect(has("outline") && has("theirs")) << bench.layout();
+        const auto& root = bench.workbench->layout().windows[0].root;
+        expect(root.children.size() >= 2 && root.children[0].area.id == "outline") << "at the left, as it was: " << bench.layout();
+        done(helper, R"({"op":"undo"})");
+        expect(bench.layout() == begun) << bench.layout();
+        // A divider moved and another's area switched: the divider goes back, the switch stays.
+        done(ana, R"({"op":"workbench.area.resize","area":"outline","share":0.4})");
+        done(helper, R"({"op":"workbench.area.switch","area":"preview","editor":"timeline"})");
+        done(ana, R"({"op":"undo"})");
+        mstudio::Layout now = bench.workbench->layout();
+        expect(mstudio::find_area(now, "preview")->editor == "timeline" && now.windows[0].root.sizes == mstudio::read_layout(begun, "begun")->windows[0].root.sizes) << bench.layout();
+        done(helper, R"({"op":"undo"})");
+        expect(bench.layout() == begun) << bench.layout();
+        // The same area changed by another since: said, not written over.
+        done(ana, R"({"op":"workbench.area.switch","area":"preview","editor":"timeline"})");
+        done(helper, R"({"op":"workbench.area.switch","area":"preview","editor":"operations"})");
+        const std::string refused = ask(ana, R"({"op":"undo"})");
+        expect(refused.contains("changed since by agent:helper")) << refused;
+    };
+
     "areas: a tab group made and unmade, a split in a split of the same direction, the last area kept"_test = [] {
         Desk bench;
         expect(bench.ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"outline","side":"tab"})").done);

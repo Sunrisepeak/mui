@@ -26,6 +26,7 @@ namespace mstudio::editors {
     Reply ask_as(const openas::Actor& by, std::string_view request);
     Reply look(std::string_view request);
     omui::Signal<std::uint64_t> answered = omui::signal<std::uint64_t>(0);
+    template <class Kept> [[nodiscard]] std::shared_ptr<Kept> kept(const Area& area);
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects() const;

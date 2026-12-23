@@ -72,18 +72,24 @@ std::vector<Use> uses(Studio& studio) {
     return out;
 }
 
+// What the assets are searched for: kept while its area is.
+struct Wanted {
+    omui::Signal<std::string> query = omui::signal<std::string>("");
+};
+
 }  // namespace
 
 omui::Element assets(Studio& studio, const Area& area) {
     const std::string base = "assets." + id_of(area.id);
-    auto wanted = std::make_shared<omui::Signal<std::string>>(omui::signal<std::string>(""));
+    const omui::Signal<std::string> wanted = studio.kept<Wanted>(area)->query;
     return omui::column(
         {.id = base, .padding = omui::Edges(8), .gap = 8, .grow = 1, .label = words("assets.label")},
         {omui::text_box({.id = base + ".search", .label = spoken("assets.search"), .placeholder = spoken("assets.placeholder"),
-                         .on_changed = [wanted](std::string text) { wanted->set(std::move(text)); }}),
+                         .text = wanted,
+                         .on_changed = [wanted](std::string text) { wanted.set(std::move(text)); }}),
          omui::scroll({.id = base + ".list", .grow = 1}, {omui::column({.gap = 6}, {omui::dynamic([&studio, base, wanted] {
              (void)studio.domains.get();
-             const std::string query = wanted->get();
+             const std::string query = wanted.get();
              std::vector<omui::Element> out;
              const auto listed = answer_of(studio.ask(R"({"op":"asset.list"})"));
              if (!listed) {

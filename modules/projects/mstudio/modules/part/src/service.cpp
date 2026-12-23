@@ -767,7 +767,7 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     };
     if (words.size() == 3 && words[1] == "parameters") {
         if (std::erase_if(next.parameters, [&](const shape::Parameter& each) { return each.name == words[2]; }) == 0) return absent(answer, std::format("there is no `{}`", at));
-    } else if (words.size() >= 3 && words[1] == "steps") {
+    } else if ((words.size() == 3 || words.size() == 4) && words[1] == "steps") {
         const std::uint32_t step = number(words[2]);
         if (step < 1 || step > next.steps.size()) return absent(answer, std::format("there is no `{}`", at));
         if (words.size() == 3) {

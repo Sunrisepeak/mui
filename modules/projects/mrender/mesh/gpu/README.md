@@ -59,6 +59,7 @@ What lies beyond the view's far plane is cut at each pixel, not by the device's 
 ## Not yet
 
 - **Several targets a pass**: who and the velocity are one drawing of the scene where the device has two colour targets a pass (`record_velocity_and_who`; the two passes where it has one — the same bytes either way, CTS `mesh.velocity-who`); the ids and the surface are still a pass each; normals and the triangle of a pixel are not drawn.
+- **Soft shadows of a lamp with a size** (`scene::Light::radius`): the maps are cast from the lamp's middle, so here a ball's shadow is as hard as a point's (`Stats::lamps_sized` counts the lamps so taken); the reference's rays soften it.
 - **Shadows' cost**: a map is drawn again each frame whether or not anything moved (what a light's view cannot hold is left out, cluster by cluster).
 - **The near cut** is the device's own near plane still; the far cut is every pixel's own (below).
 - **The device's own filtering at a slant**: a pixel's strip is still up to eight places taken by the shader, each one read of the texture's levels; the device's own filter along a strip is not in `mlibs.rhi`.

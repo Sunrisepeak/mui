@@ -79,7 +79,7 @@ struct Host::Impl {
     std::string text_of(JSValueConst value) const {
         std::size_t size = 0;
         const char* characters = JS_ToCStringLen(context, &size, value);
-        if (!characters) return {};
+        if (!characters) return {};  // (no room for it, or its own `toString` throws)
         std::string out(characters, size);
         JS_FreeCString(context, characters);
         return out;
@@ -123,6 +123,8 @@ struct Host::Impl {
         ScriptError out;
         out.out_of_time = timed_out;
         out.message = timed_out ? std::string("it ran out of its time (a loop that does not end?)") : text_of(value);
+        // An error whose text cannot be made has no room to be made in.
+        if (out.message.empty() && !JS_IsString(value)) out.message = "it ran out of its memory";
         JSValue stack = JS_GetPropertyStr(context, value, "stack");
         if (!timed_out && JS_IsString(stack)) out.stack = text_of(stack);
         JS_FreeValue(context, stack);

@@ -45,4 +45,7 @@ struct Options {
 // -sJSPI): what wait() and read() need in a page.
 [[nodiscard]] bool can_wait();
 
+// Whether the page's device was lost: nothing more is drawn on the device, and another has to be made.
+[[nodiscard]] bool lost();
+
 }  // namespace mrender::rhi::webgpu

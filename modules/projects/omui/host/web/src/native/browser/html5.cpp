@@ -17,6 +17,7 @@ import :platform;
 extern "C" {
 void omui_web_present(const char* selector, const std::uint8_t* pixels, int width, int height);
 void omui_web_backing(const char* selector, int width, int height);
+int  omui_web_renew_canvas(const char* selector);
 void omui_web_canvas(const char* selector, float* out);
 int  omui_web_hidden();
 int  omui_web_page();
@@ -299,6 +300,20 @@ void sample_gamepads(std::vector<InputEvent>& out) {
     }
 }
 
+// What the program hears of the canvas itself.
+void bind_canvas(const char* c) {
+    emscripten_set_mousedown_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
+    emscripten_set_mouseup_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
+    emscripten_set_mousemove_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
+    emscripten_set_mouseenter_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
+    emscripten_set_mouseleave_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
+    emscripten_set_wheel_callback_on_thread(c, nullptr, true, on_wheel, calling_thread);
+    emscripten_set_touchstart_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
+    emscripten_set_touchend_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
+    emscripten_set_touchmove_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
+    emscripten_set_touchcancel_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
+}
+
 }  // namespace
 
 bool exists() { return omui_web_page() != 0; }
@@ -312,16 +327,7 @@ bool open(std::string_view canvas, std::string_view title) {
     omui_web_open(c, &on_page);
     emscripten_set_keydown_callback_on_thread(window_target, nullptr, true, on_key, calling_thread);
     emscripten_set_keyup_callback_on_thread(window_target, nullptr, true, on_key, calling_thread);
-    emscripten_set_mousedown_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
-    emscripten_set_mouseup_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
-    emscripten_set_mousemove_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
-    emscripten_set_mouseenter_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
-    emscripten_set_mouseleave_callback_on_thread(c, nullptr, true, on_mouse, calling_thread);
-    emscripten_set_wheel_callback_on_thread(c, nullptr, true, on_wheel, calling_thread);
-    emscripten_set_touchstart_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
-    emscripten_set_touchend_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
-    emscripten_set_touchmove_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
-    emscripten_set_touchcancel_callback_on_thread(c, nullptr, true, on_touch, calling_thread);
+    bind_canvas(c);
     // The document layer lies over the canvas, box on box, and lets the pointer through — but for its links, which
     // take it (a link is a link to the browser: its address shown, a new tab, its menu). What the pointer does on
     // a link is the canvas's all the same: the same places, since the layer is where the canvas is.
@@ -397,6 +403,12 @@ std::vector<std::string> storage_keys(std::string_view prefix) {
     if (list && list->list())
         for (const Value& k : *list->list()) out.emplace_back(k.as_string());
     return out;
+}
+
+bool renew_canvas(std::string_view sel) {
+    if (omui_web_renew_canvas(std::string(sel).c_str()) == 0) return false;
+    bind_canvas(selector.c_str());
+    return true;
 }
 
 void backing(std::string_view sel, int width, int height) { omui_web_backing(std::string(sel).c_str(), width, height); }

@@ -48,7 +48,11 @@ export class FakeGl {
     const indexed = new Proxy({}, { get: (target, key) => (...args) => { record(key, args); } });
     const special = {
       getError: () => gl.errors.shift() ?? 0,
-      getExtension: (name) => (extensions.includes(name) ? (name === 'OES_draw_buffers_indexed' ? indexed : {}) : null),
+      getExtension: (name) => {
+        if (!extensions.includes(name)) return null;
+        if (name === 'OES_draw_buffers_indexed') return indexed;
+        return name === 'WEBGL_lose_context' ? { loseContext: () => record('loseContext', []) } : {};
+      },
       getParameter: (p) => params[NAMES.get(p)],
       getShaderParameter: () => compiles,
       getShaderInfoLog: () => 'ERROR: 0:3: syntax error',

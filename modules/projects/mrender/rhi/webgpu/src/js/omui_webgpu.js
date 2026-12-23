@@ -75,6 +75,13 @@ addToLibrary({
       }
       addRunDependency('omui-webgpu');
       var done = function () { removeRunDependency('omui-webgpu'); };
+      G.acquire().then(done, done);
+    },
+
+    // An adapter and a device asked of the page: told in G.device, or why there is none in G.why.
+    asking: null,
+    acquire: function () {
+      var G = omuiGpu;
       var options = (typeof Module !== 'undefined' && Module['omuiWebGpu']) || {};
       // The program's WGSL, where its page's packer carried the texts apart (Module.omuiApart): fetched as the program
       // loads when this device is the one to draw — the host's choice (omui.host.web) made from the same facts: the
@@ -83,7 +90,7 @@ addToLibrary({
       var apart = typeof Module !== 'undefined' && Module['omuiApart'];
       var asked = '';
       try { asked = new URLSearchParams(location.search).get('renderer') || ''; } catch (e) {}
-      Promise.resolve().then(function () {
+      return Promise.resolve().then(function () {
         return navigator.gpu.requestAdapter({ powerPreference: options.powerPreference });
       }).then(function (adapter) {
         if (!adapter) {
@@ -104,6 +111,7 @@ addToLibrary({
         });
         var limits = { maxTextureDimension2D: adapter.limits.maxTextureDimension2D };
         return adapter.requestDevice({ requiredFeatures: features, requiredLimits: limits }).then(function (device) {
+          G.forgetDevice();
           G.adapter = adapter;
           G.device = device;
           var described = G.described(adapter);
@@ -123,7 +131,16 @@ addToLibrary({
         });
       }).catch(function (e) {
         G.why = 'WebGPU: ' + (e && e.message || e);
-      }).then(done, done);
+      });
+    },
+
+    // What was made of the device before goes with it.
+    forgetDevice: function () {
+      var G = omuiGpu;
+      G.modules = new Map();
+      G.buffers = []; G.textures = []; G.samplers = []; G.pipelines = []; G.computes = []; G.errors = [];
+      G.staging = null; G.stagingSize = 0; G.uniforms = null; G.uniformsSize = 0; G.readback = null; G.readbackSize = 0;
+      G.canvas = null; G.lost = '';
     },
 
     // An adapter's name, and whether it is software (the host's `automatic` counts one as no GPU).
@@ -602,6 +619,11 @@ addToLibrary({
   omui_webgpu_device__deps: ['$omuiGpu'],
   omui_webgpu_device: function (out) {
     var G = omuiGpu;
+    if (G.lost) {  // the next is asked for, and given when it is there
+      G.why = 'the device was lost (' + G.lost + '): another is being asked for';
+      if (!G.asking) G.asking = G.acquire().then(function () { G.asking = null; });
+      return 0;
+    }
     if (!G.device) return 0;
     HEAPU32[out >> 2] = G.info.software ? 1 : 0;
     HEAPU32[(out >> 2) + 1] = G.info.maxTexture;

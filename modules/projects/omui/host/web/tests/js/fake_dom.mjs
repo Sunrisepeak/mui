@@ -74,6 +74,20 @@ export class Element extends Target {
   removeAttribute(k) { this.attributes.delete(k); }
   get id() { return this.getAttribute('id') || ''; }
   get firstChild() { return this.childNodes[0] || null; }
+  // A shallow copy, as the library asks for one: the tag, the attributes, the style, the box.
+  cloneNode() {
+    const fresh = this.ownerDocument.createElement(this.tagName.toLowerCase());
+    for (const [k, v] of this.attributes) fresh.setAttribute(k, v);
+    Object.assign(fresh.style, this.style);
+    fresh.box = { ...this.box };
+    return fresh;
+  }
+  replaceWith(node) {
+    const parent = this.parentNode;
+    if (!parent) return;
+    parent.insertBefore(node, this);
+    parent.removeChild(this);
+  }
   get children() { return this.childNodes.filter((c) => c.nodeType === 1); }
   get firstElementChild() { return this.children[0] || null; }
   get nextElementSibling() {

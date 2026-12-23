@@ -182,4 +182,6 @@ bool available() { return page::device().has_value(); }
 
 bool can_wait() { return page::suspends(); }
 
+bool lost() { return page::lost(); }
+
 }  // namespace mrender::rhi::webgpu

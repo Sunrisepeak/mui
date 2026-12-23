@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { Event, Storage, Window } from './fake_dom.mjs';
+import { FakeGl } from '../../../../../mrender/rhi/webgl/tests/js/fake_gl.mjs';
 
 const root = fileURLToPath(new URL('../../../../../../../', import.meta.url));
 
@@ -135,4 +136,71 @@ test('the browser host end to end, in a page', { skip: !program && 'page_test.js
   const waited = window.omui.wait({ q: { name: 'Pressed 2' } }, { timeout: 1 });
   await tick();
   assert.equal((await waited).exitCode, 0);
+});
+
+test('a page whose frames a GPU draws: a capture shows them, and a lost context gives way to a canvas of its own', { skip: !program && 'page_test.js is not built (omui-devtools check web builds it)' }, async () => {
+  const window = new Window();
+  const document = window.document;
+  // Every canvas gives a WebGL2 context of its own, of a GPU's (a software one is no GPU to the host).
+  const contexts = new Map();
+  const create = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const made = create(tag);
+    if (tag === 'canvas') {
+      made.getContext = (kind) => {
+        if (kind !== 'webgl2') return null;
+        if (!contexts.has(made)) contexts.set(made, new FakeGl({ renderer: 'NVIDIA GeForce RTX 4080', extensions: ['EXT_color_buffer_float', 'WEBGL_lose_context'] }));
+        return contexts.get(made);
+      };
+    }
+    return made;
+  };
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('id', 'canvas');
+  canvas.box = { left: 20, top: 30, width: 320, height: 200 };
+  document.body.appendChild(canvas);
+  const frames = [];
+  const define = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  define('window', window);
+  define('document', document);
+  define('navigator', { languages: ['en'], getGamepads: () => [], clipboard: { writeText: () => Promise.resolve() } });
+  define('localStorage', new Storage());
+  define('requestAnimationFrame', (f) => frames.push(f));
+  define('ImageData', class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
+  const require = createRequire(import.meta.url);
+  delete require.cache[program];  // the program loaded anew, on this page
+  require(program);
+
+  const settle = () => new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 2000 && !(window.omui && frames.length > 0); ++i) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(window.omui && frames.length > 0, 'the program opened the page and handed it the loop');
+  let now = 0;
+  const tick = async (n = 1) => {
+    for (let i = 0; i < n; ++i) {
+      now += 1000 / 60;
+      for (const f of frames.splice(0)) f(now);
+      await settle();
+    }
+  };
+  const captured = async () => {
+    const shot = window.omui.capture();
+    await tick(2);
+    return shot;
+  };
+
+  await tick(2);
+  const first = contexts.get(canvas);
+  assert.ok(first && first.calls('blitFramebuffer').length > 0, 'a frame presented on WebGL2');
+  const shown = await captured();
+  assert.equal(shown.exitCode, 0, JSON.stringify(shown.errors));
+
+  document.dispatch(canvas, new Event('webglcontextlost'));
+  await tick(3);
+  const fresh = document.getElementById('canvas');
+  assert.notEqual(fresh, canvas, 'a canvas of its own');
+  const second = contexts.get(fresh);
+  assert.ok(second && second.calls('blitFramebuffer').length > 0, 'a device made again, and a frame on it');
+  assert.ok(fresh.listeners.some((l) => l.type === 'mousedown'), 'the program hears the new canvas');
+  const again = await captured();
+  assert.equal(again.exitCode, 0, JSON.stringify(again.errors));
 });

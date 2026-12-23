@@ -41,4 +41,7 @@ struct Options {
 // WebGL2 — the caller falls back to the CPU renderer).
 [[nodiscard]] Result<std::unique_ptr<Device>> create(const Options& options = {});
 
+// Whether the page's context was lost: nothing more is drawn on the device, and another has to be made.
+[[nodiscard]] bool lost();
+
 }  // namespace mrender::rhi::webgl

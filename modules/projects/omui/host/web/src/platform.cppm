@@ -75,6 +75,9 @@ bool storage_remove(std::string_view key);
 [[nodiscard]] std::vector<std::string> storage_keys(std::string_view prefix);
 
 void present(std::string_view selector, const mrender::raster::Surface& frame);
+// The canvas taken by a new one in its place, the program's listeners on it: what a context's loss leaves. False: there is
+// no canvas.
+bool renew_canvas(std::string_view selector);
 // The canvas's backing store the frame's size (a GPU presents into it).
 void backing(std::string_view selector, int width, int height);
 [[nodiscard]] bool hidden();

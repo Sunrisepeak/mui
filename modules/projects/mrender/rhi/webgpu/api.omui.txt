@@ -8,4 +8,5 @@ namespace mrender::rhi::webgpu {
   [[nodiscard]] Result<std::unique_ptr<Device>> create(const Options& options = {…});
   [[nodiscard]] bool available();
   [[nodiscard]] bool can_wait();
+  [[nodiscard]] bool lost();
 }

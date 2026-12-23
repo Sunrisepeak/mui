@@ -15,7 +15,7 @@ export module showcase.quay.sound;
 import std;
 export import showcase.quay.sim;
 export import meng.audio.space;
-export import :quay_sound;  // the sounds' data (sounds/quay.sound.xdef.ts, embedded)
+export import :quay_sound;  // the sounds' data (sounds/quay.ts, embedded)
 
 export namespace quay {
 

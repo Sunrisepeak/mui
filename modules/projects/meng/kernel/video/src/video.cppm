@@ -15,13 +15,23 @@
 //   :encode       sources, outputs, encoders, the built-ins and the driver
 //   :card         the A/V sync and colour card: bars, a ramp, a sweep, the
 //                 frame number and timecode, a flash and a beep each second
-//   :description  `*.video.xdef.ts`: a video as data (its JSON), read with every
+//   :description  a film as data (what `film({…})` gives), read with every
 //                 problem at its line and column, written back as itself;
 //                 its sound track rendered
 export module meng.video;
 
+import std;
 export import :timing;
 export import :picture;
 export import :encode;
 export import :card;
 export import :description;
+
+export namespace meng::video {
+
+// The module "meng/video" as scripts import it (typescript/video.js), for a program that evaluates one where no workspace
+// offers it (D-426).
+[[nodiscard]] std::string_view typescript() noexcept;
+[[nodiscard]] std::string_view typescript_types() noexcept;  // its declarations, for a type checker and an editor
+
+}  // namespace meng::video

@@ -97,13 +97,14 @@ export default defineContract({
 
     "data only: each problem at its JSON pointer"_test = [] {
         const auto dir = scratch("data-only");
-        const std::array<std::pair<std::string_view, std::string_view>, 6> refused{{
+        const std::array<std::pair<std::string_view, std::string_view>, 7> refused{{
             {"export default defineContract({ a: { b: Symbol(\"s\") } });", "/a/b: a symbol is not data"},
             {"export default defineContract({ list: [1, undefined] });", "/list/1: undefined is not data"},
             {"export default defineContract({ x: 0 / 0 });", "/x: NaN is not a number data holds"},
             {"const loop: any = {}; loop.self = loop; export default defineContract({ loop });", "/loop/self: the value holds itself"},
             {"export default defineContract({ when: new Map() });", "/when: a Map is not plain data"},
             {"export default { a: 1 };", "the default export is not a define…() result"},
+            {"export const first = defineContract({}), last = 3;", "its default export holds no content: what it does export is first"},
         }};
         for (const auto& [body, says] : refused) {
             const auto problem = problem_of(dir, std::format("import {{ defineContract }} from \"test/define\";\n{}\n", body));

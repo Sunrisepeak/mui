@@ -1,6 +1,6 @@
 // meng.video.tool — films without a GUI as an agent's subject, `video`: its catalog's operations
 // (video.ops.xdef.ts) — render, still, check, probe, timing. The `video` command is this subject behind the tool
-// kernel's entries (meng.agent:host): `video render card.video.xdef.ts --out card.webm`, `video mcp`.
+// kernel's entries (meng.agent:host): `video render src/film.ts --out film.webm`, `video mcp`.
 //
 // Frames come from the sync card or PNG files (meng.video's own sources). A description whose frames are a
 // view's (`frames: { view: … }`, or a view document given directly) needs a view source, which a composition adds
@@ -9,6 +9,7 @@
 export module meng.video.tool;
 
 import std;
+import mlibs.ts;
 export import meng.agent;
 export import meng.video;
 export import :catalog;
@@ -30,14 +31,12 @@ struct AnimationSource {
     std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description, const std::filesystem::path& base)> frames;
 };
 
-// A data file's JSON (a `*.xdef.ts` module evaluated, any other file as it is), or why not. Its kinds are owned
-// above this package (`video`, `timeline`: omui.lang.ts), so a composition gives the evaluator that knows them.
-using DataSource = std::function<std::expected<std::string, std::string>(const std::filesystem::path& file)>;
-
 struct Sources {
     ViewSource view;  // none: a view's frames are refused
     AnimationSource animation = {};  // none: an animation's are
-    DataSource data;  // none: a data module is evaluated with its workspace's kinds (mlibs.xdef), refused outside one
+    // What a film's modules may import by name beside "meng/video" and "meng/audio", where no workspace offers it
+    // (hanim's "hanim"): a composition's.
+    std::vector<mlibs::ts::NamedModule> modules = {};
 };
 
 // One operation by its last name (render, still, check, probe, timing): records out (one JSON object a line), what

@@ -99,7 +99,7 @@ either).`,
       clips: [
         {
           name: "score",
-          source: "music/promo.music.xdef.ts",
+          source: "music/promo.ts",
           at: "0f",
           length: "15s",
           in: "19s",

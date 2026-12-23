@@ -59,6 +59,7 @@ omui.lang = { path = "../../modules/projects/omui/lang" }
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }
+mlibs.build = { path = "../../modules/base/build", host-module = true }  # its sounds and music: modules, carried as what they give
 openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts are generated against
 
 [test]

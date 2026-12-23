@@ -1,4 +1,4 @@
-// Reading and writing video descriptions: the JSON a `*.video.xdef.ts`
+// Reading and writing video descriptions: the JSON a film made in code
 // evaluates to (D-139), every problem at its JSON pointer and its line and
 // column.
 module meng.video;
@@ -106,7 +106,7 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         return std::unexpected(std::vector<Problem>{{p.file, static_cast<int>(p.line), static_cast<int>(p.column), p.message, p.hint, p.at}});
     }
     Reader r{*doc, {}};
-    constexpr std::string_view shape = "{ \"$format\": \"video@1\", \"video\": { width, height, fps, seconds, from: { card: \"sync\" }, audio: { … } } }, as defineVideo({ … }) evaluates";
+    constexpr std::string_view shape = "{ \"$format\": \"video@1\", \"video\": { width, height, fps, seconds, from: { card: \"sync\" }, audio: { … } } }, as film({ … }) evaluates";
     // A reader's first check (D-209): the snapshot names its format.
     if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "video", 1)) {
         r.error(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
@@ -190,8 +190,8 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         d.audio = true;
         r.only(a, audio_keys, "`audio`");
         if (auto rate = r.whole(a["rate"], "`rate`", 8000, 192000)) d.rate = static_cast<std::int32_t>(*rate);
-        if (auto m = r.source(a["music"], "`music`", "music: \"theme.music.xdef.ts\"")) d.music = *m;
-        if (auto s = r.source(a["sounds"], "`sounds`", "sounds: \"ui.sound.xdef.ts\"")) d.sounds = *s;
+        if (auto m = r.source(a["music"], "`music`", "music: \"src/theme.ts\"")) d.music = *m;
+        if (auto s = r.source(a["sounds"], "`sounds`", "sounds: \"src/sounds.ts\"")) d.sounds = *s;
         if (auto t = r.text(a["timeline"], "`timeline`", "timeline: \"main.show.timeline.xdef.json\"")) d.timeline = *t;
         if (!d.timeline.empty() && (!d.music.empty() || a["cues"])) r.error(a["timeline"], "a sound is a timeline's or its own music and cues, not both");
         if (const Node b = a["beeps"]) {

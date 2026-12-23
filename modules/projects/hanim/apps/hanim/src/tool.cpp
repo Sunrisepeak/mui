@@ -513,11 +513,11 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     const auto fps = request["fps"].integer().value_or(request["webp"].integer().value_or(formats.empty() ? 0 : 30));
     if (request["frames"] && (frames < 1 || frames > static_cast<std::int64_t>(most_frames))) return wrong(answer, std::format("`frames` takes 1 … {}", most_frames));
     if ((request["fps"] || request["webp"]) && (fps < 1 || fps > 120)) return wrong(answer, "frames a second (`fps`, `webp`) are 1 … 120");
-    const auto text = file.ends_with(".ts") ? Studio::text_of(*where) : read_file(*where);
-    if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error())}});
-    auto document = read(*text, extensions());
+    const auto written = Studio::written(os::fs::utf8(*where));
+    if (!written) return failed(answer, {{"", std::format("cannot read {}: {}", file, written.error())}});
+    auto document = read(written->text, extensions());
     if (!document) return failed(answer, document.error());
-    document->directory = where->parent_path();
+    document->directory = written->directory;
     auto opened = Studio::open(*document);
     if (!opened) return failed(answer, opened.error());
 
@@ -527,7 +527,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
         // timing and its own JSON — the numbers to change.
         if (times->size() != 1) return wrong(answer, "document.at takes one moment: --at T");
         const double moment = times->front();
-        const Json whole = Json::parse(*text, nullptr, false);
+        const Json whole = Json::parse(written->text, nullptr, false);
         Json steps = Json::array();
         for (const auto& governing : opened->at(hanim::seconds(moment), request["object"].text().value_or(""))) {
             Json one{{"where", governing.where}, {"start", round3(governing.start)}, {"end", round3(governing.end)}, {"progress", round3(governing.progress)}, {"objects", governing.objects}};
@@ -548,9 +548,9 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
         }
         return answer.data(Json{{"ok", true}, {"plan", plan(*opened)}, {"samples", std::move(samples)}, {"operations", operations_of(*opened)}}.dump());
     }
-    if (operation == "document.vary") return vary(answer, file, *text, *document, request, *times, static_cast<int>(frames));
+    if (operation == "document.vary") return vary(answer, file, written->text, *document, request, *times, static_cast<int>(frames));
     if (operation == "document.render") return render(answer, file, *opened, *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats);
-    if (operation == "document.export") return export_lottie(answer, file, *opened, *document, request, text->size());
+    if (operation == "document.export") return export_lottie(answer, file, *opened, *document, request, written->text.size());
 }
 
 }  // namespace hanim::studio

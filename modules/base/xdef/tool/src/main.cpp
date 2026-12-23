@@ -40,16 +40,20 @@ int snapshot(const mcpplibs::cmdline::ParsedArgs& args) {
     const auto file = mcpplibs::os::fs::from_utf8(args.positional(0));
     const auto registry = registry_for(args, file);
     if (!registry) return 2;
-    auto text = mlibs::xdef::snapshot(file, *registry);
+    std::expected<std::string, std::string> text;
+    if (mlibs::xdef::parse_name(mcpplibs::os::fs::utf8(file.filename())))
+        text = mlibs::xdef::snapshot(file, *registry).transform_error([](const mlibs::ts::TsFailure& failure) { return failure.text(); });
+    else
+        text = mlibs::xdef::content(args.positional(0)).transform([](const mlibs::xdef::Content& content) { return content.text(); });
     if (!text) {
-        std::println(std::cerr, "xdef snapshot: {}", text.error().text());
+        std::println(std::cerr, "xdef snapshot: {}", text.error());
         return 1;
     }
     if (!args.is_flag_set("write")) {
         std::print("{}", *text);
         return 0;
     }
-    auto out = file;
+    auto out = mlibs::ts::address_of(args.positional(0)).file;
     out.replace_extension(".json");
     std::ofstream(out, std::ios::binary) << *text;
     std::println("wrote {}", mcpplibs::os::fs::utf8(out));
@@ -122,19 +126,29 @@ int embed(const mcpplibs::cmdline::ParsedArgs& args) {
     if (!asked_fully(args, "embed")) return 2;
     const auto file = mcpplibs::os::fs::from_utf8(args.positional(0));
     const std::string name = mcpplibs::os::fs::utf8(file.filename());
-    if (name.ends_with(".xdef.ts")) {
+    const bool evaluated = args.is_flag_set("evaluated");
+    if (name.ends_with(".xdef.ts") && !evaluated) {
         // A data module is carried as what it evaluates to, with its owner's kinds: its owner's build plugin does it.
         std::println(std::cerr, "xdef embed: {} is a data module: embed its snapshot (xdef snapshot --write, then the .json), or let its owner's build plugin carry it", name);
         return 2;
     }
-    const auto text = mcpplibs::os::fs::read(file);
-    if (!text) {
+    std::string text;
+    if (evaluated) {
+        auto content = mlibs::xdef::content(args.positional(0));
+        if (!content) {
+            std::println(std::cerr, "xdef embed: {}", content.error());
+            return 1;
+        }
+        text = content->text();
+    } else if (auto read = mcpplibs::os::fs::read(file)) {
+        text = std::move(*read);
+    } else {
         std::println(std::cerr, "xdef embed: cannot read {}", mcpplibs::os::fs::utf8(file));
         return 1;
     }
     const std::string part(args.value("name").value_or(""));
     const auto out = mcpplibs::os::fs::from_utf8(args.value("out").value_or(".")) / mcpplibs::os::fs::from_utf8(part + ".cppm");
-    return put(out, mlibs::xdef::emit_embed(*text, name, args.value("module").value_or(""), namespace_for(args), part), args.is_flag_set("check"));
+    return put(out, mlibs::xdef::emit_embed(text, name, args.value("module").value_or(""), namespace_for(args), part), args.is_flag_set("check"));
 }
 
 int embed_index(const mcpplibs::cmdline::ParsedArgs& args) {
@@ -162,8 +176,8 @@ int main(int argc, char** argv) {
                          .description("Declared data's reference evaluator and checker (D-209)")
                          .subcommand(App("kinds").description("the kinds the workspace's owners register: kind@major, owner, define module").option(root))
                          .subcommand(App("snapshot")
-                                         .description("a data module's snapshot in its canonical form")
-                                         .arg(Arg("file").required().help("<name>.<kind>.xdef.ts"))
+                                         .description("what a module gives, in its canonical form: a data module's, or an export of content made in code")
+                                         .arg(Arg("file").required().help("<name>.<kind>.xdef.ts, or src/film.ts, src/film.ts#teaser"))
                                          .option(Option("write").help("write it beside the module (.json for .ts)"))
                                          .option(root))
                          .subcommand(App("migrate")
@@ -174,11 +188,12 @@ int main(int argc, char** argv) {
                                          .option(root))
                          .subcommand(App("embed")
                                          .description("a data file a program carries: its text as a module partition (a build plugin's step, D-73)")
-                                         .arg(Arg("file").required().help("the file (a data module is its owner's to carry)"))
+                                         .arg(Arg("file").required().help("the file (a data module is its owner's to carry), or with --evaluated a module, `sounds.ts` or `sounds.ts#menu`"))
                                          .option(Option("module").takes_value().value_name("M").help("the package's module"))
                                          .option(Option("name").takes_value().value_name("P").help("the partition's and the constant's name"))
                                          .option(Option("namespace").takes_value().value_name("NS").help("the constant's namespace (default: the module's)"))
                                          .option(Option("out").takes_value().value_name("DIR").help("where <name>.cppm goes"))
+                                         .option(Option("evaluated").help("a module: what it exports by default, as its snapshot"))
                                          .option(Option("check").help("only say whether the unit there is current")))
                          .subcommand(App("embed-index")
                                          .description("the files embedded under one tag as one table, a partition re-exporting theirs")

@@ -22,7 +22,7 @@ constexpr std::string_view promo = R"({"$format": "timeline@1", "timeline": {
       {"name": "fight", "source": "showcase/fighting", "at": "3s", "length": "120f", "in": "10s", "speed": 0.5}
     ]},
     {"name": "music", "kind": "audio", "clips": [
-      {"name": "theme", "source": "menu.music.xdef.ts", "at": "0s", "length": "5s", "level": 0.8}
+      {"name": "theme", "source": "menu.ts", "at": "0s", "length": "5s", "level": 0.8}
     ]}
   ]
 }})";

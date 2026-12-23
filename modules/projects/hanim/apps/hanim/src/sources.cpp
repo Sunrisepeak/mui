@@ -7,7 +7,7 @@ import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.ts;
-import hanim.timeline;
+import mlibs.xdef.tool;
 
 namespace hanim::studio {
 
@@ -429,18 +429,13 @@ std::string DocumentSources::state() {
     return std::format("{:016x}", hash.value());
 }
 
-std::expected<std::string, std::string> Studio::text_of(const std::filesystem::path& file) {
-    if (file.filename().generic_u8string().ends_with(u8".xdef.ts")) {
-        std::vector<mlibs::ts::DefinedKind> kinds;
-        for (const auto kind : hanim::timeline::define_kinds) kinds.push_back({kind, 1});
-        auto data = mlibs::ts::evaluate(file, {.modules = {{"hanim/define", mlibs::ts::define_module(kinds)}}});
-        if (!data) return std::unexpected(data.error().text());
-        if (data->kind != "animation") return std::unexpected(std::format("it defines a {}, not an animation (defineAnimation from \"hanim/define\")", data->kind));
-        return data->snapshot();
-    }
-    auto text = mcpplibs::os::fs::read(file);
-    if (!text) return std::unexpected(text.error().message());
-    return std::move(*text);
+std::expected<Studio::Written, std::string> Studio::written(std::string_view address) {
+    const std::array built_in{mlibs::ts::NamedModule{"hanim", std::string(document::typescript())}};
+    auto content = mlibs::xdef::content(address, built_in);
+    if (!content) return std::unexpected(content.error());
+    if (const std::string& kind = content->data.kind; !kind.empty() && kind != "animation")
+        return std::unexpected(std::format("{} is a {}, not an animation (`animation({{…}})` of \"hanim\")", address, kind));
+    return Written{content->text(), content->base};
 }
 
 }  // namespace hanim::studio

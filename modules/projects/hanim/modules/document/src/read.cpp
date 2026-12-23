@@ -103,6 +103,11 @@ public:
     // A text split into letters or words: its pieces' objects, and where each stands from the text's origin.
     std::map<std::string, std::vector<std::pair<std::string, Vec2>>> groups;
     std::vector<std::pair<std::string, std::string>> goals;  // where a character names a node, and which
+    std::optional<WorldReader> world_reading;                // the host's, made on the first that needs it
+    WorldReader* worlds() {
+        if (!world_reading && extensions.reads_world) world_reading = extensions.reads_world(extensions);
+        return world_reading ? &*world_reading : nullptr;
+    }
 
     void problem(std::string where, std::string text) { problems.push_back({std::move(where), std::move(text)}); }
 
@@ -183,18 +188,14 @@ public:
 
     // A camera's step, or a node's step to points: read by the host that films.
     void filmed(const Json& value, const std::string& where, std::string_view name, StepSpec& step) {
-        if (!extensions.moves) {
-            problem(where, std::format("`{}` is a host's with a 3D scene (hanim.studio)", name));
-            return;
-        }
         auto words = std::make_shared<MoveWords>();
         std::vector<std::pair<std::string, std::string>> named;
-        std::ranges::move(extensions.moves(name, value.dump(), where, *words, step, named), std::back_inserter(problems));
+        move_words(name, value, where, *words, step, named);
         for (const auto& [place, node] : named)
             if (!nodes.contains(node)) problem(place, std::format("no node `{}` in the world", node));
         step.moves = std::move(words);
     }
-    // ── the words of a camera (`read_moves`) ──
+    // ── the words of what moves: a camera, a node held or sent to a point ──
     WorldPoint world_point(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
         WorldPoint out{.where = where};
         if (!value.is_object()) {
@@ -674,14 +675,10 @@ public:
         keys(value, where, {"camera", "light", "ambient", "shadows", "reflections", "nodes"});
         WorldSpec result;
         if (value.contains("camera")) {
-            if (!extensions.moves) {
-                problem(where + "/camera", "a camera is a host's with a 3D scene (hanim.studio)");
-            } else {
-                auto words = std::make_shared<MoveWords>();
-                StepSpec none;
-                std::ranges::move(extensions.moves("camera", value["camera"].dump(), where + "/camera", *words, none, goals), std::back_inserter(problems));
-                result.camera = std::move(words);
-            }
+            auto words = std::make_shared<MoveWords>();
+            StepSpec none;
+            move_words("camera", value["camera"], where + "/camera", *words, none, goals);
+            result.camera = std::move(words);
         }
         if (value.contains("light") && value["light"].is_object()) {
             const auto& light = value["light"];
@@ -722,13 +719,7 @@ public:
             if (node.contains("mesh")) made.mesh = mesh(node["mesh"], at + "/mesh");
             else problem(at, "a node has a mesh");
             if (node.contains("character")) {
-                if (extensions.character) {
-                    auto read = extensions.character(node["character"].dump(), at + "/character");
-                    made.character = std::move(read.character);
-                    std::ranges::move(read.problems, std::back_inserter(problems)), std::ranges::move(read.nodes, std::back_inserter(goals));
-                } else {
-                    problem(at + "/character", "characters are played by a host with a 3D scene (hanim.studio): here a node stands as its file has it, without `character`");
-                }
+                made.character = character(node["character"], at + "/character");
                 if (made.mesh.kind != MeshKind::gltf) problem(at + "/character", "a character is a glTF file's: {\"mesh\": {\"gltf\": \"fox.glb\"}}");
             }
             if (node.contains("color")) made.color = color(node["color"], at + "/color").value_or(made.color);
@@ -747,13 +738,10 @@ public:
             if (made.character && !made.character->goes.empty()) walkers.insert(made.id);
             if (node.contains("metallic")) made.metallic = number(node["metallic"], at + "/metallic", 0, 1).value_or(0);
             if (node.contains("at") && node["at"].is_object()) {
-                if (!extensions.moves) problem(at + "/at", "a node held at another is a host's with a 3D scene (hanim.studio)");
-                else {
-                    MoveWords words;
-                    StepSpec none;
-                    std::ranges::move(extensions.moves("at", node["at"].dump(), at + "/at", words, none, goals), std::back_inserter(problems));
-                    if (!words.keys.empty()) made.held = std::move(words.keys.front().at);
-                }
+                MoveWords words;
+                StepSpec none;
+                move_words("at", node["at"], at + "/at", words, none, goals);
+                if (!words.keys.empty()) made.held = std::move(words.keys.front().at);
             } else if (node.contains("at")) {
                 made.at = triple(node["at"], at + "/at", -1e5, 1e5).value_or(Vec3{});
             }
@@ -1242,6 +1230,135 @@ public:
         return pair(value, where, 1e-4, 1e4);
     }
 
+    // A step's `duration`, `ease` and `spring`.
+    void timed(const Json& value, const std::string& where, StepSpec& result) {
+        if (value.contains("duration"))
+            if (auto d = number(value["duration"], where + "/duration", 0, 3600)) result.duration = seconds(*d);
+        if (value.contains("ease")) {
+            if (!value["ease"].is_string()) problem(where + "/ease", "an ease: \"out_cubic\", \"cubic-bezier(.2, 0, 0, 1)\", \"spring(170, 26, 1)\" …");
+            else if (!(result.ease = parse_ease(value["ease"].get<std::string>())))
+                problem(where + "/ease", std::format("`{}` is not an ease (linear, in_out_cubic, out_back, cubic-bezier(…), steps(…), spring(…) …)",
+                                                     value["ease"].get<std::string>()));
+        }
+        if (value.contains("spring")) {
+            const auto& spring = value["spring"];
+            if (!spring.is_object()) {
+                problem(where + "/spring", "a spring: {\"stiffness\": 170, \"damping\": 26, \"mass\": 1}");
+            } else {
+                keys(spring, where + "/spring", {"stiffness", "damping", "mass"});
+                SpringParams params;
+                if (spring.contains("stiffness")) params.stiffness = number(spring["stiffness"], where + "/spring/stiffness", 1, 1e5).value_or(170);
+                if (spring.contains("damping")) params.damping = number(spring["damping"], where + "/spring/damping", 0.01, 1e4).value_or(26);
+                if (spring.contains("mass")) params.mass = number(spring["mass"], where + "/spring/mass", 0.01, 1e3).value_or(1);
+                result.spring = params;
+            }
+            if (result.duration || result.ease) problem(where + "/spring", "a spring takes as long as it settles: no duration or ease with it");
+        }
+    }
+
+    // A step of the world's: what it does to a node, a cloud or the camera, read against the world read before it.
+    void world_step(const Json& value, const std::string& where, StepSpec& result) {
+        const std::string name{step_name(result.kind)};
+        const auto timing = [&] { timed(value, where, result); };
+        switch (result.kind) {
+        case StepKind::place_to:
+        case StepKind::turn_to:
+        case StepKind::scale3_to:
+        case StepKind::color3_to:
+        case StepKind::turn_through:
+        case StepKind::place_through: {
+            const bool through = result.kind == StepKind::turn_through, way = result.kind == StepKind::place_through;
+            if (!way)
+                keys(value, where, through ? std::initializer_list<std::string_view>{"do", "node", "keys", "duration"}
+                                           : std::initializer_list<std::string_view>{"do", "node", "to", "duration", "ease", "spring"});
+            if (!value.contains("node")) problem(where, std::format("`{}` names its node", name));
+            else if (auto id = text(value["node"], where + "/node")) {
+                result.node = *id;
+                if (!nodes.contains(*id)) problem(where + "/node", std::format("no node `{}` in the world", *id));
+                if (walkers.contains(*id) && result.kind != StepKind::color3_to)
+                    problem(where + "/node", std::format("`{}` goes by its character's `goes`: say where there, not with `{}`", *id, name));
+            }
+            if (way) {
+                filmed(value, where, name, result);
+                break;
+            }
+            if (through) {
+                if (!value.contains("keys") || !value["keys"].is_array() || value["keys"].size() < 2) {
+                    problem(where, "`turn_through` has two keys or more: [[x, y, z, w], {\"axis\": …, \"degrees\": …}, …]");
+                } else {
+                    for (std::size_t index = 0; index < value["keys"].size(); ++index)
+                        if (auto key = rotation(value["keys"][index], std::format("{}/keys/{}", where, index))) result.turns.push_back(*key);
+                }
+                if (value.contains("duration"))
+                    if (auto d = number(value["duration"], where + "/duration", 0, 3600)) result.duration = seconds(*d);
+                break;
+            }
+            if (!value.contains("to")) {
+                problem(where, std::format("`{}` says to what", name));
+            } else if (result.kind == StepKind::place_to && value["to"].is_object()) {
+                filmed(value, where, name, result);
+                if (result.moves && !result.moves->keys.empty()) result.point = result.moves->keys.front().at->plus;  // (the studio's course replaces it)
+            } else if (result.kind == StepKind::place_to) {
+                result.point = triple(value["to"], where + "/to", -1e5, 1e5).value_or(Vec3{});
+            } else if (result.kind == StepKind::turn_to) {
+                result.turn = rotation(value["to"], where + "/to").value_or(Rotation{});
+            } else if (result.kind == StepKind::scale3_to) {
+                result.point = scale3(value["to"], where + "/to").value_or(Vec3{1, 1, 1});
+            } else {
+                result.color = color(value["to"], where + "/to");
+            }
+            timing();
+            break;
+        }
+        case StepKind::camera_to:
+        case StepKind::camera_orbit:
+        case StepKind::camera_dolly:
+        case StepKind::camera_through:
+        case StepKind::camera_hand:
+        case StepKind::focus_to:
+            filmed(value, where, name, result);
+            timing();
+            break;
+        case StepKind::flow_to:
+            keys(value, where, {"do", "node", "form", "swirl", "sweep", "duration", "ease"});
+            if (!value.contains("node") || !value.contains("form")) {
+                problem(where, "`flow_to` names a cloud's `node` and the `form` its points flow to");
+            } else {
+                result.node = text(value["node"], where + "/node").value_or("");
+                if (!result.node.empty() && !clouds.contains(result.node)) problem(where + "/node", std::format("no cloud `{}` in the world", result.node));
+                result.form = form(value["form"], where + "/form");
+                if (result.form.kind == FormSpec::Kind::character && !characters.contains(result.form.data)) problem(where + "/form", std::format("no node `{}` with a character in the world", result.form.data));
+            }
+            if (value.contains("swirl")) result.swirl = number(value["swirl"], where + "/swirl", -100, 100).value_or(0);
+            if (value.contains("sweep")) result.sweep = number(value["sweep"], where + "/sweep", 0, 0.95).value_or(0.4);
+            timing();
+            break;
+        case StepKind::burst:
+            keys(value, where, {"do", "node", "from", "speed", "gravity", "color", "duration"});
+            if (!value.contains("node") || !value.contains("from")) {
+                problem(where, "`burst` names a cloud's `node` and where it is thrown out `from`: another node, or [x, y, z]");
+            } else {
+                result.node = text(value["node"], where + "/node").value_or("");
+                if (!result.node.empty() && !clouds.contains(result.node)) problem(where + "/node", std::format("no cloud `{}` in the world", result.node));
+                if (value["from"].is_string()) {
+                    result.with = value["from"].get<std::string>();
+                    if (!nodes.contains(result.with)) problem(where + "/from", std::format("no node `{}` in the world", result.with));
+                } else {
+                    result.point = triple(value["from"], where + "/from", -1e5, 1e5).value_or(Vec3{});
+                }
+            }
+            if (value.contains("speed")) {
+                const auto speed = value["speed"].is_number() ? std::optional<Vec2>(Vec2{number(value["speed"], where + "/speed", 0, 1e4).value_or(2.5), 0}) : pair(value["speed"], where + "/speed", 0, 1e4);
+                if (speed) result.speed = speed->x, result.spread = value["speed"].is_number() ? 0.6 * speed->x : speed->y;
+            }
+            if (value.contains("gravity")) result.gravity = number(value["gravity"], where + "/gravity", -1e4, 1e4).value_or(2);
+            if (value.contains("color")) result.color = color(value["color"], where + "/color");
+            timing();
+            break;
+        default: break;
+        }
+    }
+
     StepSpec step(const Json& value, const std::string& where, const std::set<std::string>& objects, int depth) {
         StepSpec result;
         result.where = where;
@@ -1330,30 +1447,7 @@ public:
             else if (groups.contains(id)) problem(std::format("{}/{}", where, key), std::format("`{}` is a text split into letters: many objects", id));
             return id;
         };
-        const auto timing = [&] {
-            if (value.contains("duration"))
-                if (auto d = number(value["duration"], where + "/duration", 0, 3600)) result.duration = seconds(*d);
-            if (value.contains("ease")) {
-                if (!value["ease"].is_string()) problem(where + "/ease", "an ease: \"out_cubic\", \"cubic-bezier(.2, 0, 0, 1)\", \"spring(170, 26, 1)\" …");
-                else if (!(result.ease = parse_ease(value["ease"].get<std::string>())))
-                    problem(where + "/ease", std::format("`{}` is not an ease (linear, in_out_cubic, out_back, cubic-bezier(…), steps(…), spring(…) …)",
-                                                         value["ease"].get<std::string>()));
-            }
-            if (value.contains("spring")) {
-                const auto& spring = value["spring"];
-                if (!spring.is_object()) {
-                    problem(where + "/spring", "a spring: {\"stiffness\": 170, \"damping\": 26, \"mass\": 1}");
-                } else {
-                    keys(spring, where + "/spring", {"stiffness", "damping", "mass"});
-                    SpringParams params;
-                    if (spring.contains("stiffness")) params.stiffness = number(spring["stiffness"], where + "/spring/stiffness", 1, 1e5).value_or(170);
-                    if (spring.contains("damping")) params.damping = number(spring["damping"], where + "/spring/damping", 0.01, 1e4).value_or(26);
-                    if (spring.contains("mass")) params.mass = number(spring["mass"], where + "/spring/mass", 0.01, 1e3).value_or(1);
-                    result.spring = params;
-                }
-                if (result.duration || result.ease) problem(where + "/spring", "a spring takes as long as it settles: no duration or ease with it");
-            }
-        };
+        const auto timing = [&] { timed(value, where, result); };
         switch (result.kind) {
         case StepKind::sequence:
         case StepKind::parallel:
@@ -1470,94 +1564,17 @@ public:
         case StepKind::scale3_to:
         case StepKind::color3_to:
         case StepKind::turn_through:
-        case StepKind::place_through: {
-            const bool through = result.kind == StepKind::turn_through, way = result.kind == StepKind::place_through;
-            if (!way)
-                keys(value, where, through ? std::initializer_list<std::string_view>{"do", "node", "keys", "duration"}
-                                           : std::initializer_list<std::string_view>{"do", "node", "to", "duration", "ease", "spring"});
-            if (!value.contains("node")) problem(where, std::format("`{}` names its node", name));
-            else if (auto id = text(value["node"], where + "/node")) {
-                result.node = *id;
-                if (!nodes.contains(*id)) problem(where + "/node", std::format("no node `{}` in the world", *id));
-                if (walkers.contains(*id) && result.kind != StepKind::color3_to)
-                    problem(where + "/node", std::format("`{}` goes by its character's `goes`: say where there, not with `{}`", *id, name));
-            }
-            if (way) {
-                filmed(value, where, name, result);
-                break;
-            }
-            if (through) {
-                if (!value.contains("keys") || !value["keys"].is_array() || value["keys"].size() < 2) {
-                    problem(where, "`turn_through` has two keys or more: [[x, y, z, w], {\"axis\": …, \"degrees\": …}, …]");
-                } else {
-                    for (std::size_t index = 0; index < value["keys"].size(); ++index)
-                        if (auto key = rotation(value["keys"][index], std::format("{}/keys/{}", where, index))) result.turns.push_back(*key);
-                }
-                if (value.contains("duration"))
-                    if (auto d = number(value["duration"], where + "/duration", 0, 3600)) result.duration = seconds(*d);
-                break;
-            }
-            if (!value.contains("to")) {
-                problem(where, std::format("`{}` says to what", name));
-            } else if (result.kind == StepKind::place_to && value["to"].is_object()) {
-                filmed(value, where, name, result);
-                if (result.moves && !result.moves->keys.empty()) result.point = result.moves->keys.front().at->plus;  // (the studio's course replaces it)
-            } else if (result.kind == StepKind::place_to) {
-                result.point = triple(value["to"], where + "/to", -1e5, 1e5).value_or(Vec3{});
-            } else if (result.kind == StepKind::turn_to) {
-                result.turn = rotation(value["to"], where + "/to").value_or(Rotation{});
-            } else if (result.kind == StepKind::scale3_to) {
-                result.point = scale3(value["to"], where + "/to").value_or(Vec3{1, 1, 1});
-            } else {
-                result.color = color(value["to"], where + "/to");
-            }
-            timing();
-            break;
-        }
+        case StepKind::place_through:
         case StepKind::camera_to:
         case StepKind::camera_orbit:
         case StepKind::camera_dolly:
         case StepKind::camera_through:
         case StepKind::camera_hand:
         case StepKind::focus_to:
-            filmed(value, where, name, result);
-            timing();
-            break;
         case StepKind::flow_to:
-            keys(value, where, {"do", "node", "form", "swirl", "sweep", "duration", "ease"});
-            if (!value.contains("node") || !value.contains("form")) {
-                problem(where, "`flow_to` names a cloud's `node` and the `form` its points flow to");
-            } else {
-                result.node = text(value["node"], where + "/node").value_or("");
-                if (!result.node.empty() && !clouds.contains(result.node)) problem(where + "/node", std::format("no cloud `{}` in the world", result.node));
-                result.form = form(value["form"], where + "/form");
-                if (result.form.kind == FormSpec::Kind::character && !characters.contains(result.form.data)) problem(where + "/form", std::format("no node `{}` with a character in the world", result.form.data));
-            }
-            if (value.contains("swirl")) result.swirl = number(value["swirl"], where + "/swirl", -100, 100).value_or(0);
-            if (value.contains("sweep")) result.sweep = number(value["sweep"], where + "/sweep", 0, 0.95).value_or(0.4);
-            timing();
-            break;
         case StepKind::burst:
-            keys(value, where, {"do", "node", "from", "speed", "gravity", "color", "duration"});
-            if (!value.contains("node") || !value.contains("from")) {
-                problem(where, "`burst` names a cloud's `node` and where it is thrown out `from`: another node, or [x, y, z]");
-            } else {
-                result.node = text(value["node"], where + "/node").value_or("");
-                if (!result.node.empty() && !clouds.contains(result.node)) problem(where + "/node", std::format("no cloud `{}` in the world", result.node));
-                if (value["from"].is_string()) {
-                    result.with = value["from"].get<std::string>();
-                    if (!nodes.contains(result.with)) problem(where + "/from", std::format("no node `{}` in the world", result.with));
-                } else {
-                    result.point = triple(value["from"], where + "/from", -1e5, 1e5).value_or(Vec3{});
-                }
-            }
-            if (value.contains("speed")) {
-                const auto speed = value["speed"].is_number() ? std::optional<Vec2>(Vec2{number(value["speed"], where + "/speed", 0, 1e4).value_or(2.5), 0}) : pair(value["speed"], where + "/speed", 0, 1e4);
-                if (speed) result.speed = speed->x, result.spread = value["speed"].is_number() ? 0.6 * speed->x : speed->y;
-            }
-            if (value.contains("gravity")) result.gravity = number(value["gravity"], where + "/gravity", -1e4, 1e4).value_or(2);
-            if (value.contains("color")) result.color = color(value["color"], where + "/color");
-            timing();
+            if (auto* world = worlds()) world->step(value.dump(), where, result, problems);
+            else problem(where, std::format("`{}` is a step of a world: a host's with a 3D scene (hanim.studio)", name));
             break;
         case StepKind::view_to:
             keys(value, where, {"do", "at", "zoom", "degrees", "duration", "ease"});
@@ -1643,20 +1660,23 @@ std::string to_text(const Problems& problems) {
     return out;
 }
 
-CharacterReading read_character(std::string_view json, const std::string& where) {
-    static const Extensions none;
-    Reader reader{none};
-    CharacterReading out{.character = reader.character(Json::parse(json, nullptr, false), where)};
-    out.problems = std::move(reader.problems), out.nodes = std::move(reader.goals);
-    return out;
-}
-
-Problems read_moves(std::string_view kind, std::string_view json, const std::string& where, MoveWords& words, StepSpec& step,
-                     std::vector<std::pair<std::string, std::string>>& nodes) {
-    static const Extensions none;
-    Reader reader{none};
-    reader.move_words(kind, Json::parse(json, nullptr, false), where, words, step, nodes);
-    return std::move(reader.problems);
+WorldReader world_reader(const Extensions& host) {
+    const auto reader = std::make_shared<Reader>(Reader{host});
+    const auto hand_over = [](Reader& from, Problems& problems) {
+        std::ranges::move(from.problems, std::back_inserter(problems));
+        from.problems.clear();
+    };
+    return {.world =
+                [reader, hand_over](std::string_view json, const std::string& where, Problems& problems) {
+                    auto out = reader->world(Json::parse(json, nullptr, false), where);
+                    hand_over(*reader, problems);
+                    return out;
+                },
+            .step =
+                [reader, hand_over](std::string_view json, const std::string& where, StepSpec& step, Problems& problems) {
+                    reader->world_step(Json::parse(json, nullptr, false), where, step);
+                    hand_over(*reader, problems);
+                }};
 }
 
 std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions) {
@@ -1666,7 +1686,7 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     }
     Json root = Json::parse(text, nullptr, false);
     Reader reader{extensions};
-    // What a data module made of `defineAnimation({…})` evaluates to: the document under its kind's name, by its format.
+    // What `animation({…})` of "hanim" gives: the document under its kind's name, by its format.
     if (root.is_object() && root.contains("$format")) {
         if (!root["$format"].is_string() || root["$format"].get<std::string>() != "animation@1" || !root.contains("animation"))
             return std::unexpected(Problems{{"/$format", "an animation's snapshot is {\"$format\": \"animation@1\", \"animation\": {…}}"}});
@@ -1692,10 +1712,13 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
             document.background = *c;
         }
     }
-    if (root.contains("world")) document.world = reader.world(root["world"], "/world");
+    if (root.contains("world")) {
+        if (auto* worlds = reader.worlds()) document.world = worlds->world(root["world"].dump(), "/world", reader.problems);
+        else reader.problem("/world", "a world is drawn by a host with a 3D scene (hanim.studio: `hanim document.render`); here, the plane's objects alone");
+    }
     std::set<std::string> ids;
     // With a world, objects of the plane are optional (an empty list).
-    if (!root.contains("objects") || !root["objects"].is_array() || (root["objects"].empty() && !document.world)) {
+    if (!root.contains("objects") || !root["objects"].is_array() || (root["objects"].empty() && !root.contains("world"))) {
         reader.problem("/objects", "a document has its objects: [ {\"id\": …, \"shape\": …}, … ]");
     } else if (root["objects"].size() > 256) {
         reader.problem("/objects", "256 objects at most");

@@ -40,7 +40,7 @@
       {"name": "9/10 · the documents, a link beside GitHub\n10/10 · the Live Design key plays this design in place", "source": "caption", "at": "1129f", "length": "320f"}
     ]},
     {"name": "music", "kind": "audio", "clips": [
-      {"name": "score", "source": "main.music.xdef.ts", "at": "0f", "length": "1449f"}
+      {"name": "score", "source": "score.ts", "at": "0f", "length": "1449f"}
     ]},
     {"name": "sfx", "kind": "events", "clips": [
       {"name": "beat 1", "source": "sound:step", "at": "0f", "length": "1f"},

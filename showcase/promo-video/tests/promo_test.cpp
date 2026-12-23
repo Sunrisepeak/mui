@@ -67,9 +67,9 @@ UTest cases{"showcase.promo_video", [] {
         expect(eq(short_cut.frames(), std::int64_t{900}));
         expect(main.picture >= 0 && main.subtitles >= 0 && main.sfx >= 0) << "picture, subtitles and sfx tracks";
         expect(film().subtitles.lines.size() >= 11) << std::format("{} lines", film().subtitles.lines.size());
-        auto music = meng::audio::read_music(*film().files.read("music/promo.music.xdef.json"), "promo.music.xdef.json");
+        auto music = meng::audio::read_music(*film().files.read("music/promo.json"), "promo.json");
         expect(music.has_value() && music->tempo == 120) << "the score reads, at 120 a minute";
-        auto sounds = meng::audio::read_sounds(*film().files.read("sounds/promo.sound.xdef.json"), "promo.sound.xdef.json");
+        auto sounds = meng::audio::read_sounds(*film().files.read("sounds/promo.json"), "promo.json");
         expect(sounds.has_value() && sounds->size() >= 12) << "the sounds read";
         // What every shot name and clip is: each shot made for its clip.
         promo::Player p(film(), main, {.scale = 0.25f, .fonts = &fonts(), .parallel_raster = false});

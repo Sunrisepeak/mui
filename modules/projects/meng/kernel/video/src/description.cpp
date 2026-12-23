@@ -184,13 +184,21 @@ std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(c
     return std::unexpected(std::vector{problem(d.source, "a view's frames and an animation's are drawn by a composition", "meng video render (omui's views and hanim's documents composed in)")});
 }
 
+namespace {
+
+// A module's address (`src/theme.ts`, `src/theme.ts#chorus`): evaluated by a tool, not by this package.
+bool is_module(std::string_view name) { return name.substr(0, name.find('#')).ends_with(".ts"); }
+constexpr std::string_view evaluated_elsewhere = "code: the video command evaluates it (`meng video`), or name its JSON (`xdef snapshot`)";
+
+}  // namespace
+
 std::expected<Description, std::vector<Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
     if (d.timeline.empty()) return d;
     const std::string name = d.timeline;
     const auto file = base / path_of(name);
     std::expected<std::string, std::string> text = read ? read(file) : std::expected<std::string, std::string>(std::unexpected(std::string()));
     if (!read) {
-        if (name.ends_with(".xdef.ts")) text = std::unexpected(std::string("a TypeScript data module: the video command evaluates it, or name its JSON (xdef snapshot)"));
+        if (is_module(name)) text = std::unexpected(std::string(evaluated_elsewhere));
         else if (auto plain = read_text(file)) text = std::move(*plain);
         else text = std::unexpected(std::string("cannot be read"));
     }
@@ -224,7 +232,7 @@ std::expected<Description, std::vector<Problem>> with_timeline(Description d, co
                     d.cues.push_back({.sound = clip.source.substr(6), .at = mlibs::time::to_seconds(clip.at), .gain = clip.level});
     }
     if (!d.cues.empty() && d.sounds.empty())
-        return std::unexpected(std::vector{problem(name, "its clips cue sounds and the description names no bank", "sounds: \"main.sound.xdef.ts\"")});
+        return std::unexpected(std::vector{problem(name, "its clips cue sounds and the description names no bank", "sounds: \"sounds.ts\"")});
     if (d.frames <= 0 && d.seconds <= 0) d.frames = Timing{d.fps, d.rate}.frames_in(mlibs::time::to_seconds(timeline->duration()));
     d.timeline.clear();
     return d;
@@ -239,8 +247,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         if (is_content(name)) return content_snapshot(kind, name);
         const auto file = base / path_of(name);
         if (read) return read(file);
-        if (name.ends_with(".xdef.ts"))
-            return std::unexpected(std::string("a TypeScript data module: the video command evaluates it, or name its JSON (xdef snapshot)"));
+        if (is_module(name)) return std::unexpected(std::string(evaluated_elsewhere));
         auto text = read_text(file);
         if (!text) return std::unexpected(std::string("cannot be read"));
         return std::move(*text);
@@ -297,7 +304,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         const std::int32_t id = mixer.find(c.sound);
         if (id < 0) {
             problems.push_back(problem(d.sounds.empty() ? std::string("audio") : source_name("sound", d.sounds), std::format("no sound `{}` to cue", c.sound),
-                                       d.sounds.empty() ? "sounds: \"<file>.sound.xdef.ts\"" : ""));
+                                       d.sounds.empty() ? "sounds: \"src/sounds.ts\"" : ""));
             continue;
         }
         plays.push_back({c.frame >= 0 ? f.timing.sample_of(c.frame) : std::llround(c.at * d.rate), id, &c});

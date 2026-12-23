@@ -41,6 +41,11 @@ struct Problem {
 using Problems = std::vector<Problem>;
 [[nodiscard]] std::string to_text(const Problems& problems);
 
+// The module "hanim" as scripts import it (typescript/hanim.js), for a program that evaluates one where no workspace
+// offers it (D-426).
+[[nodiscard]] std::string_view typescript() noexcept;
+[[nodiscard]] std::string_view typescript_types() noexcept;  // its declarations, for a type checker and an editor
+
 enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
 // A graph's numbers along an axis: from, to, a tick every step.
 struct GraphRange {
@@ -475,23 +480,20 @@ struct World {
     ObjectRef object;            // the object whose parts are the world's nodes (the steps of the world move them)
     std::vector<Program> start;  // played first, at once: each node at its rest
 };
-// A character as a host that shows one reads it: what it does, what is wrong with it, and where it names another node
-// of its world and which (whether there is one is the document's to say).
-struct CharacterReading {
-    CharacterSpec character;
-    Problems problems;
-    std::vector<std::pair<std::string, std::string>> nodes;
+// What reads a document's `world` and the steps that move in it, one for each document read: a host's with a 3D scene
+// (`world_reader`). It keeps what it read of the world to read the steps against; what is wrong goes into `problems`.
+struct WorldReader {
+    // The world written at `where`.
+    std::function<std::optional<WorldSpec>(std::string_view json, const std::string& where, Problems& problems)> world;
+    // A step of the world's (`place_to`, …, `camera_to`, `flow_to`, `burst`) written at `where`, into `step`.
+    std::function<void(std::string_view json, const std::string& where, StepSpec& step, Problems& problems)> step;
 };
-[[nodiscard]] CharacterReading read_character(std::string_view json, const std::string& where);
-[[nodiscard]] Problems read_moves(std::string_view kind, std::string_view json, const std::string& where, MoveWords& words, StepSpec& step,
-                                   std::vector<std::pair<std::string, std::string>>& nodes);
+// `host`: the fonts and functions a world's words and surfaces are read with; it outlives the reader.
+[[nodiscard]] WorldReader world_reader(const Extensions& host);
 struct Extensions {
-    // … and the words of what moves in the world (`kind`: "camera", the world's, "at", a node's held point, or a step's
-    // name: a camera's, `place_to` or `place_through`), into `words` and, for a step, its numbers into `step`: again of a
-    // host that has a 3D scene. `nodes`: where they name a node, and which.
-    std::function<Problems(std::string_view kind, std::string_view json, const std::string& where, MoveWords& words, StepSpec& step,
-                           std::vector<std::pair<std::string, std::string>>& nodes)>
-        moves;
+    // A world and the steps that move in it: read by a host with a 3D scene (`world_reader`). A page's player has none,
+    // refuses a document with a world, and carries none of that reading.
+    std::function<WorldReader(const Extensions& host)> reads_world;
     // Reading: the reason a formula's LaTeX, a graph's function of x or a surface's function of x and z does not
     // read (nothing: it reads).
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
@@ -499,9 +501,6 @@ struct Extensions {
     std::function<std::optional<std::string>(std::string_view function, bool moves)> surface_reads;  // `moves`: it may name t
     // A text's outlines: a piece whole, or one a letter or a word.
     std::function<std::expected<std::vector<TextPiece>, std::string>(const TextSpec& spec)> text;
-    // … and what a character of the world does: `read_character`, of a host that has a 3D scene (a page's player has
-    // none, and does not carry its reading).
-    std::function<CharacterReading(std::string_view json, const std::string& where)> character;
     // Making: a formula's object and a graph's (many parts, the root `shape`); two formulas a morph pairs, made as
     // their match (the same parts at both ends) — a refusal's `where` is `from` or `into` (that object's shape) or
     // empty (the morph step).

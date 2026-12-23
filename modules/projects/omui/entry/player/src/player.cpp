@@ -392,9 +392,7 @@ std::expected<ShowFilm, std::string> film_show(const player::Manifest& manifest,
                 if (clip.source.starts_with("sound:")) film.cues.emplace_back(clip.source.substr(6), mlibs::time::to_seconds(clip.at));
     }
     if (!film.cues.empty()) {
-        std::string stem = utf8(config->replay_show.filename());
-        if (const auto cut = stem.find(".show.timeline."); cut != std::string::npos) stem.resize(cut);
-        film.sounds = beside / mcpplibs::os::fs::from_utf8(stem + ".sound.xdef.ts");
+        film.sounds = beside / "sounds.ts";
         if (!std::filesystem::exists(film.sounds)) return std::unexpected(std::format("the show's cues sound from {}: no such file", utf8(film.sounds)));
     }
     for (std::int64_t drawn = 1; drawn <= most; ++drawn) {

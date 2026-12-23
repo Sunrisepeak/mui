@@ -40,11 +40,11 @@ void hear_with(std::function<std::shared_ptr<void>(Sounds&)> open) { hook() = st
 const std::function<std::shared_ptr<void>(Sounds&)>& hearing() { return hook(); }
 
 Sounds::Sounds() : mixer_(std::make_unique<meng::audio::Mixer>()) {
-    auto sounds = meng::audio::read_sounds(files::breakout_sound, "breakout.sound.xdef.json");
+    auto sounds = meng::audio::read_sounds(files::breakout_sound, "breakout.json");
     if (sounds)
         for (const auto& s : *sounds) mixer_->add(s);
     mixer_->add_effect("sfx", meng::audio::echo(0.08f, 0.18f, 0.15f, mixer_->rate()));  // a small room
-    if (auto music = meng::audio::read_music(files::haunt_music, "haunt.music.xdef.json"))
+    if (auto music = meng::audio::read_music(files::haunt_music, "haunt.json"))
         if (auto seq = meng::audio::Sequencer::attach(*music, *mixer_)) theme_ = std::move(*seq);
 }
 

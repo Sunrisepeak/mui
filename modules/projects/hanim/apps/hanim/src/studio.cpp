@@ -540,13 +540,19 @@ struct Studio::Data {
                 .occlusion_seed = std::bit_cast<std::uint64_t>(time), .reflection_rays = document.world->reflections ? (aside ? 2u : 6u) : 0u};
     }
     [[nodiscard]] mlibs::math::Vec3 from_everywhere() const noexcept { return document.world->ambient ? point_of(linear_of(*document.world->ambient)) : mrender::mesh::Options{}.ambient; }
+    // The background's two colours in light, converted once when the document is taken: every pixel of every instant
+    // asks for them.
+    mlibs::math::Vec3 middle_light{}, edge_light{};
+    void colours_in_light() {
+        middle_light = point_of(linear_of(document.background));
+        edge_light = document.edges ? point_of(linear_of(*document.edges)) : middle_light;
+    }
     // The background at a pixel, in light: one colour, or from the middle's to the edges'.
     [[nodiscard]] mlibs::math::Vec3 backdrop(std::size_t x, std::size_t y, int width, int height) const {
-        const auto middle = point_of(linear_of(document.background));
-        if (!document.edges) return middle;
+        if (!document.edges) return middle_light;
         const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height) - 1;
         const float far = std::min(1.0f, (across * across + down * down) / 1.5f);
-        return middle + (point_of(linear_of(*document.edges)) - middle) * (far * (2 - far));
+        return middle_light + (edge_light - middle_light) * (far * (2 - far));
     }
     // A lamp's light in the air about it, `reach` pixels out.
     void hazy(std::vector<mlibs::math::Vec3>& light, int width, int height, Vec2 at, float reach, mlibs::math::Vec3 colour) const {
@@ -907,7 +913,7 @@ struct Studio::Data {
 
 const Extensions& extensions() {
     static const Extensions made{
-        .moves = read_moves,
+        .reads_world = world_reader,
         .formula_reads = [](std::string_view latex) -> std::optional<std::string> {
             const auto read = mlibs::text::math::parse(latex);
             if (read) return std::nullopt;
@@ -924,7 +930,6 @@ const Extensions& extensions() {
             return std::nullopt;
         },
         .text = [](const TextSpec& spec) { return lettering(spec); },
-        .character = read_character,
         .formula = [](const ObjectSpec& spec) { return typeset_of(spec).transform([](math::Typeset made) { return std::move(made.object); }); },
         .graph = graph_of,
         .formulas = formulas_of,
@@ -981,6 +986,7 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
     if (!engine) return std::unexpected(Problems{{"", "no engine: " + engine.error().text()}});
     auto data = std::make_unique<Data>(std::move(*engine));
     data->document = document;
+    data->colours_in_light();
     // The studio's extensions, and its world: the scene, and an object whose parts are its nodes, each node's
     // channels at its rest at once.
     Extensions made_with = extensions();

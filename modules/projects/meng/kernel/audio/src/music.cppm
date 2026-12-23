@@ -1,6 +1,6 @@
 // meng.audio:music — music as data, played sample-accurately.
 //
-// A piece (`*.music.xdef.ts`) is a tempo and a metre; patches (how an
+// A piece is a tempo and a metre; patches (how an
 // instrument sounds: an analog-style oscillator stack, two-operator FM, a
 // plucked string, a drum); instruments (a patch with a level, a pan, sends
 // to the piece's buses, a voice count); buses with effects and ducking;
@@ -232,7 +232,7 @@ struct Hits {
 };
 [[nodiscard]] std::expected<Hits, std::vector<Problem>> hits(const Pattern& pattern, const Music& music);
 
-// A piece's JSON — what a `*.music.xdef.ts` evaluates to, `{"music": {name,
+// A piece's JSON — what `music({…})` of "meng/audio" gives, `{"music": {name,
 // tempo, meter, patches, instruments, buses, patterns, sections,
 // arrangement}}` — every problem at once, at its JSON pointer, line and
 // column with the nearest right word (its notes' problems too, at their very

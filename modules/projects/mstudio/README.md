@@ -9,6 +9,7 @@ No picture of its own yet: its course is shown by the system's page in [meng-eng
 | Feature | Label | Evidence |
 |---|---|---|
 | The application is its own designer: an agent sends TypeScript or `design.*` operations and the edit is on screen the frame after its answer | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp), [slot_test](modules/designer/tests/designer/slot_test.cpp) |
+| A project is code and data in one layout, whatever it is of: a film's shots, sounds and cut are ordinary modules, checked with their types and rendered by one command | preview | [project_test](apps/mstudio/tests/cli/project_test.cpp), [One Dot](examples/one-dot) |
 | The design's history is git's: commit, branch, switch, merge line by line, diff, tag, revert — nothing lost | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
 | Previews and a variants board in stand-ins: their pictures and changes, the application untouched until one is taken | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
 | The course replays as a work: the history as a captioned film (`mstudio design film`); a replay cut, reordered, captioned and paced, then filmed frame for frame as the page plays it | preview | [cli](apps/mstudio/README.md), [replay_design_test](tests/replay_design_test.cpp), [designer_test](modules/designer/tests/designer/designer_test.cpp) |
@@ -46,6 +47,32 @@ export const App = () =>
 mount("main", App());
 ```
 
+## A film, made in code
+
+```sh
+mstudio new hello        # a project: src/film.ts, a module a shot in src/shots/, src/sounds.ts
+mstudio check            # the layout, the modules' types, every entry read; each problem at its place
+mstudio render           # out/film.webm; the same code gives the same bytes
+```
+
+<!-- code: templates/film/src/film.ts -->
+```ts
+// The film whole: its shots one after another, and what is heard beside them. `mstudio render film`.
+import { film } from "meng/video";
+import { bank } from "./sounds";
+import { greet } from "./shots/greet";
+import { leave } from "./shots/leave";
+
+export default film({
+  size: [1280, 720],
+  fps: 30,
+  cut: [greet, { animation: leave, dissolve: 0.4 }],
+  audio: { sounds: bank, cues: [{ sound: "rise", at: 0.2 }, { sound: "land", at: 1.2 }] },
+});
+```
+
+Every source file is code or data. `src/` holds what runs, `assets/` material with its source and licence, `data/` definitions and texts, `plugins/` the project's own plugins, `out/` what is made and not kept; a manifest names the entries (`film = "src/film.ts"`) and says what any other directory holds. `animation` comes from `"hanim"`, `music` and `sounds` from `"meng/audio"`, `film` from `"meng/video"`: each owner's module, with its types. An app and a plugin begin through the same command (`--kind app`, `--kind plugin`).
+
 ## Agent surface
 
 The designer's operations are `design.*` (MCP `design_*` under `mstudio mcp`), served in the application it is linked into at omui's agent endpoint; their names are part of the protocol ([design.ops.xdef.ts](modules/designer/design.ops.xdef.ts)). The command `mstudio` is the subject `mstudio` ([mstudio.ops.xdef.ts](apps/mstudio/mstudio.ops.xdef.ts)) behind the tool kernel: `describe`, `find`, every command an operation; `mstudio agent design.sources <app>` reaches a running application's design verbs.
@@ -65,7 +92,7 @@ The workbench's plugins are made, checked and served from the same command (the 
 | [mstudio.project](modules/project) | preview | A project opened as a workbench: its domains, each by feature, the designers carried with the program, its plugins, its layout as the person left it; what the command and the page both open |
 | [mstudio.designer](modules/designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
 | [mstudio.workspace](modules/workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
-| [mstudio.cli](apps/mstudio) | preview | The command `mstudio`: `open`, `plugin new`, `plugin check`, `plugin dev`, `plugin index`, `plugin list`, `pack`, `install`, `design sync`, `design film`, `agent`, `mcp` |
+| [mstudio.cli](apps/mstudio) | preview | The command `mstudio`: `new`, `check`, `render`, `open`, `plugin new`, `plugin check`, `plugin dev`, `plugin index`, `plugin list`, `pack`, `install`, `design sync`, `design film`, `agent`, `mcp` |
 | [mstudio.page](apps/mstudio-page) | experimental | The workbench in a browser, over a project the page's own store keeps |
 | [mstudio.player](apps/mstudio-player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
 | [mstudio.devhost](apps/mstudio-devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |

@@ -17,6 +17,26 @@ It is the tool kernel's (stage 0, D-205): the generators, the lint, the runtime 
 - **How it works**: one pass of a skimming parser. It knows JavaScript's grammar well enough to tell where a type begins and ends, and builds nothing. Ambiguities are decided as TypeScript decides them: an arrow's head is tried and taken back when it is not one, and `f<T>(x)` is a call with type arguments only when what follows could not continue an expression. Its cost is linear. The tests hold it to a few milliseconds per thousand lines in an unoptimised build.
 - **Its tests** check it byte for byte against its cases, and against esbuild. For every case, for `tests/typescript/corpus.ts` and for every `.ts` file in the repository, esbuild must make the same JavaScript of the stripped text as of the TypeScript.
 
+## The script host (`:host`)
+
+One place speaks to the script engine (QuickJS-ng). A `Host` is a context of its own with its module graph, limits and errors; what an owner lets a script do is the functions it adds and the modules it registers.
+
+```cpp
+Host host(Language::plain, {.time = std::chrono::milliseconds(500)}, {.root = project});
+host.module("meng/audio", source);                      // an owner's module, imported by name
+host.add("__meng", "knob", 3, [](Call& call) -> Answer {  // __meng.knob(…)
+    const auto where = call.at();                         // the call in the script as written
+    return Value(call.number(1));
+});
+const auto run = host.run(code, "/project/src/film.ts");  // the entry and what it imports
+```
+
+- **Two languages.** `Language::plain` is the language alone, the same answer every time (content, plugins); `Language::full` is the whole language (an application's scripts).
+- **Modules** are registered by name (`module`), made when asked (`Modules::named`), or files imported by path, inside `Modules::root` when one is given. `change(file, text)` puts a text in a file's place; `loaded` and `dependents` say what was read and who imports it.
+- **Limits.** A time for each entry into the script (0: none), its heap and its stack.
+- **Errors** carry the message, the stack and `at`: file, line and column in the source as written (blanking the types keeps both).
+- **Values** in and out are nothing, a boolean, an integer, a real number or a text; a function is kept by a `Ref`; a function that answers later returns `Pending`, a promise the host makes.
+
 ## Data modules (`:data`)
 
 ```ts
@@ -31,7 +51,7 @@ export default defineContract({
 
 `evaluate(file, options)` gives `{kind, json}`: the define function's kind and the value as JSON text, keys in the module's order. That JSON is the canonical form the tools read. What a module may import by name is in `options.modules` (`{name, source}`); `define_module(kinds)` writes a define module's JavaScript for an owner's kinds.
 
-- **The same answer every time.** The module runs in a QuickJS-ng runtime of its own. It has no `Date`, no `Math.random`, no `WeakRef` and no I/O.
+- **The same answer every time.** The module runs on a script host of its own with the language alone. It has no `Date`, no `Math.random`, no `WeakRef` and no I/O.
 - **Imports** are the named modules the options give and the module's own files by path, inside its directory (or `DataOptions::root`).
 - **It stops.** Memory, stack and time are bounded; a loop that does not end runs out of its time.
 - **Data only.** The default export must be a `{ kind, value }` (what a define function gives) holding objects, arrays, strings, finite numbers, booleans and `null`. A function, `undefined`, `NaN`, a `Map` or a cycle is a problem at its JSON pointer (`/props/kind/default: undefined is not data`).

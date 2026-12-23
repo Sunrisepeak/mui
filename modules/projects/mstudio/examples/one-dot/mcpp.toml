@@ -1,0 +1,24 @@
+# One Dot — a short film: a word lacks its dot; someone made of light gives it the only light there is. The film is code
+# (src/), two pieces of material (assets/), a story (data/story.md). `mstudio render film` makes it.
+[package]
+namespace   = "mstudio.example"
+name        = "one-dot"
+version     = "0.1.0"
+description = "One Dot: a short film made in code, as a Meng Studio project"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+
+[package.metadata.openmui]
+kind = "example"
+maturity = "preview"
+domains = ["hanim", "meng.video", "meng.audio"]
+
+[package.metadata.openmui.entries]
+film = "src/film.ts"
+teaser = "src/teaser.ts"  # fifteen seconds of it
+
+[package.metadata.openmui.directories]
+boards = { holds = "data", doc = "pictures of the stages it went through, oldest first" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

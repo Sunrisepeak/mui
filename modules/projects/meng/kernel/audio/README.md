@@ -14,7 +14,7 @@ mixer.play(punch, /*at sample*/ 4800, /*gain*/ 0.9f, /*pan*/ -0.4f);    // from 
 mixer.render(block);                                                      // on the audio thread, or offline
 ```
 
-- **Sounds** (`*.sound.xdef.ts`, `defineSound({ <name>: { layers: [ … ] } })`): the library reads the JSON the module evaluates to, `{"sound": { … }}` (D-139; `omui-gen embed` carries it in a program, `xdef snapshot` writes it out). Sounds are numbered in name order, whatever order the file writes them in.
+- **Sounds** are made in code, by `sounds({ <name>: { layers: [ … ] } })` of `"meng/audio"` (D-421); the library reads what the module gives, `{"$format": "sound@1", "sound": { … }}`. Sounds are numbered in name order, whatever order the file writes them in.
   - A layer is a source: a sine (a table made with shared `openmui.math`), a triangle, a band-limited square or saw (polyBLEP), or seeded noise.
   - Its pitch glides exponentially from one value to another over its length. Its filter (low, high or band pass) has a cutoff that glides too.
   - An envelope (attack, hold, decay, sustain, release) shapes it, then soft clipping, gain and an equal-power pan.
@@ -81,12 +81,12 @@ auto song = meng::audio::Sequencer::attach(*music, mixer);                // its
 (*song)->finish();                                                        // its outro from the next bar
 ```
 
-A piece (`*.music.xdef.ts`) is a TypeScript data module, written for people and agents to read. The library reads the JSON it evaluates to, `{"music": { … }}`. Named entries are read in name order, so a file's order changes nothing that is played.
+A piece is made in code, by `music({ … })` of the module `"meng/audio"` (D-421), written for people and agents to read. The library reads what the module gives, `{"$format": "music@1", "music": { … }}`; `xdef snapshot` writes it out, `mlibs.build.embed` (`evaluated`) carries it in a program. Named entries are read in name order, so a file's order changes nothing that is played.
 
 ```ts
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   name: "study",
   tempo: 128,
   meter: [4, 4],
@@ -139,16 +139,16 @@ The command line for people, agents and CI (D-61): JSON out and an exit code.
 
 ```sh
 cd modules/projects/meng/kernel/audio
-xdef snapshot piece.music.xdef.ts --write      # the JSON the tool reads (the module evaluated)
-mcpp run --release omui-music -- check piece.music.xdef.json           # problems, or its bars and seconds
-mcpp run --release omui-music -- render piece.music.xdef.json --out piece.wav --seconds 60 --intensity 0.3@0,0.9@30 [--solo lead,bass] [--float]
-mcpp run --release omui-music -- stats piece.music.xdef.json --seconds 60   # the mix and each instrument alone: loudness, bands, the limiter
-mcpp run --release omui-music -- fmt piece.music.xdef.json             # the one way it is written (JSON)
+xdef snapshot piece.ts --write      # piece.json, what the tool reads (the module evaluated)
+mcpp run --release omui-music -- check piece.json           # problems, or its bars and seconds
+mcpp run --release omui-music -- render piece.json --out piece.wav --seconds 60 --intensity 0.3@0,0.9@30 [--solo lead,bass] [--float]
+mcpp run --release omui-music -- stats piece.json --seconds 60   # the mix and each instrument alone: loudness, bands, the limiter
+mcpp run --release omui-music -- fmt piece.json             # the one way it is written (JSON)
 ```
 
 `render` answers the WAV's hash, its levels, how hard the limiter worked and how many times faster than real time it rendered.
 
-The fighting game's stage themes are written this way: [study](../../../../../showcase/fighting/music/study.music.xdef.ts) (墨's) and [street](../../../../../showcase/fighting/music/street.music.xdef.ts) (霓's).
+The fighting game's stage themes are written this way: [study](../../../../../showcase/fighting/music/study.ts) (墨's) and [street](../../../../../showcase/fighting/music/street.ts) (霓's).
 
 ## Observability
 

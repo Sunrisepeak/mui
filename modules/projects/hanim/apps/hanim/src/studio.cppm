@@ -72,9 +72,14 @@ class Studio {
 public:
     // Every step that moves what another still moves is told, each with the other's pointer and when it ends.
     [[nodiscard]] static std::expected<Studio, Problems> open(const Document& document);
-    // A document's file as the text `hanim::document::read` takes: the JSON as it is; code (`<name>.animation.xdef.ts`,
-    // `export default defineAnimation({…})` from "hanim/define") evaluated — no clock, no random, no files but its own imports.
-    [[nodiscard]] static std::expected<std::string, std::string> text_of(const std::filesystem::path& file);
+    // What is at an address, as `hanim::document::read` takes it: a document's JSON as it is, or an animation made in code
+    // (`src/rise.ts`, `src/film.ts#fall`: what that module exports, `animation({…})` of "hanim") evaluated — no clock, no
+    // random, no files but its project's modules. `directory`: where the files it names are found.
+    struct Written {
+        std::string text;
+        std::filesystem::path directory;
+    };
+    [[nodiscard]] static std::expected<Written, std::string> written(std::string_view address);
     // A document's text read and opened, the files it names (a glTF) found in `directory`.
     [[nodiscard]] static std::expected<Studio, Problems> open(std::string_view text, const std::filesystem::path& directory);
     Studio(Studio&&) noexcept;

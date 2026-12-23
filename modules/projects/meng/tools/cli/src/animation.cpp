@@ -17,15 +17,17 @@ namespace {
 namespace vid = meng::video;
 using vid::tool::AnimationSource;
 
+// An animation as a film names it: an address from the film's directory, or the content itself (a film made in code holds
+// what other modules made).
 std::expected<hanim::document::Document, std::string> document_of(std::string_view source, const std::filesystem::path& base) {
-    const bool        held = vid::is_content(source);
-    const auto        file = held ? base : base / mcpplibs::os::fs::from_utf8(std::string(source));
-    const std::string name = held ? std::string("an animation of the film's") : mcpplibs::os::fs::utf8(file.filename());
-    const auto        text = held ? std::expected<std::string, std::string>(vid::content_snapshot("animation", source)) : hanim::studio::Studio::text_of(file);
-    if (!text) return std::unexpected(std::format("cannot read {}: {}", mcpplibs::os::fs::utf8(file), text.error()));
-    auto read = hanim::document::read(*text, hanim::studio::extensions());
+    using Written = hanim::studio::Studio::Written;
+    const std::string name = vid::is_content(source) ? std::string("an animation of the film's") : std::string(source);
+    const auto written = vid::is_content(source) ? std::expected<Written, std::string>(Written{vid::content_snapshot("animation", source), base})
+                                                 : hanim::studio::Studio::written(mcpplibs::os::fs::utf8(base / mcpplibs::os::fs::from_utf8(std::string(source))));
+    if (!written) return std::unexpected(std::format("cannot read {}: {}", name, written.error()));
+    auto read = hanim::document::read(written->text, hanim::studio::extensions());
     if (!read) return std::unexpected(std::format("{}: {}", name, hanim::document::to_text(read.error())));
-    read->directory = held ? base : file.parent_path();
+    read->directory = written->directory;
     return std::move(*read);
 }
 

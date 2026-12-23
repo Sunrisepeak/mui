@@ -39,26 +39,30 @@ std::uint64_t Files::digest(std::span<const std::string_view> leaving_out) const
     return h.value();
 }
 
+// A module read as what it gives — the score, the sounds, a data module — and not as the text it is (the film's code).
+bool evaluated(std::string_view name) {
+    return name.ends_with(".xdef.ts") || (name.ends_with(".ts") && (name.starts_with("music/") || name.starts_with("sounds/")));
+}
+
 std::string snapshot_name(std::string_view path) {
     std::string name(path);
-    if (name.ends_with(".xdef.ts")) name = name.substr(0, name.size() - std::string_view(".ts").size()) + ".json";
+    if (evaluated(name)) name = name.substr(0, name.size() - std::string_view(".ts").size()) + ".json";
     return name;
 }
 
 std::expected<std::string, std::string> Files::read(std::string_view path) const {
-    // A data module (`music/promo.music.xdef.ts`) is its JSON snapshot: carried as
-    // `….xdef.json`; in a directory of edited copies, the snapshot there, else
-    // the module there evaluated (D-139).
+    // A module (`music/promo.ts`) is its snapshot: carried as `music/promo.json`; in a directory of edited copies, the
+    // snapshot there, else the module there evaluated.
     const std::string name = snapshot_name(path);
     if (!directory_.empty()) {
         const auto at = [&](std::string_view relative) { return directory_ / std::filesystem::path(std::u8string(relative.begin(), relative.end())); };
         std::ifstream in(at(name), std::ios::binary);
         if (in) return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        if (name.ends_with(".xdef.json")) {
-            const auto module = at(name.substr(0, name.size() - std::string_view(".json").size()) + ".ts");
+        if (const std::string source = name.ends_with(".json") ? name.substr(0, name.size() - std::string_view(".json").size()) + ".ts" : std::string(); evaluated(source)) {
+            const auto module = at(source);
             std::error_code error;
             if (std::filesystem::is_regular_file(module, error)) {
-                auto data = lang::ts::evaluate(module);
+                auto data = lang::ts::evaluate(module, {.modules = {{"meng/audio", std::string(meng::audio::typescript())}}});
                 if (!data) return std::unexpected(data.error().text());
                 return data->snapshot();
             }

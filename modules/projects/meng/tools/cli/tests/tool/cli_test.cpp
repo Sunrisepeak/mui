@@ -111,16 +111,16 @@ static UTest cases{"meng", [] {
         expect(eq(named.code, 0) && named.out.contains(R"("samples":3200)")) << named.out;
     };
 
-    "a film's description module rendered where no workspace is: omui's kinds evaluate it there (a project of its own)"_test = [] {
+    "a film's description module rendered where no workspace is: what the engine's modules offer is carried in the program (a project of its own)"_test = [] {
         // Under the system's temporary directory, not this repository's (whose root is a workspace).
         const auto dir = std::filesystem::temp_directory_path() / std::format("meng-outside-{}", std::random_device{}());
         std::filesystem::create_directories(dir);
-        std::ofstream(dir / "card.video.xdef.ts", std::ios::binary)
-            << "import { defineVideo } from \"omui/define\";\n\nexport default defineVideo({ width: 32, height: 18, fps: 10, seconds: 0.5, from: { card: \"sync\" } });\n";
+        std::ofstream(dir / "card.ts", std::ios::binary)
+            << "import { film } from \"meng/video\";\n\nexport default film({ size: [32, 18], fps: 10, seconds: 0.5, from: { card: \"sync\" } });\n";
         // Run from there, as in a project of its own: nothing above it or here is a workspace.
         const auto here = std::filesystem::current_path();
         std::filesystem::current_path(dir);
-        const Ran ran = run({"video", "render", (dir / "card.video.xdef.ts").generic_string(), "--out", (dir / "card.y4m").generic_string()});
+        const Ran ran = run({"video", "render", (dir / "card.ts").generic_string(), "--out", (dir / "card.y4m").generic_string()});
         std::filesystem::current_path(here);
         expect(eq(ran.code, 0) && ran.out.contains(R"("frames":5)")) << ran.out << ran.err;
         std::error_code ignored;

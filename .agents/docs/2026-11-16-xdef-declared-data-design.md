@@ -1,5 +1,7 @@
 # xdef：声明式数据的内部规范（D-209，方案）
 
+> 修订（2026-12-23，D-420、D-421）：xdef 只用于**定义与配置**，以及求值结果的交换格式。动画、影片、音乐与音效是工程的内容，写成普通模块（`src/film.ts`），由归属者的函数给出 `{ kind, format, value }`；它们的 JSON 快照仍是 xdef 的格式（`animation@1`、`video@1`、`music@1`、`sound@1`）。没有 define 模块的种类写成 `.xdef.ts` 会被检查器报出。见[工程规范](2026-12-23-project-code-data-design.md)。
+
 日期：2026-11-16　状态：方案。xdef 是内部代号，先作为仓库内的规范，不升为 OpenLifa 标准。关联：D-139（TS 声明、JSON 快照）、D-203–D-208（[收敛方案 §4.5](2026-11-15-convergence-first-release-design.md)）
 
 ## 1. 问题

@@ -298,7 +298,8 @@ struct Documents::Held {
     std::filesystem::path directory;  // empty: not designed
     std::function<mlibs::rhi::Device*()> device;  // draw_on's (empty: the CPU)
     // When a document last changed: a picture asked within a moment of it is a sharp one (Studio::Drawing).
-    std::function<double()> now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };  // seconds
+    static double steady() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }  // seconds
+    std::function<double()> now = steady;
     std::optional<double> changed;
     void touch() { changed = now(); }
     [[nodiscard]] bool changing() const { return changed && now() - *changed < 0.3; }
@@ -598,7 +599,10 @@ Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<H
 }
 Documents::~Documents() = default;
 
-void Documents::clock(std::function<double()> now) { held_->now = std::move(now); }
+void Documents::clock(std::function<double()> now) {
+    held_->now = now ? std::move(now) : std::function<double()>(Held::steady);
+    held_->changed.reset(), held_->shown.clear();  // another clock's moments
+}
 void Documents::draw_on(std::function<mlibs::rhi::Device*()> device) { held_->device = std::move(device); }
 
 void Documents::write_behind(bool on) {

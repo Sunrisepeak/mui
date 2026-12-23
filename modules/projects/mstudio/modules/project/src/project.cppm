@@ -31,6 +31,9 @@ struct Domain {
     // Where it writes behind its answers: what is not written yet, and writing it now (none: what it answered is written).
     std::function<Unsaved(Plugin& served)> unsaved;
     std::function<void(Plugin& served)> save;
+    // Told the clock of the window that shows it, and that there is none (empty) once none does: what changed a moment ago
+    // did so on that clock, in a film as at work (none: it tells no time).
+    std::function<void(Plugin& served, std::function<double()> now)> clock;
 };
 // The manifest a built-in domain has: its name and version, designed (meng.agent.design@1), reading and reversible.
 [[nodiscard]] Manifest domain_manifest(std::string name);

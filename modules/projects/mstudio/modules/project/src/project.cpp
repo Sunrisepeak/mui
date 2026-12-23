@@ -88,7 +88,8 @@ Domain animation(std::function<mlibs::rhi::Device*()> draws_on) {
                 auto& domain = static_cast<AnimationDomain&>(served);
                 domain.documents.flush();
                 domain.timelines.flush();
-            }};
+            },
+            .clock = [](Plugin& served, std::function<double()> now) { static_cast<AnimationDomain&>(served).documents.clock(std::move(now)); }};
 }
 
 struct Project::Impl {
@@ -204,6 +205,14 @@ struct Project::Impl {
         if (now.state == editors::Following::State::here && !now.offered.empty()) key = "offered";
         if (std::string said = editors::words("window." + key, args); said != link) studio->followed.set(link = std::move(said));
     }
+    // The window's clock (none: no window shows it), for each domain there is or for one just made.
+    [[nodiscard]] std::function<double()> now() const {
+        return runtime ? std::function<double()>([runtime = runtime] { return runtime->now().count(); }) : std::function<double()>();
+    }
+    void tell_time() const {
+        for (const Domain& domain : domains)
+            if (const auto active = served.find(domain.manifest.name); active != served.end() && domain.clock) domain.clock(*active->second, now());
+    }
     [[nodiscard]] Unsaved unsaved() const {
         Unsaved out{.files = (personal_why.empty() ? 0u : 1u) + plugins->unsaved(), .why = personal_why};
         const auto add = [&out](Unsaved one) {
@@ -279,9 +288,10 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     // The domains, enabled as they come (nothing in particular activates one: at once).
     for (const Domain& domain : opening.domains) {
         const std::string name = domain.manifest.name;
-        plugins.add_builtin(domain.manifest, [&impl, dir, make = domain.make, name](const Manifest&) {
+        plugins.add_builtin(domain.manifest, [&impl, dir, make = domain.make, clock = domain.clock, name](const Manifest&) {
             auto made = make(dir);
             impl.served[name] = made.get();
+            if (clock && impl.runtime) clock(*made, impl.now());
             return made;
         });
         if (auto enabled = plugins.enable(name); !enabled) return std::unexpected(enabled.error());
@@ -395,6 +405,7 @@ void Project::attach(omui::Runtime& runtime) {
             if (const auto text = mcpplibs::os::fs::read(entry.path())) (void)impl_->studio->ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
     impl_->follow(runtime);
     impl_->runtime = &runtime;
+    impl_->tell_time();
     // A file another program saves is on the window at its next frame.
     impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
         if (owed->exchange(true)) return;  // what is owed reads this too
@@ -447,6 +458,7 @@ void Project::detach(omui::Runtime& runtime) {
         impl_->authority.reset();
     }
     impl_->runtime = nullptr;
+    impl_->tell_time();
     impl_->save();
     editors::detach(*impl_->studio, runtime);
 }

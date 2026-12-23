@@ -261,7 +261,7 @@ public:
     // read as its latest edit left it; off: written at once (the command line, tests). Kept until it goes, then every
     // write waited for. A directory's alone.
     void write_behind(bool on);
-    // The clock a change's age is read on, in seconds (by default the steady clock): a picture asked within 0.3 s of a
+    // The clock a change's age is read on, in seconds (none: the steady clock): a picture asked within 0.3 s of a
     // change is the sharp one (Studio::Drawing).
     void clock(std::function<double()> now);
     // What the pictures `preview` gives of documents seen through their look are drawn on, asked for when the first one is

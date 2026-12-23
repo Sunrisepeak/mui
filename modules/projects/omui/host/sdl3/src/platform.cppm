@@ -36,6 +36,9 @@ struct WindowOptions {
     // Opened without the keyboard: what the person types goes on where it went. Asked for by a run beside a person's work
     // (`OMUI_OPEN_AT=x,y`: a window with no place of its own opens there, where a display has that place, and quietly).
     bool        quiet = false;
+    // Never given the keyboard (the window manager's input hint false): a window under test, which takes nothing from
+    // the system's devices anyway.
+    bool        focusable = true;
     // A child of this window (closes and minimises with it where the system has the notion), and modal: the parent
     // takes no input while it is open.
     Window*     parent = nullptr;

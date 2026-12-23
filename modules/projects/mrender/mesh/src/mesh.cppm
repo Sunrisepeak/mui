@@ -425,8 +425,10 @@ inline constexpr int share_table_side = 32;
 // Work shared among threads: `work(index)` once for each index below `count`, on `workers` threads at most (0: as many
 // as the machine runs at once), the caller one of them. The helpers are the process's, one a hardware thread less one,
 // started the first time they are wanted and kept: however many frames are drawn at once share them, and sharing
-// allocates nothing. Each index is taken by the next thread free, so work that depends on its index alone comes to the
-// same on any number of threads. The Web build runs no threads: the caller does it all.
+// allocates nothing. Where many living threads share work here (a film's frames, a thread each), a caller takes its
+// part of the machine, the machine's threads over theirs — 1 where there are as many —, since more would only contend.
+// Each index is taken by the next thread free, so work that depends on its index alone comes to the same on any number
+// of threads. The Web build runs no threads: the caller does it all.
 void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
 template <class Work>
 void in_parallel(std::size_t count, unsigned workers, const Work& work) {

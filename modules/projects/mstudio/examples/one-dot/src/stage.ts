@@ -10,7 +10,7 @@ export const BEAT = 60 / 103.5;
 export const BAR = 4 * BEAT;
 /** How long each shot is, in bars: what `film.ts` cuts by. */
 export const BARS = {
-  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.6, light: 2.6, gone: 1.7, home: 3.2,
+  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.2, light: 2.6, gone: 1.7, home: 3.2,
 };
 
 // ── the word: stones ten times a person's height, the ı without its dot ──
@@ -82,8 +82,13 @@ export const beside = (at: Vec3, turn: number, [right, up, ahead]: Vec3): Vec3 =
 export const LANTERN: Vec3 = [0.28, 1.4, 0.46];
 export const spark = (at: Vec3, glow = 7, reach = 16, radius = 0.07): WorldNode => ({ id: "dot", mesh: { sphere: radius }, color: ORANGE, glow, reach, at });
 
+/** The light in its right hand, just out of the fingers: a hand about it would put it out. */
+export const held = (glow = 7, reach = 16, radius = 0.07): WorldNode => ({ ...spark([0, 0, 0], glow, reach, radius), at: { node: "one", joint: "hand_r", plus: [0, 0.13, 0], turned: true } });
+
 // ── light ──
 export const MOON = { toward: [0.25, -0.5, 0.8] as Vec3, color: "#8fb0ff", strength: 1.7 };
+/** The moon once the word is lit: no more than a rim, and no pool of it on the water. */
+export const FAINT = { ...MOON, strength: 0.35 };
 export const SOFT = { toward: [0.35, -0.8, 0.5] as Vec3, color: "#8fb0ff", strength: 0.8 };
 
 // ── words for steps ──
@@ -101,7 +106,7 @@ export const hand = (amount: number, rate: number, seconds = 0.5): Step => ({ do
 // ── a shot ──
 const NIGHT_SKY: [string, string] = ["#0b1430", "#02040a"];
 /** A sky the stones stand black against. */
-export const BEFORE_DAWN: [string, string] = ["#22357a", "#050a22"];
+export const BEFORE_DAWN: [string, string] = ["#2d469a", "#060c28"];
 /** The night the light goes up into: the stones still stand out from it. */
 export const DEEP_NIGHT: [string, string] = ["#101c48", "#03061a"];
 export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON, sky: [string, string] = NIGHT_SKY): Animation => ({

@@ -8,6 +8,8 @@ namespace hanim::document {
   };
   using Problems = std::vector<Problem>;
   [[nodiscard]] std::string to_text(const Problems& problems);
+  [[nodiscard]] std::string_view typescript() noexcept;
+  [[nodiscard]] std::string_view typescript_types() noexcept;
   enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
   struct GraphRange {
     double from = -5, to = 5, step = 1;

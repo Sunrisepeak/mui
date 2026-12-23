@@ -7,6 +7,8 @@ struct VIn {
     float2 square : TEXCOORD1;  // its place on the square: −1 … 1 each way, u right, v up
     float4 colour : TEXCOORD2;  // the particle's light; w: how much it hides
     float footprint : TEXCOORD3;  // a picture's texels a pixel covers (the reference's, a particle's)
+    float4 grain : TEXCOORD4;     // a small one's laying (the reference's `Grain`): its middle, its square's half side, its cover
+    float spot : TEXCOORD5;       // how much of it is its shape looked at by the pixels' middles
 };
 struct VOut {
     float4 clip : SV_Position;
@@ -14,6 +16,8 @@ struct VOut {
     float2 square : TEXCOORD1;
     float4 colour : TEXCOORD2;
     float footprint : TEXCOORD3;
+    nointerpolation float4 grain : TEXCOORD4;
+    nointerpolation float spot : TEXCOORD5;
 };
 struct View {
     float4 projection[4];  // rows
@@ -26,12 +30,14 @@ VOut particle_vs(VIn corner) {
     VOut made;
     made.clip = float4(dot(view.projection[0], at), dot(view.projection[1], at), dot(view.projection[2], at), dot(view.projection[3], at));
     made.eye = corner.eye, made.square = corner.square, made.colour = corner.colour, made.footprint = corner.footprint;
+    made.grain = corner.grain, made.spot = corner.spot;
     return made;
 }
 
 struct Batch {
     float4 frame;    // its width and height in pixels; how near a surface it fades from (`soft`); 1: laid over, 0: added
     float4 picture;  // 1: the batch has a picture; its sizes; —; —
+    float4 whole;    // the shape's light over its square (the reference's `whole_of`); —
 };
 [[vk::binding(0, 2)]] Sampler2D surface_map : register(t0, space2) : register(s0, space2);
 // Light times cover, and cover; a level a size (`mrender.mesh.gpu`'s `picture_on`).
@@ -58,16 +64,23 @@ float level_of(float footprint, float sizes) {
 
 [shader("fragment")]
 float4 particle_fs(VOut point) : SV_Target {
-    if (abs(point.square.x) > 1 || abs(point.square.y) > 1) discard;
-    // What its shape gives (times its cover) and how much of it is there.
-    float3 shape;
-    float cover;
-    if (batch.picture.x > 0.5) {
-        const float4 seen = picture_map.SampleLevel(float2((point.square.x + 1) * 0.5, (1 - point.square.y) * 0.5), level_of(point.footprint, batch.picture.y));
-        shape = seen.rgb, cover = seen.a;
-    } else {
-        cover = spot(point.square);
-        shape = float3(cover, cover, cover);
+    // What its shape gives (times its cover) and how much of it is there: looked at here, and, a small one, laid.
+    float3 shape = float3(0, 0, 0);
+    float cover = 0;
+    if (point.spot > 0 && abs(point.square.x) <= 1 && abs(point.square.y) <= 1) {
+        if (batch.picture.x > 0.5) {
+            const float4 seen = picture_map.SampleLevel(float2((point.square.x + 1) * 0.5, (1 - point.square.y) * 0.5), level_of(point.footprint, batch.picture.y));
+            shape = seen.rgb * point.spot, cover = seen.a * point.spot;
+        } else {
+            cover = spot(point.square) * point.spot;
+            shape = float3(cover, cover, cover);
+        }
+    }
+    if (point.spot < 1) {
+        const float2 middle = point.grain.xy, at = point.clip.xy;
+        const float2 across = max(min(middle + point.grain.z, at + 0.5) - max(middle - point.grain.z, at - 0.5), 0.0);
+        const float laid = point.grain.w * across.x * across.y * (1 - point.spot);
+        shape += batch.whole.rgb * laid, cover += laid;
     }
     if (!(cover > 0)) discard;
     // How far the surface behind is (`ids.slang`'s folded distance: eighths and what is left; 0: nothing there).

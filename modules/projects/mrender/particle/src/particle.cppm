@@ -43,6 +43,24 @@ struct Batch {
     const mesh::Texture*      sprite = nullptr;  // its shape and light; none: a round spot
     scene::Id                 id = 0;        // the batch's: an emitter's, said back by `pick`
 };
+// A grain as the picture's pixels take it. One under `spot_from` pixels from its middle to its square's edge (2.5 across)
+// is not looked at by the pixels' middles — a small one would fall between them, and come and go as it moves — but laid
+// on by area: a square about its middle, as bright all told as its shape is and at least a pixel across, each pixel taking
+// the share of it that it covers, the same light wherever it falls on the grid. From there to `spot_whole` (3 across) it
+// goes over into the shape looked at by the pixels' middles, which from there on is the whole of it.
+inline constexpr float spot_from = 1.25f, spot_whole = 1.5f;
+struct Grain {
+    float x = 0, y = 0;  // its middle on the picture, in pixels
+    float radius = 0;    // from its middle to its square's edge, in pixels
+    float half = 0;      // the laid square's half side, in pixels
+    float cover = 0;     // how much a pixel the laid square covers whole takes
+    float spot = 1;      // how much of the grain is its shape looked at by the pixels' middles; the rest is laid
+};
+// Of a particle `half` wide each way whose middle is at `middle` in the eye's space, its shape covering `cover` of its
+// square (`whole_of`'s), on a picture `width` × `height` seen through `projection`.
+[[nodiscard]] Grain grain_of(Vec3 middle, float half, float cover, const mlibs::math::Mat4& projection, int width, int height) noexcept;
+// A batch's shape over its whole square: the light of what is there, and how much of the square is covered.
+[[nodiscard]] mesh::Texture::Seen whole_of(const Batch& batch) noexcept;
 struct Drawn {
     std::uint32_t particles = 0;  // looked at
     std::uint32_t outside = 0;    // behind the eye or wholly off the frame

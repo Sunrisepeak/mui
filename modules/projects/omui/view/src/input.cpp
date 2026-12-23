@@ -641,7 +641,7 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
             bool swallowed = false;
             for (auto it = overlays.rbegin(); it != overlays.rend(); ++it) {
                 const NodeId o = *it;
-                if (!alive(o) || !displayed(o)) continue;
+                if (!alive(o) || !displayed(o) || windows_own(o)) continue;
                 const Node& on = at(o);
                 const Placement p = on.type->placement ? on.type->placement(on.instance) : Placement{};
                 const bool outside = presentation_epoch != 0 ? !presentation_contains(on, e.position) || !Rect{0, 0, on.frame.width, on.frame.height}.contains(local_point(on, e.position)) : !on.bounds.contains(e.position);
@@ -1035,7 +1035,7 @@ std::vector<NodeId> Runtime::Impl::focus_order() const {
     std::vector<NodeId> out;
     auto walk = [&](auto& self, NodeId id) -> void {
         const Node& n = at(id);
-        if (!displayed(id) || n.state.removing || n.state.disabled) return;
+        if (!displayed(id) || n.state.removing || n.state.disabled || windows_own(id)) return;
         if (id != root && is_focusable(id)) out.push_back(id);
         for (NodeId c : n.children) self(self, c);
     };

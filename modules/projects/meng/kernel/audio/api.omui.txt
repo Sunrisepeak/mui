@@ -1,6 +1,10 @@
 == meng.audio
 export import :mix;
 export import :music;
+namespace meng::audio {
+  [[nodiscard]] std::string_view typescript() noexcept;
+  [[nodiscard]] std::string_view typescript_types() noexcept;
+}
 == meng.audio.matter
 export import meng.audio;
 export import meng.matter;

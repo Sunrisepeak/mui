@@ -1,14 +1,14 @@
 // The film One Dot, whole: its shots one after another, the music laid under them, what is heard beside it.
 // `mstudio render film`.
 import { film } from "meng/video";
-import { fall } from "./shots/fall";
+import { fall, strikes } from "./shots/fall";
 import { wake } from "./shots/wake";
-import { touch } from "./shots/touch";
+import { rests, shies, touch } from "./shots/touch";
 import { walk } from "./shots/walk";
 import { reveal } from "./shots/reveal";
 import { missing } from "./shots/missing";
 import { run } from "./shots/run";
-import { throws } from "./shots/throws";
+import { leaves, throws } from "./shots/throws";
 import { flight } from "./shots/flight";
 import { light } from "./shots/light";
 import { gone } from "./shots/gone";
@@ -20,7 +20,7 @@ const shots = { fall, wake, touch, walk, reveal, missing, run, throws, flight, l
 type Shot = keyof typeof shots;
 /** When a shot begins. */
 const begins = (name: Shot) => Object.keys(shots).slice(0, Object.keys(shots).indexOf(name)).reduce((sum, one) => sum + BARS[one as Shot] * BAR, 0);
-const silence = begins("flight") - 1.15;  // the light has left the hand
+const silence = begins("throws") + leaves - 0.05;  // the light has left the hand
 const lands = begins("light");
 
 /** A sound at a moment of a shot. */
@@ -41,11 +41,11 @@ export default film({
     sounds: bank,
     effects: [{ kind: "reverb", size: 0.92, damping: 0.3, predelay: 0.02, wet: 0.35, dry: 0.9 }],  // one wide place, all water
     cues: [
-      heard("fall", "falls", 0.5), heard("fall", "strikes", 2.3, { gain: 0.36 }),
+      heard("fall", "falls", 0.5), heard("fall", "strikes", strikes, { gain: 0.36 }),
       heard("wake", "gathers", 0.4, { gain: 1.5 }),
-      heard("touch", "shies", 1.35), heard("touch", "rests", 3.45, { gain: 0.34 }),
+      heard("touch", "shies", shies), heard("touch", "rests", rests, { gain: 0.34 }),
       ...steps("walk", 0.667, 1.7), heard("missing", "dark", 0, { gain: 0.5 }), ...steps("run", 0.333, 2.2, 0.1),
-      heard("throws", "leaves", 2.5), heard("flight", "soars", 0.15),
+      heard("throws", "leaves", leaves - 0.12), heard("light", "soars", -3.5),
       heard("light", "lands", 0, { gain: 0.72 }), ...letters,
       heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 1.2 }), heard("home", "rests", 2.4, { gain: 0.26 }),
     ],

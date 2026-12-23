@@ -6,7 +6,7 @@ A word lacks its dot. Someone made of light gives it the only light there is.
 
 | | Shot | What happens | What it should feel like |
 |---|---|---|---|
-| 1 | [fall](../src/shots/fall.ts) | Night. A word stands in black water. A light falls and strikes. | Alone |
+| 1 | [fall](../src/shots/fall.ts) | Night. A word stands in black water. One star over it comes loose, falls and strikes. | Alone |
 | 2 | [wake](../src/shots/wake.ts) | Grains rise round it, become someone, who gets up. | Wonder |
 | 3 | [touch](../src/shots/touch.ts) | A hand goes out; the light draws back; then it comes. | Shy |
 | 4 | [walk](../src/shots/walk.ts) | They walk. The light's rise and fall stays in the air, a curve. | Company |

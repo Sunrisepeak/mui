@@ -112,6 +112,7 @@ struct Studio::Impl {
     std::map<std::string, std::shared_ptr<Looked>, std::less<>> looks;
     std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
+    std::vector<std::string>  came;                        // the others in the order they came: each one's colour
     // The domains from their origins, as the plugins are now; the session made again before its next request when
     // they differ.
     void rebuild() {
@@ -678,12 +679,15 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         }
         // Who else is where: the others' selections and the claims held in the designed subject (the kernel's books).
         const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");
+        const double moment = rule.clock ? rule.clock() : 0;
+        const std::vector<meng::agent::Claim> claimed = rule.claims ? rule.claims->held(moment) : std::vector<meng::agent::Claim>{};
         std::vector<omui::ParticipantMark> marks = omui::participant_marks(
-            *rule.presence, rule.claims.get(), openas::format(impl_->person), rule.clock ? rule.clock() : 0,
+            *rule.presence, claimed, openas::format(impl_->person), moment,
             [&](const meng::agent::Target& target, const meng::agent::Place*) -> std::optional<omui::Rect> {
                 if (subject && !target.subject.empty() && target.subject != subject->name()) return std::nullopt;
                 return omui::Rect{};
-            });
+            },
+            &impl_->came);
         std::erase_if(marks, [](const omui::ParticipantMark& mark) { return mark.kind != omui::MarkKind::selection && mark.kind != omui::MarkKind::claim; });
         presence.set(std::move(marks));
     });

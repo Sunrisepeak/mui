@@ -218,9 +218,15 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     // protocol's, answered as it always was. A cold start at an application found `log` and `find` answered by
     // the protocol, which has neither: what `subjects` says is there must be.
     bool kernels = false;
+    // Who asks: as the session says. Where one is (`point`, `select`) is said of the agent the request names, as its
+    // input is (D-419); a person's place is written by their own session alone.
+    std::string asker = default_actor_;
     if (auto parsed = mlibs::json::Document::parse(line, "request"); parsed && parsed->root().is_object()) {
         const mlibs::json::Node asked = parsed->root();
         const std::string op = asked["op"].text().value_or("");
+        if (op == "point" || op == "select")
+            if (const std::string named_actor = asked["actor"].text().value_or(""); !named_actor.empty())
+                if (const auto one = Actor::parse(named_actor); one && one->kind == "agent") asker = named_actor;
         // A session's own requests are the kernel's. Those the protocol has too (`of_both`), for the interface, are the
         // kernel's where they name a subject held beside it.
         const std::string named = asked["subject"].text().value_or("");
@@ -237,7 +243,7 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     meng::agent::SessionOptions options;
     options.access = runtime_.agent_access().control_binding();
     if (session) options.session = session->control_session();
-    if (const auto actor = Actor::parse(default_actor_)) options.actor = to_openas(*actor);
+    if (const auto actor = Actor::parse(asker)) options.actor = to_openas(*actor);
     // The runtime's books, as they are now: every connection's requests go on one record (`log`), and an application
     // that keeps them elsewhere (a project opened) is followed from then on.
     options.facts = runtime_.kernel_books().facts;

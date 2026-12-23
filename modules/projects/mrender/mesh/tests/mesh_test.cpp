@@ -565,21 +565,31 @@ static UTest cases{"mrender.mesh", [] {
             }
             return out;
         };
-        const std::vector<Frame> one = frames(1), many = frames(0);
-        for (std::size_t number = 0; number < one.size(); ++number) {
-            const mesh::Targets &first = one[number].targets, &other = many[number].targets;
-            const auto same = [](const auto& left, const auto& right) { return std::ranges::equal(std::as_bytes(std::span(left)), std::as_bytes(std::span(right))); };
-            expect(same(first.colour, other.colour) && same(first.light, other.light) && same(first.depth, other.depth)) << "frame" << number;
-            expect(same(first.normal, other.normal) && same(first.velocity, other.velocity) && same(first.ids, other.ids) && same(first.clear, other.clear)) << "frame" << number;
-            expect(fatal(eq(first.through.size(), other.through.size())));
-            for (std::size_t at = 0; at < first.through.size(); ++at)
-                expect(first.through[at].pixel == other.through[at].pixel && first.through[at].share == other.through[at].share && first.through[at].depth == other.through[at].depth);
-            const mesh::Stats &counted = one[number].stats, &again = many[number].stats;
-            expect(eq(counted.written, again.written) && eq(counted.hidden, again.hidden) && eq(counted.filled, again.filled) && eq(counted.through, again.through));
-            expect(eq(counted.rays, again.rays) && eq(counted.shadowed, again.shadowed) && eq(counted.reflection_rays, again.reflection_rays) && eq(counted.reflected, again.reflected));
-            expect(eq(counted.occlusion_rays, again.occlusion_rays) && eq(counted.occluded, again.occluded) && eq(counted.textured, again.textured) && eq(counted.fogged, again.fogged));
-            expect(gt(counted.through, 0u) && gt(counted.rays, 0u) && gt(counted.reflected, 0u));
+        const std::vector<Frame> one = frames(1);
+        const auto alike = [&](const std::vector<Frame>& many, std::string_view drawn) {
+            for (std::size_t number = 0; number < one.size(); ++number) {
+                const mesh::Targets &first = one[number].targets, &other = many[number].targets;
+                const auto same = [](const auto& left, const auto& right) { return std::ranges::equal(std::as_bytes(std::span(left)), std::as_bytes(std::span(right))); };
+                expect(same(first.colour, other.colour) && same(first.light, other.light) && same(first.depth, other.depth)) << drawn << "frame" << number;
+                expect(same(first.normal, other.normal) && same(first.velocity, other.velocity) && same(first.ids, other.ids) && same(first.clear, other.clear)) << drawn << "frame" << number;
+                expect(fatal(eq(first.through.size(), other.through.size())));
+                for (std::size_t at = 0; at < first.through.size(); ++at)
+                    expect(first.through[at].pixel == other.through[at].pixel && first.through[at].share == other.through[at].share && first.through[at].depth == other.through[at].depth);
+                const mesh::Stats &counted = one[number].stats, &again = many[number].stats;
+                expect(eq(counted.written, again.written) && eq(counted.hidden, again.hidden) && eq(counted.filled, again.filled) && eq(counted.through, again.through));
+                expect(eq(counted.rays, again.rays) && eq(counted.shadowed, again.shadowed) && eq(counted.reflection_rays, again.reflection_rays) && eq(counted.reflected, again.reflected));
+                expect(eq(counted.occlusion_rays, again.occlusion_rays) && eq(counted.occluded, again.occluded) && eq(counted.textured, again.textured) && eq(counted.fogged, again.fogged));
+                expect(gt(counted.through, 0u) && gt(counted.rays, 0u) && gt(counted.reflected, 0u));
+            }
+        };
+        alike(frames(0), "shared:");
+        // And where several threads draw at once, each with its part of the machine.
+        std::array<std::vector<Frame>, 4> together;
+        {
+            std::vector<std::jthread> threads;
+            for (std::vector<Frame>& out : together) threads.emplace_back([&out, &frames] { out = frames(0); });
         }
+        for (const std::vector<Frame>& many : together) alike(many, "at once:");
     };
     "a shadow is where something stands between a surface and the light: a ball's on the floor is where the sun's rays through the ball land, by a ray through the meshes' trees"_test = [] {
         scene::Scene world;

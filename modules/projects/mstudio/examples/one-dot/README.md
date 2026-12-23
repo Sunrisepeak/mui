@@ -10,6 +10,7 @@ mstudio render          # out/film.webm: 1920 × 804, 24 frames a second, with i
 | | |
 |---|---|
 | [src/film.ts](src/film.ts) | The film: the shots in order, each sound at its moment, the parts of the music laid under them |
+| [src/teaser.ts](src/teaser.ts) | The film in fifteen seconds: `mstudio render teaser` |
 | [src/shots/](src/shots) | A module a shot, each saying only what happens in it |
 | [src/stage.ts](src/stage.ts) | What every shot shares: the word, the sea, the one who carries the light, a few words of camera language |
 | [src/sounds.ts](src/sounds.ts) | The sounds, made of waves and grains, in the music's key |

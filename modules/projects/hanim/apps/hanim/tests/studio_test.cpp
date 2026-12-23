@@ -487,6 +487,33 @@ UTest cases{"hanim.studio", [] {
         expect(eight > 60) << "counted, as written: " << eight;
     };
 
+    "a cloud's points that move fast are looked at as often as they need, the camera and every node standing still"_test = [] {
+        // Grains burst from the middle of a still picture: nothing but the points moves. They are a couple of pixels wide
+        // (a grain under a pixel falls between the pixels however often it is looked at: that is the renderer's).
+        const auto exposed = [](std::string_view shutter) {
+            const auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [320, 180], "background": "#000000", "look": {{"shutter": {}, "rate": 24}},
+                "objects": [], "world": {{"camera": {{"at": [0, 0, 4], "look": [0, 0, 0], "fov": 40}}, "nodes": [{{"id": "dust", "mesh": {{"cloud": {{"count": 1500, "size": 0.04, "light": 1.2, "color": ["#ffb27a", "#ffd9b0"], "along": [0, 1, 0], "form": {{"sphere": 0.2}}}}}}}}]}},
+                "program": {{"do": "burst", "node": "dust", "from": [0, 0, 0], "speed": [16, 4], "gravity": 0, "color": "#ffffff", "duration": 1}}}})json", shutter), studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            auto opened = studio::Studio::open(*document);
+            expect(fatal(opened.has_value()));
+            mrender::raster::Surface surface(320, 180);
+            expect(fatal(opened->render(hanim::seconds(0.3), surface).has_value()));  // after the burst has set every grain going
+            const auto bytes = surface.bytes();
+            return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
+        };
+        // Against the same exposure looked at as often as it ever is: how far a picture is from it.
+        const auto whole = exposed(R"({"angle": 180, "samples": 64})");
+        const auto from_whole = [&](const std::vector<std::uint8_t>& picture) {
+            std::uint64_t apart = 0;
+            for (std::size_t index = 0; index < whole.size(); ++index) apart += static_cast<std::uint64_t>(std::abs(int(picture[index]) - int(whole[index])));
+            return apart;
+        };
+        const auto needed = from_whole(exposed(R"({"angle": 180})")), eight = from_whole(exposed(R"({"angle": 180, "samples": 8})"));
+        std::println("a burst of grains: {} apart from the whole exposure as needed, {} with eight looks", needed, eight);
+        expect(needed * 3 < eight) << needed << " against " << eight;
+    };
+
     "variants: one value set several ways, each read again; a wrong one carries its problem, a pointer to nowhere refuses all"_test = [] {
         const std::string text = example();
         const std::vector<std::string> values{"0", "4", "\"x\""};

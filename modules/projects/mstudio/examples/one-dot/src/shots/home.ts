@@ -1,6 +1,6 @@
 // The light stirs, and gives back what went into it. Someone sits on the stem beside it.
 import { animation, type Vec3 } from "hanim";
-import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, STEM, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "../stage";
+import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, FAINT, STEM, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const seconds = BARS.home * BAR, front = STEM.front;
 const seat: Vec3 = [STEM.x + 0.1, STEM.top - 0.4, front + 0.12], light: Vec3 = [DOT[0] + 0.9, DOT[1] - 0.55, DOT[2] - 2.4];
@@ -17,4 +17,4 @@ export const home = animation(
       sequence(wait(0.25), parallel(colour("grains", "#ffffff", 0.3), flow("grains", { character: "one" }, 2, { swirl: 0.7, sweep: 0.5 }))),
       sequence(wait(2.05), grow("body", 1, 0.02)),  // behind its grains, as they close
       sequence(camera([STEM.x + 1.3, STEM.top + 0.98, front + 4.6], [STEM.x + 0.3, STEM.top + 0.98, front - 0.6], 3.2), camera([2, 5.4, 19], [-0.4, 7.8, -30], seconds - 3.2, "in_out_cubic", 50)),
-    ]));
+    ], FAINT));

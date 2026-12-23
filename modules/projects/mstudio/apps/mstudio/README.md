@@ -3,6 +3,12 @@
 `mstudio` is Live Design's commands over omui's (D-294). They were `omui design …`; they moved with the designer, so omui's command line carries no designer and finds Meng Studio's development player at run time.
 
 ```text
+mstudio new NAME [--kind film|app|plugin] [--dir DIR]
+                                         a project in the standard layout; a film's renders as it is
+mstudio check [DIR]                      the layout and the rules, the modules' types, every entry read: a record a
+                                         finding, a record an entry; exit 1 when one is wrong
+mstudio render [ENTRY] [--dir DIR] [--out F] [--size WxH] [--seconds S] [--quality Q]
+                                         an entry (`film`, `src/film.ts#teaser`) made: out/<entry>.webm
 mstudio open [--dir DIR] [--document NAME] [--png FILE]
                                          the workbench's window on a project: hanim's documents in the outline and the
                                          preview (mstudio.editors), the workbench and the documents served to agents

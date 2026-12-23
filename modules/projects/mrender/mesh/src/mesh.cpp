@@ -969,12 +969,22 @@ private:
     std::vector<std::jthread>   helpers_;  // last: ended before what they use
 };
 
+// How many living threads of the program have shared work here. Where frames are drawn on many threads at once (a
+// film's, a studio a thread), each has its part of the machine and not all of it: helpers would only contend.
+std::atomic<unsigned> callers{0};
+struct Caller {
+    Caller() noexcept { callers.fetch_add(1, std::memory_order_relaxed); }
+    ~Caller() { callers.fetch_sub(1, std::memory_order_relaxed); }
+};
+
 }  // namespace
 
 void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with) {
     const unsigned machine = threads_here ? std::max(1u, std::thread::hardware_concurrency()) : 1;
-    const std::size_t asked = std::min<std::size_t>(workers == 0 || !threads_here ? machine : std::min(workers, machine), count);
+    std::size_t asked = std::min<std::size_t>(workers == 0 || !threads_here ? machine : std::min(workers, machine), count);
     if constexpr (threads_here) {
+        [[maybe_unused]] thread_local const Caller caller;
+        asked = std::min<std::size_t>(asked, std::max(1u, machine / std::max(1u, callers.load(std::memory_order_relaxed))));
         if (asked > 1) {
             static Crew crew;
             Crew::Job job{work, with, count, static_cast<unsigned>(asked - 1)};

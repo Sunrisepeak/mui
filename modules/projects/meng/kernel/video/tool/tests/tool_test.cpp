@@ -58,7 +58,11 @@ static UTest cases{"video.tool", [] {
             << "import { film } from \"meng/video\";\n\nexport const quiet = film({ size: [64, 36], frames: 3, from: { card: \"sync\" } });\nexport default film({ size: [64, 36], fps: 30, seconds: 1, from: { card: \"sync\" }, audio: { beeps: true } });\n";
         const auto card = quoted(dir / "card.ts");
 
-        auto answered = ask(session, std::format(R"({{"op":"video.render","file":{},"out":{}}})", card, quoted(dir / "out" / "card.y4m")));
+        auto answered = ask(session, std::format(R"({{"op":"video.check","file":{}}})", quoted(dir / "card.ts#quiet")));
+        expect(eq(answered.code, 0) && answered["frames"].integer() == 3 && !answered["samples"]) << "another export of the same module: " << answered.error;
+        answered = ask(session, std::format(R"({{"op":"video.check","file":{}}})", quoted(dir / "card.ts#loud")));
+        expect(answered.code == 1 && answered.error.contains("default, quiet")) << answered.error;
+        answered = ask(session, std::format(R"({{"op":"video.render","file":{},"out":{}}})", card, quoted(dir / "out" / "card.y4m")));
         expect(fatal(eq(answered.code, 0))) << answered.error;
         expect(answered["frames"].integer() == 30 && answered["samples"].integer() == 48000 && answered["files"].size() == 2u) << "Y4M and the WAV beside it";
         answered = ask(session, std::format(R"({{"op":"video.probe","file":{}}})", quoted(dir / "out" / "card.y4m")));

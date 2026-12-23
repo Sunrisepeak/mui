@@ -126,24 +126,6 @@ namespace omui {
     [[nodiscard]] std::string status() const;
     [[nodiscard]] std::string said(const ActionEntry& e) const;
   };
-  struct PresenceStep {
-    std::string path, action;
-    Rect bounds;
-    double at = 0;
-  };
-  struct AgentPresenceState {
-    std::string actor;
-    std::optional<PresenceStep> now;
-    std::vector<PresenceStep> trail;
-    bool asking = false;
-    bool taken_over = false;
-    std::optional<AgentNote> note;
-    std::vector<meng::agent::Claim> claims;
-    std::size_t hue = 0;
-  };
-  [[nodiscard]] AgentPresenceState agent_presence_state(const Services& services, std::string_view actors, std::size_t trail = 3, std::string_view except = {…});
-  [[nodiscard]] std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors, std::size_t trail = 3, std::string_view except = {…}, std::size_t limit = 6);
-  inline constexpr std::string_view agent_presence_slot = "omui.presence";
   [[nodiscard]] Color agent_ink(const Theme& theme, std::size_t hue);
   enum class MarkKind : std::uint8_t { pointer, selection, claim, focus };
   struct ParticipantMark {
@@ -157,15 +139,38 @@ namespace omui {
     bool subtree = false;
     std::string doing;
     double rested = 0;
+    bool named = true;
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;
   };
   [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
   [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
-  void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label);
+  void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr);
   [[nodiscard]] Element presence_marks(std::vector<ParticipantMark> marks, std::string id = {…});
   using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
-  [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, const meng::agent::Claims* claims, std::string_view self, double now, const MarkPlace& place);
+  [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, std::span<const meng::agent::Claim> claims, std::string_view self, double now, const MarkPlace& place, std::vector<std::string>* came = nullptr);
+  struct PresenceStep {
+    std::string path, action;
+    Rect bounds;
+    double at = 0;
+  };
+  struct AgentPresenceState {
+    std::string actor;
+    std::optional<PresenceStep> now;
+    std::vector<PresenceStep> trail;
+    bool asking = false;
+    bool taken_over = false;
+    std::optional<AgentNote> note;
+    std::vector<meng::agent::Claim> claims;
+    std::vector<ParticipantMark> marks;
+    std::size_t hue = 0;
+  };
+  [[nodiscard]] AgentPresenceState agent_presence_state(const Services& services, std::string_view actors = {…}, std::size_t trail = 3, std::string_view except = {…});
+  [[nodiscard]] std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors = {…}, std::size_t trail = 3, std::string_view except = {…}, std::size_t limit = 6);
+  inline constexpr std::string_view agent_presence_slot = "omui.presence";
   class AgentPresence : public AgentPresenceContract<AgentPresence> {
+    static constexpr bool overlay = true;
+    [[nodiscard]] Placement placement() const;
+    ~AgentPresence();
     void mounted();
     void prop_changed(AgentPresenceProp p);
     Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);

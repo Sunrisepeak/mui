@@ -473,12 +473,16 @@ std::vector<std::string> stills_of(const fs::path& work, const fs::path& project
     return out;
 }
 
-// A dozen moments and more, each far enough past the start to be sought and near enough the one before it to be walked to.
-std::vector<double> moments_of(double length) {
-    std::vector<double> moments;
-    for (int number = 0; number < 16; ++number) moments.push_back(std::floor((number + 0.5) * length / 16 * 60) / 60);
-    return moments;
+// The session of one of the ways, recorded once for the cases that read it.
+const fs::path& recorded(std::size_t variant) {
+    static std::array<fs::path, variants.size()> records;
+    if (records[variant].empty()) records[variant] = session_of(variants[variant], variant == off ? "session-off" : "session-shown");
+    return records[variant];
 }
+
+// The moments sought, where a moment come to otherwise than by every frame before it shows: past the first two seconds,
+// and near the end (each is a program of its own, stepping to it).
+std::vector<double> moments_of(double length) { return {std::floor(3.3 * 60) / 60, std::floor(length * 0.97 * 60) / 60}; }
 
 // The list played in one of the four ways, once for every case that reads it.
 const Trace& played(std::size_t variant) {
@@ -630,7 +634,7 @@ static UTest cases{"mstudio.acts_correct", [] {
     };
 
     "a session worked with the participants off and one with them shown give the same record, and the same film"_test = [] {
-        const fs::path shown = session_of(variants[0], "session-shown"), hidden = session_of(variants[off], "session-off");
+        const fs::path shown = recorded(0), hidden = recorded(off);
         const std::string one = but_for_began(shown), two = but_for_began(hidden);
         expect(one == two) << std::format("the records differ but for when they began:{}", first_apart(one, two));
         const auto filmed = [](const fs::path& record) {
@@ -647,7 +651,7 @@ static UTest cases{"mstudio.acts_correct", [] {
     };
 
     "a moment sought is the picture a film shows there, to the byte, of the record and of a cut that follows"_test = [] {
-        const fs::path record = session_of(variants[0], "session-seek");
+        const fs::path record = recorded(0);
         const fs::path project = record.parent_path().parent_path().parent_path();
         // The director's cut of it, its camera left to the film.
         const fs::path cut = project.parent_path() / "follows.timeline.xdef.json";

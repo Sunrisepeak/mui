@@ -20,7 +20,6 @@ struct Studio::Away {
     // The stretch offered: its record, its seconds, how long it plays, and the request that takes its cut away.
     std::string record, remove;
     double      from = 0, to = 0, length = 0;
-    bool        ready = false;   // the first picture has been drawn
     // Playing: the areas it plays in, the layout as it was, where the film is.
     std::string           preview, layout;
     double                at = 0, stated = 0;
@@ -59,12 +58,12 @@ Studio::Reply requested(Studio& studio, const std::string& request) {
     return reply;
 }
 
-// Whether the picture at `time` has been drawn (else it is asked for, and on its way). Error: why it cannot be.
-std::expected<bool, std::string> drawn(Studio& studio, double time) {
+// The picture at `time`, where it has been drawn; else none (it is asked for, and on its way). Error: why it cannot be.
+std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> drawn(Studio& studio, double time) {
     bool       pending = false;
     const auto picture = studio.picture(passing, time, 1, "timeline", &pending);
     if (!picture) return std::unexpected(picture.error());
-    return !pending;
+    return pending ? nullptr : *picture;
 }
 
 double time_of(Studio& studio, std::string_view area) {
@@ -98,11 +97,11 @@ void step(Studio& studio) {
     const double         now = held.runtime->now().count();
     if (missed.state == Studio::Missed::State::offered) {
         // Readied while it is offered, so that the press shows it at once. (What draws it ends by its own rule.)
-        if (held.ready) return;
+        if (studio.missed_first) return;
         const auto there = drawn(studio, 0);
         if (!there) return;  // (said when it is pressed)
-        held.ready = *there;
-        if (!held.ready) schedule(studio);
+        studio.missed_first = *there;
+        if (!*there) schedule(studio);
         return;
     }
     if (missed.state == Studio::Missed::State::none) return;
@@ -114,14 +113,16 @@ void step(Studio& studio) {
     }
     if (missed.state == Studio::Missed::State::playing) {
         if (!held.began) {
-            const auto there = drawn(studio, held.at);
+            // The clock begins once what draws it has the next moment's picture: what shows meanwhile is this one's, so
+            // none is passed over while the drawer starts again.
+            const auto there = drawn(studio, held.at + every);
             if (!there) {
                 const std::string why = there.error();
                 studio.stop_catching_up();
                 studio.say(why);
                 return;
             }
-            if (*there) held.began = now - held.at, held.ready = true;
+            if (*there) held.began = now - held.at;
         } else {
             held.at = now - *held.began;
             if (held.at >= held.length) return studio.stop_catching_up();
@@ -153,7 +154,7 @@ void came_back(Studio& studio, Studio::Away& held, double left, double back) {
     held.length = made["seconds"].number().value_or(0);
     held.remove = std::format(R"({{"op":"work.restore","files":[{{"file":{},"text":null,"left":{}}}]}})", mlibs::quote::json(made["file"].text().value_or("")),
                               mlibs::quote::json(made["hash"].text().value_or("")));
-    held.ready = false;
+    studio.missed_first.reset();
     unschedule(held);
     studio.missed.set({.state = Studio::Missed::State::offered, .changes = static_cast<std::size_t>(count), .minutes = std::max(1, static_cast<int>((back - from) / 60))});
     schedule(studio);
@@ -250,6 +251,7 @@ void Studio::stop_catching_up() {
         (void)requested(*this, std::format(R"({{"op":"workbench.layout.set","layout":{}}})", held.layout));
     }
     (void)requested(*this, held.remove);
+    missed_first.reset();
     missed.set({});
     if (played) make_commands(*this);
     held.preview.clear(), held.layout.clear(), held.began.reset();

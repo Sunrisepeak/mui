@@ -332,6 +332,9 @@ public:
     omui::Signal<std::uint64_t> missed_step = omui::signal<std::uint64_t>(0);  // bumped as that moment moves
     struct Away;  // what catching_up.cpp keeps of it
     std::shared_ptr<Away> away;
+    // The stretch's first picture, drawn while it was offered and kept as long as the offer stands: `picture` answers it
+    // at any scale (a film is drawn at its own size), so the press shows it with what draws it not asked.
+    std::shared_ptr<const mrender::raster::Surface> missed_first;
     // The area the person's pointer entered last ("": none yet): what a command of the window's own acts on.
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;

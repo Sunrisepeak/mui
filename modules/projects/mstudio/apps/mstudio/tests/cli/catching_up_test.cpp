@@ -82,11 +82,14 @@ std::vector<std::string> stills_of(const fs::path& record, const fs::path& proje
 // A window with its person and one agent, over a project of one document.
 struct Attended {
     fs::path                               directory;
+    // (Ten frames a second: what is away is half an hour, drawn as it goes by.)
     omui::Headless                         window{[] {
         omui::HeadlessOptions options;
         options.size = {1152, 648};
+        options.fps = {10, 1};
         return options;
     }()};
+    double                                 skipped = 0;  // seconds what draws the cuts counts that the window does not draw
     std::unique_ptr<mstudio::Project>      project;
     std::unique_ptr<agent::SubjectSession> ada;
     float                                  where = 4;
@@ -97,7 +100,7 @@ struct Attended {
         fs::create_directories(directory);
         expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
         // (What draws the cuts counts its ten minutes on the window's clock.)
-        auto cuts = [this](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, hosted(), [this] { return window.now().count(); }); };
+        auto cuts = [this](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, hosted(), [this] { return window.now().count() + skipped; }); };
         auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation({}, cuts), mstudio::works(hosted())}});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         project = std::move(*opened);
@@ -230,7 +233,7 @@ static UTest cases{"mstudio.catching_up", [] {
             at.here();
             expect(fatal(at.window.find("workbench.catchup.play").valid())) << name;
             (void)at.window.advance(omui::seconds(1));
-            (void)at.window.advance(omui::seconds(601));
+            at.skipped += 601;  // what draws it is let go
             (void)at.window.advance(omui::seconds(0.2));
             double cold = 0;
             const double restarted = milliseconds([&] {

@@ -42,6 +42,7 @@ struct Stand {
     int                      made = 0, ended = 0;
     std::vector<std::string> asked;  // each request's operation
     bool                     films_end = true;
+    bool                     hold = false;  // its processes answer nothing: one still starting
 };
 
 // A process that answers at the next look at it, as one does that plays the work beside the window.
@@ -77,6 +78,7 @@ public:
         });
     }
     void poll() override {
+        if (stand_->hold) return;
         auto now = std::exchange(waiting_, {});
         for (const auto& answer : now) answer();
     }
@@ -155,11 +157,13 @@ struct Attended {
     std::unique_ptr<mstudio::Project>              project;
     std::unique_ptr<agent::SubjectSession>         ada;
     float                                          where = 4;
+    double                                         skipped = 0;  // seconds what draws the cuts counts that the window does not draw
 
     explicit Attended(const fs::path& directory) {
         // Each language's way of counting, as an application carries it (omui.sdk adds it to a window of its own).
         omui::languages().edit([](mlibs::i18n::Library& library) { mlibs::i18n::cldr::add_to(library); });
-        auto cuts = [held = stand](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, stand_ins(held)); };
+        // (What draws the cuts counts its ten minutes on the window's clock.)
+        auto cuts = [this](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, stand_ins(stand), [this] { return window.now().count() + skipped; }); };
         auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation({}, cuts), mstudio::works(stand_ins(stand))}});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         project = std::move(*opened);
@@ -631,6 +635,44 @@ UTest cases{"mstudio.project.works", [] {
 
         at.back_after_two_minutes();
         expect(!at.shows("workbench.catchup.away")) << "nobody else changed anything";
+    };
+
+    "ten minutes unpressed, the press shows the first picture with the drawer not asked, and no moment is passed over while it starts again"_test = [] {
+        const Worked work = worked("works-cold");
+        Attended at(work.directory);
+        at.colour("#00ff00");
+        at.back_after_two_minutes();
+        expect(fatal(at.shows("workbench.catchup.play"))) << at.window.text("workbench.told");
+        (void)at.window.advance(omui::seconds(1));  // drawn while it is offered
+        mstudio::editors::Studio& studio = at.project->studio();
+        const auto kept = studio.missed_first;
+        expect(fatal(kept != nullptr)) << at.stand->made;
+        const int ended = at.stand->ended;
+        at.skipped = 600;
+        (void)at.window.advance(omui::seconds(1));
+        expect(at.stand->ended == ended + 1) << "what drew it was let go";
+
+        const int made = at.stand->made;
+        at.stand->hold = true;
+        expect(fatal(at.window.click("workbench.catchup.play")));
+        (void)at.window.step();
+        expect(at.stand->made == made) << "shown with what draws it not asked";
+        const auto shown = studio.picture(".catch-up", 0, 2, "timeline");
+        expect(fatal(shown.has_value()));
+        expect(*shown == kept) << "at any scale, the one kept";
+
+        // It is slow to start: the film waits at its beginning, then goes on from there.
+        (void)at.window.advance(omui::seconds(2));
+        expect(at.stand->made == made + 1);
+        const auto moment = [&] { return studio.running.peek() ? studio.running.peek()->time : -1.0; };
+        expect(moment() == 0) << moment();
+        at.stand->hold = false;
+        double last = 0, widest = 0;
+        for (int frame = 0; frame < 30; ++frame) {
+            (void)at.window.advance(omui::seconds(1.0 / 30));
+            widest = std::max(widest, moment() - last), last = moment();
+        }
+        expect(last > 0.5 && widest < 0.1) << std::format("at {} s after a second, the widest step {} s", last, widest);
     };
 
     "what is done while the film plays reaches the project at once, and is offered the next time they are back"_test = [] {

@@ -7,7 +7,8 @@ namespace mstudio::editors {
     const mrender::DisplayList* list = nullptr;
     double width = 0, height = 0;
     mrender::Color background;
-    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height)> world;
+    bool sharp = false;
+    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
   };
   using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
   class Studio {
@@ -51,6 +52,7 @@ namespace mstudio::editors {
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({…});
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({…});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");

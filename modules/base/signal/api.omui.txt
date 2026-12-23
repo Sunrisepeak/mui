@@ -48,6 +48,8 @@ namespace mlibs::signal {
   [[nodiscard]] std::vector<Event> beats(const Envelope& strength, double bpm);
   [[nodiscard]] Envelope loudness(const Audio& audio, double window_seconds = 0.4, double step_seconds = 0.1);
   [[nodiscard]] double integrated_loudness(const Audio& audio);
+  [[nodiscard]] std::vector<float> peaks(const Audio& audio);
+  [[nodiscard]] float true_peak(const Audio& audio);
   struct Analysis {
     Envelope strength;
     Envelope pulse;

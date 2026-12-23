@@ -43,6 +43,13 @@ public:
     // (units a second) where it goes on at once.
     [[nodiscard]] Travel onward(seconds start, Vec2 to, const TravelRules& rules = {}, Vec2 passing = {}) const noexcept;
 
+    // The same way to where its end is now: what is taken over from here on sets out from there.
+    [[nodiscard]] Travel ending(Vec2 to) const noexcept {
+        Travel out = *this;
+        out.to_ = to;
+        return out;
+    }
+
     // Where it is: from its start to its arrival, before that where it set out, after it there. With `to`, its end is
     // there now, not where it was as it set out.
     [[nodiscard]] Vec2 at(seconds time) const noexcept { return at(time, to_); }

@@ -623,26 +623,18 @@ void paint_figure(mrender::DisplayList& out, const Theme& theme, const MarkStyle
 
 // The line behind a pointer: as wide as what is left of it at each place, clearer towards its end.
 void paint_trail(mrender::DisplayList& out, std::span<const hanim::TrailPoint> behind, Color ink, float width, float opacity) {
-    std::vector<Point> left, right;
-    for (std::size_t index = 0; index < behind.size(); ++index) {
-        const hanim::Vec2 at = behind[index].at, next = behind[std::min(index + 1, behind.size() - 1)].at, last = behind[index == 0 ? 0 : index - 1].at;
-        const double along = std::hypot(next.x - last.x, next.y - last.y);
-        if (along < 0.01) continue;
-        const double half = width / 2 * behind[index].left;
-        const hanim::Vec2 aside{-(next.y - last.y) / along * half, (next.x - last.x) / along * half};
-        left.push_back(point_of({at.x + aside.x, at.y + aside.y})), right.push_back(point_of({at.x - aside.x, at.y - aside.y}));
-    }
-    if (left.size() < 2) return;
-    mrender::Path ribbon;
-    ribbon.move_to(left.front());
-    for (std::size_t index = 1; index < left.size(); ++index) ribbon.line_to(left[index]);
-    for (std::size_t index = right.size(); index-- > 0;) ribbon.line_to(right[index]);
-    ribbon.close();
+    std::array<Point, 32> along;
+    std::array<double, 32> halves;
+    const std::size_t count = std::min(behind.size(), along.size());
+    for (std::size_t index = 0; index < count; ++index) along[index] = point_of(behind[index].at), halves[index] = width / 2 * behind[index].left;
+    mrender::Path line;
+    mlibs::geom::ribbon(std::span<const Point>(along).first(count), std::span<const double>(halves).first(count), line);
+    if (line.empty()) return;
     const std::array<mrender::GradientStop, 2> stops{{{0, ink.with_alpha(ink.a * 0.75f * opacity)}, {1, ink.with_alpha(0)}}};
     mrender::Paint paint;
     paint.kind = mrender::Paint::Kind::gradient;
-    paint.gradient = {.start = point_of(behind.front().at), .end = point_of(behind.back().at), .stops = stops};
-    out.fill_path(ribbon, mrender::FillRule::nonzero, paint);
+    paint.gradient = {.start = along[0], .end = along[count - 1], .stops = stops};
+    out.fill_path(line, mrender::FillRule::nonzero, paint);
 }
 
 Color mark_ink(const Theme& theme, const MarkStyle& style, std::size_t hue) {

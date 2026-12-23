@@ -1,0 +1,146 @@
+// The layer participants' acts are drawn on (D-433, D-437): how much of it is shown changes nothing under it. The same
+// work done with every motion and with none, side by side, frame by frame: the same tree, the same answers of where each
+// participant is, and — the layer itself made clear — the same picture at every frame of the way, not only once all is
+// still. What is done is in the picture at the frame it was in without the layer.
+import std;
+import mlibs.text.harfbuzz;
+import omui.ui.base;
+import omui.host.headless;
+import mlibs.hash;
+import mlibs.testing;
+import meng.agent;
+import mcpplibs.mtest;
+
+using namespace mlibs::testing;
+using namespace mcpplibs::mtest;
+using namespace omui;
+using meng::agent::Act;
+using meng::agent::ActKind;
+
+namespace {
+
+mlibs::text::FontCollection& fonts() {
+    static mlibs::text::FontCollection f = [] {
+        mlibs::text::FontCollection c{mlibs::text::harfbuzz::shaper()};
+        (void)c.add_defaults();
+        return c;
+    }();
+    return f;
+}
+
+std::uint64_t hash_of(const mrender::raster::Surface& pixels) {
+    Hash hash;
+    for (int y = 0; y < pixels.height(); ++y) hash.bytes(std::as_bytes(std::span(pixels.row(y), static_cast<std::size_t>(pixels.width()))));
+    return hash.value();
+}
+
+// A page two participants work on: values set, a thing put in and taken out, each an act told as a session tells it.
+struct Page {
+    Headless h;
+    Signal<double> volume{20};
+    Signal<bool> extra{false};
+    std::uint64_t acts = 0, batches = 0;
+
+    explicit Page(std::string motion, bool clear = false) : h(HeadlessOptions{.size = {520, 320}, .fonts = &fonts()}) {
+        h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+        h.mount("main", column({.id = "page", .padding = 24, .gap = 18, .background = "surface"},
+                               {row({.id = "actions", .gap = 12}, {button({.id = "save", .text = "Save"}), button({.id = "share", .text = "Share"})}),
+                                slider({.id = "volume", .label = "Volume", .value = volume, .width = 200}),
+                                dynamic([this] {
+                                    std::vector<Element> out;
+                                    if (extra.get()) out.push_back(button({.id = "extra", .text = "Extra", .width = 160}));
+                                    return out;
+                                })}));
+        (void)h.settle();
+        Runtime& rt = h.runtime();
+        const NodeId layer = rt.find(agent_presence_slot);
+        rt.set(layer, "motion", Value(motion));
+        if (clear) rt.set(layer, "opacity", Value(0.0));
+        (void)h.settle();
+    }
+
+    void act(std::string actor, ActKind kind, std::string path, const std::function<void()>& does) {
+        meng::agent::Acts& book = *h.runtime().kernel_books().acts;
+        const double now = h.now().count();
+        Act one{.number = 0, .actor = std::move(actor), .kind = kind, .operation = "page.do", .targets = {{"ui", std::move(path)}}, .place = {}, .time = {}, .property = "value", .before = "1", .after = "2",
+                .intent = {}, .code = {}, .text = {}, .at = now};
+        one.number = book.begin(one);
+        h.runtime().kernel_books().presence->point(one.actor, meng::agent::Pointed{.target = one.targets.front(), .place = {}, .time = {}, .doing = {}}, now);
+        does();
+        one.ended = now, one.batch = ++batches;
+        book.end(one);
+    }
+
+    // The work, at the frame it is done.
+    void work(int frame) {
+        switch (frame) {
+            case 2: return act("agent:ada", ActKind::set, "main/volume", [&] { volume.set(70); });
+            case 6: return act("agent:bo", ActKind::insert, "main/extra", [&] { extra.set(true); });
+            case 9: return act("agent:ada", ActKind::set, "main/actions/save", [] {});
+            case 40: return act("agent:bo", ActKind::select, "main/actions/share", [] {});
+            case 60: return act("agent:ada", ActKind::remove, "main/extra", [&] { extra.set(false); });
+            default: return;
+        }
+    }
+
+    // What the tree says, but for the layer's own node.
+    [[nodiscard]] std::string tree() {
+        std::string out;
+        for (const auto& node : h.tree().snapshot().nodes)
+            if (!node.id.starts_with(agent_presence_slot)) out += spec::to_value(node).json() + "\n";
+        return out;
+    }
+    [[nodiscard]] std::string where() const {
+        std::string out;
+        const auto& book = *const_cast<Headless&>(h).runtime().kernel_books().presence;
+        for (const std::string_view who : {"agent:ada", "agent:bo"})
+            if (const auto* one = book.of(who); one && one->pointer) out += std::format("{} {} {:.4f}\n", who, one->pointer->target.at, one->pointed);
+        return out;
+    }
+};
+
+}  // namespace
+
+static UTest cases{"ui.base.acts_layer", [] {
+    register_base_components();
+
+    "shown in full or not at all, the work is the same: the tree, the answers and every pixel under the layer, at every frame"_test = [] {
+        Page full("full", true), off("off");
+        int moving = 0;
+        for (int frame = 0; frame < 150; ++frame) {
+            full.work(frame), off.work(frame);
+            (void)full.h.step();
+            (void)off.h.step();
+            expect(full.h.now() == off.h.now());
+            expect(eq(full.where(), off.where())) << frame;
+            expect(full.tree() == off.tree()) << std::format("the tree differs at frame {}", frame);
+            expect(hash_of(full.h.pixels()) == hash_of(off.h.pixels())) << std::format("the picture under the layer differs at frame {}", frame);
+            const auto layer = full.h.tree().node(agent_presence_slot);
+            moving += layer && layer->states.has(spec::State::animating) ? 1 : 0;
+        }
+        expect(moving > 40) << std::format("the layer was moving in {} frames", moving);
+    };
+
+    "shown, it is there: the picture differs while an act is shown and is another once it is over"_test = [] {
+        Page full("full"), off("off");
+        int differs = 0;
+        for (int frame = 0; frame < 60; ++frame) {
+            full.work(frame), off.work(frame);
+            (void)full.h.step();
+            (void)off.h.step();
+            differs += hash_of(full.h.pixels()) != hash_of(off.h.pixels()) ? 1 : 0;
+        }
+        expect(differs > 50) << differs;
+        (void)full.h.save_png(scratch_dir("acts-layer") / "full.png");
+    };
+
+    "where a person wants less motion, everyone is marked and nothing moves"_test = [] {
+        Page less("full");
+        less.h.runtime().set_reduce_motion(true);
+        for (int frame = 0; frame < 12; ++frame) less.work(frame), (void)less.h.step();
+        (void)less.h.settle();
+        const std::uint64_t still = hash_of(less.h.pixels());
+        for (int frame = 0; frame < 20; ++frame) (void)less.h.step();
+        expect(hash_of(less.h.pixels()) == still);
+    };
+}};

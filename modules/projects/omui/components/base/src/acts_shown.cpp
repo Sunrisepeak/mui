@@ -131,6 +131,7 @@ void ActsShown::tell(const Act& act, const Act* undone, double known, const Mark
         for (const Target& target : targets) out.push_back(place(target, out.empty() && act.place.count ? &act.place : nullptr).value_or(none_there));
         return out;
     };
+    if (const Stop* already = stop_of(act.number); already && !already->open) return;  // told ahead, now done
     const auto begun = std::ranges::find(begun_, act.number, [](const Begun& one) { return one.act.number; });
     if (act.ended < 0) {
         if (begun != begun_.end()) return;

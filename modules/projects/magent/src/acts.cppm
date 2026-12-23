@@ -55,6 +55,10 @@ public:
     // It has ended: what it came to, by the number `begin` gave; told again. One the book no longer keeps is told all the same.
     void end(Act act);
 
+    // One known before it is done — of work played again, whose record says what comes next —: told, whole, with its `at`
+    // ahead of the clock; not kept: it is as it is done.
+    void expect(const Act& act) { tell(act); }
+
     // Told of each, twice, while what it answers is held.
     using Told = std::function<void(const Act& act)>;
     [[nodiscard]] std::shared_ptr<void> on_act(Told told);

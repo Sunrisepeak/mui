@@ -91,6 +91,9 @@ static UTest cases{"hanim.travel", [] {
         const Vec2 now{300, 80};
         expect(travel.at(seconds(0), now) == Vec2{0, 0} && travel.at(travel.arrives(), now) == now);
         expect(length(minus(travel.at(seconds(0.001), now), travel.at(seconds(0.001)))) < 0.01) << "no jump as it sets out";
+        // Gone on from there, not from where the end was as it set out.
+        const Travel next = travel.ending(now).onward(travel.arrives(), {0, 0});
+        expect(next.at(next.starts()) == now);
     };
 
     "the trail: where it has been, now first, thinner towards its end; none once it rests"_test = [] {

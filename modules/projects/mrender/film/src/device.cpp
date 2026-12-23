@@ -213,32 +213,27 @@ private:
             if (auto loaded = pass_->load_textures(world.textures); !loaded) return failed("the pictures", loaded.error());
             textures_.assign(world.textures.begin(), world.textures.end());
         }
+        const std::span<const Place> places = places_.look(world);
+        trees_.follow(places);
         const auto trees = casts ? trees_.of(world) : std::span<const mlibs::geom::Bvh* const>{};
-        for (std::size_t which = world.meshes.size(); which < held_.size(); ++which)
-            if (held_[which].mesh) pass_->unload(static_cast<std::uint32_t>(which));
-        held_.resize(world.meshes.size());
-        for (std::size_t which = 0; which < held_.size(); ++which) {
-            Held& held = held_[which];
-            const mlibs::geom::ClusteredMesh* mesh = world.meshes[which];
-            const std::uint64_t version = which < world.versions.size() ? world.versions[which] : 0;
+        there_.resize(places.size());
+        for (std::size_t which = 0; which < places.size(); ++which) {
+            Given& there = there_[which];
             const auto place = static_cast<std::uint32_t>(which);
-            const bool another = !held.mesh || held.version != version || (version == 0 && held.mesh != mesh);
-            if (another) {
-                // The same triangles moved are written over; any other mesh takes the place.
-                const bool moved = held.mesh && mesh && held.corners == mesh->mesh.positions.size() && std::ranges::equal(held.indices, mesh->mesh.indices);
-                if (!mesh || mesh->mesh.indices.empty()) {
-                    if (held.mesh) pass_->unload(place);
-                    held = {.mesh = mesh, .version = version};
-                    continue;
-                }
-                const auto given = moved ? pass_->bend(list_, place, *mesh) : pass_->load(list_, place, *mesh);
-                if (!given) return failed("a mesh", given.error());
-                if (!moved) held.indices = mesh->mesh.indices, held.corners = mesh->mesh.positions.size();
-                held.mesh = mesh, held.version = version, held.cast = false;
+            const Place now = places[which];
+            if (now == Place::empty) {
+                if (std::exchange(there, {}).mesh) pass_->unload(place);
+                continue;
             }
-            if (which < trees.size() && trees[which] && !held.cast) {
-                if (auto given = pass_->cast(place, *trees[which], *mesh); !given) return failed("a mesh's tree", given.error());
-                held.cast = true;
+            if (now != Place::same) {
+                // The same triangles moved are written over; any other mesh takes the place.
+                const mlibs::geom::ClusteredMesh& mesh = *world.meshes[which];
+                if (const auto given = now == Place::moved ? pass_->bend(list_, place, mesh) : pass_->load(list_, place, mesh); !given) return failed("a mesh", given.error());
+                there = {.mesh = true};
+            }
+            if (which < trees.size() && trees[which] && !there.tree) {
+                if (auto given = pass_->cast(place, *trees[which], *world.meshes[which]); !given) return failed("a mesh's tree", given.error());
+                there.tree = true;
             }
         }
         return {};
@@ -256,12 +251,8 @@ private:
         return ready;
     }
 
-    struct Held {
-        const mlibs::geom::ClusteredMesh* mesh = nullptr;
-        std::uint64_t                     version = 0;
-        std::size_t                       corners = 0;
-        std::vector<std::uint32_t>        indices;
-        bool                              cast = false;  // its tree is there
+    struct Given {
+        bool mesh = false, tree = false;  // as they are now
     };
 
     rhi::Device&                       device_;
@@ -271,8 +262,9 @@ private:
     rhi::CommandList                   list_;
     rhi::Texture                       shown_;  // where the picture developed is
     scene::Extracted                   seen_;
+    Places                             places_;
     Trees                              trees_;
-    std::vector<Held>                  held_;
+    std::vector<Given>                 there_;
     std::vector<const mesh::Texture*>  textures_;
     std::optional<mesh::gpu::Pass>     pass_;
     std::optional<mesh::gpu::Glow>     glow_;

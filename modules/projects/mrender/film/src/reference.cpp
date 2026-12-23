@@ -44,6 +44,7 @@ public:
         scene::extract(scene, world.view, seen_);
         targets_.resize(width_, height_);
         const bool rays = instant.options.shadows || instant.options.reflection_rays > 0 || instant.options.occlusion_rays > 0;
+        trees_.follow(places_.look(world));
         pass_.forget();
         pass_.draw(scene, seen_, world.view, {.meshes = world.meshes, .materials = world.materials, .trees = rays ? trees_.of(world) : std::span<const mlibs::geom::Bvh* const>{}, .textures = world.textures},
                    targets_, instant.options);
@@ -137,6 +138,7 @@ private:
     scene::Extracted          seen_;
     mesh::Pass                pass_;
     mesh::Targets             targets_;  // the instant's light, and what drew it
+    Places                    places_;
     Trees                     trees_;
     CpuRenderer               renderer_;
     raster::Surface           over_;     // a plane, before it is laid

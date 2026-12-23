@@ -94,6 +94,11 @@ struct BvhOptions {
 };
 [[nodiscard]] Bvh bvh_of(std::span<const Box3> boxes, const BvhOptions& options = {});
 [[nodiscard]] Bvh bvh_of(const Mesh& mesh, const BvhOptions& options = {});
+// The same tree over its things as they are now, moved but none come or gone: each leaf the box of its things, each node that
+// of its two children — several times sooner than a tree made again, and a poorer one the farther they have moved from each
+// other (its boxes overlap). False, and the tree as it was: it is not one of so many things.
+[[nodiscard]] bool refit(Bvh& tree, std::span<const Box3> boxes);
+[[nodiscard]] bool refit(Bvh& tree, const Mesh& mesh);
 // A tree made a part at a time: when it is done it is the tree `bvh_of` makes of the same boxes, node for node —
 // so a tree of many things can be made over several frames, the same on every machine (the work is counted in
 // things looked at, not in time). The boxes are the caller's and stay as they are until it is done.

@@ -32,17 +32,39 @@ protected:
     Told last_;
 };
 
+// What each place of a world's meshes holds beside what it held the instant before: nothing, the same mesh, the same
+// triangles with their corners elsewhere, or another mesh.
+enum class Place : std::uint8_t { empty, same, moved, another };
+class Places {
+public:
+    // One for each place, and for each there was before and is no more (empty).
+    [[nodiscard]] std::span<const Place> look(const World& world);
+
+private:
+    struct Held {
+        const mlibs::geom::ClusteredMesh* mesh = nullptr;
+        std::uint64_t                     version = 0;
+        std::size_t                       corners = 0;
+        std::vector<std::uint32_t>        indices;
+    };
+    std::vector<Held>  held_;
+    std::vector<Place> now_;
+};
+
 // A tree of the triangles of each mesh that something in the world casts with, kept for as long as its place holds that
-// mesh.
+// mesh; one whose corners moved is refitted to them — and, its boxes no longer near its triangles after so many times, made
+// again.
 class Trees {
 public:
+    void follow(std::span<const Place> places);  // each instant, whether its trees are asked for or not
     [[nodiscard]] std::span<const mlibs::geom::Bvh* const> of(const World& world);
 
 private:
+    static constexpr std::uint32_t most_refits = 64;
     struct Kept {
-        const mlibs::geom::ClusteredMesh* mesh = nullptr;
-        std::uint64_t                     version = 0;
         std::unique_ptr<mlibs::geom::Bvh> tree;
+        bool                              fits = false;  // the mesh as it is now
+        std::uint32_t                     refits = 0;
     };
     std::vector<Kept>                    kept_;
     std::vector<const mlibs::geom::Bvh*> trees_;

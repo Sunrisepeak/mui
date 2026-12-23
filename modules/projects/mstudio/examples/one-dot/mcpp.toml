@@ -28,6 +28,7 @@ boards = { holds = "data", doc = "pictures of the stages it went through, oldest
 
 [dev-dependencies]
 meng.cli       = { path = "../../../meng/tools/cli" }  # films as a subject: hanim's animations drawn, meng.video's cut
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }  # the shots designed where they are made
 mlibs.json     = { path = "../../../../base/json" }
 mlibs.image    = { path = "../../../../base/image" }
 mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.testing: a scratch directory

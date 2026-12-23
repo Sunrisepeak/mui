@@ -274,7 +274,8 @@ std::expected<std::vector<DesignProperty>, std::string> ProxySubject::properties
                        .maximum = property["maximum"].number(),
                        .animatable = property["animatable"].boolean().value_or(false),
                        .optional = property["optional"].boolean().value_or(false),
-                       .write = request_of(property["write"])});
+                       .write = request_of(property["write"]),
+                       .computed = text_of(property["computed"])});
     return out;
 }
 

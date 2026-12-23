@@ -254,6 +254,8 @@ public:
     struct Held;
 
 private:
+    // A node's properties as its document writes them.
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> written_properties(std::string_view address);
     // Where a request's `file` is: given a directory, one of its documents by name; otherwise as written.
     [[nodiscard]] std::expected<std::filesystem::path, std::string> file_of(std::string_view file) const;
     // The directory designed (empty: none, a request's files are paths as written).

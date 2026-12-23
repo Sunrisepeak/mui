@@ -1600,7 +1600,9 @@ void SubjectSession::place_request(const Request& request, Answer& answer) {
     const auto write = [&](const std::string& property, std::string_view part, const std::string& value) {
         const auto found = std::ranges::find(*properties, property, &DesignProperty::name);
         if (property.empty() || found == properties->end() || found->write.empty()) {
-            refused = std::format("`{}`'s {} is not written by hand here", at, part);
+            refused = found != properties->end() && !found->computed.empty()
+                          ? std::format("`{}`'s {} is computed at {}: change the code there", at, part, found->computed)
+                          : std::format("`{}`'s {} is not written by hand here", at, part);
             return;
         }
         if (auto filled = fill(found->write, {.value = value, .parent = {}, .address = {}, .index = {}})) {

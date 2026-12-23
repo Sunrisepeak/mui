@@ -47,6 +47,8 @@ public:
     [[nodiscard]] virtual std::expected<mlibs::image::View, std::string> frame(std::int64_t index) = 0;
     // The first frame asked for will be `index`, soon: a source that draws ahead of what is asked begins.
     virtual void begin([[maybe_unused]] std::int64_t index) {}
+    // Whether an earlier frame than the last asked for cannot be asked for again: it is opened anew instead.
+    [[nodiscard]] virtual bool forward_only() const noexcept { return false; }
 };
 
 // One file being written. An encoder may go back (a container's sizes and

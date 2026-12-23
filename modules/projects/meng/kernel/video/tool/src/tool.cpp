@@ -5,6 +5,7 @@ module meng.video.tool;
 
 import std;
 import mlibs.json;
+import mlibs.names;
 import meng.agent;
 import mlibs.image;
 import mlibs.signal;
@@ -120,7 +121,91 @@ std::expected<vid::Heard, std::string> recording(const std::filesystem::path& fi
 struct Loaded {
     vid::Description      d;
     std::filesystem::path file, base;
+    std::string           name, text;  // the description's, where it is one: a problem's line in it
 };
+
+// The kinds of the sources a description draws, each once.
+std::vector<std::string_view> kinds_of(const vid::Description& d) {
+    std::vector<std::string_view> out;
+    if (d.from == vid::FramesFrom::source) out.push_back(d.kind);
+    if (d.from == vid::FramesFrom::cut)
+        for (const vid::Shot& shot : d.cut)
+            if (std::ranges::find(out, shot.kind) == out.end()) out.push_back(shot.kind);
+    return out;
+}
+
+// What is wrong with a source of the film, at its place in the description: `key` under the shot's (none: under `from`).
+mlibs::json::Problem placed(const Loaded& l, std::optional<std::size_t> shot, std::string_view key, std::string message, std::string hint) {
+    const std::string at = shot ? std::format("/video/from/cut/{}/{}", *shot, key) : std::format("/video/from/{}", key);
+    if (!l.text.empty())
+        if (const auto document = mlibs::json::Document::parse(l.text, l.name))
+            if (const mlibs::json::Node node = document->root().at(at)) return document->problem(node, std::move(message), std::move(hint));
+    return {.file = l.name, .at = at, .message = std::move(message), .hint = std::move(hint)};
+}
+
+// Why no source draws a kind, and the way out.
+mlibs::json::Problem unknown(const Loaded& l, std::optional<std::size_t> shot, std::string_view kind, const Sources& sources) {
+    std::vector<std::string_view> there{"card", "png", "cut"};
+    std::string named;
+    for (const auto& [name, source] : sources.kinds) {
+        there.push_back(name);
+        named += std::format("{}`{}`", named.empty() ? "" : ", ", name);
+    }
+    if (kind == "view" || kind == "animation")
+        return placed(l, shot, kind, std::format("no source draws `{}` here: its frames are {}'s — run this through meng (`meng video.render …`), or render the frames to PNG files and describe those", kind,
+                                                 kind == "view" ? "omui" : "hanim"),
+                      named.empty() ? std::string() : std::format("there are {}", named));
+    return placed(l, shot, kind, std::format("no source draws `{}` here{}", kind, named.empty() ? std::string() : std::format(": there are {}", named)), mlibs::names::nearest(kind, there));
+}
+
+// Every source of a film read before anything is drawn: its kind drawn by one, its `with` read, and, where it says no
+// length, as long as its source from where it starts. So what is wrong in the last shot is said at once.
+std::expected<void, int> read_sources(Loaded& l, Record& report, std::ostream& out, const Sources& sources) {
+    std::vector<mlibs::json::Problem> problems;
+    std::string failure;  // a source's own: the film's text is not at fault
+    const auto ask = [&](const vid::Description& alone, std::optional<std::size_t> which) -> std::optional<Source::Extent> {
+        const auto found = sources.kinds.find(alone.kind);
+        if (found == sources.kinds.end()) {
+            problems.push_back(unknown(l, which, alone.kind, sources));
+            return std::nullopt;
+        }
+        if (!found->second.extent) return Source::Extent{};
+        const auto extent = found->second.extent(alone, l.base);
+        if (extent) return *extent;
+        const Source::Refused& refused = extent.error();
+        if (refused.with) problems.push_back(placed(l, which, "with" + *refused.with, refused.message, refused.hint));
+        else if (failure.empty()) failure = which ? std::format("shot {}: {}", *which + 1, refused.message) : refused.message;
+        return std::nullopt;
+    };
+    if (l.d.from == vid::FramesFrom::source) {
+        if (const auto extent = ask(l.d, std::nullopt)) {
+            if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.seconds = extent->seconds;
+            if (l.text.empty() && extent->width > 0 && extent->height > 0) l.d.width = extent->width, l.d.height = extent->height;  // the document itself was given
+            if (l.d.seconds <= 0 && l.d.frames <= 0)
+                problems.push_back(placed(l, std::nullopt, l.d.kind, std::format("a video says how long: `seconds` or `frames` (`{}` has no length of its own)", l.d.kind), "seconds: 3"));
+        }
+    }
+    for (std::size_t index = 0; index < l.d.cut.size(); ++index) {
+        vid::Shot& shot = l.d.cut[index];
+        vid::Description alone = l.d;
+        alone.cut.clear(), alone.from = vid::FramesFrom::source, alone.kind = shot.kind, alone.source = shot.source, alone.with = shot.with;
+        const auto extent = ask(alone, index);
+        if (!extent || shot.seconds > 0) continue;
+        if (!(extent->seconds > 0)) {
+            problems.push_back(placed(l, index, shot.kind, std::format("say the shot's `seconds`: the length of `{}` is not known here", shot.kind), "seconds: 4"));
+            continue;
+        }
+        shot.seconds = extent->seconds - shot.start;
+        if (!(shot.seconds > shot.dissolve))
+            problems.push_back(placed(l, index, shot.kind, std::format("{}: {} seconds long, nothing of it left from {}", vid::source_name(shot.kind, shot.source), extent->seconds, shot.start), ""));
+    }
+    if (!problems.empty()) {
+        report.set("ok", false).set("problems", problems_value(problems));
+        return std::unexpected(failed(out, std::move(report), problems.front().message));
+    }
+    if (!failure.empty()) return std::unexpected(failed(out, report, failure));
+    return {};
+}
 
 // A description, or a view document taken as one; the size, rate and length
 // given on the command line over what the file says.
@@ -136,19 +221,20 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         if (!content) return std::unexpected(failed(out, report, std::format("cannot read the file: {}", content.error())));
         l.base = content->base;
     }
-    bool animation = false;  // an animation itself, not a film that shows one
+    l.name = name;
     if (name.ends_with(".view.xdef.json")) {
-        l.d.from = vid::FramesFrom::view;
+        l.d.from = vid::FramesFrom::source, l.d.kind = "view";
         l.d.source = name;
         l.d.seconds = 3;
     } else if (name.ends_with(".animation.xdef.json") || content->data.kind == "animation") {
-        animation = true;
-        l.d.from = vid::FramesFrom::animation;
+        // An animation itself, not a film that shows one.
+        l.d.from = vid::FramesFrom::source, l.d.kind = "animation";
         l.d.source = content->data.kind.empty() ? name : content->data.json;
         l.d.fps = {60, 1};
     } else {
         // A film made in code (`film({…})` of "meng/video"), or a description's JSON.
-        auto d = vid::read_description(content->text(), name);
+        l.text = content->text();
+        auto d = vid::read_description(l.text, name);
         if (!d) {
             report.set("ok", false).set("problems", problems_value(d.error()));
             return std::unexpected(print(out, report, 1));
@@ -161,29 +247,7 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         }
         l.d = std::move(*written);
     }
-    // An animation: as long as it is where the film says no length; as large, where the document itself was given.
-    if (l.d.from == vid::FramesFrom::animation && sources.animation.extent) {
-        const auto extent = sources.animation.extent(l.d.source, l.base);
-        if (!extent) return std::unexpected(failed(out, report, extent.error()));
-        if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.seconds = extent->seconds;
-        if (animation) l.d.width = extent->width, l.d.height = extent->height;
-    }
-    // A film cut from shots: every shot is read before anything is drawn, so what is wrong in the last is said at once and
-    // not after the frames before it; one that says no length is as long as its document from where it starts.
-    if (l.d.from == vid::FramesFrom::cut) {
-        for (vid::Shot& shot : l.d.cut) {
-            if (!sources.animation.extent) {
-                if (shot.seconds > 0) continue;
-                return std::unexpected(failed(out, report, std::format("{}: say the shot's `seconds`; its own length is known through meng (`meng video.render …`)", vid::source_name("animation", shot.animation))));
-            }
-            const auto extent = sources.animation.extent(shot.animation, l.base);
-            if (!extent) return std::unexpected(failed(out, report, std::format("shot {}: {}", &shot - l.d.cut.data() + 1, extent.error())));
-            if (shot.seconds > 0) continue;
-            shot.seconds = extent->seconds - shot.start;
-            if (!(shot.seconds > shot.dissolve)) return std::unexpected(failed(out, report, std::format("{}: {} seconds long, nothing of it left from {}", vid::source_name("animation", shot.animation), extent->seconds, shot.start)));
-        }
-        if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.frames = vid::cut_frames(l.d);
-    }
+    if (const auto read = read_sources(l, report, out, sources); !read) return std::unexpected(read.error());
     if (auto s = p.value("size")) {
         int w = 0, h = 0;
         const auto x = s->find('x');
@@ -223,31 +287,29 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         l.d.frames = v;
     }
     if (l.d.seconds > 0) l.d.frames = vid::Timing{l.d.fps, l.d.rate}.frames_in(l.d.seconds);
+    else if (l.d.frames <= 0 && l.d.from == vid::FramesFrom::cut) l.d.frames = vid::cut_frames(l.d);
     return l;
 }
 
-std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Loaded& l, const Sources& sources, std::string_view device) {
-    if ((l.d.from == vid::FramesFrom::animation || l.d.from == vid::FramesFrom::cut) && sources.animation.draw_on)
-        if (auto chosen = sources.animation.draw_on(device); !chosen) return std::unexpected(chosen.error());
-    if (l.d.from == vid::FramesFrom::view) {
-        // A view's frames are omui's: a composition gives them (meng adds omui's view source).
-        if (!sources.view)
-            return std::unexpected(std::format("{}: a view's frames are drawn by omui — run this through meng (`meng video.render …`), which adds "
-                                               "omui's view source, or render the frames to PNG files and describe those",
-                                               l.d.source));
-        return sources.view(l.d, l.base / path_of(l.d.source));
-    }
-    if (l.d.from == vid::FramesFrom::animation) {
-        if (!sources.animation.frames)
-            return std::unexpected(std::format("{}: an animation's frames are drawn by hanim — run this through meng (`meng video.render …`), or render the frames to PNG "
-                                               "files (`hanim document.render`) and describe those",
-                                               l.d.source));
-        return sources.animation.frames(l.d, l.base);
-    }
-    if (l.d.from == vid::FramesFrom::cut) {
-        if (!sources.animation.frames) return std::unexpected(std::string("a cut's shots are animation documents, drawn by hanim — run this through meng (`meng video.render …`)"));
-        return vid::cut_source(l.d, [&sources, base = l.base](const vid::Description& shot) { return sources.animation.frames(shot, base); });
-    }
+// The film's frames, asked for in order from `first`.
+std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Loaded& l, const Sources& sources, std::string_view device, std::int64_t first = 0) {
+    for (const std::string_view kind : kinds_of(l.d))
+        if (const auto found = sources.kinds.find(kind); found != sources.kinds.end() && found->second.draw_on)
+            if (auto chosen = found->second.draw_on(device); !chosen) return std::unexpected(chosen.error());
+    // A source's frames for a film of it alone; read_sources has refused a kind none draws.
+    const auto made = [&sources, base = l.base](const vid::Description& shot, std::int64_t from) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
+        const auto found = sources.kinds.find(shot.kind);
+        if (found == sources.kinds.end() || !found->second.frames) return std::unexpected(std::format("no source draws `{}` here", shot.kind));
+        auto frames = found->second.frames(shot, base, from);
+        if (!frames) return std::unexpected(frames.error().message);
+        return std::move(*frames);
+    };
+    if (l.d.from == vid::FramesFrom::source) return made(l.d, first);
+    if (l.d.from == vid::FramesFrom::cut)
+        return vid::cut_source(l.d, made, [&sources](const vid::Description& shot) {
+            const auto found = sources.kinds.find(shot.kind);
+            return found != sources.kinds.end() && found->second.ahead;
+        });
     auto f = vid::frame_source(l.d, l.base);
     if (!f) return std::unexpected(f.error().front().text());
     return std::move(*f);
@@ -256,19 +318,19 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
 Record describe(const vid::Description& d) {
     const vid::Format f = d.format();
     Record v;
-    constexpr std::array<std::string_view, 5> from{"card", "png", "view", "animation", "cut"};
     v.set("width", d.width).set("height", d.height).set("fps", vid::rate_text(d.fps)).set("frames", d.frames).set("seconds", f.seconds());
     if (d.from == vid::FramesFrom::cut) {
         Json shots = Json::array();
         double begins = 0;
         for (const vid::Shot& shot : d.cut) {
             begins -= shot.dissolve;
-            shots.push_back({{"animation", vid::source_name("animation", shot.animation)}, {"begins", begins}, {"seconds", shot.seconds}});
+            shots.push_back({{shot.kind, vid::source_name(shot.kind, shot.source)}, {"begins", begins}, {"seconds", shot.seconds}});
             begins += shot.seconds;
         }
         v.set("frames_from", Json{{"cut", std::move(shots)}});
     } else {
-        v.set("frames_from", Json{{std::string(from[static_cast<std::size_t>(d.from)]), vid::source_name("animation", d.source)}});
+        const std::string key = d.from == vid::FramesFrom::card ? "card" : d.from == vid::FramesFrom::png ? "png" : d.kind;
+        v.set("frames_from", Json{{key, vid::source_name(key, d.source)}});
     }
     if (d.audio) {
         std::int64_t lo = std::numeric_limits<std::int64_t>::max(), hi = 0;
@@ -278,12 +340,15 @@ Record describe(const vid::Description& d) {
     return v;
 }
 
-// What drew an animation's frames, where that is what they are.
+// What drew the frames of the sources that say: the device where one drew any of them.
 void say_what_drew(Record& report, const Loaded& l, const Sources& sources) {
-    if (!sources.animation.drawn || (l.d.from != vid::FramesFrom::animation && l.d.from != vid::FramesFrom::cut)) return;
-    const AnimationSource::Drawn drawn = sources.animation.drawn();
-    report.set("drawn_on", drawn.on);
-    if (!drawn.no_device.empty()) report.set("no_device", drawn.no_device);
+    std::optional<Source::Drawn> said;
+    for (const std::string_view kind : kinds_of(l.d))
+        if (const auto found = sources.kinds.find(kind); found != sources.kinds.end() && found->second.drawn)
+            if (Source::Drawn drawn = found->second.drawn(); !said || said->on == "cpu") said = std::move(drawn);
+    if (!said) return;
+    report.set("drawn_on", said->on);
+    if (!said->no_device.empty()) report.set("no_device", said->no_device);
 }
 
 int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
@@ -394,11 +459,9 @@ int still(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err,
         return 2;
     }
     if (index >= l->d.frames) return failed(out, report, std::format("frame {}: the video has {}", index, l->d.frames));
-    auto frames = frames_of(*l, sources, p.value("device").value_or("auto"));
+    auto frames = frames_of(*l, sources, p.value("device").value_or("auto"), index);
     if (!frames) return failed(out, report, frames.error());
-    std::expected<mlibs::image::View, std::string> pixels;
-    // A view is stepped there (its clock runs from 0); the card and files are asked directly.
-    for (std::int64_t i = l->d.from == vid::FramesFrom::view ? 0 : index; i <= index; ++i) pixels = (*frames)->frame(i);
+    const auto pixels = (*frames)->frame(index);
     if (!pixels) return failed(out, report, pixels.error());
     auto png = mlibs::image::encode_png(*pixels);
     if (!png) return failed(out, report, png.error());
@@ -491,6 +554,19 @@ int timing(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
 }
 
 }  // namespace
+
+std::optional<Source::Refused> unread(std::string_view kind, std::string_view with, std::span<const std::string_view> read) {
+    if (with.empty()) return std::nullopt;
+    const Json object = Json::parse(with, nullptr, false);
+    if (!object.is_object()) return Source::Refused{.message = "`with` is an object", .hint = {}, .with = ""};
+    for (const auto& member : object.items()) {
+        if (std::ranges::find(read, member.key()) != read.end()) continue;
+        return Source::Refused{.message = std::format("`{}` reads no `{}`{}", kind, member.key(), read.empty() ? ": it takes no `with`" : ""),
+                               .hint = read.empty() ? std::string() : mlibs::names::nearest(member.key(), read),
+                               .with = "/" + mlibs::json::escape(member.key())};
+    }
+    return std::nullopt;
+}
 
 int run(std::string_view operation, const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err, const Sources& sources) {
     if (operation == "render") return render(arguments, out, err, sources);

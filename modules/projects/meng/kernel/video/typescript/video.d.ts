@@ -9,6 +9,26 @@ export interface Content<Kind extends string> {
     readonly kind: Kind;
 }
 
+/**
+ * The sources a film's frames can come from beside the sync card and PNG files, by name: what each is made from
+ * (`from`) and, where it reads more, its `with`. A composition adds its own:
+ *
+ *     declare module "meng/video" { interface FilmSources { work: { from: string; with?: WorkLook } } }
+ */
+export interface FilmSources {
+    /** An animation (`animation({ … })` of "hanim"), or its document's file. */
+    animation: { from: string | Content<"animation"> };
+    /** A view document's file (omui). */
+    view: { from: string };
+}
+
+/** One source by its name, with what it alone reads. */
+export type Sourced = {
+    [Name in keyof FilmSources]: { [Key in Name]: FilmSources[Name] extends { from: infer From } ? From : never } & ("with" extends keyof FilmSources[Name]
+        ? { with?: FilmSources[Name]["with" & keyof FilmSources[Name]] }
+        : { with?: never });
+}[keyof FilmSources];
+
 /** A film: its size, rate and length, where its frames come from, its sound track. */
 export interface Film {
     doc?: string;
@@ -18,13 +38,9 @@ export interface Film {
     fps?: number | string;
     seconds?: number;
     frames?: number;
-    from?:
-        | { card: "sync" }
-        | { png: string }
-        | { view: string }
-        | { animation: string | Content<"animation"> };
-    /** Its shots, one after another: an animation, whole; or part of it, from `start`, `seconds` long, come to through `dissolve` seconds. */
-    cut?: (Content<"animation"> | { animation: string | Content<"animation">; seconds?: number; start?: number; dissolve?: number })[];
+    from?: { card: "sync" } | { png: string } | Sourced;
+    /** Its shots, one after another: an animation, whole; or a source's, from `start`, `seconds` long, come to through `dissolve` seconds. */
+    cut?: (Content<"animation"> | (Sourced & { seconds?: number; start?: number; dissolve?: number }))[];
     audio?: {
         rate?: number;
         /** A piece ("meng/audio"), or the file of one. */

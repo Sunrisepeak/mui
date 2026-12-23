@@ -37,7 +37,9 @@ namespace meng::video {
     bool operator==(const Intensity&) const = default;
   };
   struct Shot {
-    std::string animation;
+    std::string kind;
+    std::string source;
+    std::string with;
     double start = 0, seconds = 0, dissolve = 0;
     bool operator==(const Shot&) const = default;
   };
@@ -47,7 +49,7 @@ namespace meng::video {
     float gain = 1;
     bool operator==(const Laid&) const = default;
   };
-  enum class FramesFrom : std::uint8_t { card, png, view, animation, cut };
+  enum class FramesFrom : std::uint8_t { card, png, source, cut };
   struct Description {
     std::string doc;
     std::int32_t width = 1280, height = 720;
@@ -55,7 +57,9 @@ namespace meng::video {
     double seconds = 0;
     std::int64_t frames = 0;
     FramesFrom from = FramesFrom::card;
+    std::string kind;
     std::string source = "sync";
+    std::string with;
     std::vector<Shot> cut;
     bool audio = false;
     std::int32_t rate = 48000;
@@ -81,8 +85,8 @@ namespace meng::video {
   };
   using SoundReader = std::function<std::expected<Heard, std::string>(const std::filesystem::path&)>;
   [[nodiscard]] std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(const Description& description, const std::filesystem::path& base, const DataReader& read = {…}, const SoundReader& sound = {…});
-  using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot)>;
-  [[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open);
+  using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot, std::int64_t first)>;
+  [[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open, std::function<bool(const Description& shot)> ahead = {…});
   [[nodiscard]] std::int64_t cut_frames(const Description& description);
   [[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::vector<mlibs::json::Problem>> frame_source(const Description& description, const std::filesystem::path& base);
   [[nodiscard]] std::optional<std::string> frame_name(std::string_view pattern, std::int64_t index);
@@ -103,6 +107,7 @@ namespace meng::video {
     virtual ~FrameSource() = default;
     [[nodiscard]] virtual std::expected<mlibs::image::View, std::string> frame(std::int64_t index) = 0;
     virtual void begin([[maybe_unused]] std::int64_t index);
+    [[nodiscard]] virtual bool forward_only() const noexcept;
   };
   class File {
     virtual ~File() = default;

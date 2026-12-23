@@ -49,7 +49,8 @@ private:
 // Shots one after another, those of a dissolve over one another.
 class CutFrames final : public FrameSource {
 public:
-    CutFrames(const Description& description, ShotOpener open) : film_(description), open_(std::move(open)) {
+    CutFrames(const Description& description, ShotOpener open, std::function<bool(const Description&)> ahead)
+        : film_(description), open_(std::move(open)), ahead_(std::move(ahead)) {
         double end = 0;
         for (const Shot& shot : film_.cut) {
             const double begin = end - shot.dissolve;
@@ -69,21 +70,24 @@ public:
                 if (index >= shot.last) shot.frames.reset();
                 continue;
             }
+            const std::int64_t own = shot.skipped + index - shot.first;
+            if (shot.frames && own < shot.asked && shot.frames->forward_only()) shot.frames.reset();
             if (!shot.frames) {
-                auto opened = shot.coming.valid() ? shot.coming.get() : opened_at(which);
+                auto opened = shot.coming.valid() ? shot.coming.get() : opened_at(which, own);
                 if (!opened) return std::unexpected(std::format("{}: {}", name_of(which), opened.error()));
                 shot.frames = std::move(*opened);
             }
             // The next shot is opened, and its first frames drawn, while the last of this one are asked for.
             if (which + 1 < placed_.size() && index >= shot.last - lead)
-                if (Placed& next = placed_[which + 1]; !next.frames && !next.coming.valid())
+                if (Placed& next = placed_[which + 1]; !next.frames && !next.coming.valid() && (!ahead_ || ahead_(alone(which + 1))))
                     next.coming = std::async(std::launch::async, [this, which, first = next.skipped] {
-                        auto opened = opened_at(which + 1);
+                        auto opened = opened_at(which + 1, first);
                         if (opened) (*opened)->begin(first);
                         return opened;
                     });
-            const auto drawn = shot.frames->frame(shot.skipped + index - shot.first);
+            const auto drawn = shot.frames->frame(own);
             if (!drawn) return std::unexpected(std::format("{}: {}", name_of(which), drawn.error()));
+            shot.asked = own;
             if (!shown || index >= shot.whole) {
                 shown = *drawn;
                 continue;
@@ -100,18 +104,22 @@ private:
     static constexpr std::int64_t lead = 24;  // frames
     struct Placed {
         std::int64_t                 first = 0, last = 0, whole = 0, skipped = 0;  // `whole`: from here on it is seen alone
+        std::int64_t                 asked = 0;                                    // of its own frames, the last asked
         std::unique_ptr<FrameSource> frames;
         std::future<Opened>          coming;
     };
-    [[nodiscard]] std::string name_of(std::size_t which) const { return std::format("shot {}, {}", which + 1, source_name("animation", film_.cut[which].animation)); }
-    // A shot's own frames.
-    [[nodiscard]] Opened opened_at(std::size_t which) const {
+    [[nodiscard]] std::string name_of(std::size_t which) const { return std::format("shot {}, {}", which + 1, source_name(film_.cut[which].kind, film_.cut[which].source)); }
+    // A film of one shot alone.
+    [[nodiscard]] Description alone(std::size_t which) const {
         const Placed& shot = placed_[which];
-        Description alone = film_;
-        alone.cut.clear(), alone.from = FramesFrom::animation, alone.source = film_.cut[which].animation;
-        alone.seconds = 0, alone.frames = shot.skipped + shot.last - shot.first;
-        return open_(alone);
+        const Shot& one = film_.cut[which];
+        Description made = film_;
+        made.cut.clear(), made.from = FramesFrom::source, made.kind = one.kind, made.source = one.source, made.with = one.with;
+        made.seconds = 0, made.frames = shot.skipped + shot.last - shot.first;
+        return made;
     }
+    // A shot's own frames.
+    [[nodiscard]] Opened opened_at(std::size_t which, std::int64_t first) const { return open_(alone(which), first); }
     // The light of the two together, as a film's double exposure has it.
     mlibs::image::View mixed(const mlibs::image::View& before, const mlibs::image::View& after, float share) {
         both_.resize(static_cast<std::size_t>(film_.width) * static_cast<std::size_t>(film_.height) * 4);
@@ -126,6 +134,7 @@ private:
 
     Description               film_;
     ShotOpener                open_;
+    std::function<bool(const Description&)> ahead_;
     std::vector<Placed>       placed_;
     std::array<float, 256>    linear_{};       // the light of a value, and the value of a light
     std::array<std::uint8_t, 4096> shown_{};
@@ -172,7 +181,9 @@ std::int64_t cut_frames(const Description& description) {
     return description.format().timing.frames_in(end);
 }
 
-std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open) { return std::make_unique<CutFrames>(description, std::move(open)); }
+std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open, std::function<bool(const Description&)> ahead) {
+    return std::make_unique<CutFrames>(description, std::move(open), std::move(ahead));
+}
 
 std::optional<std::string> frame_name(std::string_view pattern, std::int64_t index) {
     const auto open = pattern.find('{');
@@ -203,11 +214,10 @@ std::expected<std::unique_ptr<FrameSource>, std::vector<mlibs::json::Problem>> f
         case FramesFrom::png:
             if (!frame_name(d.source, 0)) return std::unexpected(std::vector{problem(d.source, "not a frame pattern", "png = \"shots/{:05}.png\"")});
             return std::make_unique<PngFrames>(base, d.source, d.width, d.height);
-        case FramesFrom::view:
-        case FramesFrom::animation:
+        case FramesFrom::source:
         case FramesFrom::cut: break;
     }
-    return std::unexpected(std::vector{problem(d.source, "a view's frames and an animation's are drawn by a composition", "meng video render (omui's views and hanim's documents composed in)")});
+    return std::unexpected(std::vector{problem(d.source, "a source's frames are drawn by a composition", "meng video render (omui's views and hanim's documents composed in)")});
 }
 
 namespace {

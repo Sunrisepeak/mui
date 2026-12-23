@@ -47,9 +47,65 @@ Answered ask(agent::SubjectSession& session, const std::string& line) {
     return answered;
 }
 
+namespace vid = meng::video;
+namespace tool = meng::video::tool;
+
+// A source of the test's own: a flat colour ("#rrggbb"), darkened by `with.shade` (0-1), with no length of its own.
+tool::Source flat() {
+    struct Frames final : vid::FrameSource {
+        std::vector<std::uint8_t> pixels;
+        int width, height;
+        std::expected<mlibs::image::View, std::string> frame(std::int64_t) override {
+            return mlibs::image::View{pixels.data(), width, height, width * 4, mlibs::image::Alpha::premultiplied};
+        }
+    };
+    static constexpr std::array<std::string_view, 1> read{"shade"};
+    return {.extent = [](const vid::Description& shot, const std::filesystem::path&) -> std::expected<tool::Source::Extent, tool::Source::Refused> {
+                if (const auto why = tool::unread(shot.kind, shot.with, read)) return std::unexpected(*why);
+                return tool::Source::Extent{};
+            },
+            .frames = [](const vid::Description& shot, const std::filesystem::path&, std::int64_t) -> std::expected<std::unique_ptr<vid::FrameSource>, tool::Source::Refused> {
+                auto made = std::make_unique<Frames>();
+                made->width = shot.width, made->height = shot.height;
+                made->pixels.assign(static_cast<std::size_t>(shot.width) * static_cast<std::size_t>(shot.height) * 4, 255);
+                return made;
+            }};
+}
+
 }  // namespace
 
 static UTest cases{"video.tool", [] {
+    "sources by name: a kind none draws is refused at its place with those there are, a `with` its source does not read at its member"_test = [] {
+        const auto dir = scratch_dir("video-kinds");
+        tool::Sources sources;
+        sources.kinds.emplace("flat", flat());
+        tool::Video video(std::move(sources));
+        agent::SubjectSession session({&video});
+        const auto checked = [&](std::string_view from) {
+            std::ofstream(dir / "a.video.xdef.json", std::ios::binary)
+                << "{\"$format\": \"video@1\", \"video\": {\"width\": 4, \"height\": 2, \"fps\": 10, \"from\": {\"cut\": [\n" << from << "\n]}}}";
+            return ask(session, std::format(R"({{"op":"video.check","file":{}}})", quoted(dir / "a.video.xdef.json")));
+        };
+        auto answered = checked("{\"flat\": \"#204080\", \"seconds\": 1, \"with\": {\"shade\": 0.5}},\n{\"flta\": \"x\", \"seconds\": 1}");
+        expect(fatal(eq(answered.code, 1)));
+        auto problem = answered["problems"][0];
+        expect(problem["at"].text() == "/video/from/cut/1/flta" && problem["line"].integer() == 3) << answered.data->root()["data"].dump();
+        expect(answered.error.contains("no source draws `flta`") && answered.error.contains("`flat`")) << answered.error;
+        expect(problem["hint"].text().value_or("").contains("did you mean `flat`")) << answered.data->root()["data"].dump();
+        answered = checked("{\"flat\": \"#204080\", \"seconds\": 1, \"with\": {\"shad\": 1}}");
+        expect(fatal(eq(answered.code, 1)));
+        problem = answered["problems"][0];
+        expect(problem["at"].text() == "/video/from/cut/0/with/shad" && problem["line"].integer() == 2 && problem["hint"].text().value_or("").contains("did you mean `shade`"))
+            << answered.data->root()["data"].dump();
+        answered = checked("{\"flat\": \"#204080\"}");
+        expect(eq(answered.code, 1) && answered.error.contains("say the shot's `seconds`")) << answered.error;
+        answered = checked("{\"animation\": \"a.animation.xdef.json\", \"seconds\": 1}");
+        expect(eq(answered.code, 1) && answered.error.contains("meng")) << "whose they are and the way out: " << answered.error;
+        answered = checked("{\"flat\": \"#204080\", \"seconds\": 1}");
+        expect(eq(answered.code, 0) && answered["frames"].integer() == 10) << answered.error;
+    };
+
+
     "films through the subject: rendered, probed, a still, the timing, problems located, a view's frames refused with the way out"_test = [] {
         const auto dir = scratch_dir("video-tool");
         meng::video::tool::Video video;

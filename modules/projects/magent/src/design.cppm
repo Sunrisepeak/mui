@@ -14,6 +14,7 @@
 //   → {"op":"at","subject":"poster","x":120,"y":40,"time":0.5}     the node that drew a pixel, then those bearing on it
 //   → {"op":"space","subject":"poster","time":0.5}                 where each node is drawn, and what moves and sizes it
 //   → {"op":"diff","subject":"poster","from":{"poster.json":"…"}}   what differs from another state, by address
+//   → {"op":"sources","subject":"poster"}                          its sources' texts; with "at": a node, where it is written
 //   → {"op":"assets","subject":"poster"}                           the assets it holds or uses, and where each is used
 // A subject of several documents draws and times one at a time: `at` names it for `time` and `preview`, `of` for `at`.
 //
@@ -205,12 +206,21 @@ struct DesignAsset {
 
 // What a designed subject answers beside its catalog. Each facet's functions are asked only when `facets()` says it
 // has the facet; the defaults say it has not. Asked at the owner's safe point, as operations are.
+// Where a node is written in a design's sources (`sources` asked with `at`): the source's path, and the line and
+// column its value begins at, from 1.
+struct SourcePlace {
+    std::string path;
+    std::size_t line = 0, column = 0;
+};
+
 class Design {
 public:
     virtual ~Design() = default;
     [[nodiscard]] virtual Facets facets() const noexcept = 0;
     // Its sources (`sources`), when it has them.
     [[nodiscard]] virtual Sources* sources() noexcept { return nullptr; }
+    // `sources`: where the node at `address` is written in them. Error: they keep no places, or no node is there.
+    [[nodiscard]] virtual std::expected<SourcePlace, std::string> source_of(std::string_view address);
     // The place a request of its catalog writes — a node's address and a property ("" the node whole) — or none
     // (not a write of one place): what the kernel holds claims against (the design 2026-12-20 §13.2). Only the
     // domain knows its requests' shape (`at`, `node`, …). With the `reach` facet, the stretch of time and the area of

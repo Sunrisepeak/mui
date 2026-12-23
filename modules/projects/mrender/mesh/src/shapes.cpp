@@ -54,7 +54,7 @@ void Shapes::cut(std::span<const Standing> standing, scene::Scene& scene, const 
     for (std::size_t place = 0; place < places_.size(); ++place) {
         const auto found = place_of_.find(places_[place].get());
         if (found != place_of_.end()) found->second = static_cast<std::uint32_t>(place);
-        else places_[place] = nullptr;
+        else if (places_[place]) places_[place] = nullptr, versions_[place] = ++placed_;
     }
     std::size_t next = 0;
     for (const Standing& one : standing) {
@@ -64,8 +64,8 @@ void Shapes::cut(std::span<const Standing> standing, scene::Scene& scene, const 
         std::uint32_t& place = place_of_.find(drawn.get())->second;
         if (place == nowhere) {
             while (next < places_.size() && places_[next]) ++next;
-            if (next == places_.size()) places_.emplace_back();
-            places_[next] = drawn, place = static_cast<std::uint32_t>(next);
+            if (next == places_.size()) places_.emplace_back(), versions_.emplace_back();
+            places_[next] = drawn, versions_[next] = ++placed_, place = static_cast<std::uint32_t>(next);
         }
         scene::Instance instance = *scene.find(one.id);
         instance.mesh = first + place;
@@ -78,7 +78,7 @@ void Shapes::cut(std::span<const Standing> standing, scene::Scene& scene, const 
         static_cast<void>(scene.set(instance));
         static_cast<void>(scene.move(instance.id, instance.world));
     }
-    while (!places_.empty() && !places_.back()) places_.pop_back();
+    while (!places_.empty() && !places_.back()) places_.pop_back(), versions_.pop_back();
     meshes_.clear();
     for (const auto& one : places_) meshes_.push_back(one ? &one->mesh : &nothing());
 }

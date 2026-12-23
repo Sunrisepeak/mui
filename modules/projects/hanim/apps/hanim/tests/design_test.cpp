@@ -246,6 +246,39 @@ static UTest cases{"studio.design", [] {
         expect(unknown.front().contains("edits/0") && unknown.front().contains("document.set, .insert, .remove or .move")) << unknown.front();
     };
 
+    "a node found in its document's text: the line and column its value begins at"_test = [] {
+        const auto directory = fresh("bounce");
+        std::ofstream(directory / "two.animation.xdef.json", std::ios::binary) << document;
+        studio::Documents documents{directory};
+        const auto found = documents.source_of("two/objects/b");
+        expect(fatal(found.has_value())) << (found ? "" : found.error());
+        expect(eq(found->path, std::string("two.animation.xdef.json")));
+        expect(found->line == 4 && found->column == 5) << found->line << ":" << found->column;
+        expect(!documents.source_of("two/objects/c").has_value());
+    };
+
+    "a picture asked right after a change is sharp, and whole once the document has stood"_test = [] {
+        const auto directory = fresh("bounce");
+        std::ofstream(directory / "moving.animation.xdef.json", std::ios::binary) << R"({"version": 1, "size": [64, 32], "background": "#ffffff", "look": {"shutter": {"angle": 180}, "rate": 30},
+  "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}],
+  "program": {"do": "move_by", "object": "disc", "by": [48, 0], "duration": 0.1, "ease": "linear"}})";
+        studio::Documents documents{directory};
+        double now = 0;
+        documents.clock([&now] { return now; });
+        agent::SubjectSession session({&documents});
+        const agent::PreviewAsk ask_moving{.at = "moving", .asset = {}, .time = 0.04, .format = {}, .scale = 1};
+        const auto first = documents.preview(ask_moving);
+        expect(fatal(first.has_value())) << (first ? "" : first.error());
+        expect(!first->sharp) << "nothing has changed";
+        expect(asked(session, R"({"op":"document.set","node":"moving/objects/disc","property":"fill","value":"#202020"})").back().contains("\"exitCode\":0"));
+        now = 0.2;
+        const auto soon = documents.preview(ask_moving);
+        expect(soon.has_value() && soon->sharp) << "right after";
+        now = 0.4;
+        const auto later = documents.preview(ask_moving);
+        expect(later.has_value() && !later->sharp) << "once it has stood";
+    };
+
     "diff: the documents' state before an insertion and a fill against now, by address"_test = [] {
         const auto directory = fresh("bounce");
         studio::Documents documents(directory);

@@ -19,14 +19,20 @@ export type Ease = string;
 export type Turn = [number, number, number, number] | { axis: Vec3; degrees: number };
 export type Gradient = { linear: [Vec2, Vec2]; stops: Color[] } | { radial: [number, number, number]; stops: Color[] };
 
+/** A picture in the picture: a file (PNG, JPEG, WebP, or a moving WebP or PNG) or another animation, filling a box of
+ *  `size` about the object's origin; at the object's moment t it shows its own `start + speed * t`. */
+export type Picture = { size: Vec2; radius?: number; start?: number; speed?: number; loop?: boolean }
+    & ({ file: string } | { animation: Animation | Content<"animation"> });
+
 /** What an object of the plane is: one key says it. */
 export type Shape =
     | { rect: Vec2 | { size: Vec2; radius?: number } } | { circle: number } | { ellipse: Vec2 }
     | { polygon: Vec2[] } | { star: { points: number; outer: number; inner: number } } | { path: string }
-    | { text: string | { text: string; size?: number; weight?: number; spacing?: number; split?: "none" | "letters" | "words"; align?: "centre" | "left" | "right" } }
+    | { text: string | { text: string; size?: number; weight?: number; spacing?: number; split?: "none" | "letters" | "words"; align?: "centre" | "left" | "right"; face?: "sans" | "mono" } }
     | { formula: { latex: string; size?: number } }
     | { graph: { x: number[]; y: number[]; size: Vec2; functions: { y: string; color?: Color }[] } }
     | { combine: { how: "unite" | "subtract" | "intersect" | "exclude"; of: string[]; keep?: boolean } }
+    | { picture: Picture }
     | { [link: string]: unknown };
 export interface PlaneObject {
     id: string;
@@ -39,14 +45,17 @@ export interface PlaneObject {
     scale?: number | Vec2;
     glow?: number;
     reach?: number;
+    /** Drawn only from the beginning of its first step to the end of its last (a morph's target, which no step moves: never). */
     hidden?: boolean;
     pinned?: boolean;
+    /** Drawn only where that object's outline is at the moment (a split text: its letters); it is drawn itself by its own `hidden`. */
+    inside?: string;
 }
 
 /** What a node of the world is: one key says it. */
 export type Mesh =
     | { box: Vec3 } | { sphere: number } | { cylinder: { radius: number; height: number } }
-    | { text: { text: string; size?: number; weight?: number; spacing?: number; thickness?: number } }
+    | { text: { text: string; size?: number; weight?: number; spacing?: number; thickness?: number; face?: "sans" | "mono" } }
     | { plate: { path: string; thickness?: number; unit?: number } }
     | { surface: { y: string; x?: Vec2; z?: Vec2; cells?: number } } | { axes: number } | { gltf: string }
     | { cloud: { form: Form; count?: number; size?: number; color?: Color | Color[]; along?: Vec3; light?: number; lamps?: number; rim?: number; vary?: number; seed?: number } };

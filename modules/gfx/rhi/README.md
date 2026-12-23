@@ -32,6 +32,7 @@ auto pixels = device.read(*target, {0, 0, 256, 256});
 
   A mistake is an `Errc::invalid` naming the command (`command 3 (draw): the fragment shader reads a sampled texture at slot 0, and nothing is bound there`), not a driver crash.
 - **Virtual calls are per resource and per submission, never per draw.** A backend implements the protected `make`, `run` and `fetch`, and `describe` for what it created.
+- **A page's device keeps what it made** (`Remembering`). Both pages' backends give their things slot numbers and keep each one's description, which is what validation reads; destroying one tells the page. The wire's ops and states reach the page's half as one Emscripten library (`src/js/omui_wire.js`, linked by `build.mcpp`), which the backends' own depend on.
 
 **Presenting.** A device made for a window (a backend's option: `rhi::sdl::Options::window`) shows a frame with `present(texture)`: a sampled rgba8 or bgra8 texture, scaled to the window's swapchain after every submission so far; false when nothing could be shown (a minimised window). The check is rhi's, the showing the backend's protected `show`; a device made for no window answers `Errc::unsupported`.
 

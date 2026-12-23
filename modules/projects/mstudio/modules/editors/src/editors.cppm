@@ -13,6 +13,7 @@
 //     spec.setup = [&](omui::Runtime& runtime) { mstudio::editors::attach(studio, runtime); };
 export module mstudio.editors;
 
+export import :pictures;
 import std;
 export import omui.view;
 export import mstudio;
@@ -176,6 +177,22 @@ public:
     // `*pending`, and the views ask again at the next frame.
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale,
                                                                                                      std::string_view subject = {}, bool* pending = nullptr);
+    // A document's picture as a view (`view`: an area's id, a thumbnail's) shows it. Where the subject's are drawn apart
+    // (`draws_apart`) it is the last one drawn for the view, whatever it is asked, and the one asked when it is there: first,
+    // of a moment on its way (`moving`: played) or one that takes long, a quick one — no larger than is drawn in a moment,
+    // without a shutter's blur —, then, once what is asked has stood, the whole one. Elsewhere it is `picture`'s, whole.
+    struct Shown {
+        std::shared_ptr<const mrender::raster::Surface> surface;  // none: nothing is drawn yet
+        bool whole = false;                                       // as it is asked; else another follows (`settled` tells)
+    };
+    [[nodiscard]] std::expected<Shown, std::string> shown(std::string_view view, std::string_view of, double time, double scale, std::string_view subject = {}, bool moving = false);
+    // How large a document's picture is at scale 1, said without drawing it where its subject says so. None: it is known
+    // once one is drawn.
+    [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of, double time, std::string_view subject = {});
+    // The subjects whose pictures a live window has drawn on a thread of their own, by what `make` gives, called there once.
+    // Where every frame is a function of what is asked — a film, a picture of the window, a test — they are drawn where
+    // they are asked.
+    void draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make);
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);

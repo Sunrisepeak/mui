@@ -160,8 +160,8 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         std::vector<omui::Element> out;
         const std::string state = held_state(studio, area_id);
         const double time = time_in(state);
-        const auto natural = studio.picture(of, time, 1, domain);
-        if (domain.empty() || !natural) return out;
+        const auto whole = domain.empty() ? std::nullopt : studio.extent(of, time, domain);
+        if (!whole) return out;
         const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", mlibs::quote::json(domain), mlibs::quote::json(of), time));
         auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "space");
         if (!reply.done || !parsed) return out;
@@ -189,7 +189,7 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         drawn->placed = *placed;
         omui::untracked([&] { drawn->choose(chosen, studio.chosen(domain)); });
         if (items.empty()) return out;
-        const double width = (*natural)->width(), height = (*natural)->height();
+        const double width = whole->width, height = whole->height;
         const auto addresses = [placed](const std::vector<std::string>& ids) {
             std::string list;
             for (const std::string& id : ids)
@@ -461,18 +461,26 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                      edge(context, box.intersection(placed->dest));
                      return;
                  }
-                 // Else its picture: first at the document's own size, then at the size it is shown at.
-                 auto natural = studio.picture(of, time, 1, domain);
-                 if (!natural) return;
-                 placed->look(view.peek(), box, (*natural)->width(), (*natural)->height());
-                 // In steps of an eighth: a resize by a pixel does not draw it again.
-                 const double most = largest / std::max((*natural)->width(), (*natural)->height());
-                 const double scale = std::clamp(std::round(placed->scale * context.services.pixel_scale() * 8) / 8, 0.125, std::max(0.125, most));
-                 auto shown = std::abs(scale - 1) < 1e-9 ? natural : studio.picture(of, time, scale, domain);
-                 if (!shown) return;
+                 // Else its picture at the size it is shown at. (Of a subject that does not say how large it is, the size is that of
+                 // its picture at scale 1.)
+                 const auto natural = studio.extent(of, time, domain);
+                 std::expected<Studio::Shown, std::string> shown;
+                 if (!natural) {
+                     shown = studio.shown(area_id, of, time, 1, domain);
+                     if (!shown || !shown->surface) return;
+                 }
+                 const double wide = natural ? natural->width : shown->surface->width(), high = natural ? natural->height : shown->surface->height();
+                 placed->look(view.peek(), box, wide, high);
+                 if (natural) {
+                     // In steps of an eighth: a resize by a pixel does not draw it again.
+                     const double scale = std::clamp(std::round(placed->scale * context.services.pixel_scale() * 8) / 8, 0.125, std::max(0.125, largest / std::max(wide, high)));
+                     shown = studio.shown(area_id, of, time, scale, domain, run->playing || look->moving);
+                 }
+                 if (!shown || !shown->surface) return;
+                 const auto& surface = shown->surface;
                  context.list.push_clip(box);
-                 const mrender::ImageRef image = studio.image(area_id, context.services.images(), *shown);
-                 context.list.draw_image(image, {0, 0, static_cast<float>((*shown)->width()), static_cast<float>((*shown)->height())}, placed->dest);
+                 const mrender::ImageRef image = studio.image(area_id, context.services.images(), surface);
+                 context.list.draw_image(image, {0, 0, static_cast<float>(surface->width()), static_cast<float>(surface->height())}, placed->dest);
                  context.list.pop_clip();
                  edge(context, box.intersection(placed->dest));
              },
@@ -617,25 +625,31 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
 omui::Element preview(Studio& studio, const Area& area) {
     // What it draws is the subject's to say: one that draws nothing here says why (a directory: name a document), and is
     // asked again as it changes, until there is something to draw.
-    const auto why = [&studio, area] {
+    struct Why {
+        std::string text;   // empty: it draws
+        bool known = true;  // else its picture is on its way, and may still say why there is none
+        bool operator==(const Why&) const = default;
+    };
+    const auto why = [&studio, area]() -> Why {
         const std::string domain = studio.domain(area);
         const double time = time_in(held_state(studio, area.id));
-        if (studio.drawing(area.of, time, domain)) return std::string();
-        const auto drawn = studio.picture(area.of, time, 1, domain);
-        return drawn ? std::string() : drawn.error();
+        if (studio.drawing(area.of, time, domain) || studio.extent(area.of, time, domain)) return {};
+        const auto drawn = studio.shown(area.id, area.of, time, 1, domain);
+        return drawn ? Why{.text = {}, .known = drawn->surface != nullptr} : Why{.text = drawn.error()};
     };
-    auto none = omui::signal<std::string>(omui::untracked(why));
-    if (none.peek().empty()) return drawn_view(studio, area, studio.domain(area));
+    auto none = omui::signal<Why>(omui::untracked(why));
+    if (none.peek() == Why{}) return drawn_view(studio, area, studio.domain(area));
     auto waits = std::make_shared<omui::Watch>([&studio, area, why, none]() mutable {
         (void)studio.reads(area);
         (void)studio.domains.get();
-        if (!none.peek().empty()) none.set(omui::untracked(why));
+        (void)studio.settled.get();
+        if (none.peek() != Why{}) none.set(omui::untracked(why));
     });
     return omui::column({.min_height = 0, .align = "stretch", .grow = 1},
-                        {omui::when([none, waits] { return none.get().empty(); }, [&studio, area] { return drawn_view(studio, area, studio.domain(area)); }),
-                         omui::when([none] { return !none.get().empty(); },
+                        {omui::when([none, waits] { return none.get().text.empty(); }, [&studio, area] { return drawn_view(studio, area, studio.domain(area)); }),
+                         omui::when([none] { return !none.get().text.empty(); },
                                     [none, id = "preview." + id_of(area.id) + ".none"] {
-                                        return omui::text({.id = id, .text = omui::derive([none] { return none.get(); }), .style = "caption", .color = "text_muted"});
+                                        return omui::text({.id = id, .text = omui::derive([none] { return none.get().text; }), .style = "caption", .color = "text_muted"});
                                     })});
 }
 

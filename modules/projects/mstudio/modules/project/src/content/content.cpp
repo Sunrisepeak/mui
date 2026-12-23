@@ -36,9 +36,9 @@ struct ContentDomain final : Plugin {
         : project(std::move(of)), films(project, sources, false), sounds(project, false), written(project, false), shared(std::move(with)),
           directory(agent::documents::directory_of(at)) {
         if (shared)
-            films.borrows([this](std::string_view shot, double time, std::uint32_t width, std::uint32_t height, bool moving) -> std::optional<std::expected<agent::Picture, std::string>> {
+            films.borrows([this](std::string_view shot, double time, std::uint32_t width, std::uint32_t height, const agent::PreviewAsk& asked) -> std::optional<std::expected<agent::Picture, std::string>> {
                 const auto held = shots();
-                return held ? held->picture(shot, time, width, height, moving) : std::nullopt;
+                return held ? held->picture(shot, time, width, height, asked) : std::nullopt;
             });
     }
     // Who draws the project's shots, while there is one.
@@ -82,6 +82,7 @@ Domain content(meng::video::tool::Sources films, std::vector<mlibs::ts::NamedMod
                                                                return [&content](std::string_view of, double time) { return content.drawing(of, time); };
                                                            }})
                             : std::nullopt,
+            .pictured = {"film"},
             .clock = [](Plugin& served, std::function<double()> now) {
                 auto& content = static_cast<ContentDomain&>(served);
                 content.now = now ? std::move(now) : std::function<double()>(ContentDomain::steady);

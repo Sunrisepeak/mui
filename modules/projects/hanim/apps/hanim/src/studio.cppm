@@ -124,6 +124,8 @@ public:
         // What a developed picture (`developed`) is drawn on; none: the CPU, the same bytes on every machine. The studio keeps
         // what it made there: the device outlives it.
         mlibs::rhi::Device* device = nullptr;
+        // Asked to stop, a developed picture is given up between two instants of its shutter: an error.
+        std::stop_token let_go = {};
     };
     // The stage at `time` drawn into `surface` (the document's size times the scale), as `drawing` says.
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);

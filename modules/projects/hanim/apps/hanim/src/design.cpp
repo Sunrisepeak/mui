@@ -1122,7 +1122,7 @@ std::expected<agent::Picture, std::string> Documents::preview(const agent::Previ
     const bool sharp = document.look.shutter.has_value() && (held_->changing() || ask.moving);
     // (One not seen through its look the CPU draws as fast.)
     mlibs::rhi::Device* const device = (*studio)->developed() && held_->device ? held_->device() : nullptr;
-    if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false, .sharp = sharp, .device = device}); !drawn) return std::unexpected(to_text(drawn.error()));
+    if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false, .sharp = sharp, .device = device, .let_go = ask.let_go}); !drawn) return std::unexpected(to_text(drawn.error()));
     agent::Picture picture{.format = std::string(agent::rgba8), .width = static_cast<std::uint32_t>(width), .height = static_cast<std::uint32_t>(height), .bytes = {}, .sharp = sharp};
     const auto bytes = surface.bytes();  // over the document's opaque background: the same as straight alpha
     picture.bytes.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());

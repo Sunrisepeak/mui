@@ -30,6 +30,9 @@ struct Domain {
         std::function<editors::Drawer(Plugin& served)> of;
     };
     std::optional<Drawer> draws;
+    // Its subjects whose pictures are of the project's files alone: a window has them drawn on a thread of their own, by the
+    // domain made again there (`Opening::pictures`).
+    std::vector<std::string> pictured;
     // Where it writes behind its answers: what is not written yet, and writing it now (none: what it answered is written).
     std::function<Unsaved(Plugin& served)> unsaved;
     std::function<void(Plugin& served)> save;
@@ -46,9 +49,9 @@ struct Domain {
 // A project's shots as who holds them draws them (`animation`'s documents), each by its address at its own time: a
 // film's moment borrows them (`content`).
 struct Shots {
-    // The shot's picture, `width` × `height`, covering it, what is over left off both sides (`moving`: its moment is on
-    // its way); none: not one it holds, or not of that shape.
-    std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height, bool moving)> picture;
+    // The shot's picture, `width` × `height`, covering it, what is over left off both sides (`asked`: what the film's
+    // picture was asked with: its moment is on its way, it may be let go); none: not one it holds, or not of that shape.
+    std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height, const meng::agent::PreviewAsk& asked)> picture;
     // The shot in vectors, for the window's device; an error: it is drawn as its picture.
     std::function<std::expected<editors::Drawing, std::string>(std::string_view shot, double time)> drawing;
 };
@@ -90,6 +93,10 @@ struct Opening {
     // What another program saves in the project is shown at the window's next frame, whenever that is. Off where what is
     // seen is a function of what is asked (a film of work).
     bool watches = true;
+    // The same domains made anew, sharing nothing with those above, called on the thread where a live window's pictures are
+    // drawn (`Domain::pictured`): a picture that takes long holds up neither the window nor who works in it. None: each is
+    // drawn where it is asked.
+    std::function<std::vector<Domain>()> pictures;
 };
 
 // A project open. It stays where it is: the plugins, the workbench and the studio name each other.

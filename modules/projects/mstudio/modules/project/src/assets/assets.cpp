@@ -20,7 +20,8 @@ struct AssetsPlugin final : Plugin {
 Domain project_assets(std::vector<assets::Importer> importers) {
     return {.manifest = domain_manifest("mstudio.assets"),
             .make = [importers = std::move(importers)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project, importers); },
-            .draws = {}};
+            .draws = {},
+            .pictured = {"asset"}};
 }
 
 }  // namespace mstudio

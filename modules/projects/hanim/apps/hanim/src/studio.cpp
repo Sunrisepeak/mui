@@ -1834,6 +1834,7 @@ std::expected<void, Problems> Studio::develop(seconds time, int width, int heigh
     const auto failed = [](const std::string& why) { return std::unexpected(Problems{{"", why}}); };
     if (auto begun = film.begin(width, height); !begun) return failed(begun.error());
     for (std::size_t index = 0; index < instants.size(); ++index) {
+        if (drawing.let_go.stop_requested()) return failed("let go before it was drawn");
         const auto instant = d.instant(instants[index].at, index ? instants[index - 1].at : d.opens, width, height, drawing.scale, {static_cast<std::uint32_t>(index), static_cast<std::uint32_t>(instants.size())});
         if (!instant) return std::unexpected(instant.error());
         if (auto exposed = film.expose(*instant, static_cast<float>(instants[index].weight)); !exposed) return failed(exposed.error());

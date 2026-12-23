@@ -41,8 +41,9 @@ omui::Element thumbnail(Studio& studio, std::string id, std::string kind, std::s
                           .role = omui::Role::image,
                           .label = words("preview.picture", omui::Value{}.set("of", id)),
                           .paint = [&studio, id](omui::PaintContext& context) {
-                              auto picture = studio.picture(id, 0, 1, "asset");
-                              if (!picture) return;
+                              const auto shown = studio.shown(std::format("asset.{}", id), id, 0, 1, "asset");
+                              if (!shown || !shown->surface) return;
+                              const auto* picture = &shown->surface;
                               const omui::Rect box = context.content;
                               const double fit = std::min(box.width / (*picture)->width(), box.height / (*picture)->height());
                               const auto width = static_cast<float>((*picture)->width() * fit), height = static_cast<float>((*picture)->height() * fit);

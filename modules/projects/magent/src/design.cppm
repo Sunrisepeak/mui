@@ -182,6 +182,8 @@ struct PreviewAsk {
     // Its moment is on its way (played, scrubbed): what makes one picture cost many may be left out, and is told
     // (`Picture::sharp`); asked again once it stands.
     bool moving = false;
+    // Asked to stop, it is no longer wanted: a picture that takes long is given up between two of its parts, an error.
+    std::stop_token let_go;
 };
 // A moment as a picture: its format ("image/x-rgba8", "image/png", "image/svg+xml", a display list's), its size in
 // pixels, and its bytes.

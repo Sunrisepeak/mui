@@ -122,13 +122,13 @@ std::optional<meng::agent::Picture> middle_of(meng::agent::Picture whole, std::u
 
 std::shared_ptr<const Shots> shots_of(hanim::studio::Documents& documents) {
     auto shots = std::make_shared<Shots>();
-    shots->picture = [&documents](std::string_view shot, double time, std::uint32_t width, std::uint32_t height, bool moving) -> std::optional<std::expected<meng::agent::Picture, std::string>> {
+    shots->picture = [&documents](std::string_view shot, double time, std::uint32_t width, std::uint32_t height, const meng::agent::PreviewAsk& asked) -> std::optional<std::expected<meng::agent::Picture, std::string>> {
         const auto stage = documents.extent(shot);
         if (!stage) return std::nullopt;
         const double wide = stage->width, high = stage->height;
         // Of the film's shape, as a film's own source asks: a pixel or so over is left off.
         if (std::abs(width * high - height * wide) > wide) return std::nullopt;
-        auto picture = documents.preview({.at = std::string(shot), .time = time, .scale = std::max(width / wide, height / high), .moving = moving});
+        auto picture = documents.preview({.at = std::string(shot), .time = time, .scale = std::max(width / wide, height / high), .moving = asked.moving, .let_go = asked.let_go});
         if (!picture) return std::unexpected(picture.error());
         auto middle = middle_of(std::move(*picture), width, height);
         if (!middle) return std::nullopt;
@@ -157,6 +157,7 @@ Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<Ti
                                         auto& documents = static_cast<AnimationDomain&>(served).documents;
                                         return [&documents](std::string_view of, double time) { return drawing_of(documents, of, time); };
                                     }},
+            .pictured = {"document"},
             .unsaved = [](Plugin& served) -> Unsaved {
                 auto& domain = static_cast<AnimationDomain&>(served);
                 auto documents = domain.documents.waiting();
@@ -170,6 +171,25 @@ Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<Ti
             },
             .clock = [](Plugin& served, std::function<double()> now) { static_cast<AnimationDomain&>(served).documents.clock(std::move(now)); }};
 }
+
+namespace {
+
+// The domains whose pictures are drawn on the pictures' thread, made there over the project's files as they are.
+struct Pictured final : editors::PictureSource {
+    std::vector<std::unique_ptr<Plugin>> made;
+    Pictured(const std::filesystem::path& directory, std::vector<Domain> domains) {
+        for (const Domain& domain : domains)
+            if (!domain.pictured.empty()) made.push_back(domain.make(directory));
+    }
+    meng::agent::Design* design(std::string_view subject) override {
+        for (const auto& plugin : made)
+            for (meng::agent::Subject* each : plugin->subjects())
+                if (each->name() == subject) return each->design();
+        return nullptr;
+    }
+};
+
+}  // namespace
 
 struct Project::Impl {
     std::filesystem::path directory;
@@ -507,6 +527,11 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
             if (served == impl.served.end()) return std::unexpected(std::format("`{}` is not active (workbench.plugin.enable {})", name, name));
             return of(*served->second)(what, time);
         });
+    }
+    if (opening.pictures) {
+        std::vector<std::string> pictured;
+        for (const Domain& domain : opening.domains) std::ranges::copy(domain.pictured, std::back_inserter(pictured));
+        impl.studio->draws_apart(std::move(pictured), [dir, make = std::move(opening.pictures)] { return std::make_unique<Pictured>(dir, make()); });
     }
     impl.domains = std::move(opening.domains);
     return out;

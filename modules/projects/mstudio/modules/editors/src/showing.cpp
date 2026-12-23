@@ -39,7 +39,7 @@ Studio::Reply Studio::show(std::string_view subject, std::string_view at) {
     std::string_view editor = "preview", side = "right";
     auto shown = area_with(editor);
     if (there(shown)) return {.done = true};
-    std::string document = nearest(at, [&](std::string_view around) { return drawing(around, 0, subject) || picture(around, 0, 0.125, subject); });
+    std::string document = nearest(at, [&](std::string_view around) { return drawing(around, 0, subject) || extent(around, 0, subject); });
     if (document.empty()) {
         editor = "timeline", side = "bottom", shown = area_with(editor);
         if (there(shown)) return {.done = true};

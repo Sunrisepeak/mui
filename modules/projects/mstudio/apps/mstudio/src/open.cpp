@@ -123,7 +123,8 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     }
     Opening opening{.directory = dir, .domains = domains({}, served(program)), .plugins = {}, .installed = installed_plugins(dir), .carried = {}, .document = arguments.value("document").value_or(""),
                     .follows = std::move(follows), .person = person, .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what); },
-                    .record = !arguments.value("png")};  // (a picture of it is no work)
+                    .record = !arguments.value("png"),  // (a picture of it is no work)
+                    .pictures = [program] { return domains({}, served(program)); }};
     if (const auto given = arguments.value("plugins")) opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
     // The workbench's own designers, laid once in this user's cache.
     if (auto carried = designers(mcpplibs::os::dirs::cache().value_or(std::filesystem::temp_directory_path()) / "mstudio")) opening.carried = std::move(*carried);

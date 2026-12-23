@@ -138,6 +138,8 @@ public:
     // An asset's picture (`asset` its id, or `at`), RGBA8: an image at its own size, a drawing and an animation (at
     // `time`; 0: half way) at theirs times the scale, a scene 256 pixels a side times the scale.
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    // As its facts say: an image's, a drawing's and an animation's own size.
+    [[nodiscard]] std::optional<Extent> extent(std::string_view of) override;
     // What drew a pixel of an image asset's picture: the asset itself, inside it.
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     // The `assets` facet (the plan 2026-12-21's AS3): every asset with its hash, where it came from and its licence; what

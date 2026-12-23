@@ -181,6 +181,15 @@ std::expected<meng::agent::Picture, std::string> Assets::preview(const meng::age
                                 .height = static_cast<std::uint32_t>(image->height), .bytes = std::string(image->rgba.begin(), image->rgba.end())};
 }
 
+std::optional<meng::agent::Design::Extent> Assets::extent(std::string_view of) {
+    const auto found = find(of);
+    const auto facts = found ? mlibs::json::Document::parse(found->facts, "facts") : mlibs::json::Document::parse("{}", "facts");
+    if (!facts) return std::nullopt;
+    const double width = facts->root()["width"].number().value_or(0), height = facts->root()["height"].number().value_or(0);
+    if (!(width > 0 && height > 0)) return std::nullopt;
+    return Extent{width, height};
+}
+
 std::expected<std::vector<std::string>, std::string> Assets::at(std::string_view of, double x, double y, double time) {
     (void)time;  // an asset does not move
     const auto found = find(of);

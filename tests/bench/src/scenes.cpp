@@ -17,6 +17,7 @@ import hanim.core;
 import mlibs.markdown;
 import omui.ui.canvas;
 import omui.ui.canvas.kit;
+import omui.ui.graph;
 import meng.agent;
 import mlibs.statechart;
 import mlibs.expr;
@@ -119,6 +120,18 @@ constexpr std::size_t card_rows = 12;
 constexpr std::size_t card_count = columns * card_rows;  // 168 cards of 6 nodes: 1008, and the frame around them
 
 // M1 ⑤'s dashboard: every card has a title, an action, a value and a bar.
+// A graph of `nodes` in a grid of twenty a row, each with an edge to the next and the rest to one a row down.
+Value mesh_of_nodes(int nodes, int edges) {
+    Value::List held, joined;
+    for (int i = 0; i < nodes; ++i)
+        held.push_back(Value{}.set("id", std::format("n{}", i)).set("label", std::format("step {}", i)).set("at", Value(Value::List{Value(static_cast<double>(i % 20 * 220)), Value(static_cast<double>(i / 20 * 140))})));
+    for (int i = 0; i < edges; ++i) {
+        const int from = i % nodes, to = (from + (i < nodes ? 1 : 21)) % nodes;
+        joined.push_back(Value{}.set("id", std::format("e{}", i)).set("from", std::format("n{}", from)).set("to", std::format("n{}", to)));
+    }
+    return Value{}.set("nodes", Value(std::move(held))).set("edges", Value(std::move(joined)));
+}
+
 struct Dashboard {
     std::vector<Signal<std::int32_t>> values;
     Signal<std::int64_t>              tick = signal(std::int64_t{0});
@@ -1263,7 +1276,7 @@ void add_framework_benchmarks() {
         std::vector<std::string> places;
         const semantic::Snapshot page = h.tree().snapshot();
         for (const auto& node : page.nodes)
-            if (node.role == Role::button && node.bounds.width > 0) places.push_back(node.id);
+            if (node.role == Role::button && node.bounds && node.bounds->width > 0) places.push_back(node.id);
         auto& books = rt.kernel_books();
         double due = h.now().count();
         std::uint64_t made = 0;
@@ -1281,6 +1294,19 @@ void add_framework_benchmarks() {
             }
             s.resume();
             frame_counters(s, h.step(), &rt);
+        }
+    });
+    add("ui/graph/hover", "a graph of 200 nodes and 300 edges under a pointer that moves across it: what it hovers found, and the picture drawn (no raster)", [](State& s) {
+        Headless h(scene_options(HeadlessLevel::layout));
+        h.mount("main", graph_editor({.id = "graph", .graph = mesh_of_nodes(200, 300), .x = 1100, .y = 500, .zoom = 0.5}));
+        h.settle();
+        std::size_t step = 0;
+        while (s.next()) {
+            PointerEvent move;
+            move.kind = PointerKind::move;
+            move.position = {100 + static_cast<float>(step * 37 % 1600), 100 + static_cast<float>(step * 23 % 800)};
+            ++step;
+            frame_counters(s, h.step({move}), &h.runtime());
         }
     });
     add("ui/layout/resize", "the window's width changes: the whole dashboard is laid out again (no raster)", [](State& s) {

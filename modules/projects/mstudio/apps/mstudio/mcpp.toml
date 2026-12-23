@@ -63,6 +63,7 @@ mrender.raster   = { path = "../../../mrender/raster" }
 mrender.film     = { path = "../../../mrender/film" }     # what the project's animations are drawn on there (--device)
 mrender.rhi.sdl  = { path = "../../../mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }
+mlibs.ts         = { path = "../../../../base/ts" }  # what modules evaluated to, kept between two openings
 mlibs.image      = { path = "../../../../base/image" }
 mlibs.signal     = { path = "../../../../base/signal" }  # a film of work's loudness and true peak
 mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its window speaks

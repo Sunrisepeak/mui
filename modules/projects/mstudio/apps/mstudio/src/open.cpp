@@ -23,6 +23,7 @@ import omui;
 import mstudio.plugin.cts;
 import mlibs.quote;
 import mlibs.rhi;
+import mlibs.ts;
 import mrender.film;
 import mrender.rhi.sdl;
 
@@ -118,6 +119,14 @@ std::vector<plugin::cts::Provided> project_plugins() {
 }
 
 int open_workbench(const meng::agent::Arguments& arguments, const std::filesystem::path& program, std::ostream& out, std::ostream& err) {
+    const std::filesystem::path cache = mcpplibs::os::dirs::cache().value_or(std::filesystem::temp_directory_path()) / "mstudio";
+    // What the project's modules and the plugins' evaluate to is kept, by this very program: opened again, only what changed
+    // is run.
+    if (std::error_code error; !program.empty()) {
+        const auto size = std::filesystem::file_size(program, error);
+        const auto when = error ? std::filesystem::file_time_type() : std::filesystem::last_write_time(program, error);
+        if (!error) mlibs::ts::keep_evaluated(cache / "evaluated", std::format("{} {}", size, when.time_since_epoch().count()));
+    }
     std::filesystem::path dir = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or("."));
     // Another's project (`--join`): this participant's copy of it, kept for the next time.
     std::optional<editors::Following::Options> follows;
@@ -151,7 +160,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
                     .pictures = [program, pictured] { return domains([pictured] { return pictured->here(); }, served(program)); }};
     if (const auto given = arguments.value("plugins")) opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
     // The workbench's own designers, laid once in this user's cache.
-    if (auto carried = designers(mcpplibs::os::dirs::cache().value_or(std::filesystem::temp_directory_path()) / "mstudio")) opening.carried = std::move(*carried);
+    if (auto carried = designers(cache)) opening.carried = std::move(*carried);
     else err << std::format("mstudio open: without its designers: {}\n", carried.error());
     // A replay of the design (`--replay`): its steps edited in the window, filmed by the development player.
     if (const auto given = arguments.value("replay")) {

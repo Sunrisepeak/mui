@@ -50,7 +50,7 @@ mcpplibs.os    = "0.4.22"
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 omui.host.headless = { path = "../../../omui/host/headless" }
-hanim = { path = "../../../hanim" }  # pictures_test: a window on its own time (hanim::Clock)
+sunrisepeak.hanim = { path = "../../../hanim" }  # pictures_test: a window on its own time (hanim::Clock)
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 # editors_test: an interface opened in the same editors (the design's §20 item 16).
 omui.agent = { path = "../../../omui/agent" }

@@ -10,6 +10,8 @@ import mlibs.testing;
 import meng.agent;
 import openas;
 import omui.host.headless;
+import hanim;
+import mrender.raster;
 import mstudio.project;
 import mstudio.project.worlds;
 import mstudio.project.behaviors;
@@ -169,6 +171,47 @@ UTest cases{"mstudio.project", [] {
         expect(sharp()) << "a fifth of a second after";
         (void)headless.step({}, omui::seconds(1.4));
         expect(!sharp()) << "two fifths after, a few milliseconds on this machine";
+        (*opened)->detach(headless.runtime());
+    };
+
+    "a live window has its pictures drawn apart, by the domains made again: the bytes drawn where they are asked, an edit's too"_test = [] {
+        const auto directory = temp_dir() / "project-apart";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        expect(fatal(mcpplibs::os::fs::write_atomic(directory / "moving.animation.xdef.json", R"({"version": 1, "size": [64, 32], "background": "#ffffff", "look": {"shutter": {"angle": 180}, "rate": 30},
+  "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}],
+  "program": {"do": "move_by", "object": "disc", "by": [48, 0], "duration": 0.1, "ease": "linear"}})").has_value()));
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false, .pictures = [] { return std::vector<mstudio::Domain>{mstudio::animation()}; }});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        editors::Studio& studio = (*opened)->studio();
+        omui::Headless headless{omui::HeadlessOptions{}};
+        headless.runtime().clock() = hanim::Clock::interactive();
+        (*opened)->attach(headless.runtime());
+        // As a view reads it, frame after frame, until it is whole.
+        const auto whole = [&]() -> std::shared_ptr<const mrender::raster::Surface> {
+            for (int turn = 0; turn < 1500; ++turn) {
+                (void)headless.runtime().queue().drain();
+                (void)headless.runtime().frame({});
+                const auto shown = studio.shown("view", "moving", 0.04, 2, "document");
+                expect(fatal(shown.has_value())) << (shown ? "" : shown.error());
+                if (shown->whole) return shown->surface;
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            }
+            return nullptr;
+        };
+        const auto same = [&](std::string_view what) {
+            const auto apart = whole();
+            const auto here = studio.picture("moving", 0.04, 2, "document");
+            expect(fatal(apart && here)) << what;
+            expect(apart != *here && std::ranges::equal(apart->bytes(), (*here)->bytes())) << what;
+            return apart;
+        };
+        const auto before = same("as it was");
+        expect(studio.ask(R"({"op":"document.set","node":"moving/objects/disc","property":"fill","value":"#c02020"})").done);
+        // (Where it is asked, a change of a moment ago is drawn without its blur.)
+        for (const auto began = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - began < std::chrono::milliseconds(400);) (void)headless.runtime().frame({});
+        const auto after = same("changed, and saved behind the window");
+        expect(!std::ranges::equal(before->bytes(), after->bytes()));
         (*opened)->detach(headless.runtime());
     };
 

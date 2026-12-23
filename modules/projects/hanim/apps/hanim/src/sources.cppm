@@ -61,6 +61,8 @@ public:
     // The glTF files the documents name, by the names they call them, and what a .gltf names beside it; each read and put
     // in the documents' directory (a name out of it, or hidden, refused).
     [[nodiscard]] std::map<std::string, std::string> files() override;
+    // The same of these documents' texts (by any name): what a design beside these, made in code, names.
+    [[nodiscard]] std::map<std::string, std::string> files_named(const std::map<std::string, std::string>& texts);
     [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override;
     std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override;
     // What the documents do: each sampled at sixteen moments (a loop without end: its first ten seconds), hashed.

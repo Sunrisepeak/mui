@@ -130,6 +130,13 @@ public:
         std::vector<std::string> channels;
     };
     [[nodiscard]] std::optional<WorldHit> world_at(int x, int y) const;
+    // The world's clouds at `time` as the camera sees them in a picture of `width` × `height`: each one's node and the
+    // box of the points it draws there (one that draws none is left out).
+    struct CloudBox {
+        std::string node;
+        float left = 0, top = 0, right = 0, bottom = 0;
+    };
+    [[nodiscard]] std::expected<std::vector<CloudBox>, Problems> cloud_boxes(seconds time, int width, int height);
     // The camera's pose at `time` (the world's camera, then its camera steps).
     [[nodiscard]] CameraPose camera(seconds time) const;
     // The world's nodes at `time`: each one's place in the world (a glTF file's instances apart), in the document's order.
@@ -212,6 +219,8 @@ public:
     [[nodiscard]] meng::agent::Design* design() noexcept override;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    // A node's place: in its document's file, or in the module that writes it.
+    [[nodiscard]] std::expected<meng::agent::SourcePlace, std::string> source_of(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
@@ -249,6 +258,9 @@ public:
     // read as its latest edit left it; off: written at once (the command line, tests). Kept until it goes, then every
     // write waited for. A directory's alone.
     void write_behind(bool on);
+    // The clock a change's age is read on, in seconds (by default the steady clock): a picture asked within 0.3 s of a
+    // change is the sharp one (Studio::Drawing).
+    void clock(std::function<double()> now);
     // How many edited files are not on disk yet, and why a write failed.
     [[nodiscard]] DocumentWrites::Waiting waiting() const;
     // Until every edit is on disk.

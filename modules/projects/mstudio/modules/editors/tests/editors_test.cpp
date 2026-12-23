@@ -170,6 +170,39 @@ static UTest cases{"mstudio.editors", [] {
         expect(after[2] > 200 && after[0] < 120) << std::format("the sun is blue: {} {} {}", after[0], after[1], after[2]);
     };
 
+    test("a picture drawn while the design was being changed is asked again once it has stood: the views show the whole one") = [] {
+        // A domain whose picture is red and sharp while it is being changed, blue and whole when it stands.
+        struct Softer final : agent::DesignSubject {
+            std::uint64_t version = 1;
+            bool changing = false;
+            std::string_view name() const noexcept override { return "soft"; }
+            std::string_view interface_name() const noexcept override { return "soft@1"; }
+            agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+            std::span<const agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+            std::uint64_t state_hash() const override { return version; }
+            void operate(std::string_view, const agent::Request&, agent::Answer& answer) override { answer.result(); }
+            agent::Facets facets() const noexcept override { return {.preview = true}; }
+            std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk&) override {
+                std::string bytes(160 * 96 * 4, '\0');
+                for (std::size_t at = 0; at < bytes.size(); at += 4) bytes[at + (changing ? 0 : 2)] = '\xff', bytes[at + 3] = '\xff';
+                return agent::Picture{.format = std::string(agent::rgba8), .width = 160, .height = 96, .bytes = std::move(bytes), .sharp = changing};
+            }
+        } softer;
+        Desk desk(&softer);
+        editors::attach(*desk.studio, desk.headless.runtime());
+        softer.changing = true, ++softer.version;
+        desk.studio->refresh();
+        desk.headless.settle();
+        const auto sharp = desk.pixel(80, 48);
+        expect(sharp[0] > 200 && sharp[2] < 60) << "the sharp one while it changes";
+        softer.changing = false;  // it stands: nothing else says so
+        desk.headless.advance(omui::seconds(0.6));
+        desk.headless.settle();
+        const auto whole = desk.pixel(80, 48);
+        expect(whole[2] > 200 && whole[0] < 60) << std::format("the whole one after a moment: {} {} {}", whole[0], whole[1], whole[2]);
+        editors::detach(*desk.studio, desk.headless.runtime());
+    };
+
     test("a tab chosen is workbench.area.show; the tab group draws its front area") = [] {
         Desk desk;
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"outline","beside":"preview","side":"tab","id":"layers"})").done);

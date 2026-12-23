@@ -124,6 +124,8 @@ namespace mrender::mesh {
     Vec3 colour{…};
     float density = 0;
     float base = 0, falloff = 0;
+    float clear = 0;
+    bool into_background = false;
   };
   [[nodiscard]] float through(const Fog& fog, Vec3 eye, Vec3 toward, float length) noexcept;
   struct Wrapping {
@@ -188,6 +190,7 @@ namespace mrender::mesh {
   inline constexpr std::uint64_t reflection_stream = 0x6d6972726f72u;
   struct Options {
     Vec3 background{…};
+    std::optional<Vec3> edges;
     Vec3 ambient{…};
     bool reversed_depth = false;
     bool cull_clusters = true;

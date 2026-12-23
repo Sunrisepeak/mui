@@ -80,6 +80,7 @@ struct SurfaceUniforms {
     Row           ball_rule;
     Row           ball_places[8];
     Row           lamp_draw[most_lamps];
+    Row           edges;
 };
 // What the passes that draw no colour ask of a draw's material (the shaders' `Whole`).
 struct WholeUniforms {
@@ -1336,7 +1337,9 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         list.push_uniforms(rhi::Stage::fragment, 0, asked);
     };
     surface.fog = of(options.fog.colour, options.fog.density);
-    surface.fog_shape = {options.fog.base, options.fog.falloff, 0, 0};
+    surface.fog_shape = {options.fog.base, options.fog.falloff, options.fog.clear, 0};
+    if (options.edges) surface.edges = of(*options.edges, 1);
+    surface.through = {0, 0, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)};
 
     // The trees' changes and the frame's things, where rays are to shadow or mirror.
     if (options.shadows || options.reflection_rays > 0) last_.traced = keep_rays(list, scene, materials);
@@ -1485,13 +1488,15 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     // The background through the fog, before anything: each pixel along its own ray — the surroundings' picture
     // there, where that is what is behind.
     const bool behind = pictured && options.environment.behind && about_sky_;
-    if (const std::optional<Mat4> from_clip = options.fog.density > 0 || behind ? math::inverse(clip) : std::nullopt) {
+    // Surfaces that fade into what is behind them: into the background, or (2) into the picture there.
+    if (options.fog.into_background) surface.fog_shape.w = behind ? 2.0f : 1.0f;
+    if (const std::optional<Mat4> from_clip = options.fog.density > 0 || behind || options.edges ? math::inverse(clip) : std::nullopt) {
         struct SkyUniforms {
             Row from_clip[4];
-            Row eye, background, fog, fog_shape;
+            Row eye, background, fog, fog_shape, edges;
         } sky{};
         for (int row = 0; row < 4; ++row) sky.from_clip[row] = row_of(*from_clip, row);
-        sky.eye = of(eye), sky.background = of(options.background, light_ ? 1.0f : 0.0f), sky.fog = surface.fog, sky.fog_shape = surface.fog_shape;
+        sky.eye = of(eye), sky.background = of(options.background, light_ ? 1.0f : 0.0f), sky.fog = surface.fog, sky.fog_shape = surface.fog_shape, sky.edges = surface.edges;
         list.set_pipeline(behind ? about_sky_ : sky_pipeline_);
         list.push_uniforms(rhi::Stage::fragment, 0, sky);
         if (behind) list.bind_texture(rhi::Stage::fragment, 0, about_.sheet, about_.between), list.push_uniforms(rhi::Stage::fragment, 1, about_.said);

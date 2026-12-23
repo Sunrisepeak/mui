@@ -133,6 +133,7 @@ struct Surface {
     float4 ball_rule;      // x: a ball whose radius is under an x-th of how far it is takes one ray; y: the rim's places; z: their span; w: how far off a surface a ray starts
     float4 ball_places[8]; // the sixteen places of the square, two a row
     float4 lamp_draw[8];   // xy: what a ball's places are turned by; z: its radius (0: a point)
+    float4 edges;          // the background's light at the picture's edges; w: 1 where it goes from one colour to that
 };
 [[vk::binding(0, 2)]] Sampler2D shadow_map : register(t0, space2) : register(s0, space2);
 [[vk::binding(1, 2)]] Sampler2D lamp_map : register(t1, space2) : register(s1, space2);
@@ -336,10 +337,21 @@ bool in_shadow(float3 place, float3 normal) {
     return seen < there.z - surface.shadow.z;
 }
 
+// The background's light at a pixel (mrender.mesh's `Options::edges`).
+float3 backdrop(float2 pixel) {
+    if (!(surface.edges.w > 0.5)) return surface.background.rgb;
+    const float2 at = pixel * surface.through.zw * 2 - 1;
+    const float far = min(1.0, dot(at, at) / 1.5);
+    return lerp(surface.background.rgb, surface.edges.rgb, far * (2 - far));
+}
 // The share of a surface's light that comes through the fog (mrender.mesh's `through`).
 float through(float3 toward, float length) {
+    if (surface.fog_shape.z > 0) {
+        if (!(length > surface.fog_shape.z)) return 1;
+        length -= surface.fog_shape.z;
+    }
     const float falloff = surface.fog_shape.y;
-    const float here = surface.fog.w * (falloff > 0 ? exp(clamp(-falloff * (surface.eye.y - surface.fog_shape.x), -60.0, 60.0)) : 1.0);
+    const float here = surface.fog.w * (falloff > 0 ? exp(clamp(-falloff * (surface.eye.y + toward.y * surface.fog_shape.z - surface.fog_shape.x), -60.0, 60.0)) : 1.0);
     const float thins = falloff * toward.y;
     float depth = here * length;
     if (abs(thins * length) >= 1e-5) depth = here * (1.0 - exp(clamp(-thins * length, -60.0, 60.0))) / thins;
@@ -400,6 +412,8 @@ interface IAbout {
     // What a white sheen sends to the eye of it (mrender.mesh's `sheen_about` under a picture; else what falls
     // times the sheen's share of an even light).
     static float3 sheen_about(float3 normal, float3 toward_eye);
+    // What is behind everything along `way`: the surroundings' picture, or `flat` where there is none.
+    static float3 behind(float3 way, float3 flat);
 }
 struct Plain : IAbout {
     static float3 falling(float3 normal) { return surface.ambient.rgb; }
@@ -407,6 +421,7 @@ struct Plain : IAbout {
     static float3 mirrors(float3 normal, float3 toward_eye, float shaded) { return surface.above.w > 0.5 ? mirrored(normal, toward_eye) : float3(0, 0, 0); }
     static float3 mirrors_drawn_out(float3 normal, float3 along, float3 toward_eye, float shaded) { return mirrors(drawn_out_normal(normal, along, toward_eye), toward_eye, shaded); }
     static float3 sheen_about(float3 normal, float3 toward_eye) { return falling(normal) * sheen_share(max(dot(normal, toward_eye), 0.0)); }
+    static float3 behind(float3 way, float3 flat) { return flat; }
 }
 // Hammersley's `which`th of `count` fixed ways: (which + ½) / count, and which's bits turned about (by hand:
 // WebGL2's shading language has no bit reversal).
@@ -430,6 +445,7 @@ float3 blurred_at(float3 way, float rough) {
     return nearer + (further - nearer) * (which - first);
 }
 struct Pictured : IAbout {
+    static float3 behind(float3 way, float3 flat) { return about_at(about.squares[0], square_of(way)); }
     static float3 falling(float3 normal) { return about_at(about.squares[16], square_of(normal)); }
     static float3 takes(float metal) { return base_colour * ((1.0 - metal) * (1.0 - lets_here)); }
     // The picture blurred by the roughness — between the two roughnesses kept about it — times the surface's share
@@ -1044,13 +1060,16 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     if (surface.own.z > 0.5) colour = base_colour + given_off;
     else {
         const float4 came = transmitted(normal, point.place);
-        colour += came.rgb + surface.background.rgb * came.a;
+        colour += came.rgb + backdrop(point.clip.xy) * came.a;
         lit.clear = came.a;
     }
     if (surface.fog.w > 0) {
         const float apart = length(to_eye);
         const float share = apart > 0 ? through(-to_eye / apart, apart) : 1.0;
-        colour = surface.fog.rgb + (colour - surface.fog.rgb) * share;
+        // What is lost turns into the fog's colour, or into what is behind this pixel: 1 the background, 2 the picture.
+        float3 into = surface.fog_shape.w > 0.5 ? backdrop(point.clip.xy) : surface.fog.rgb;
+        if (surface.fog_shape.w > 1.5 && apart > 0) into = A::behind(-to_eye / apart, into);
+        colour = into + (colour - into) * share;
     }
     lit.light = colour, lit.hides = hides, lit.gone = false;
     return lit;

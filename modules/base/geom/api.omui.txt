@@ -20,6 +20,7 @@ export import :handle;
 export import :edit;
 export import :delaunay;
 export import :points;
+export import :ribbon;
 == mlibs.geom.api:arc
 namespace mlibs::geom {
   template <class Point> concept PlanePoint = requires(const Point& point) {…};
@@ -496,6 +497,10 @@ namespace mlibs::geom {
   [[nodiscard]] Between distance_between(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other);
   [[nodiscard]] std::shared_ptr<const Shape> shape_of(const Region& region, double thickness);
   [[nodiscard]] ClusteredMesh mesh_of(const Region& region, double thickness, double within);
+}
+== mlibs.geom.api:ribbon
+namespace mlibs::geom {
+  template <class Place, class Out> void ribbon(std::span<const Place> along, std::span<const double> halves, Out& out);
 }
 == mlibs.geom.api:rounded
 namespace mlibs::geom {

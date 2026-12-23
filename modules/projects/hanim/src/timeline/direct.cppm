@@ -15,6 +15,19 @@
 //
 //     std::vector<hanim::timeline::Beat> beats = …;          // measured: a step's changed rectangles, its nodes
 //     auto show = hanim::timeline::direct(beats, 1280, 800);  // the rules' defaults, or read_direction(text, file)
+//
+// And a first cut of what was done while work was recorded (the participants' motion design's §7): the same camera,
+// captions, markers and sound, under them the track `work` instead of `states` —
+//
+//   work      video      the record's clips, in the record's order, one after another in the film: each `in` the
+//                        record's time it starts at, `length` its time in the film, `speed` record seconds a film
+//                        second; its name who acted ("idle": nobody did)
+//
+// Happenings on top of one another are one shot (overlapping in time, or the same place changed again, with no new
+// words, before the one before was seen). A shot's changes unfold at the record's pace; after them the film holds
+// long enough to see the last one and to read the shot's words — slower than the record where the work went faster
+// than that. Wherever nothing happens for longer than `idle`, the stretch takes `pause`. `record_time` and
+// `film_time` are the two ways through the track.
 export module hanim.timeline:direct;
 
 import std;
@@ -42,6 +55,15 @@ struct Beat {
     double              moving = 0;
 };
 
+// Something done while work was recorded, in no domain's words: when (seconds in the record, and how long it took;
+// 0: at once), what it says, who did it, and where in the frame it was (none: nothing of the frame shows it).
+struct Happening {
+    double              at = 0, lasts = 0;
+    std::string         words;
+    std::string         who;
+    std::vector<Region> regions;
+};
+
 // The director's rules, each a value with its default. The defaults are assumptions (the presentation design's
 // §4.2 table) until side-by-side measurement replaces them; a show's own rules are data (`direction@1`).
 struct Direction {
@@ -57,6 +79,8 @@ struct Direction {
     double      deepest = 3;          // pushed in at most this far
     double      stay = 0.15;          // a next place within this share of the shorter side keeps the camera where it is
     double      move = 0.6;           // seconds the camera takes to a new place (within its beat)
+    double      idle = 1;             // of a record: a stretch longer than this with nothing happening
+    double      pause = 0.3;          // takes this in the film
     std::string appear = "settle_in";  // the transition into a beat that added nodes,
     std::string vanish = "fade_out";   // that removed some,
     std::string retext = "morph";      // that changed words,
@@ -73,6 +97,20 @@ struct Direction {
 
 // The show of `beats` on a frame of `width` × `height` pixels, by `rules`. A pure function.
 [[nodiscard]] Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules = {});
+
+// The first cut of a record `length` seconds long, its happenings in time order, on a frame of `width` × `height`
+// pixels, by `rules` (of them `shortest` is the time to see a change, `still` the time of one nothing shows). A pure
+// function; no happenings, the record as it is with its long stretches pressed.
+[[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {});
+
+// Where in the record the film is at its moment `film`, by the `work` track: the clip's own `source_at`, never at or
+// past where its stretch of the record ends. None outside the film, or with no such track.
+[[nodiscard]] std::optional<Flicks> record_time(const Timeline& cut, Flicks film);
+
+// The first moment of the film at which the record has reached `record` in the clip that shows that stretch; none for
+// a moment cut out. Monotone inverses of each other as far as whole flicks allow: `film_time(record_time(f)) == f`
+// where the film is not slower than the record, `record_time(film_time(r)) == r` where it is not faster.
+[[nodiscard]] std::optional<Flicks> film_time(const Timeline& cut, Flicks record);
 
 // The rules a show states, as data: `{ "$format": "direction@1", "direction": { … } }` with any of Direction's keys
 // (`rate` frames a second, the rest numbers of seconds, shares or recipe names); a key absent keeps its default.

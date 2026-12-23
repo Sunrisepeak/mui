@@ -2045,6 +2045,12 @@ namespace hanim::timeline {
     std::uint32_t appeared = 0, removed = 0, retexted = 0, moved = 0, restyled = 0;
     double moving = 0;
   };
+  struct Happening {
+    double at = 0, lasts = 0;
+    std::string words;
+    std::string who;
+    std::vector<Region> regions;
+  };
   struct Direction {
     Rate rate{…};
     double shortest = 0.8;
@@ -2058,6 +2064,8 @@ namespace hanim::timeline {
     double deepest = 3;
     double stay = 0.15;
     double move = 0.6;
+    double idle = 1;
+    double pause = 0.3;
     std::string appear = "settle_in";
     std::string vanish = "fade_out";
     std::string retext = "morph";
@@ -2068,6 +2076,9 @@ namespace hanim::timeline {
     [[nodiscard]] bool operator==(const Direction& other) const;
   };
   [[nodiscard]] Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules = {…});
+  [[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {…});
+  [[nodiscard]] std::optional<Flicks> record_time(const Timeline& cut, Flicks film);
+  [[nodiscard]] std::optional<Flicks> film_time(const Timeline& cut, Flicks record);
   [[nodiscard]] std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::string_view text, std::string_view file);
 }
 == hanim.timeline:edit

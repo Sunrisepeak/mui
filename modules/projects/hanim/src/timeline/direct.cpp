@@ -15,7 +15,7 @@ struct Camera {
     double x = 0, y = 0, zoom = 1;
 };
 
-// Where a beat changed the frame: whether anything shows, the share of the frame, the bounds of its rectangles and
+// Where something changed the frame: whether anything shows, the share of the frame, the bounds of its rectangles and
 // their centre by weight.
 struct Place {
     bool   visible = false;
@@ -24,10 +24,10 @@ struct Place {
     double centre_x = 0, centre_y = 0;
 };
 
-Place place_of(const Beat& beat, double width, double height) {
+Place place_of(std::span<const Region> regions, double width, double height) {
     Place place;
     double area = 0, weights = 0, weighted_x = 0, weighted_y = 0;
-    for (const Region& region : beat.regions) {
+    for (const Region& region : regions) {
         const double left = std::clamp(region.x, 0.0, width), right = std::clamp(region.x + region.width, 0.0, width);
         const double top = std::clamp(region.y, 0.0, height), bottom = std::clamp(region.y + region.height, 0.0, height);
         if (right <= left || bottom <= top) continue;
@@ -95,13 +95,72 @@ std::int64_t frames_of(double seconds, Rate rate) {
     return std::max<std::int64_t>(1, static_cast<std::int64_t>(std::round(frames)));
 }
 
+// The frames it takes to read `count` characters.
+std::int64_t reading(std::size_t count, const Direction& rules) {
+    return frames_of(std::max(rules.glance, static_cast<double>(count) / rules.reading), rules.rate);
+}
+
+// The camera over a film of `total` frames whose shot `at` starts on frame `starts[at]` and lasts `frames[at]`: where
+// each visible shot is, kept where it is for a place close by and for a shot with nothing visible; a move starts with
+// its shot and takes `move` (within the shot), eased as navigation.
+Track camera_over(std::span<const Place> places, std::span<const std::int64_t> starts, std::span<const std::int64_t> frames, std::int64_t total,
+                  double width, double height, const Direction& rules) {
+    Track track{.name = "camera", .kind = Kind::animation};
+    if (total <= 0) return track;
+    Property x{.name = "x"}, y{.name = "y"}, zoom{.name = "zoom"};
+    const double shorter = std::min(width, height);
+    Camera now{width / 2, height / 2, 1};
+    bool placed = false;
+    Camera first = now;  // the first place from the start (the whole frame when nothing ever shows)
+    for (std::size_t at = 0; at < places.size(); ++at) {
+        if (!places[at].visible) continue;
+        const Camera next = camera_for(places[at], width, height, rules);
+        if (!placed) {
+            now = first = next, placed = true;
+            continue;
+        }
+        if (stays(now, next, shorter, rules)) continue;
+        const hanim::seconds start = rules.rate.time_of(starts[at]);
+        const hanim::seconds arrive = rules.rate.time_of(starts[at] + std::min(frames[at], frames_of(rules.move, rules.rate)));
+        x.keys.key(start, now.x, hanim::ease::standard).key(arrive, next.x);
+        y.keys.key(start, now.y, hanim::ease::standard).key(arrive, next.y);
+        zoom.keys.key(start, now.zoom, hanim::ease::standard).key(arrive, next.zoom);
+        now = next;
+    }
+    x.keys.key(hanim::seconds{0}, first.x);
+    y.keys.key(hanim::seconds{0}, first.y);
+    zoom.keys.key(hanim::seconds{0}, first.zoom);
+    track.clips.push_back({.name = "camera",
+                           .source = "camera",
+                           .at = 0,
+                           .length = rules.rate.frame_time(total),
+                           .properties = {std::move(x), std::move(y), std::move(zoom)}});
+    return track;
+}
+
+// Its sound, when the rules give one: the score under the whole, a cue on each visible shot's first frame.
+void sound(Timeline& show, std::span<const Place> places, std::span<const std::int64_t> starts, std::int64_t total, const Direction& rules) {
+    if (!rules.score.empty() && total > 0)
+        show.tracks.push_back({.name = "music",
+                               .kind = Kind::audio,
+                               .clips = {{.name = "score", .source = rules.score, .at = 0, .length = rules.rate.frame_time(total)}}});
+    if (rules.cue.empty()) return;
+    Track sfx{.name = "sfx", .kind = Kind::events};
+    for (std::size_t at = 0; at < places.size(); ++at)
+        if (places[at].visible)
+            sfx.clips.push_back({.name = std::format("beat {}", at + 1), .source = std::format("sound:{}", rules.cue), .at = rules.rate.frame_time(starts[at]),
+                                 .length = rules.rate.frame_time(1)});
+    if (!sfx.clips.empty()) show.tracks.push_back(std::move(sfx));
+}
+
 }  // namespace
 
 bool Direction::operator==(const Direction& other) const {
     return rate == other.rate && shortest == other.shortest && longest == other.longest && full == other.full && still == other.still &&
            reading == other.reading && glance == other.glance && near == other.near && fill == other.fill && deepest == other.deepest &&
-           stay == other.stay && move == other.move && appear == other.appear && vanish == other.vanish && retext == other.retext &&
-           relocate == other.relocate && otherwise == other.otherwise && score == other.score && cue == other.cue;
+           stay == other.stay && move == other.move && idle == other.idle && pause == other.pause && appear == other.appear &&
+           vanish == other.vanish && retext == other.retext && relocate == other.relocate && otherwise == other.otherwise && score == other.score &&
+           cue == other.cue;
 }
 
 Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules) {
@@ -111,13 +170,12 @@ Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t he
     show.width = width;
     show.height = height;
     Track states{.name = "states", .kind = Kind::video};
-    Track camera_track{.name = "camera", .kind = Kind::animation};
     Track captions{.name = "captions", .kind = Kind::events};
     const double frame_width = std::max(1, width), frame_height = std::max(1, height);
 
     std::vector<Place> places;
     places.reserve(beats.size());
-    for (const Beat& beat : beats) places.push_back(place_of(beat, frame_width, frame_height));
+    for (const Beat& beat : beats) places.push_back(place_of(beat.regions, frame_width, frame_height));
 
     // Each beat's length by what it changed: a visible change between the shortest and the longest by its share of
     // the frame; nothing visible, `still`.
@@ -152,7 +210,7 @@ Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t he
             count += characters(beats[at].caption);
         }
         if (count == 0) continue;
-        const std::int64_t needed = frames_of(std::max(rules.glance, static_cast<double>(count) / rules.reading), rules.rate);
+        const std::int64_t needed = reading(count, rules);
         std::int64_t has = 0;
         for (std::size_t at = group.first; at <= group.last; ++at) has += frames[at];
         if (has < needed) frames[group.anchor] += needed - has;
@@ -180,71 +238,204 @@ Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t he
         captions.clips.push_back({.name = words[index], .source = "caption", .at = rules.rate.frame_time(from), .length = rules.rate.frame_time(to - from)});
     }
 
-    // The camera: where each visible beat is, kept where it is for a place close by and for a beat with nothing
-    // visible; a move starts with its beat and takes `move` (within the beat), eased as navigation.
-    if (!beats.empty()) {
-        Property x{.name = "x"}, y{.name = "y"}, zoom{.name = "zoom"};
-        const double shorter = std::min(frame_width, frame_height);
-        Camera now{frame_width / 2, frame_height / 2, 1};
-        bool placed = false;
-        for (std::size_t at = 0; at < beats.size(); ++at) {
-            if (!places[at].visible) continue;
-            const Camera next = camera_for(places[at], frame_width, frame_height, rules);
-            if (!placed) {
-                now = next, placed = true;
-                continue;
-            }
-            if (stays(now, next, shorter, rules)) continue;
-            const hanim::seconds start = rules.rate.time_of(starts[at]);
-            const hanim::seconds arrive = rules.rate.time_of(starts[at] + std::min(frames[at], frames_of(rules.move, rules.rate)));
-            x.keys.key(start, now.x, hanim::ease::standard).key(arrive, next.x);
-            y.keys.key(start, now.y, hanim::ease::standard).key(arrive, next.y);
-            zoom.keys.key(start, now.zoom, hanim::ease::standard).key(arrive, next.zoom);
-            now = next;
-        }
-        // The first place from the start (the whole frame when nothing ever shows).
-        Camera first{frame_width / 2, frame_height / 2, 1};
-        for (std::size_t at = 0; at < beats.size(); ++at)
-            if (places[at].visible) {
-                first = camera_for(places[at], frame_width, frame_height, rules);
-                break;
-            }
-        x.keys.key(hanim::seconds{0}, first.x);
-        y.keys.key(hanim::seconds{0}, first.y);
-        zoom.keys.key(hanim::seconds{0}, first.zoom);
-        camera_track.clips.push_back({.name = "camera",
-                                      .source = "camera",
-                                      .at = 0,
-                                      .length = rules.rate.frame_time(starts.back()),
-                                      .properties = {std::move(x), std::move(y), std::move(zoom)}});
-    }
-
     show.tracks.push_back(std::move(states));
-    show.tracks.push_back(std::move(camera_track));
+    show.tracks.push_back(camera_over(places, starts, frames, starts.back(), frame_width, frame_height, rules));
     show.tracks.push_back(std::move(captions));
-    // Its sound, when the rules give one: the score under the whole show, a cue on each visible beat's first frame.
-    if (!rules.score.empty() && !beats.empty())
-        show.tracks.push_back({.name = "music",
-                               .kind = Kind::audio,
-                               .clips = {{.name = "score", .source = rules.score, .at = 0, .length = rules.rate.frame_time(starts.back())}}});
-    if (!rules.cue.empty()) {
-        Track sfx{.name = "sfx", .kind = Kind::events};
-        for (std::size_t at = 0; at < beats.size(); ++at)
-            if (places[at].visible)
-                sfx.clips.push_back({.name = std::format("beat {}", at + 1), .source = std::format("sound:{}", rules.cue), .at = rules.rate.frame_time(starts[at]),
-                                     .length = rules.rate.frame_time(1)});
-        if (!sfx.clips.empty()) show.tracks.push_back(std::move(sfx));
-    }
+    sound(show, places, starts, starts.back(), rules);
     return show;
+}
+
+namespace {
+
+// A happening in whole flicks.
+struct Done {
+    Flicks           at = 0, end = 0;
+    const Happening* what = nullptr;
+};
+
+// Happenings on top of one another: a shot, and what it shows.
+struct Shot {
+    std::vector<Done>   done;
+    Flicks              end = 0;    // the last moment anything of it goes on
+    std::vector<Region> regions;    // all of it
+    std::string         words;      // a line a new thing said
+    std::string_view    said;       // the last said
+    std::string         who;        // each once, in the order they came
+    Place               last;       // where the latest was
+};
+
+bool overlap(const Place& one, const Place& other) {
+    return one.visible && other.visible && one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
+}
+
+std::vector<Shot> shots_of(std::span<const Done> done, double width, double height, const Direction& rules) {
+    std::vector<Shot> shots;
+    std::vector<std::string_view> named;  // the last shot's participants
+    for (const Done& one : done) {
+        const Happening& what = *one.what;
+        const Place place = place_of(what.regions, width, height);
+        // On top of the shot before: while it still goes on, or the same place again before it was seen, nothing new said.
+        const bool joins = !shots.empty() &&
+                           (one.at <= shots.back().end || (one.at - shots.back().done.back().at < from_seconds(rules.shortest) &&
+                                                           overlap(shots.back().last, place) && (what.words.empty() || what.words == shots.back().said)));
+        if (!joins) shots.emplace_back(), named.clear();
+        Shot& shot = shots.back();
+        shot.done.push_back(one);
+        shot.end = std::max(shot.end, one.end);
+        shot.regions.insert(shot.regions.end(), what.regions.begin(), what.regions.end());
+        shot.last = place;
+        if (!what.words.empty() && what.words != shot.said) {
+            if (!shot.words.empty()) shot.words += '\n';
+            shot.words += what.words;
+            shot.said = what.words;
+        }
+        if (!what.who.empty() && std::ranges::find(named, what.who) == named.end()) {
+            named.push_back(what.who);
+            if (!shot.who.empty()) shot.who += ", ";
+            shot.who += what.who;
+        }
+    }
+    return shots;
+}
+
+// The `work` track as it is filled: clips of the record one after another in the film.
+struct Work {
+    const Direction& rules;
+    Track            track{.name = "work", .kind = Kind::video};
+    std::int64_t     frames = 0;  // of the film so far
+
+    // `record` flicks of the record from `in`, shown for `film` frames.
+    void show(std::string_view name, Flicks in, Flicks record, std::int64_t film) {
+        const Flicks length = rules.rate.frame_time(film);
+        const double speed = static_cast<double>(record) / static_cast<double>(length);
+        // One clip while the film goes at the record's own pace.
+        if (Clip* before = track.clips.empty() ? nullptr : &track.clips.back();
+            before && speed == 1 && before->speed == 1 && before->name == name && before->in + before->length == in)
+            before->length += length;
+        else
+            track.clips.push_back(
+                {.name = std::string(name), .source = "record", .at = rules.rate.frame_time(frames), .length = length, .in = in, .speed = speed});
+        frames += film;
+    }
+    // A stretch in which nothing happens: at the record's pace, or pressed when it is long.
+    void pass(std::string_view name, Flicks from, Flicks to) {
+        if (to <= from) return;
+        const double seconds = to_seconds(to - from);
+        show(name, from, to - from, frames_of(seconds > rules.idle ? std::min(seconds, rules.pause) : seconds, rules.rate));
+    }
+};
+
+}  // namespace
+
+Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules) {
+    Timeline cut;
+    cut.name = "cut";
+    cut.rate = rules.rate;
+    cut.width = width;
+    cut.height = height;
+    const double frame_width = std::max(1, width), frame_height = std::max(1, height);
+
+    std::vector<Done> done;
+    done.reserve(happenings.size());
+    for (const Happening& what : happenings) {
+        const Flicks at = from_seconds(std::max(0.0, what.at));
+        done.push_back({at, at + from_seconds(std::max(0.0, what.lasts)), &what});
+    }
+    std::ranges::stable_sort(done, std::ranges::less{}, &Done::at);
+    const std::vector<Shot> shots = shots_of(done, frame_width, frame_height, rules);
+    const Flicks record_end = from_seconds(std::max(0.0, length));
+
+    Work work{rules};
+    Track captions{.name = "captions", .kind = Kind::events};
+    std::vector<Place> places;
+    std::vector<std::int64_t> starts, frames;
+    Flicks reached = 0;  // the record shown so far
+    std::vector<Flicks> moments;
+    for (std::size_t index = 0; index < shots.size(); ++index) {
+        const Shot& shot = shots[index];
+        work.pass("idle", reached, shot.done.front().at);
+        const std::int64_t first = work.frames;
+        // Its changes unfold at the record's pace, from one of its moments to the next.
+        moments.clear();
+        for (const Done& one : shot.done) moments.push_back(one.at), moments.push_back(one.end);
+        std::ranges::sort(moments);
+        for (std::size_t at = 1; at < moments.size(); ++at) work.pass(shot.who, moments[at - 1], moments[at]);
+        // Then the film holds: long enough to see the last change, and, with what came before, to read the words.
+        const Place place = place_of(shot.regions, frame_width, frame_height);
+        std::int64_t held = frames_of(place.visible ? rules.shortest : rules.still, rules.rate);
+        if (!shot.words.empty()) {
+            const auto lines = static_cast<std::size_t>(std::ranges::count(shot.words, '\n'));
+            held = std::max(held, reading(characters(shot.words) - lines, rules) - (work.frames - first));
+        }
+        // Over the record up to the next shot, slower than it where that comes sooner; after the last change of all the
+        // record is held past its end if it must be.
+        const Flicks hold = rules.rate.frame_time(held);
+        const Flicks covered = index + 1 < shots.size() ? std::min(hold, shots[index + 1].done.front().at - shot.end) : hold;
+        work.show(shot.who, shot.end, covered, held);
+        reached = shot.end + covered;
+
+        places.push_back(place);
+        starts.push_back(first), frames.push_back(work.frames - first);
+        if (!shot.words.empty())
+            captions.clips.push_back(
+                {.name = shot.words, .source = "caption", .at = rules.rate.frame_time(first), .length = rules.rate.frame_time(work.frames - first)});
+        cut.markers.push_back({rules.rate.frame_time(first), std::format("beat {}", index + 1)});
+    }
+    work.pass("idle", reached, record_end);
+
+    cut.tracks.push_back(std::move(work.track));
+    cut.tracks.push_back(camera_over(places, starts, frames, work.frames, frame_width, frame_height, rules));
+    cut.tracks.push_back(std::move(captions));
+    sound(cut, places, starts, work.frames, rules);
+    return cut;
+}
+
+namespace {
+
+const Track* work_of(const Timeline& cut) {
+    const auto found = std::ranges::find(cut.tracks, "work", &Track::name);
+    return found == cut.tracks.end() ? nullptr : &*found;
+}
+
+// The record a clip of the work shows: [in, in + this).
+Flicks covered_by(const Clip& clip) { return std::max<Flicks>(1, std::llround(static_cast<double>(clip.length) * clip.speed)); }
+
+// Where in the record it is at `film`: a slow clip's last flicks do not round past its stretch.
+Flicks shown_at(const Clip& clip, Flicks film) { return std::min(clip.source_at(film), clip.in + covered_by(clip) - 1); }
+
+}  // namespace
+
+std::optional<Flicks> record_time(const Timeline& cut, Flicks film) {
+    if (const Track* work = work_of(cut))
+        for (const Clip& clip : work->clips)
+            if (clip.speed > 0 && clip.covers(film)) return shown_at(clip, film);
+    return std::nullopt;
+}
+
+std::optional<Flicks> film_time(const Timeline& cut, Flicks record) {
+    const Track* work = work_of(cut);
+    if (!work) return std::nullopt;
+    for (const Clip& clip : work->clips) {
+        if (clip.speed <= 0 || clip.length <= 0 || record < clip.in || record >= clip.in + covered_by(clip)) continue;
+        // The first flick of the clip at which it has reached `record`: where it is only grows.
+        Flicks low = clip.at, high = clip.end() - 1;
+        while (low < high) {
+            const Flicks middle = low + (high - low) / 2;
+            if (shown_at(clip, middle) < record) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+    return std::nullopt;
 }
 
 namespace {
 
 using mlibs::json::Node;
 
-constexpr std::array<std::string_view, 20> direction_keys{"rate",  "shortest", "longest", "full",   "still",  "reading",  "glance",   "near",      "fill",
+constexpr std::array<std::string_view, 22> direction_keys{"rate",  "shortest", "longest", "full",   "still",  "reading",  "glance",   "near",      "fill",
                                                           "deepest", "stay",   "move",    "appear", "vanish", "retext",   "relocate", "otherwise", "score",
-                                                          "cue",     "doc"};
+                                                          "cue",     "idle",     "pause",  "doc"};
 
 }  // namespace
 
@@ -290,6 +481,8 @@ std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::
     number("deepest", rules.deepest, {1.0, more}, "how far the camera pushes in at the most");
     number("stay", rules.stay, {0.0, 1.0}, "the share of the shorter side within which the camera stays");
     number("move", rules.move, {0.0, more}, "seconds the camera takes to a new place");
+    number("idle", rules.idle, {0.0, more}, "seconds of a record with nothing happening above which a stretch is pressed");
+    number("pause", rules.pause, {1.0 / 120, more}, "seconds a pressed stretch takes");
     if (rules.longest < rules.shortest)
         read.say(rules_node["longest"] ? rules_node["longest"] : rules_node, std::format("`longest` ({}) is shorter than `shortest` ({})", rules.longest, rules.shortest));
     for (const auto& [key, into] : {std::pair<std::string_view, std::string*>{"appear", &rules.appear},

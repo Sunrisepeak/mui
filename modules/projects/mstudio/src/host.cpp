@@ -451,6 +451,31 @@ struct PluginHost::Impl {
                                         }()));
         return std::move(*catalog);
     }
+    // A plugin says how its own operations are shown and no one else's: a kind of act, the pointer's travel and another's
+    // operations are everyone's, the theme's, the project's and the person's to say. Error: the first key that is not its
+    // own, at its pointer.
+    static std::expected<void, std::string> shows_its_own(const Held& one) {
+        const Manifest& manifest = one.entry.manifest;
+        if (manifest.acts.empty()) return {};
+        std::vector<std::string_view> own;
+        const auto add = [&](const meng::agent::Subject& subject) {
+            for (const meng::agent::control::CatalogEntry& entry : subject.operations()) own.push_back(entry.operation.name);
+        };
+        for (const auto& served : one.served) add(*served);
+        if (one.script) add(*one.script);
+        if (one.served_by_service) add(*one.served_by_service);
+        const auto table = mlibs::json::Document::parse(manifest.acts, "contributes.acts");
+        if (!table) return std::unexpected(std::format("`{}`'s contributes.acts does not read: {}", manifest.name, table.error().message));
+        for (const auto& [key, value] : table->root().members()) {
+            const std::string_view of = std::string_view(key).substr(0, std::string_view(key).find_first_of(":@"));
+            const bool family = of.ends_with(".*");
+            const bool mine = std::ranges::any_of(own, [&](std::string_view operation) { return family ? operation.starts_with(of.substr(0, of.size() - 1)) : operation == of; });
+            if (!mine)
+                return std::unexpected(std::format("`{}`'s manifest at /plugin/contributes/acts/{}: `{}` is no operation it declares: a plugin says how its own operations are shown ({})",
+                                                   manifest.name, key, of, own.empty() ? std::string("it declares none") : std::format("such as `{}`", own.front())));
+        }
+        return {};
+    }
     // A service's program: the file its entry names in its directory (with the system's ending where it has one); one
     // built for this system in a directory of its name beside it (`bin/linux-x64/tables` for `bin/tables`), so that a
     // plugin carries several; or a name found on PATH.
@@ -599,6 +624,10 @@ struct PluginHost::Impl {
         } else if (manifest.tier == Tier::service) {
             if (auto started = start_service(one); !started) return fail(started.error());
         }
+        if (auto own = shows_its_own(one); !own) {
+            drop(one);
+            return fail(own.error());
+        }
         one.entry.state = PluginState::active;
         one.entry.why.clear();
         tell("activated", one);
@@ -618,14 +647,8 @@ struct PluginHost::Impl {
         std::filesystem::create_directories(file.parent_path(), error);
         if (text && mcpplibs::os::fs::write_atomic(file, *text)) one.written = one.script->state_hash();
     }
-    void stop(Held& one) {
-        if (one.entry.state != PluginState::active) return;
-        if (!one.reloading) keep(one);
-        // Those that require it stop first.
-        for (auto& other : held)
-            if (other->entry.state == PluginState::active &&
-                std::ranges::any_of(other->entry.manifest.requirements, [&](const Requirement& requirement) { return requirement.name == one.entry.manifest.name; }))
-                stop(*other);
+    // What a plugin was started as, let go.
+    void drop(Held& one) {
         one.served.clear();
         one.builtin.reset();
         if (one.stable) one.stable->hold(nullptr);
@@ -634,6 +657,16 @@ struct PluginHost::Impl {
         one.service.reset();
         one.entry.service.reset();
         one.entry.usage.memory = 0;
+    }
+    void stop(Held& one) {
+        if (one.entry.state != PluginState::active) return;
+        if (!one.reloading) keep(one);
+        // Those that require it stop first.
+        for (auto& other : held)
+            if (other->entry.state == PluginState::active &&
+                std::ranges::any_of(other->entry.manifest.requirements, [&](const Requirement& requirement) { return requirement.name == one.entry.manifest.name; }))
+                stop(*other);
+        drop(one);
         one.entry.state = PluginState::enabled;
         tell("deactivated", one);
     }

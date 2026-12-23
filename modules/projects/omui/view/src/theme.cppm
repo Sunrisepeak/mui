@@ -209,7 +209,8 @@ struct ActPiece {
     std::string draw = "frame";  // frame, corners, wash, underline, ring, words, ghost; or SVG path data, the place's box 0 … 1
     std::string play;            // an entrance, an exit or a cue ("write_in", "settle_out", "flash"); "": there at once
     double      amount = 0;      // the course's own number: how large, how far (0: its default)
-    std::string text;            // of `words`: {property}, {before}, {after}, {operation}, {intent}, {text} filled in
+    std::string text;            // of `words`: {property}, {before}, {after}, {operation}, {intent}, {text} filled in; of
+                                 // {intent|operation}, the first that says something
     double      at = 0;          // seconds after the pointer is there
     double      lasts = 0;       // the course's length (0: its own)
     double      stays = 0;       // … and how long the piece stays after it, before it fades

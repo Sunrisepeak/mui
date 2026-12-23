@@ -27,4 +27,12 @@ std::vector<meng::agent::Subject*> subjects(Standalone& game, Causes* causes) {
     return out;
 }
 
+std::expected<State, std::string> Play::begin(std::string_view heading) {
+    if (!heading.starts_with("level ")) return std::unexpected(std::string("line 1: `level NAME`, the level it was played on"));
+    const std::string_view name = heading.substr(6);
+    const auto level = level::named(name);
+    if (!level) return std::unexpected(std::format("line 1: no level is named `{}` (first, flawed)", name));
+    return start(*level);
+}
+
 }  // namespace kiln

@@ -36,8 +36,7 @@ mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every scr
 showcase.swarm.headless = { path = "../headless" }
 meng.runtime  = { path = "../../../modules/projects/meng/game/runtime", features = ["lines"] }  # swarm-play's
 omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
-meng.ui       = { path = "../../../modules/projects/meng/game/ui" }
-meng.input    = { path = "../../../modules/projects/meng/game/input" }
+meng.ui       = { path = "../../../modules/projects/meng/game/ui", features = ["game"] }
 mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
 mrender.vector   = { path = "../../../modules/projects/mrender/vector" }
 mlibs.geom       = { path = "../../../modules/base/geom" }

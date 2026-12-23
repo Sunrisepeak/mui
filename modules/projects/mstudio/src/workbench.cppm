@@ -77,6 +77,12 @@ struct EditorType {
     std::string plugin;
 };
 
+// What is wrong with a table of acts (D-436), at its pointer in the table, as whoever draws acts reads one (omui's
+// `put_acts`): the workbench draws nothing, so its own `participants.acts` is held to the reader given it.
+struct ActsFault {
+    std::string pointer, message, hint;
+};
+
 class Workbench final : public meng::agent::Subject {
 public:
     // Over a project's layout (what `workbench.layout.reset` goes back to) and the host of its plugins (kept by
@@ -107,12 +113,16 @@ public:
     // How the project's files are kept: what `workbench.saved` and `workbench.save` answer from (until given, they say
     // that nothing told). None: not told.
     void keep(Keeping keeping);
+    // Who reads a table of acts here (none given: a table is taken as an object).
+    void reads_acts(std::function<std::vector<ActsFault>(std::string_view table)> reads);
     // How the project is shared: what `workbench.shared` answers, a JSON object (until given, it says that it is not).
     void sharing(std::function<std::string()> told);
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     // What was laid over the project here — its layout as arranged, the settings set — as it stands now; and put back,
     // as a program does that opens the project again.
     [[nodiscard]] Personal personal() const;
+    // A setting's value as it holds now — the one set, else its default — as JSON; "" where none is declared.
+    [[nodiscard]] std::string setting(std::string_view name) const;
     void personalize(const Personal& personal);
     // The layout as a design's sources: `studio.workbench.xdef.json`.
     [[nodiscard]] meng::agent::Sources& sources() noexcept;

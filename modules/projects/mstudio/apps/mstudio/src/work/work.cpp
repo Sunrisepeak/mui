@@ -59,7 +59,7 @@ std::expected<Work, std::string> read(const fs::path& file, fs::path project) {
     std::optional<openas::Actor> person;
     for (std::size_t index = 0; index < work.record.requests.size(); ++index) {
         const agent::Requested& one = work.record.requests[index];
-        if (one.request.empty() || one.by.kind != openas::Kind::person) continue;
+        if (one.by_others() || one.by.kind != openas::Kind::person) continue;
         if (person && openas::format(*person) != openas::format(one.by))
             return std::unexpected(std::format("{}: /requests/{}: a window has one person at it, `{}` here", name, index, openas::format(*person)));
         person = one.by;
@@ -126,7 +126,7 @@ public:
             Opening opening = opens(stage->copy_);
             opening.directory = stage->copy_, opening.record = false;
             for (const agent::Requested& one : work.record.requests)
-                if (!one.request.empty() && one.by.kind == openas::Kind::person) opening.person = one.by;
+                if (!one.by_others() && one.by.kind == openas::Kind::person) opening.person = one.by;
             return Project::open(std::move(opening));
         };
         // A record says what each file was when the work began: those that are otherwise since are put back.
@@ -176,9 +176,9 @@ public:
             const agent::Requested& one = requests[next];
             asking = next;
             reach(one.at);
-            if (const auto done = one.request.empty() ? write(one) : ask(one); !done)
-                return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.request.empty() ? "another program" : openas::format(one.by),
-                                                   one.request.empty() ? "a file written" : one.op, done.error()));
+            if (const auto done = one.act ? tell(one) : one.by_others() ? write(one) : ask(one); !done)
+                return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.by_others() ? "another program" : openas::format(one.by),
+                                                   one.by_others() ? "a file written" : one.op, done.error()));
         }
         if (std::isfinite(moment)) reach(moment);
         return {};
@@ -223,8 +223,19 @@ private:
         return {};
     }
 
-    // The person asks through the window's studio, each agent through a session of its own on the books the window keeps,
-    // governed as one an agent reaches the window by.
+    // What changed nothing then changes nothing now: the act is told, a look costing no reading.
+    std::expected<void, std::string> tell(const agent::Requested& one) {
+        agent::Acts& book = *window.runtime().kernel_books().acts;
+        agent::Act act = *one.act;
+        act.at = window.now().count();
+        act.number = book.begin(act);
+        act.ended = act.at;
+        book.end(act);
+        return {};
+    }
+
+    // The person asks through the window's studio, each agent through a session of its own on the books the window keeps.
+    // Who may do what was decided when it was done: nothing is decided, or asks a person, anew.
     std::expected<void, std::string> ask(const agent::Requested& asked) {
         if (asked.by.kind == openas::Kind::person) {
             const auto reply = project_->studio().ask(asked.request);
@@ -237,10 +248,9 @@ private:
         if (!session) {
             const Governance rule = project_->workbench().governance();
             session = std::make_unique<agent::SubjectSession>(project_->studio().held(),
-                                                              agent::SessionOptions{.access = rule.access, .actor = asked.by, .facts = rule.facts, .changes = rule.changes,
-                                                                                    .annotations = rule.annotations, .claims = rule.claims, .clock = rule.clock,
-                                                                                    .presence = rule.presence, .acts = rule.acts, .wake = books.wake,
-                                                                                    .approvals = rule.approvals, .levels = rule.levels, .role_of = books.role_of});
+                                                              agent::SessionOptions{.actor = asked.by, .facts = rule.facts, .changes = rule.changes, .annotations = rule.annotations,
+                                                                                    .claims = rule.claims, .clock = rule.clock, .presence = rule.presence, .acts = rule.acts,
+                                                                                    .wake = books.wake, .role_of = books.role_of});
         }
         std::optional<std::int64_t> ended;
         std::string code, text;

@@ -285,10 +285,11 @@ std::expected<DesignTime, std::string> ProxySubject::time(std::string_view at) {
     const auto root = (*page)->root();
     DesignTime out{.duration = root["ends"].boolean().value_or(true) ? root["duration"].number().value_or(0) : std::numeric_limits<double>::infinity(),
                    .rate = root["rate"].number().value_or(60), .markers = {}, .spans = {}};
-    for (const auto& marker : root["markers"].items()) out.markers.push_back({.name = text_of(marker["name"]), .time = marker["time"].number().value_or(0)});
+    for (const auto& marker : root["markers"].items()) out.markers.push_back({.name = text_of(marker["name"]), .time = marker["time"].number().value_or(0), .address = text_of(marker["address"]), .row = text_of(marker["row"])});
+    for (const auto& row : root["rows"].items()) out.rows.push_back({.address = text_of(row["address"]), .label = text_of(row["label"]), .kind = text_of(row["kind"])});
     for (const auto& span : root["spans"].items())
         out.spans.push_back({.address = text_of(span["address"]), .label = text_of(span["label"]), .start = span["start"].number().value_or(0), .end = span["end"].number().value_or(0),
-                             .write = request_of(span["write"])});
+                             .write = request_of(span["write"]), .starts = request_of(span["starts"]), .moves = request_of(span["moves"]), .row = text_of(span["row"])});
     return out;
 }
 

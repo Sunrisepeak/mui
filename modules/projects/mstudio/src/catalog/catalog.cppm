@@ -7,7 +7,7 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::catalog::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1328\0" "" R"words({"$format":"workbench@1","workbench":{…}}, as workbench.layout.get answers itan editor type, as workbench.editors lists themwhat it shows: a node's address or a documentthe area it goes beside (none: the first area of the main window)tab (with it), or a side to split onits id (none: one is made from the editor's)the area's idan editor typethe new window's id (none: window-<area>)its title (none: the editor and what it shows)the area it goes beside (none: the main window's first)whose: an actor as openas writes it (none: yours)an area's id ("": the canvas){"$format":"role@1","role":{name, doc, level, subjects, reviews}}the role's namean actor as openas writes it (`agent:helper`)a defined role's name ("": none)one agent's own, as openas writes an actor (none: every agent)as openas writes one: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…]its number, as workbench.grants lists ita book in a file, as workbench.facts.export writes one (none: this workbench's)the head kept: {"count": 12, "hash": "<64 hex>"}, as export answers itwhere it goes (none: beside the book, facts.<count>.jsonl)<plugin>.<setting>workbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1354\0" "" R"words({"$format":"workbench@1","workbench":{…}}, as workbench.layout.get answers itan editor type, as workbench.editors lists themwhat it shows: a node's address or a documentthe area it goes beside (none: the first area of the main window)tab (with it), or a side to split onits id (none: one is made from the editor's)the area's idan editor typethe new window's id (none: window-<area>)its title (none: the editor and what it shows)the area it goes beside (none: the main window's first)whose: an actor as openas writes it (none: yours)an area's id ("": the canvas){"$format":"role@1","role":{name, doc, level, subjects, reviews}}the role's namean actor as openas writes it (`agent:helper`)a defined role's name ("": none)one agent's own, as openas writes an actor (none: every agent)as openas writes one: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…]its number, as workbench.grants lists ita book in a file, as workbench.facts.export writes one (none: this workbench's)the head kept: {"count": 12, "hash": "<64 hex>"}, as export answers itwhere it goes (none: beside the book, facts.<count>.jsonl)a setting as workbench.settings.get names itworkbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace mstudio::catalog::carried
 
@@ -139,7 +139,7 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workb
     {"name", "string", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_settings_set{{
-    {"name", "string", std::string_view{carried::words + 1122, 18}, false},
+    {"name", "string", std::string_view{carried::words + 1122, 44}, false},
     {"value", "json", "", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_layout_get{{
@@ -243,8 +243,9 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_shared{{
 inline constexpr std::array<std::string_view, 1> examples_workbench_save{{
     "{\"op\":\"workbench.save\"}",
 }};
-inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{{
-    "{\"op\":\"workbench.settings.set\",\"name\":\"animation.timeline.snap\",\"value\":0.0333}",
+inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set{{
+    "{\"op\":\"workbench.settings.set\",\"name\":\"participants.shown\",\"value\":\"pointer\"}",
+    "{\"op\":\"workbench.settings.set\",\"name\":\"participants.acts\",\"value\":{\"travel\":{\"trail\":\"shadow\"}}}",
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
@@ -290,7 +291,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 43> catalog{{
     {{"workbench.shared", openas::Effect::read, false}, "Whether the project is shared with other machines: this window its authority (where it listens, how many are here), or a participant's that follows one (as whom, the link and its round trip, the changes not answered yet, the branch its offline edits were offered as, why it is away or refused)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_shared},
     {{"workbench.saved", openas::Effect::read, false}, "Whether the project's files are where they last: where that is (the disk, a page's own store), how many changed files are not there yet, and why a write failed", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.save", openas::Effect::reversible, false}, "Write what is not saved yet now, without waiting for its turn; answers as `workbench.saved` does (a page's store finishes a little later: ask it again)", {}, "json", meng::agent::control::Cost::bounded, "none needed: what was edited is taken back by `undo`", false, false, false, examples_workbench_save},
-    {{"workbench.settings.get", openas::Effect::read, false}, "The settings: each plugin's typed settings with their values (`<plugin>.<name>`)", parameters_workbench_settings_get, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"workbench.settings.get", openas::Effect::read, false}, "The settings, typed, with their values and defaults: the workbench's own, how others' work is shown (`participants.shown`, `.pace`, `.acts`), and each plugin's (`<plugin>.<name>`)", parameters_workbench_settings_get, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.settings.set", openas::Effect::reversible, false}, "Set a setting to a value of its type", parameters_workbench_settings_set, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_settings_set},
 }};
 
@@ -300,7 +301,7 @@ inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{{
     "{\"op\":\"workbench.area.open\",\"editor\":\"properties\",\"side\":\"right\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"lay-out-the-workbench", "See the layout, open a properties editor beside the preview, and take it back", steps_lay_out_the_workbench, std::string_view{carried::words + 1140, 188}},
+    {"lay-out-the-workbench", "See the layout, open a properties editor beside the preview, and take it back", steps_lay_out_the_workbench, std::string_view{carried::words + 1166, 188}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.", guide_tasks};
 }  // namespace mstudio::catalog
@@ -308,7 +309,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25662\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25883\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -429,11 +430,11 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25662\0" "" R"li
     {"name": "workbench.save", "description": "Write what is not saved yet now, without waiting for its turn; answers as `workbench.saved` does (a page's store finishes a little later: ask it again)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none needed: what was edited is taken back by `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.save"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "workbench.settings.get", "description": "The settings: each plugin's typed settings with their values (`<plugin>.<name>`)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "workbench.settings.get", "description": "The settings, typed, with their values and defaults: the workbench's own, how others' work is shown (`participants.shown`, `.pace`, `.acts`), and each plugin's (`<plugin>.<name>`)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": []}},
     {"name": "workbench.settings.set", "description": "Set a setting to a value of its type", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"workbench.settings.set","name":"animation.timeline.snap","value":0.0333}],
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "<plugin>.<setting>"}, "value": {}}, "required": ["name", "value"]}}
+     "examples": [{"op":"workbench.settings.set","name":"participants.shown","value":"pointer"}, {"op":"workbench.settings.set","name":"participants.acts","value":{"travel":{"trail":"shadow"}}}],
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "a setting as workbench.settings.get names it"}, "value": {}}, "required": ["name", "value"]}}
   ],
   "tiers": [],
   "tasks": [
@@ -448,5 +449,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25662\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 25662};
+inline constexpr std::string_view listing{carried::listing + 23, 25883};
 }  // namespace mstudio::catalog

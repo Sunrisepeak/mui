@@ -39,7 +39,9 @@ void CodeEditor::prop_changed(CodeEditorProp p) {
     // From outside: its field shows it (from its field: it has it already).
     if (p == CodeEditorProp::text && !own_edit_)
         if (const NodeId f = field()) services().set(f, "text", Value(props.text));
-    if (p != CodeEditorProp::text && p != CodeEditorProp::label) services().recompose(node());
+    // Composed again, its text too: a composition asked for by another property of the same
+    // update holds the text as it was, and would put it back.
+    if (p != CodeEditorProp::label && !(p == CodeEditorProp::text && own_edit_)) services().recompose(node());
     services().restyle(node());
     services().invalidate_paint(node());
 }

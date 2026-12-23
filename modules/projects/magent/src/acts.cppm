@@ -80,7 +80,15 @@ private:
     std::vector<std::weak_ptr<Told>> told_;
 };
 
-// An act as JSON: what `acts` answers, and a line of a record.
+// An act as JSON: what `acts` answers.
 [[nodiscard]] std::string json_of(const Act& act);
+
+}  // namespace meng::agent
+
+namespace meng::agent {
+
+// The record's (:work): what an act was, without who and when, as `json_of` has it; and read again. Error: what it is not.
+[[nodiscard]] std::string what_of(const Act& act);
+[[nodiscard]] std::expected<Act, std::string> read_what(std::string_view json);
 
 }  // namespace meng::agent

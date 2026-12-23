@@ -67,6 +67,9 @@ namespace mstudio::editors {
     void follow_changes(omui::Services& services);
     void serve(omui::Services& services);
     void unserve();
+    void shows_in(omui::Runtime* runtime, std::filesystem::path project = {…});
+    [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
+    omui::Signal<std::uint64_t> presented = omui::signal<std::uint64_t>(0);
     [[nodiscard]] omui::Element plugin_view(const Area& area);
     struct Impl;
   };
@@ -108,7 +111,7 @@ namespace mstudio::editors {
     FollowedWindows& operator=(const FollowedWindows&) = delete;
     [[nodiscard]] std::vector<std::string> open() const;
   };
-  void attach(Studio& studio, omui::Runtime& runtime);
+  void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path& project = {…});
   void detach(Studio& studio, omui::Runtime& runtime);
   [[nodiscard]] std::expected<std::unique_ptr<meng::agent::remote::Authority>, std::string> authority_for(Studio& studio, meng::agent::remote::AuthorityOptions options);
   class Following {

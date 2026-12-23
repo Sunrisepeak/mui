@@ -29,9 +29,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
 showcase.quay = { path = ".." }
 omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
-meng.ui       = { path = "../../../modules/projects/meng/game/ui" }
-meng.input    = { path = "../../../modules/projects/meng/game/input" }
-meng.audio.device = { path = "../../../modules/projects/meng/kernel/audio/device" }
+meng.ui       = { path = "../../../modules/projects/meng/game/ui", features = ["game"] }
 mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
 mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
 mcpplibs.cmdline = "0.7.0"

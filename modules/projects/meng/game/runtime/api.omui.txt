@@ -115,6 +115,9 @@ namespace meng::runtime {
     void seated(std::string_view at, std::string_view actor, bool sitting) override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
   };
+  template <class G> concept BeginsFrom = Playable<G> && requires(std::string_view heading, typename G::Input& input) {…};
+  template <BeginsFrom G> [[nodiscard]] std::string recorded(const Runtime<G>& game, std::string_view heading);
+  template <BeginsFrom G> [[nodiscard]] std::expected<typename G::State, std::string> replayed(std::string_view lines);
 }
 == meng.runtime.lines
 export import meng.runtime;

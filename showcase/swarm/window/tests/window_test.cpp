@@ -24,7 +24,7 @@ mlibs::text::FontCollection& fonts() {
 }
 omui::InputEvent key(KeyKind kind, Key which) { return omui::KeyEvent{.kind = kind, .key = which}; }
 
-constexpr int width = static_cast<int>(swarm::arena_width) * swarm::window::Arena::scale, height = static_cast<int>(swarm::arena_height) * swarm::window::Arena::scale;
+constexpr int width = static_cast<int>(swarm::arena_width) * swarm::window::Picture::scale, height = static_cast<int>(swarm::arena_height) * swarm::window::Picture::scale;
 
 mrender::raster::Surface drawn(const swarm::State& state) {
     mrender::DisplayList list;
@@ -37,7 +37,7 @@ mrender::raster::Surface drawn(const swarm::State& state) {
 std::uint64_t hash_of(const mrender::raster::Surface& frame) { return mlibs::hash::fnv1a(std::as_bytes(std::span(frame.pixels()))); }
 // A pixel of the frame at a place of the arena.
 auto at(const mrender::raster::Surface& frame, swarm::Vec2 place) {
-    return frame.pixels()[static_cast<std::size_t>(place.y * swarm::window::Arena::scale) * static_cast<std::size_t>(width) + static_cast<std::size_t>(place.x * swarm::window::Arena::scale)];
+    return frame.pixels()[static_cast<std::size_t>(place.y * swarm::window::Picture::scale) * static_cast<std::size_t>(width) + static_cast<std::size_t>(place.x * swarm::window::Picture::scale)];
 }
 
 }  // namespace
@@ -81,7 +81,7 @@ UTest cases{"swarm.window", [] {
         options.size = {980, 600};
         options.fonts = &fonts();
         omui::Headless host(options);
-        const omui::AppSpec spec = swarm::window::app({.seed = 3});
+        const omui::AppSpec spec = swarm::window::app({.heading = "seed 3"});
         spec.setup(host.runtime());
         host.mount("main", spec.view());
         host.step();
@@ -110,17 +110,17 @@ UTest cases{"swarm.window", [] {
         expect(gt(state.aim.x, 0.9f)) << "the pointer aims";
         expect(ge(state.shots - shots_before, 3)) << "the held button shoots";
         expect(swarm::window::hud()->score.get() == std::format("Score {}", state.score));
-        expect(eq(arena->picture().width(), width) && eq(arena->picture().height(), height));
+        expect(eq(arena->picture()->frame().width(), width) && eq(arena->picture()->frame().height(), height));
         // The window shows the picture of its state.
-        expect(eq(hash_of(arena->picture()), hash_of(drawn(state)))) << "the window's frame is the state's picture";
+        expect(eq(hash_of(arena->picture()->frame()), hash_of(drawn(state)))) << "the window's frame is the state's picture";
         // What the window played is the headless game.
-        const std::string lines = swarm::window::recorded(*arena->game());
+        const std::string lines = arena->recorded();
         expect(lines.starts_with("seed 3\n"));
-        const auto alone = swarm::window::replayed(lines);
+        const auto alone = meng::runtime::replayed<swarm::Play>(lines);
         expect(fatal(alone.has_value())) << (alone ? "" : alone.error());
         std::println("the recording, {} steps, played alone: hash {:016x}, the window's {:016x}", alone->frame, swarm::checksum(*alone), swarm::checksum(state));
         expect(eq(alone->frame, state.frame) && eq(swarm::checksum(*alone), swarm::checksum(state)));
-        expect(!swarm::window::replayed("level first\n").has_value()) << "a recording says its seed";
+        expect(!meng::runtime::replayed<swarm::Play>("level first\n").has_value()) << "a recording says its seed";
     };
 
     "a gamepad: the left stick moves, A shoots where the gun points"_test = [] {
@@ -151,7 +151,7 @@ UTest cases{"swarm.window", [] {
         std::println("a gamepad: moved {:.1f} up, {} shots", y_before - state.player.y, state.shots - shots_before);
         expect(gt(y_before - state.player.y, 5.0f)) << "the left stick up moves up";
         expect(ge(state.shots - shots_before, 1)) << "A shoots";
-        const auto alone = swarm::window::replayed(swarm::window::recorded(*arena->game()));
+        const auto alone = meng::runtime::replayed<swarm::Play>(arena->recorded());
         expect(fatal(alone.has_value())) << (alone ? "" : alone.error());
         expect(eq(swarm::checksum(*alone), swarm::checksum(state)));
     };

@@ -64,6 +64,46 @@ struct DefinedKind {
 // A data module's source; `name` names it in problems and is where its imports by path are found from.
 [[nodiscard]] std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options = {});
 
+// ── a project's content (D-425) ──
+
+// A value an export holds from another export, as it is (a film's shot): where in it, and whose.
+struct Held {
+    std::string pointer;  // "/from/cut/3/animation"
+    std::string address;  // "src/shots/walk.ts#walk"
+};
+
+// One content export — a `{ kind, value }` — of a project.
+struct Export {
+    std::string address;         // its file from the root and its name: "src/shots/walk.ts#walk", "src/film.ts" (default)
+    std::filesystem::path file;  // where it is defined: a file that re-exports it does not list it again
+    std::string name;            // "default" for the default export
+    Data data;                   // its JSON empty where it has a problem
+    std::string problem;         // why its value is not data, at its pointer; the other exports are read all the same
+    std::vector<Held> held;      // what it holds from others: an edit there, an outline line, leads to their modules
+};
+
+// A number a module gives to the interface to turn (`knob("pace", 1.15, { min: 0.5, max: 2 })` of "mlibs/knob"): the
+// value stays written where it is, at the call.
+struct Knob {
+    std::string name;
+    double value = 0;
+    std::optional<double> min, max, step;
+    std::string file;                    // from the root
+    std::uint32_t line = 0, column = 0;  // of the call, in the source as written
+};
+
+struct Contents {
+    std::vector<Export> exports;               // by address
+    std::vector<std::filesystem::path> files;  // every file the entries reach: a change of one asks for them again
+    std::vector<Knob> knobs;                   // by file and line; a name is one knob of its file
+};
+
+// Every content export of the entries and of every file they reach, in one run of one host: each module evaluated once,
+// a held value known by being the very value another export gives. `options.root` is the project's directory (empty:
+// the first entry's); addresses are from it. Error: a module does not evaluate (a syntax or an import is wrong, it
+// throws, it runs out of its time).
+[[nodiscard]] std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options = {});
+
 // A define module's JavaScript: `export const define<Kind> = …` for each kind, each giving
 // `{ kind, format, value }` (the format `<kind>@<major>`).
 [[nodiscard]] std::string define_module(std::span<const DefinedKind> kinds);

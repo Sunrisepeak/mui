@@ -4,6 +4,7 @@ module mlibs.xdef.tool;
 import std;
 import mcpplibs.os;
 import mlibs.json;
+import mlibs.project;
 import mlibs.ts;
 import mlibs.xdef;
 
@@ -61,6 +62,26 @@ std::filesystem::path project_of(const std::filesystem::path& file) {
     return own;
 }
 
+namespace {
+
+// What a module in `near` imports by name: `built_in` (a program's own), then what the workspace it is in offers,
+// else the one the program runs in.
+std::expected<std::vector<mlibs::ts::NamedModule>, std::string> modules_for(const std::filesystem::path& near,
+                                                                           std::span<const mlibs::ts::NamedModule> built_in) {
+    std::vector<mlibs::ts::NamedModule> modules(built_in.begin(), built_in.end());
+    auto workspace = workspace_of(near);
+    if (!workspace) workspace = workspace_of(std::filesystem::current_path());
+    if (workspace) {
+        auto registry = Registry::read(*workspace);
+        if (!registry) return std::unexpected(registry.error());
+        for (auto& module : registry->modules())
+            if (!std::ranges::contains(modules, module.name, &mlibs::ts::NamedModule::name)) modules.push_back(std::move(module));
+    }
+    return modules;
+}
+
+}  // namespace
+
 std::expected<Content, std::string> content(std::string_view written, std::span<const mlibs::ts::NamedModule> built_in) {
     const mlibs::ts::Address address = mlibs::ts::address_of(written);
     const std::string name = mcpplibs::os::fs::utf8(address.file.filename());
@@ -69,20 +90,29 @@ std::expected<Content, std::string> content(std::string_view written, std::span<
         if (!text) return std::unexpected(std::format("{}: {}", written, text.error().message()));
         return Content{{.kind = {}, .json = std::move(*text), .format = {}}, address.file.parent_path()};
     }
-    std::vector<mlibs::ts::NamedModule> modules(built_in.begin(), built_in.end());
-    auto workspace = workspace_of(address.file);
-    if (!workspace) workspace = workspace_of(std::filesystem::current_path());
-    if (workspace) {
-        auto registry = Registry::read(*workspace);
-        if (!registry) return std::unexpected(registry.error());
-        for (auto& module : registry->modules())
-            if (!std::ranges::contains(modules, module.name, &mlibs::ts::NamedModule::name)) modules.push_back(std::move(module));
-    }
+    auto modules = modules_for(address.file, built_in);
+    if (!modules) return std::unexpected(modules.error());
     // A data module's paths are from its own directory, as its snapshot's beside it are.
     const auto base = parse_name(name) ? address.file.parent_path() : project_of(address.file);
-    auto data = mlibs::ts::evaluate(address.file, {.root = project_of(address.file), .modules = std::move(modules), .exported = address.exported});
+    auto data = mlibs::ts::evaluate(address.file, {.root = project_of(address.file), .modules = std::move(*modules), .exported = address.exported});
     if (!data) return std::unexpected(data.error().text());
     return Content{std::move(*data), base};
+}
+
+std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project,
+                                                         std::span<const mlibs::ts::NamedModule> built_in) {
+    const auto model = mlibs::project::read(project);
+    if (!model) return std::unexpected(model.error());
+    std::vector<std::filesystem::path> entries;
+    for (const auto& package : model->packages)
+        for (const auto& entry : package.entries)
+            if (entry.file.ends_with(".ts")) entries.push_back(package.dir / mcpplibs::os::fs::from_utf8(entry.file));
+    if (entries.empty()) return mlibs::ts::Contents{};
+    auto modules = modules_for(entries.front(), built_in);
+    if (!modules) return std::unexpected(modules.error());
+    auto read = mlibs::ts::contents(entries, {.root = model->root, .modules = std::move(*modules)});
+    if (!read) return std::unexpected(read.error().text());
+    return std::move(*read);
 }
 
 std::vector<Problem> check(const std::filesystem::path& root, const Registry& registry) {

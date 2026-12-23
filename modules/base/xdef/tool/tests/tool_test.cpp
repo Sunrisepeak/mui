@@ -86,6 +86,16 @@ UTest cases{"mlibs.xdef.tool", [] {
         const std::array own{mlibs::ts::NamedModule{"demo/tune", "export const tune = () => ({ kind: \"own\", format: \"own@1\", value: 1 });\n"}};
         const auto built_in = xdef::content(std::format("{}/a/src/songs/all.ts", root.generic_string()), own);
         expect(built_in && built_in->data.kind == "own");
+        // The whole project's: what its entries export and reach, each once; the default export before its other names.
+        write(root / "a" / "mcpp.toml", "[package]\nnamespace = \"demo\"\nname = \"a\"\n[package.metadata.openmui.entries]\nsongs = \"src/songs/all.ts#verse\"\n");
+        const auto all = xdef::contents(root / "a");
+        std::string listed;
+        if (all)
+            for (const auto& one : all->exports) listed += std::format("{} {};", one.address, one.data.kind);
+        expect(eq(listed, std::string("src/songs/all.ts tune;src/songs/all.ts#verse tune;"))) << (all ? "" : all.error());
+        expect(all && all->files.size() == 2) << "the entry and what it imports";
+        const auto none_entered = xdef::contents(root / "b");
+        expect(none_entered && none_entered->exports.empty());
         write(root / "a" / "plain.json", "{\"a\":1}");
         const auto plain = xdef::content(std::format("{}/a/plain.json", root.generic_string()));
         expect(plain && plain->text() == "{\"a\":1}" && plain->data.kind.empty() && plain->base == root / "a") << "any other file as it is";

@@ -35,6 +35,31 @@ namespace mlibs::ts {
   };
   [[nodiscard]] std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options = {…});
   [[nodiscard]] std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options = {…});
+  struct Held {
+    std::string pointer;
+    std::string address;
+  };
+  struct Export {
+    std::string address;
+    std::filesystem::path file;
+    std::string name;
+    Data data;
+    std::string problem;
+    std::vector<Held> held;
+  };
+  struct Knob {
+    std::string name;
+    double value = 0;
+    std::optional<double> min, max, step;
+    std::string file;
+    std::uint32_t line = 0, column = 0;
+  };
+  struct Contents {
+    std::vector<Export> exports;
+    std::vector<std::filesystem::path> files;
+    std::vector<Knob> knobs;
+  };
+  [[nodiscard]] std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options = {…});
   [[nodiscard]] std::string define_module(std::span<const DefinedKind> kinds);
 }
 == mlibs.ts:error

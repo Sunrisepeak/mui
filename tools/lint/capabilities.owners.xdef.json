@@ -390,13 +390,6 @@
       "paths": [
         "mlibs:modules/base/utils/src/names/"
       ],
-      "allow": [
-        {
-          "path": "omui:components/canvas/src/kit/declarative.cpp",
-          "why": "the canvas' own, beside its components' owner",
-          "until": "the convergence of closing design §19"
-        }
-      ],
       "pattern": "std::min\\(\\{[^}]*\\+ 1,[^}]*\\+ 1,",
       "pattern_doc": "The dynamic programme of edits between two names: one row is one less, one left is one less.",
       "sample": {
@@ -471,32 +464,7 @@
         {
           "path": "mstudio:examples/plugins/contrast/colour.ts",
           "why": "a plugin's example in TypeScript, which calls no C++"
-        },
-        {
-          "path": "mrender:modules/film/src/reference.cpp",
-          "why": "the film's table of a byte as light",
-          "until": "the convergence of closing design §19"
-        },
-        {
-          "path": "mrender:modules/mesh/src/mesh.cpp",
-          "why": "the mesh renderer's tables",
-          "until": "the convergence of closing design §19"
-        },
-        {
-          "path": "mrender:modules/mesh/gpu/src/gpu.cpp",
-          "why": "a clear colour for a target that holds no light",
-          "until": "the convergence of closing design §19"
-        },
-        {
-          "path": "mrender:modules/mesh/gpu/cts/src/cts.cpp",
-          "why": "what the device's picture is held to",
-          "until": "the convergence of closing design §19"
-        },
-          {
-            "path": "mrender:modules/mesh/tests/mesh_test.cpp",
-            "why": "what the drawn picture is held to",
-            "until": "the convergence of closing design §19"
-          }
+        }
       ],
       "pattern": "0\\.04045|0\\.0031308",
       "pattern_doc": "The sRGB curve's breakpoint, either way.",
@@ -514,16 +482,6 @@
         "mlibs:modules/base/geom/"
       ],
       "allow": [
-        {
-          "path": "omui:components/base/src/pickers.cpp",
-          "why": "the picker's own, beside its components' owner",
-          "until": "the convergence of closing design §19"
-        },
-        {
-          "path": "mrender:modules/vector/src/svg/svg.cpp",
-          "why": "the SVG writer's own",
-          "until": "the convergence of closing design §19"
-        },
         {
           "path": "mstudio:tools/devtools/src/eval_film.cpp",
           "why": "bytes read from a picture, said as they are"

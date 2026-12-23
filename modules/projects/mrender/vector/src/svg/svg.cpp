@@ -33,8 +33,8 @@ std::string matrix(const Affine& transform) {
                        number(transform.e), number(transform.f));
 }
 
-int byte_of(float channel) { return static_cast<int>(std::lround(std::clamp(channel, 0.0f, 1.0f) * 255)); }
-std::string hex(const Color& color) { return std::format("#{:02x}{:02x}{:02x}", byte_of(color.r), byte_of(color.g), byte_of(color.b)); }
+// (Its alpha is written apart, as an opacity.)
+std::string hex(const Color& color) { return mlibs::geom::hex_text(color, mlibs::geom::HexAlpha::never); }
 
 std::string path_data(PathView path) {
     std::string data;

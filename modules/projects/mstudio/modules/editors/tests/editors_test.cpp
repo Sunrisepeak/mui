@@ -500,15 +500,11 @@ static UTest cases{"mstudio.editors", [] {
         expect(layer.size() == 1u && layer.front() != "ground" && !layer.front().contains('/')) << desk.headless.text("workbench.told");
         undo();
         expect(desk.poster.text() == first);
-        // On its way, light and dark.
+        // A drag given up.
         const omui::Rect source = desk.bounds("outline.outline/ground.house"), onto = desk.bounds("outline.outline/sky.sun");
         hand(omui::PointerKind::move, {source.x + 60, source.y + source.height / 2});
         hand(omui::PointerKind::down, {source.x + 60, source.y + source.height / 2});
         hand(omui::PointerKind::move, {onto.x + 60, onto.y + onto.height * 0.2f});
-        expect(desk.headless.save_png(pictures() / "row-carried.png").has_value());
-        expect(desk.studio->ask(R"({"op":"workbench.settings.set","name":"window.appearance","value":"dark"})").done);
-        desk.headless.settle();
-        expect(desk.headless.save_png(pictures() / "row-carried-dark.png").has_value());
         desk.headless.key(omui::Key::escape);
         hand(omui::PointerKind::up, {onto.x + 60, onto.y + onto.height * 0.2f});
         desk.headless.settle();
@@ -553,17 +549,13 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.bounds("area.past").x < desk.bounds("area.outline").x) << areas();
         expect(desk.studio->ask(R"({"op":"undo"})").done);
         desk.headless.settle();
-        // Its five places as it is carried, light and dark; given up, nothing moves.
+        // Carried over two areas and given up: nothing moves.
         const std::string before = areas();
         const omui::Point start = head("past");
         hand(omui::PointerKind::move, start);
         hand(omui::PointerKind::down, start);
         hand(omui::PointerKind::move, in("area.preview", 0.5f, 0.85f));
-        expect(desk.headless.save_png(pictures() / "head-carried.png").has_value());
-        expect(desk.studio->ask(R"({"op":"workbench.settings.set","name":"window.appearance","value":"dark"})").done);
-        desk.headless.settle();
         hand(omui::PointerKind::move, in("area.outline", 0.5f, 0.5f));
-        expect(desk.headless.save_png(pictures() / "head-carried-dark.png").has_value());
         desk.headless.key(omui::Key::escape);
         hand(omui::PointerKind::up, in("area.outline", 0.5f, 0.5f));
         desk.headless.settle();
@@ -576,6 +568,42 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.bounds("tab.past").width == 0 && desk.bounds("area.preview").x > desk.bounds("area.past").x) << areas();
         // A press that does not travel is a press: the head's button does what it did.
         expect(desk.press("area.outline.more") && desk.bounds("area.outline.more.close").width > 0);
+    };
+
+    test("a row and an area's head on their way, in the window's own look, light and dark") = [] {
+        Desk desk;
+        desk.govern(governed());
+        omui::Runtime& runtime = desk.headless.runtime();
+        editors::attach(*desk.studio, runtime);
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"bottom","id":"past"})").done);
+        const auto hand = [&](omui::PointerKind kind, omui::Point where) {
+            omui::PointerEvent event{.kind = kind, .position = where};
+            if (kind != omui::PointerKind::move) event.button = omui::MouseButton::left;
+            if (kind != omui::PointerKind::up) event.buttons = 1;
+            desk.headless.step({event});
+        };
+        // Pressed at one place and carried to another, pictured there, then given up.
+        const auto pictured = [&](omui::Point from, omui::Point to, const std::string& name) {
+            hand(omui::PointerKind::move, from);
+            hand(omui::PointerKind::down, from);
+            hand(omui::PointerKind::move, to);
+            expect(desk.headless.save_png(pictures() / name).has_value());
+            desk.headless.key(omui::Key::escape);
+            hand(omui::PointerKind::up, to);
+            desk.headless.settle();
+        };
+        for (const std::string_view look : {"light", "dark"}) {
+            expect(desk.studio->ask(std::format(R"({{"op":"workbench.settings.set","name":"window.appearance","value":"{}"}})", look)).done);
+            desk.studio->refresh();
+            desk.headless.settle();
+            expect(runtime.theme().dark == (look == "dark")) << runtime.theme().name;
+            const std::string_view suffix = look == "dark" ? "-dark" : "";
+            const omui::Rect source = desk.bounds("outline.outline/ground.house"), onto = desk.bounds("outline.outline/sky.sun");
+            pictured({source.x + 60, source.y + source.height / 2}, {onto.x + 60, onto.y + onto.height * 0.2f}, std::format("row-carried{}.png", suffix));
+            const omui::Rect head = desk.bounds("area.past.head"), preview = desk.bounds("area.preview");
+            pictured({head.x + head.width * 0.55f, head.y + head.height / 2}, {preview.x + preview.width * 0.5f, preview.y + preview.height * 0.85f}, std::format("head-carried{}.png", suffix));
+        }
+        editors::detach(*desk.studio, runtime);
     };
 
     test("in a low area the picture gives way, and what plays it stays in sight") = [] {

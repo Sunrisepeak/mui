@@ -1130,7 +1130,7 @@ namespace omui {
     ActResult increment(ActContext& ctx);
     ActResult decrement(ActContext& ctx);
     ActResult set_value(ActContext& ctx, const Value& value);
-    [[nodiscard]] std::string shown() const;
+    [[nodiscard]] std::string shown(bool unit = true) const;
     [[nodiscard]] double kept(double v) const noexcept;
   };
 }

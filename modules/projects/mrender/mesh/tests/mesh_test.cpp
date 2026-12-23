@@ -7,6 +7,7 @@ import std;
 import mrender.mesh;
 import mlibs.hash;
 import mlibs.image;
+import mlibs.math;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -1405,8 +1406,7 @@ static UTest cases{"mrender.mesh", [] {
         const auto told = glow.show(light, width, height, {.bloom = {.threshold = 1, .radius = 3, .strength = strength}, .tone = {.exposure = exposure}}, colour);
         expect(eq(told.bright, 1u));
         const auto linear = [&](int x, int y, int channel) {
-            const float shown = static_cast<float>(colour[static_cast<std::size_t>(y * width + x) * 4 + static_cast<std::size_t>(channel)]) / 255;
-            return shown <= 0.04045f ? shown / 12.92f : std::pow((shown + 0.055f) / 1.055f, 2.4f);
+            return mlibs::math::color::linear_of_byte(colour[static_cast<std::size_t>(y * width + x) * 4 + static_cast<std::size_t>(channel)]);
         };
         std::array<double, 3> sum{};
         int uneven = 0;

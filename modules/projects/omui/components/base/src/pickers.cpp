@@ -70,18 +70,12 @@ std::string spoken(chr::year_month_day d) {
     return std::format("{} {} {}", static_cast<unsigned>(d.day()), month_names[static_cast<unsigned>(d.month()) - 1], static_cast<int>(d.year()));
 }
 
-std::optional<Color> parse_hex(std::string_view s) {
-    if (s.starts_with('#')) s.remove_prefix(1);
-    if (s.size() != 6) return std::nullopt;
-    unsigned v = 0;
-    if (std::from_chars(s.data(), s.data() + 6, v, 16).ec != std::errc{}) return std::nullopt;
-    return Color::hex(v);
+// Six digits, the `#` before them left out or not: what the field takes and shows.
+std::optional<Color> parse_hex(std::string_view typed) {
+    return typed.size() == (typed.starts_with('#') ? 7u : 6u) ? Color::parse(typed) : std::nullopt;
 }
 
-std::string hex(Color c) {
-    auto byte = [](float x) { return static_cast<unsigned>(std::lround(std::clamp(x, 0.0f, 1.0f) * 255)); };
-    return std::format("#{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b));
-}
+std::string hex(Color colour) { return mlibs::geom::hex_text(colour, mlibs::geom::HexAlpha::never); }
 
 Hsv to_hsv(Color c) {
     const double r = c.r, g = c.g, b = c.b;

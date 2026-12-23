@@ -13,6 +13,7 @@ import omui.expr;
 import mlibs.xdef;
 import mlibs.statechart;
 import mlibs.ascii;
+import mlibs.names;
 import omui.ui.canvas;
 import :parts;
 import :chart;
@@ -87,34 +88,12 @@ std::span<const std::string_view> names_for(Event e) {
     }
 }
 
-// Edits from a to b, swaps of neighbours one edit (optimal string alignment).
-std::size_t distance(std::string_view a, std::string_view b) {
-    const std::size_t w = b.size() + 1;
-    std::vector<std::size_t> d((a.size() + 1) * w);
-    for (std::size_t i = 0; i <= a.size(); ++i) d[i * w] = i;
-    for (std::size_t j = 0; j <= b.size(); ++j) d[j] = j;
-    for (std::size_t i = 1; i <= a.size(); ++i)
-        for (std::size_t j = 1; j <= b.size(); ++j) {
-            std::size_t v = std::min({d[(i - 1) * w + j] + 1, d[i * w + j - 1] + 1, d[(i - 1) * w + j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)});
-            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = std::min(v, d[(i - 2) * w + j - 2] + 1);
-            d[i * w + j] = v;
-        }
-    return d[a.size() * w + b.size()];
-}
-
+// The name of `options` nearest to one that is none of them, or what they are.
 template <class Range>
 std::string did_you_mean(std::string_view name, const Range& options, std::string_view what) {
-    std::string_view best;
-    std::size_t d = std::min(std::max<std::size_t>(1, name.size() / 3) + 1, name.size());
-    for (const auto& o : options)
-        if (const std::size_t x = distance(name, o); x < d) {
-            d = x;
-            best = o;
-        }
-    if (!best.empty()) return std::format("did you mean `{}`?", best);
-    std::string all;
-    for (const auto& o : options) all += std::format("{}`{}`", all.empty() ? "" : ", ", std::string_view(o));
-    return all.empty() ? std::string{} : std::format("the {} are {}", what, all);
+    std::vector<std::string_view> all;
+    for (const auto& one : options) all.emplace_back(one);
+    return all.empty() ? std::string() : mlibs::names::nearest(name, all, std::format("the {} are", what));
 }
 
 // A behaviour's name: what `behaviors` lists (`name:args`), so no colon.

@@ -94,6 +94,19 @@ openas::Actor agent_named(std::string name) { return {openas::Kind::agent, std::
 }  // namespace
 
 static UTest cases{"meng.agent.documents.code", [] {
+    "a project given by a relative path, as from inside it, is the one its full path names: its modules by their paths from its root"_test = [] {
+        const auto directory = fresh("relative");
+        const auto relative = std::filesystem::relative(directory);
+        expect(fatal(relative.is_relative() && !relative.empty()));
+        const auto project = project_of(relative / ".");
+        expect(eq(project->directory(), directory.lexically_normal()));
+        const auto modules = project->modules();
+        expect(modules.size() == 2u && modules.contains("src/things.ts") && modules.contains("src/sizes.ts")) << modules.size();
+        code::Projects open;
+        const auto one = open.of(directory, {}), same = open.of(relative, {});
+        expect(one == same) << "one project a directory, however it is written";
+    };
+
     "the tree is the modules and their exports; a module is read, whole or some lines of it"_test = [] {
         code::Code subject(project_of(fresh("tree")));
         agent::SubjectSession session({&subject});

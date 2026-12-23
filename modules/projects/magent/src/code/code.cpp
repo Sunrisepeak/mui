@@ -154,8 +154,14 @@ Differences differing(std::string_view before, std::string_view after) {
     return out;
 }
 
-Project::Project(fs::path directory, std::vector<mlibs::ts::NamedModule> modules)
-    : directory_(directory.empty() ? fs::path() : directory_of(std::move(directory))), modules_(std::move(modules)) {}
+namespace {
+
+// Where a project is, whichever way it was given (`.` from inside it): its modules are found by their paths from there.
+fs::path rooted(const fs::path& directory) { return directory.empty() ? fs::path() : directory_of(fs::absolute(directory)); }
+
+}  // namespace
+
+Project::Project(fs::path directory, std::vector<mlibs::ts::NamedModule> modules) : directory_(rooted(directory)), modules_(std::move(modules)) {}
 
 std::uint64_t Project::key_of(const mlibs::ts::Contents& contents) const {
     mlibs::hash::Fnv1a hash;
@@ -282,7 +288,7 @@ void Project::carry(std::span<const mlibs::ts::NamedModule> modules) {
 }
 
 std::shared_ptr<Project> Projects::of(const std::filesystem::path& directory, std::span<const mlibs::ts::NamedModule> modules) {
-    const std::filesystem::path at = directory.empty() ? directory : directory_of(directory);
+    const std::filesystem::path at = rooted(directory);
     if (auto open = open_[at].lock()) {
         open->carry(modules);
         return open;

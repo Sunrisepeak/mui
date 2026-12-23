@@ -350,9 +350,11 @@ Workbench& Project::workbench() noexcept { return *impl_->workbench; }
 editors::Studio& Project::studio() noexcept { return *impl_->studio; }
 
 std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening opening) {
-    const std::filesystem::path& dir = opening.directory;
     std::error_code error;
-    if (!std::filesystem::is_directory(dir, error)) return std::unexpected(std::format("`{}` is no directory: name a project's (`--dir`)", mcpplibs::os::fs::utf8(dir)));
+    if (!std::filesystem::is_directory(opening.directory, error))
+        return std::unexpected(std::format("`{}` is no directory: name a project's (`--dir`)", mcpplibs::os::fs::utf8(opening.directory)));
+    // As one path, wherever the program was started (`mstudio open` inside a project gives `.`).
+    const std::filesystem::path dir = meng::agent::documents::directory_of(std::filesystem::absolute(opening.directory));
     const auto told = [&opening](std::string_view what) {
         if (opening.told) opening.told(what);
     };

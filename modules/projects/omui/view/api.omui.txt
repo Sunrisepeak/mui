@@ -360,6 +360,7 @@ namespace omui {
     [[nodiscard]] virtual meng::agent::Acts* acts() const noexcept;
     [[nodiscard]] virtual std::vector<Rect> foreseen(std::uint64_t act) const;
     [[nodiscard]] virtual std::string_view window_person() const noexcept;
+    [[nodiscard]] virtual std::string role_of(std::string_view participant) const;
     virtual void follow_presence(NodeId node, bool follow);
     virtual void point_out(NodeId by, std::string_view path);
     virtual hanim::Engine& engine() = 0;
@@ -1209,6 +1210,7 @@ namespace omui {
     [[nodiscard]] bool less_motion() const override;
     [[nodiscard]] std::vector<Rect> foreseen(std::uint64_t act) const override;
     [[nodiscard]] std::string_view window_person() const noexcept override;
+    [[nodiscard]] std::string role_of(std::string_view participant) const override;
     void follow_presence(NodeId node, bool follow) override;
     [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
     void set_agent_access(std::shared_ptr<AgentAccess> access);

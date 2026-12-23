@@ -158,6 +158,7 @@ namespace omui {
   };
   struct AgentPresenceState {
     std::string actor;
+    std::string role;
     std::optional<PresenceStep> now;
     std::vector<PresenceStep> trail;
     bool asking = false;

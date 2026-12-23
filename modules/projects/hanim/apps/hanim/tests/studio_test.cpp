@@ -341,9 +341,9 @@ UTest cases{"hanim.studio", [] {
         expect(count >= 20) << std::format("{} examples", count);
     };
 
-    "the film: read with its figure beside it, and every moment sought backwards is the moment played"_test = [] {
-        const auto dir = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "films";
-        auto document = hanim::document::read(mcpplibs::os::fs::read(dir / "one-dot.animation.xdef.json").value_or(""), studio::extensions());
+    "one document with all the format has: read with its figure, and every moment sought backwards is the moment played"_test = [] {
+        const auto tests = std::filesystem::path(std::source_location::current().file_name()).parent_path(), dir = tests.parent_path() / "examples";
+        auto document = hanim::document::read(mcpplibs::os::fs::read(tests / "data" / "any-moment.animation.xdef.json").value_or(""), studio::extensions());
         expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
         document->directory = dir;
         document->look.shutter.reset();

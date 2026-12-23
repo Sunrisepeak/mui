@@ -4,7 +4,7 @@ A composable, agent-native animation engine: one set of capabilities for UI anim
 
 ![A triangle morphing into a circle through its material, sampled as a pure function of time](media/triangle-circle-material.webp)
 
-[One dot](apps/hanim/films/README.md), a film of 29 seconds with no cut, is one document of 20 KB: type, a formula, particles, points in space, a walking figure, and time turned back, all lit by one dot.
+[One Dot](https://github.com/meng-engine/mstudio/tree/main/examples/one-dot), a short film of a minute: type standing in water, points in space, someone who walks and throws, a camera that follows — twelve documents written as code.
 
 ## Signature features
 

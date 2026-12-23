@@ -10,11 +10,6 @@ namespace hanim {
 
 namespace {
 
-[[nodiscard]] Vec3 plus(Vec3 one, Vec3 other) noexcept { return {one.x + other.x, one.y + other.y, one.z + other.z}; }
-[[nodiscard]] double dot(Vec3 one, Vec3 other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
-[[nodiscard]] Vec3 cross(Vec3 one, Vec3 other) noexcept {
-    return {one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x};
-}
 [[nodiscard]] Vec3 unit(Vec3 one) noexcept {
     const double length = std::sqrt(dot(one, one));
     return length > 0 ? times(one, 1 / length) : Vec3{0, 1, 0};
@@ -51,9 +46,12 @@ Birth birth(const Emitter& emitter, std::uint64_t index) noexcept {
     const double cosine = 1 - draw(1) * (1 - dm::cos(std::clamp(emitter.cone, 0.0, std::numbers::pi)));
     const double sine = std::sqrt(std::max(0.0, 1 - cosine * cosine));
     const double turn = 2 * std::numbers::pi * draw(2);
-    const Vec3 way = plus(times(axis, cosine), plus(times(across, sine * dm::cos(turn)), times(other, sine * dm::sin(turn))));
+    const Vec3 way = add(times(axis, cosine), add(times(across, sine * dm::cos(turn)),
+                                                  times(other, sine * dm::sin(turn))));
     return {.time = born_at(emitter, index),
-            .at = plus(emitter.at, Vec3{emitter.scatter.x * (2 * draw(4) - 1), emitter.scatter.y * (2 * draw(5) - 1), emitter.scatter.z * (2 * draw(6) - 1)}),
+            .at = add(emitter.at, Vec3{emitter.scatter.x * (2 * draw(4) - 1),
+                                       emitter.scatter.y * (2 * draw(5) - 1),
+                                       emitter.scatter.z * (2 * draw(6) - 1)}),
             .velocity = times(way, emitter.speed + emitter.speed_spread * (2 * draw(3) - 1)),
             .life = life_of(emitter, draw)};
 }
@@ -86,12 +84,13 @@ void sample(const Emitter& emitter, double time, std::vector<EmittedParticle>& o
         if (emitter.drag > 0) {
             const double k = emitter.drag, fade = dm::exp(-k * age);
             const Vec3 terminal = times(emitter.gravity, 1 / k);
-            const Vec3 beyond = plus(born.velocity, times(terminal, -1));
-            particle.velocity = plus(terminal, times(beyond, fade));
-            particle.at = plus(born.at, plus(times(terminal, age), times(beyond, (1 - fade) / k)));
+            const Vec3 beyond = add(born.velocity, times(terminal, -1));
+            particle.velocity = add(terminal, times(beyond, fade));
+            particle.at = add(born.at, add(times(terminal, age), times(beyond, (1 - fade) / k)));
         } else {
-            particle.velocity = plus(born.velocity, times(emitter.gravity, age));
-            particle.at = plus(born.at, plus(times(born.velocity, age), times(emitter.gravity, 0.5 * age * age)));
+            particle.velocity = add(born.velocity, times(emitter.gravity, age));
+            particle.at = add(born.at, add(times(born.velocity, age),
+                                           times(emitter.gravity, 0.5 * age * age)));
         }
         particle.size = dm::mix(emitter.size_from, emitter.size_to, particle.age);
         particle.color = lerp(emitter.color_from, emitter.color_to, particle.age);

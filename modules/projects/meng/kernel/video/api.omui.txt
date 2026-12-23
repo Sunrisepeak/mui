@@ -184,7 +184,6 @@ namespace meng::video {
 }
 == meng.video:timing
 namespace meng::video {
-  [[nodiscard]] constexpr std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept;
   struct Timing {
     mlibs::time::Rate fps{…};
     std::int32_t rate = 48000;

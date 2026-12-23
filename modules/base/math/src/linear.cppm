@@ -77,6 +77,22 @@ struct Vec3d {
     friend constexpr Vec3d operator-(Vec3d one, Vec3d other) noexcept { return {one.x - other.x, one.y - other.y, one.z - other.z}; }
     friend constexpr Vec3d operator*(Vec3d vector, double scale) noexcept { return {vector.x * scale, vector.y * scale, vector.z * scale}; }
 };
+[[nodiscard]] constexpr double dot(Vec2d one, Vec2d other) noexcept {
+    return one.x * other.x + one.y * other.y;
+}
+[[nodiscard]] constexpr double cross(Vec2d one, Vec2d other) noexcept {
+    return one.x * other.y - one.y * other.x;
+}
+[[nodiscard]] constexpr Vec2d mix(Vec2d from, Vec2d to, double share) noexcept {
+    return from + (to - from) * share;
+}
+[[nodiscard]] constexpr double dot(Vec3d one, Vec3d other) noexcept {
+    return one.x * other.x + one.y * other.y + one.z * other.z;
+}
+[[nodiscard]] constexpr Vec3d cross(Vec3d one, Vec3d other) noexcept {
+    return {one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z,
+            one.x * other.y - one.y * other.x};
+}
 [[nodiscard]] constexpr Vec3d widened(Vec3 vector) noexcept { return {vector.x, vector.y, vector.z}; }
 [[nodiscard]] constexpr Vec3 narrowed(Vec3d vector) noexcept { return {static_cast<float>(vector.x), static_cast<float>(vector.y), static_cast<float>(vector.z)}; }
 

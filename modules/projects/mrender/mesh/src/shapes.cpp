@@ -17,7 +17,6 @@ const geom::ClusteredMesh& nothing() {
     static const geom::ClusteredMesh none;
     return none;
 }
-double dot(math::Vec3d one, math::Vec3d other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
 
 }  // namespace
 

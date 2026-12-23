@@ -5,6 +5,7 @@ module mrender.effect.api;
 import std;
 import mlibs.xdef;
 import mlibs.json.reader;
+import mlibs.ascii;
 
 namespace mrender::effect {
 
@@ -17,11 +18,6 @@ constexpr std::array<std::string_view, 5> param_keys{"name", "default", "min", "
 constexpr std::size_t max_params = 16;  // the template's params[4] of float4
 
 // A name a view can write: lower case, digits and underscores, a letter first.
-bool identifier(std::string_view s) {
-    if (s.empty() || !(s[0] >= 'a' && s[0] <= 'z')) return false;
-    return std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
-}
-
 }  // namespace
 
 std::expected<Declaration, Diagnostics> read(std::string_view source, std::string_view file) {
@@ -44,7 +40,9 @@ std::expected<Declaration, Diagnostics> read(std::string_view source, std::strin
     r.object(root, effect_keys, "an effect");
     Declaration d;
     if (auto name = r.text(root["name"], "`name`")) {
-        if (!identifier(*name)) r.say(root["name"], std::format("`{}` is not an effect name", *name), "lower case, digits and _, a letter first: `scanlines`");
+        if (!mlibs::ascii::snake_name(*name))
+            r.say(root["name"], std::format("`{}` is not an effect name", *name),
+                  "lower case, digits and _, a letter first: `scanlines`");
         d.name = *name;
     } else if (!root["name"]) {
         r.say(root, "the effect has no `name`", "name: \"scanlines\": what layers call it");
@@ -63,7 +61,9 @@ std::expected<Declaration, Diagnostics> read(std::string_view source, std::strin
                 r.object(t, param_keys, "a parameter");
                 Param p;
                 if (auto name = r.text(t["name"], "a parameter's `name`")) {
-                    if (!identifier(*name)) r.say(t["name"], std::format("`{}` is not a parameter name", *name), "lower case, digits and _, a letter first");
+                    if (!mlibs::ascii::snake_name(*name))
+                        r.say(t["name"], std::format("`{}` is not a parameter name", *name),
+                              "lower case, digits and _, a letter first");
                     if (std::ranges::any_of(d.params, [&](const Param& q) { return q.name == *name; }))
                         r.say(t["name"], std::format("a second parameter named `{}`", *name));
                     p.name = *name;

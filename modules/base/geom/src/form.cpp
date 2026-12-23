@@ -10,7 +10,6 @@ namespace {
 namespace det = mlibs::math::det;
 constexpr double turn = 6.283185307179586;
 
-double dot(Vec3d one, Vec3d other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
 double length(Vec3d vector) noexcept { return std::sqrt(dot(vector, vector)); }
 double across(Vec3d vector) noexcept { return std::sqrt(vector.x * vector.x + vector.z * vector.z); }  // of a post: off its middle
 Vec3d scaled(Vec3d vector, Vec3d by) noexcept { return {vector.x * by.x, vector.y * by.y, vector.z * by.z}; }

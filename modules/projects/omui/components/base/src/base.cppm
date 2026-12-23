@@ -96,6 +96,7 @@ export import :status;
 export import :surfaces;
 export import :navigation;
 export import :number_input;
+export import :acts_shown;
 export import :actors;
 export import :choices;
 export import :notices;

@@ -9,5 +9,6 @@ export module mlibs.rhi.api;
 export import :types;
 export import :commands;
 export import :device;
+export import :remembering;
 export import :shared;
 export import :wire;

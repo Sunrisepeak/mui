@@ -47,6 +47,9 @@ struct View {
 double half_of(double wanted) noexcept;
 double power_below(double value) noexcept;
 int    power_of_two(double wanted) noexcept;
+// `value` to a whole step of the largest power of two no more than `near` over `size`: the middle corners are
+// given from moves by whole steps of it.
+double snapped(double value, double near, double size) noexcept;
 
 double long_of(Vec3d vector) noexcept;
 Vec3d  times(Vec3d vector, Vec3d by) noexcept;

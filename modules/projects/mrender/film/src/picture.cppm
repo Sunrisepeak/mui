@@ -76,8 +76,9 @@ struct Instant {
 using mesh::Develop;
 
 // How a device keeps a light from a surface and shows a smooth one the others: by rays through the scene as the reference
-// does (`mrender.mesh.gpu`), or by what each light sees, drawn first — for a frame in a few milliseconds, and for a device
-// whose shaders read no buffers (WebGL2) — and then no reflections.
+// does (`mrender.mesh.gpu`), or by what each light sees, drawn first — for a frame in a few milliseconds — and then no
+// reflections. A device whose shaders read no buffers (`Caps::compute` false: WebGL2) takes each light's maps whatever
+// `rays` says.
 struct Settings {
     bool          rays = true;
     std::uint32_t sun_map = 2048;     // the sun's picture, pixels a side, over `sun_distance` about the eye

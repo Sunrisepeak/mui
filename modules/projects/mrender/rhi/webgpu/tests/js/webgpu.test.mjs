@@ -16,7 +16,10 @@ import { FakeGpu, GPUBufferUsage, GPUMapMode, GPUTextureUsage } from './fake_gpu
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const source = readFileSync(here('../../src/js/omui_webgpu.js'), 'utf8');
+const wireSource = readFileSync(here('../../../../../../gfx/rhi/src/js/omui_wire.js'), 'utf8');
 const plain = (v) => JSON.parse(JSON.stringify(v));
+// rhi's numbers on the wire, as omui_wire.js says them.
+const W = (() => { let lib; vm.runInNewContext(wireSource, { addToLibrary: (o) => { lib = o; } }); return lib.$omuiWire; })();
 // Values made in the library's realm, compared as data.
 const same = (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message);
 
@@ -50,9 +53,10 @@ async function load({ asyncify = false, gpu = new FakeGpu(), navigator, module =
     addRunDependency: (id) => deps.push(['add', id]),
     removeRunDependency: (id) => deps.push(['remove', id]),
   };
-  let lib = null;
-  context.addToLibrary = (o) => { lib = o; };
+  const lib = {};
+  context.addToLibrary = (o) => { Object.assign(lib, o); };
   vm.createContext(context);
+  vm.runInContext(wireSource, context, { filename: 'omui_wire.js' });
   vm.runInContext(preprocess(source, { ASYNCIFY: asyncify ? 1 : 0 }), context, { filename: 'omui_webgpu.js' });
   for (const [k, v] of Object.entries(lib)) {
     if (k.includes('__')) continue;
@@ -86,7 +90,7 @@ class Heap {
 const f = (x) => new Uint32Array(new Float32Array([x]).buffer)[0];
 const NONE = 0xffffffff;
 function wire(G) {
-  const O = G.OP;
+  const O = W.OP;
   const words = [];
   const add = (op, ...fields) => { words.push(op | (fields.length << 8), ...fields); return api; };
   const api = {
@@ -152,12 +156,12 @@ test('the page and the C++ agree: rhi\'s enumerations, the wire\'s ops, the kind
   same(G.COMPARES, enumerators(types, 'Compare').map((s) => s.replaceAll('_', '-')));
   same(G.ADDRESS, enumerators(types, 'AddressMode').map((a) => ({ clamp: 'clamp-to-edge', repeat: 'repeat', mirror: 'mirror-repeat' })[a]));
   same(G.FILTERS, enumerators(types, 'Filter'));
-  same(Object.keys(G.STAGE), enumerators(types, 'Stage'));
-  same(Object.keys(G.LOAD), enumerators('../../../../../../gfx/rhi/src/commands.cppm', 'LoadOp'));
-  same((G.TEX), bits(types, 'TextureUsage'));
-  same((G.BUF), bits(types, 'BufferUsage'));
-  same(Object.entries(G.OP).sort((a, b) => a[1] - b[1]).map((e) => e[0]), enumerators('../../../../../../gfx/rhi/src/wire.cppm', 'Op'));
-  same(Object.keys(G.KIND), enumerators('../../src/page.cppm', 'Kind'));
+  same(Object.keys(W.STAGE), enumerators(types, 'Stage'));
+  same(Object.keys(W.LOAD), enumerators('../../../../../../gfx/rhi/src/commands.cppm', 'LoadOp'));
+  same((W.TEX), bits(types, 'TextureUsage'));
+  same((W.BUF), bits(types, 'BufferUsage'));
+  same(Object.entries(W.OP).sort((a, b) => a[1] - b[1]).map((e) => e[0]), enumerators('../../../../../../gfx/rhi/src/wire.cppm', 'Op'));
+  same(Object.keys(W.KIND), enumerators('../../../../../../gfx/rhi/src/wire.cppm', 'Kind'));
   assert.equal(G.BYTES.length, G.FORMATS.length);
 });
 
@@ -223,18 +227,18 @@ test('a page that carries the shaders apart: WGSL wanted as the program loads wh
 test('resources by slot: usages, formats, samples; a pipeline from its words, "auto" layout', async () => {
   const { context: c, G, gpu } = await load();
   const heap = new Heap(c);
-  assert.equal(c.omui_webgpu_buffer(0, 6, G.BUF.index, 'indices'), 1);
+  assert.equal(c.omui_webgpu_buffer(0, 6, W.BUF.index, 'indices'), 1);
   assert.equal(gpu.calls('createBuffer')[0][1].size, 8, 'rounded up to 4 bytes');
   assert.equal(gpu.calls('createBuffer')[0][1].usage, GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST | GPUBufferUsage.INDEX);
-  assert.equal(c.omui_webgpu_texture(1, 0, 8, 8, G.TEX.color_target | G.TEX.sampled, 1, 1, 'target'), 1);
+  assert.equal(c.omui_webgpu_texture(1, 0, 8, 8, W.TEX.color_target | W.TEX.sampled, 1, 1, 'target'), 1);
   let t = gpu.calls('createTexture').at(-1)[1];
   assert.equal(t.format, 'rgba8unorm');
   assert.equal(t.usage, GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT);
-  c.omui_webgpu_texture(2, 0, 8, 8, G.TEX.color_target, 4, 1, 'msaa');
+  c.omui_webgpu_texture(2, 0, 8, 8, W.TEX.color_target, 4, 1, 'msaa');
   t = gpu.calls('createTexture').at(-1)[1];
   assert.equal(t.sampleCount, 4);
   assert.equal(t.usage, GPUTextureUsage.RENDER_ATTACHMENT, 'a multisampled target is only rendered to');
-  c.omui_webgpu_texture(3, 0, 8, 8, G.TEX.compute_write, 1, 1, 'written');
+  c.omui_webgpu_texture(3, 0, 8, 8, W.TEX.compute_write, 1, 1, 'written');
   assert.ok(gpu.calls('createTexture').at(-1)[1].usage & GPUTextureUsage.STORAGE_BINDING);
   c.omui_webgpu_sampler(0, 0, 1, 1, 2, 0);
   same((gpu.calls('createSampler')[0][1]),
@@ -265,7 +269,7 @@ test('resources by slot: usages, formats, samples; a pipeline from its words, "a
   same((b.alpha), { srcFactor: 'one', dstFactor: 'one', operation: 'min' });
   assert.equal(gpu.calls('createShaderModule').length, 2, 'one module a text, kept');
 
-  c.omui_webgpu_destroy(G.KIND.texture, 2);
+  c.omui_webgpu_destroy(W.KIND.texture, 2);
   assert.equal(G.textures[2], null);
   same(gpu.calls('destroyTexture'), [['destroyTexture', 'msaa']]);
 });
@@ -273,9 +277,9 @@ test('resources by slot: usages, formats, samples; a pipeline from its words, "a
 test('a submission is one command encoder: uploads staged and copied in the list\'s order, uniforms at 256-byte offsets', async () => {
   const { context: c, G, gpu } = await load();
   const heap = new Heap(c);
-  c.omui_webgpu_buffer(0, 64, G.BUF.vertex, 'quad');
-  c.omui_webgpu_texture(0, 0, 8, 8, G.TEX.color_target, 1, 1, 'target');
-  c.omui_webgpu_texture(1, 2, 3, 2, G.TEX.sampled, 1, 1, 'mask');
+  c.omui_webgpu_buffer(0, 64, W.BUF.vertex, 'quad');
+  c.omui_webgpu_texture(0, 0, 8, 8, W.TEX.color_target, 1, 1, 'target');
+  c.omui_webgpu_texture(1, 2, 3, 2, W.TEX.sampled, 1, 1, 'mask');
   c.omui_webgpu_sampler(0, 0, 0, 0, 0, 0);
   const vs = 'v', fs = 'f';
   c.omui_webgpu_graphics(0, heap.words(quadWords()), quadWords().length, heap.text(vs), 1, 'quad_vs', heap.text(fs), 1, 'quad_fs', 'quad');
@@ -289,7 +293,7 @@ test('a submission is one command encoder: uploads staged and copied in the list
     .upload_buffer(0, 0, vertices, 64)
     .upload_texture(1, 0, 0, 3, 2, mask, 8, 4)
     .push_uniforms(0, 0, scale, 16)
-    .begin_render(0, G.LOAD.clear, [0, 0, 0, 1])
+    .begin_render(0, W.LOAD.clear, [0, 0, 0, 1])
     .set_pipeline(0)
     .bind_vertex_buffer(0, 0)
     .bind_texture(1, 0, 1, 0)
@@ -332,7 +336,7 @@ test('a submission is one command encoder: uploads staged and copied in the list
   same(gpu.calls('draw')[0].slice(1), [6, 1, 0, 0]);
   // The next draw with nothing changed makes no bind group.
   gpu.log = [];
-  const again = wire(G).begin_render(0, G.LOAD.load, [0, 0, 0, 0]).set_pipeline(0).bind_vertex_buffer(0, 0).bind_texture(1, 0, 1, 0)
+  const again = wire(G).begin_render(0, W.LOAD.load, [0, 0, 0, 0]).set_pipeline(0).bind_vertex_buffer(0, 0).bind_texture(1, 0, 1, 0)
     .push_uniforms(0, 0, scale, 16).push_uniforms(1, 0, tint, 16).draw(6).draw(3).end_render().words;
   c.omui_webgpu_run(heap.words(again), again.length);
   assert.equal(gpu.calls('createBindGroup').length, 3, 'groups 1–3 for the first draw (0 kept, empty), none for the second');
@@ -343,10 +347,10 @@ test('a submission is one command encoder: uploads staged and copied in the list
 test('multisampled targets resolve and drop their samples; depth is cleared, kept when asked', async () => {
   const { context: c, G, gpu } = await load();
   const heap = new Heap(c);
-  c.omui_webgpu_texture(0, 0, 8, 8, G.TEX.color_target, 4, 1, 'msaa');
-  c.omui_webgpu_texture(1, 0, 8, 8, G.TEX.color_target | G.TEX.sampled, 1, 1, 'resolved');
-  c.omui_webgpu_texture(2, 7, 8, 8, G.TEX.depth_target, 4, 1, 'depth');
-  const w = wire(G).begin_render(0, G.LOAD.clear, [0, 0, 0, 0], 1, 2, G.LOAD.clear, 0.5, 1).end_render().words;
+  c.omui_webgpu_texture(0, 0, 8, 8, W.TEX.color_target, 4, 1, 'msaa');
+  c.omui_webgpu_texture(1, 0, 8, 8, W.TEX.color_target | W.TEX.sampled, 1, 1, 'resolved');
+  c.omui_webgpu_texture(2, 7, 8, 8, W.TEX.depth_target, 4, 1, 'depth');
+  const w = wire(G).begin_render(0, W.LOAD.clear, [0, 0, 0, 0], 1, 2, W.LOAD.clear, 0.5, 1).end_render().words;
   assert.equal(c.omui_webgpu_run(heap.words(w), w.length), 1);
   const d = gpu.calls('beginRenderPass')[0][1];
   assert.equal(d.colorAttachments[0].storeOp, 'discard');
@@ -359,9 +363,9 @@ test('multisampled targets resolve and drop their samples; depth is cleared, kep
 test('several colour targets: a pipeline\'s targets after the first from its words, a pass\'s attachments each cleared its own way', async () => {
   const { context: c, G, gpu } = await load();
   const heap = new Heap(c);
-  c.omui_webgpu_texture(0, 0, 8, 8, G.TEX.color_target | G.TEX.sampled, 1, 1, 'first');
-  c.omui_webgpu_texture(1, 0, 8, 8, G.TEX.color_target | G.TEX.sampled, 1, 1, 'second');
-  c.omui_webgpu_texture(2, 4, 8, 8, G.TEX.color_target | G.TEX.sampled, 1, 1, 'third');
+  c.omui_webgpu_texture(0, 0, 8, 8, W.TEX.color_target | W.TEX.sampled, 1, 1, 'first');
+  c.omui_webgpu_texture(1, 0, 8, 8, W.TEX.color_target | W.TEX.sampled, 1, 1, 'second');
+  c.omui_webgpu_texture(2, 4, 8, 8, W.TEX.color_target | W.TEX.sampled, 1, 1, 'third');
   // Two more after the quad's: rgba8 blending premultiplied, r32_float replacing.
   const three = [...quadWords(), 2, 0, 1, 1, 7, 0, 1, 7, 0, 4, 0, 1, 0, 0, 1, 0, 0];
   const vs = 'vertex code', fs = 'fragment code';
@@ -375,8 +379,8 @@ test('several colour targets: a pipeline\'s targets after the first from its wor
   assert.equal(c.omui_webgpu_graphics(1, heap.words(quadWords()), quadWords().length, heap.text(vs), vs.length, 'vs', heap.text(fs), fs.length, 'fs', 'one'), 1);
   assert.equal(gpu.calls('createRenderPipeline')[1][1].fragment.targets.length, 1);
 
-  const O = G.OP;
-  const begin = [0, G.LOAD.clear, f(0), f(0), f(0), f(1), NONE, NONE, 0, f(1), 0, 0, 2, 1, G.LOAD.clear, f(0), f(1), f(0), f(1), 2, G.LOAD.load, f(7.5), f(0), f(0), f(0)];
+  const O = W.OP;
+  const begin = [0, W.LOAD.clear, f(0), f(0), f(0), f(1), NONE, NONE, 0, f(1), 0, 0, 2, 1, W.LOAD.clear, f(0), f(1), f(0), f(1), 2, W.LOAD.load, f(7.5), f(0), f(0), f(0)];
   const w = [O.begin_render | (begin.length << 8), ...begin, O.set_pipeline | (1 << 8), 0, O.end_render];
   assert.equal(c.omui_webgpu_run(heap.words(w), w.length), 1);
   const attachments = gpu.calls('beginRenderPass')[0][1].colorAttachments;
@@ -388,15 +392,15 @@ test('several colour targets: a pipeline\'s targets after the first from its wor
 test('levels of a texture: made with them all, an upload to the one it names, the sampler\'s filter between them', async () => {
   const { context: c, G, gpu } = await load();
   const heap = new Heap(c);
-  c.omui_webgpu_texture(0, 0, 8, 4, G.TEX.sampled, 1, 4, 'levels');
+  c.omui_webgpu_texture(0, 0, 8, 4, W.TEX.sampled, 1, 4, 'levels');
   assert.equal(gpu.calls('createTexture')[0][1].mipLevelCount, 4);
-  c.omui_webgpu_texture(1, 0, 8, 4, G.TEX.sampled, 1, 1, 'one');
+  c.omui_webgpu_texture(1, 0, 8, 4, W.TEX.sampled, 1, 1, 'one');
   assert.equal(gpu.calls('createTexture')[1][1].mipLevelCount, 1);
   c.omui_webgpu_sampler(0, 0, 1, 0, 0, 1);
   c.omui_webgpu_sampler(1, 1, 1, 0, 0, 0);
   same(gpu.calls('createSampler').map((x) => [x[1].minFilter, x[1].mipmapFilter]), [['nearest', 'linear'], ['linear', 'nearest']]);
   const texels = heap.bytes(Array.from({ length: 8 }, (_, i) => i));
-  const O = G.OP;
+  const O = W.OP;
   // Level 2 is 2 × 1: the word after the row's pitch names it; without it, level 0.
   const w = [O.upload_texture | (10 << 8), 0, 0, 0, 2, 1, texels, 0, 8, 0, 2, O.upload_texture | (9 << 8), 0, 0, 0, 2, 1, texels, 0, 8, 0];
   assert.equal(c.omui_webgpu_run(heap.words(w), w.length), 1);
@@ -407,8 +411,8 @@ test('levels of a texture: made with them all, an upload to the one it names, th
 test('a compute pass: what it writes in group 1, its uniforms in group 2, the work groups', async () => {
   const { context: c, G, gpu } = await load();
   const heap = new Heap(c);
-  c.omui_webgpu_texture(0, 0, 8, 8, G.TEX.compute_write, 1, 1, 'out');
-  c.omui_webgpu_buffer(0, 256, G.BUF.compute_write, 'values');
+  c.omui_webgpu_texture(0, 0, 8, 8, W.TEX.compute_write, 1, 1, 'out');
+  c.omui_webgpu_buffer(0, 256, W.BUF.compute_write, 'values');
   const cs = 'compute code';
   c.omui_webgpu_compute(0, heap.words([0, 0, 0, 1, 1, 1]), 6, heap.text(cs), cs.length, 'pattern', 'pattern');
   const params = heap.bytes([8, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -423,13 +427,13 @@ test('a compute pass: what it writes in group 1, its uniforms in group 2, the wo
 
 test('waiting and reading back: -1 where the program cannot suspend; rows packed where it can', async () => {
   const plainLib = await load();
-  plainLib.context.omui_webgpu_texture(0, 0, 4, 4, plainLib.G.TEX.sampled, 1, 1, 't');
+  plainLib.context.omui_webgpu_texture(0, 0, 4, 4, W.TEX.sampled, 1, 1, 't');
   assert.equal(plainLib.context.omui_webgpu_wait(), -1);
   assert.equal(plainLib.context.omui_webgpu_read_texture(0, 0, 0, 4, 4, 0), -1);
 
   const { context: c, G, gpu } = await load({ asyncify: true });
   assert.equal(c.omui_webgpu_suspends(), 1);
-  c.omui_webgpu_texture(0, 0, 4, 4, G.TEX.sampled, 1, 1, 't');
+  c.omui_webgpu_texture(0, 0, 4, 4, W.TEX.sampled, 1, 1, 't');
   assert.equal(await c.omui_webgpu_wait(), 1);
   assert.equal(gpu.calls('onSubmittedWorkDone').length, 1);
   const out = 8192;
@@ -442,7 +446,7 @@ test('waiting and reading back: -1 where the program cannot suspend; rows packed
   same([...c.HEAPU8.subarray(out, out + 16)], [...texel(1, 2), ...texel(2, 2), ...texel(1, 3), ...texel(2, 3)]);
   // A buffer: the aligned range around the bytes asked for.
   const heap = new Heap(c);
-  c.omui_webgpu_buffer(0, 16, G.BUF.vertex, 'b');
+  c.omui_webgpu_buffer(0, 16, W.BUF.vertex, 'b');
   const data = heap.bytes(Array.from({ length: 16 }, (_, i) => 100 + i));
   const w = wire(G).upload_buffer(0, 0, data, 16).words;
   c.omui_webgpu_run(heap.words(w), w.length);
@@ -479,7 +483,7 @@ test('present: the frame drawn over the canvas, nearest at the same size; nothin
   assert.equal(c.omui_webgpu_canvas('#canvas'), 1);
   assert.equal(context2.configured.format, 'bgra8unorm');
   assert.equal(context2.configured.alphaMode, 'premultiplied');
-  c.omui_webgpu_texture(0, 0, 8, 8, G.TEX.sampled | G.TEX.color_target, 1, 1, 'frame');
+  c.omui_webgpu_texture(0, 0, 8, 8, W.TEX.sampled | W.TEX.color_target, 1, 1, 'frame');
   assert.equal(c.omui_webgpu_present(0), 1);
   const p = gpu.calls('createRenderPipeline').at(-1)[1];
   assert.equal(p.fragment.targets[0].format, 'bgra8unorm');

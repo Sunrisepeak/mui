@@ -63,6 +63,9 @@ enum class Op : std::uint8_t {
 };
 inline constexpr std::size_t op_count = 20;
 
+// A kind of thing made in the page, as a destroy names it there.
+enum class Kind : std::uint32_t { buffer, texture, sampler, graphics, compute };
+
 // No handle.
 inline constexpr std::uint32_t none = 0xffffffffu;
 

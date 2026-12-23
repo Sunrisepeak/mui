@@ -95,6 +95,25 @@ std::optional<Surface> pictured(Check& check, Film& film, Exposed instants, cons
 struct Rig {
     rhi::Device& device;
 };
+// The device as one that is WebGL2's kind: it says it has no compute, and makes nothing that reads buffers in a shader.
+class Bufferless final : public rhi::SharedDevice {
+public:
+    explicit Bufferless(rhi::Device& device) : rhi::SharedDevice(device), caps_(device.caps()) { caps_.compute = false; }
+    const rhi::Caps& caps() const noexcept override { return caps_; }
+
+protected:
+    rhi::Result<rhi::Buffer> make(const rhi::BufferDesc& d) override {
+        if (rhi::has(d.usage, rhi::BufferUsage::storage_read)) return rhi::fail(rhi::Errc::unsupported, "no storage buffers");
+        return rhi::SharedDevice::make(d);
+    }
+    rhi::Result<rhi::GraphicsPipeline> make(const rhi::GraphicsPipelineDesc& d) override {
+        if (d.vertex->storage_buffers || d.fragment->storage_buffers) return rhi::fail(rhi::Errc::unsupported, "no storage buffers");
+        return rhi::SharedDevice::make(d);
+    }
+
+private:
+    rhi::Caps caps_;
+};
 // The same instants by the device and by the reference (its corners kept to the device's fineness: a long edge near a look's
 // place is all on one side of it), `most` of the pixels more than 6 levels apart at the most, and no block of 8 × 8 more
 // than `block` levels.
@@ -188,6 +207,20 @@ std::vector<Listed> suite_of() {
         static_cast<void>(alone.add(*stage.world.find(1)));
         const auto less = pictured(check, *on, {{Instant{.options = night(), .world = {.scene = &alone, .view = stage.view, .meshes = floor, .materials = stage.materials}}, 1.0f}}, {});
         check.that(less.has_value(), "a world of fewer meshes is drawn");
+    });
+    one("film.without-compute", [](Check& check, Rig& rig) {
+        // Asked for rays on a device whose shaders read no buffers, a film takes each light's maps.
+        Bufferless without(rig.device);
+        const Stage stage;
+        auto asked = Film::on(without);
+        auto maps = Film::on(rig.device, {.rays = false});
+        auto rays = Film::on(rig.device);
+        check.that(asked && maps && rays, asked ? "three films" : asked.error());
+        if (!asked || !maps || !rays) return;
+        const Exposed once{{stage.instant(night()), 1.0f}};
+        const auto shown = pictured(check, *asked, once, {}), by_maps = pictured(check, *maps, once, {}), by_rays = pictured(check, *rays, once, {});
+        check.that(shown && by_maps && shown->hash() == by_maps->hash(), "without compute, the picture by each light's maps");
+        check.that(by_rays && by_maps && by_rays->hash() != by_maps->hash(), "with it, the picture by rays, which is another");
     });
     one("film.onto", [](Check& check, Rig& rig) {
         // Developed onto a texture of the caller's: the same bytes as onto the film's own.

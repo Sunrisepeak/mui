@@ -15,7 +15,7 @@ import :device;
 
 export namespace mlibs::rhi {
 
-class SharedDevice final : public Device {
+class SharedDevice : public Device {
 public:
     // `device` outlives this, and is used through this alone while it is here.
     explicit SharedDevice(Device& device) noexcept : device_(device) {}

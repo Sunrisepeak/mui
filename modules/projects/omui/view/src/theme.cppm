@@ -201,6 +201,55 @@ struct MarkStyle {
 // a claim, a ring for where another types; `pointer.hand` is a pointing hand an application may put in the arrow's place.
 [[nodiscard]] std::map<std::string, MarkStyle, std::less<>> default_marks();
 
+// How the acts of participants are shown (D-435): the pointer goes to where an act was done, does something there, and
+// pieces are drawn at the place, each playing one of hanim's courses by its name. Data, the framework's own as an
+// application's or a plugin's: a kind of act or an operation → its motion (Theme::acts).
+class Theme;
+struct ActPiece {
+    std::string draw = "frame";  // frame, corners, wash, underline, ring, words, ghost; or SVG path data, the place's box 0 … 1
+    std::string play;            // an entrance, an exit or a cue ("write_in", "settle_out", "flash"); "": there at once
+    double      amount = 0;      // the course's own number: how large, how far (0: its default)
+    std::string text;            // of `words`: {property}, {before}, {after}, {operation}, {intent}, {text} filled in
+    double      at = 0;          // seconds after the pointer is there
+    double      lasts = 0;       // the course's length (0: its own)
+    double      stays = 0;       // … and how long the piece stays after it, before it fades
+    std::string color;           // a token or a literal ("": the participant's ink)
+    float       width = 0;       // a line's (0: the mark's)
+    friend bool operator==(const ActPiece&, const ActPiece&) noexcept;  // defaulted in theme.cpp, as the marks'
+};
+struct ActMotion {
+    bool                  hidden = false;    // not shown: its participant's pointer stays where it was
+    std::string           hand = "press";    // what the pointer does there: press; drag (from a corner of the place to the
+                                             // other), carry (from where the thing was to where it is); or a cue; "": nothing
+    std::vector<ActPiece> pieces;
+    bool                  reversed = false;  // as the act it takes back, played backwards
+    std::string           sound;             // with it in a film: a sound's name ("": none)
+    friend bool operator==(const ActMotion&, const ActMotion&) noexcept;
+};
+// How a pointer goes from one act to the next (hanim's Travel), and what stays of its way behind it.
+struct TravelStyle {
+    float       bend = 0.08f;               // how far the way bows out, of its length
+    float       least = 0.12f, most = 0.6f;  // seconds, by how far and how small (Fitts)
+    std::string trail = "line";              // line (thinner towards its end), shadow (the figure where it was), both, none
+    float       lasts = 0.28f;               // seconds of the way that stay
+    float       width = 4;                   // the line's at the pointer
+    friend bool operator==(const TravelStyle&, const TravelStyle&) noexcept;
+};
+// The framework's, a kind of act each (meng.agent's `act_kind_names`).
+[[nodiscard]] std::map<std::string, ActMotion, std::less<>> default_acts();
+// How acts are shown as data — what a style, a plugin, a project and a person's settings write alike —, put over a
+// theme's own: an entry whole, `travel` field by field.
+//
+//     { travel: { trail: "both", lasts: 0.4 },
+//       set: { hand: "press", pieces: [{ draw: "frame", play: "flash" }, { draw: "words", text: "{after}", play: "rise_in", stays: 1 }] },
+//       "align.*": { pieces: [{ draw: "M0 .5 H1", play: "write_in" }] }, "set@reviewer": "none" }
+//
+// What is wrong, each at its pointer in the table, and nothing is put.
+struct ActsProblem {
+    std::string pointer, message, hint;
+};
+[[nodiscard]] std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table);
+
 class Theme {
 public:
     std::string name = "light";
@@ -223,6 +272,10 @@ public:
     // The marks' parts, and overrides for one participant (`pointer:agent:ada`) or a role (`pointer@reviewer`), each
     // written whole.
     std::map<std::string, MarkStyle, std::less<>>   marks = default_marks();
+    // How acts are shown: by a kind ("set"), an operation or a family of them ("align.run", "align.*"), each alone or for
+    // a role or a participant ("set@reviewer", "set:agent:ada"), written whole; and how pointers go between them.
+    std::map<std::string, ActMotion, std::less<>>   acts = default_acts();
+    TravelStyle                                     travel;
     std::map<std::string, Transition, std::less<>>  motion;
     // Defaults, style, targeted style, then application rules. Within a
     // layer a type beats a role, then "*"; the later equal match wins.
@@ -240,6 +293,9 @@ public:
     [[nodiscard]] float scaled(float v) const noexcept { return density == 1 ? v : std::round(v * density); }
     // A part's look for one participant: theirs, else their role's, else the part's (a part unknown here: the default).
     [[nodiscard]] const MarkStyle& mark(std::string_view part, std::string_view participant = {}, std::string_view role = {}) const;
+    // How an act is shown: of its operation (the longest family that has it), else of its kind; for the participant, else
+    // their role, else anyone. A kind unknown here: the pointer alone.
+    [[nodiscard]] const ActMotion& act(std::string_view kind, std::string_view operation = {}, std::string_view participant = {}, std::string_view role = {}) const;
 
     // Its tokens as data, what a script, a view document or an agent may name
     // (the agent protocol's describe, W3): colours as #rrggbbaa, lengths in

@@ -247,15 +247,20 @@ Grid grid_about(double away, mlibs::math::Vec3d about, mlibs::math::Vec3d from) 
     return out;
 }
 
-void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth) {
-    if (!(grid.spacing > 0) || grid.half_cells < 1) return;
+std::optional<GridFrame> grid_frame(const Grid& grid) noexcept {
+    if (!(grid.spacing > 0) || grid.half_cells < 1) return std::nullopt;
     const Vec3 up = mlibs::math::normalized(grid.up);
-    if (up == Vec3{}) return;
+    if (up == Vec3{}) return std::nullopt;
     const Vec3 reference = std::abs(up.x) < 0.9f ? Vec3{1, 0, 0} : Vec3{0, 0, 1};
     const Vec3 first = mlibs::math::normalized(reference - up * mlibs::math::dot(up, reference));
-    const Vec3 second = mlibs::math::cross(first, up);
     const float extent = static_cast<float>(grid.half_cells) * grid.spacing;
-    const float reach = grid.reach > 0 ? grid.reach : 2 * extent;
+    return GridFrame{up, first, mlibs::math::cross(first, up), extent, grid.reach > 0 ? grid.reach : 2 * extent};
+}
+
+void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth) {
+    const std::optional<GridFrame> frame = grid_frame(grid);
+    if (!frame) return;
+    const auto [up, first, second, extent, reach] = *frame;
     const Mat4 both = view.projection * view.view;
     const Vec3 eye = eye_of(view);
     constexpr int pieces = 8;
@@ -333,17 +338,12 @@ Ground ground_at(const GroundView& at, float pixel_x, float pixel_y) noexcept {
 
 void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View& view, const Grid& grid, const Depth& depth) {
     if (width <= 0 || height <= 0 || rgba.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4) return;
-    if (!(grid.spacing > 0) || grid.half_cells < 1) return;
-    const Vec3 up = mlibs::math::normalized(grid.up);
-    if (up == Vec3{}) return;
+    const std::optional<GridFrame> frame = grid_frame(grid);
+    if (!frame) return;
     const auto unproject = mlibs::math::inverse(view.projection);
     const auto camera = mlibs::math::inverse(view.view);
     if (!unproject || !camera) return;
-    const Vec3 reference = std::abs(up.x) < 0.9f ? Vec3{1, 0, 0} : Vec3{0, 0, 1};
-    const Vec3 first = mlibs::math::normalized(reference - up * mlibs::math::dot(up, reference));
-    const Vec3 second = mlibs::math::cross(first, up);
-    const float extent = static_cast<float>(grid.half_cells) * grid.spacing;
-    const float reach = grid.reach > 0 ? grid.reach : 2 * extent;
+    const auto [up, first, second, extent, reach] = *frame;
     const GroundView at{*unproject, *camera, view.projection * view.view, eye_of(view), grid.origin, first, second, up, grid.spacing, static_cast<float>(width), static_cast<float>(height)};
     const float half = static_cast<float>(grid.half_cells);
     // One direction's cover and colour at a pixel: the distance in pixels to the nearest line along `place`, a line `width` across.

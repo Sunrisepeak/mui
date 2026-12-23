@@ -496,6 +496,8 @@ public:
     // Everyone's pointer and focus here, the system's first (D-419).
     [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
     [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
+    [[nodiscard]] meng::agent::Acts* acts() const noexcept override;
+    [[nodiscard]] bool less_motion() const override;
     [[nodiscard]] std::string_view window_person() const noexcept override;
     void follow_presence(NodeId node, bool follow) override;
     // What was refused of or taken from `participant`'s input since this was last asked (D-419).
@@ -833,6 +835,8 @@ public:
         // Where each participant points, types and selects (meng.agent:presence, D-419), one for every session here: the
         // window's own participants are written into it, and what draws their marks reads it.
         std::shared_ptr<meng::agent::Presence> presence;
+        // What each participant did (meng.agent:acts, D-434), one for every session here: what shows them follows it.
+        std::shared_ptr<meng::agent::Acts> acts;
         // The person at this window as the books name them ("person:ana"), where an application knows it; the
         // devices' own name (person:user) is theirs whether or not.
         std::string person;

@@ -162,7 +162,7 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
     }
     if (operation == "lab.edit") {
         const auto path = said("path");
-        if (!path || source_of(*path) == Source::none)
+        if (!path || lab::source_of(*path) == Source::none)
             return invalid("`path` is a source's: materials/<name>.json, laws.json, look.json, scene.json, channels.json or columns.json");
         Texts next = texts();
         const bool there = next.contains(*path);

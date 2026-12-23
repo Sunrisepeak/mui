@@ -16,7 +16,7 @@ namespace mstudio::part {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_part_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_part_measure{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_part_export{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_part_put{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_part_put{…};
   inline constexpr std::array<std::string_view, 1> examples_part_list{…};
   inline constexpr std::array<std::string_view, 1> examples_part_read{…};
   inline constexpr std::array<std::string_view, 1> examples_part_make{…};

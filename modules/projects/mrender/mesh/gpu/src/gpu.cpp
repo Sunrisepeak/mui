@@ -152,8 +152,8 @@ rhi::ShaderFormats Pass::shader_formats() noexcept { return shaders::mesh::mesh_
 
 rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool light, std::uint32_t samples) {
     const rhi::Format shown_as = light ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm;
-    // The light itself is read again after (what lets light through, `Glow`): one look, gathered over time (`Temporal`).
-    samples = samples >= 4 && !light && device.caps().max_samples >= 4 ? 4 : 1;
+    // Four looks: on targets the pass keeps, their mean — of the light too, as the reference's — in the colour given.
+    samples = samples >= 4 && device.caps().max_samples >= 4 ? 4 : 1;
     const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
     auto pipeline = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::mesh::mesh_vs,
                                                             .fragment = &shaders::mesh::mesh_fs,
@@ -322,6 +322,19 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
                                                         .depth_target = rhi::Format::d32_float,
                                                         .depth = {.test = true, .write = true, .compare = reversed_depth ? rhi::Compare::greater : rhi::Compare::less},
                                                         .label = "mrender.mesh.behind.solid"});
+    // The resolved light of what is whole onto four looks again, for what lets light through to be tried against each
+    // look's depth and resolved with it.
+    rhi::Result<rhi::GraphicsPipeline> again = rhi::GraphicsPipeline{};
+    if (light && samples > 1)
+        again = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::laid::laid_vs,
+                                                        .fragment = &shaders::laid::laid_fs,
+                                                        .vertex_buffers = layout,
+                                                        .target = rhi::Format::rgba16_float,
+                                                        .blend = rhi::Blend::replace(),
+                                                        .depth_target = rhi::Format::d32_float,
+                                                        .depth = {.test = false, .write = false},
+                                                        .samples = samples,
+                                                        .label = "mrender.mesh.looks.again"});
     auto nearest = device.create(rhi::SamplerDesc{rhi::Filter::nearest, rhi::Filter::nearest});
     // A material's picture: between four texels, between two levels, repeating.
     auto pictures = device.create(rhi::SamplerDesc{rhi::Filter::linear, rhi::Filter::linear, rhi::AddressMode::repeat, rhi::AddressMode::repeat, rhi::Filter::linear});
@@ -343,6 +356,7 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
     if (depth_only) pass.depth_pipeline_ = *depth_only;
     if (under) pass.under_pipeline_ = *under;
     if (laid) pass.laid_pipeline_ = *laid;
+    if (again) pass.again_pipeline_ = *again;
     if (drawn) pass.behind_.drawn = *drawn;
     if (halved) pass.behind_.halved = *halved;
     if (solid) pass.behind_.solid = *solid;
@@ -365,6 +379,7 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
     if (!depth_only) return std::unexpected(depth_only.error());
     if (!under) return std::unexpected(under.error());
     if (!laid) return std::unexpected(laid.error());
+    if (!again) return std::unexpected(again.error());
     if (!drawn) return std::unexpected(drawn.error());
     if (!halved) return std::unexpected(halved.error());
     if (!nearest) return std::unexpected(nearest.error());
@@ -399,7 +414,7 @@ Pass::~Pass() { release(); }
 bool Pass::looks(std::uint32_t width, std::uint32_t height) {
     if (many_colour_ && many_width_ == width && many_height_ == height) return true;
     if (many_colour_ || many_depth_) static_cast<void>(device_->wait_idle());
-    for (rhi::Texture* one : {&many_colour_, &many_depth_}) {
+    for (rhi::Texture* one : {&many_colour_, &many_depth_, &many_kept_}) {
         if (*one) device_->destroy(*one);
         *one = {};
     }
@@ -407,14 +422,21 @@ bool Pass::looks(std::uint32_t width, std::uint32_t height) {
     const auto depth = device_->create(rhi::TextureDesc{.format = rhi::Format::d32_float, .width = width, .height = height, .usage = rhi::TextureUsage::depth_target, .label = "mrender.mesh.looks.depth", .samples = samples_});
     if (colour) many_colour_ = *colour;
     if (depth) many_depth_ = *depth;
+    bool kept = true;
+    if (light_) {
+        const auto copy = device_->create(rhi::TextureDesc{rhi::Format::rgba16_float, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "mrender.mesh.looks.kept"});
+        if (copy) many_kept_ = *copy;
+        kept = copy.has_value();
+    }
     many_width_ = width, many_height_ = height;
-    return colour && depth;
+    return colour && depth && kept;
 }
 void Pass::release() noexcept {
     if (!device_) return;
     static_cast<void>(device_->wait_idle());
     if (many_colour_) device_->destroy(many_colour_);
     if (many_depth_) device_->destroy(many_depth_);
+    if (many_kept_) device_->destroy(many_kept_);
     drop_meshes();
     if (mover_) device_->destroy(mover_);
     mover_ = {};
@@ -436,6 +458,7 @@ void Pass::release() noexcept {
     if (depth_pipeline_) device_->destroy(depth_pipeline_);
     if (under_pipeline_) device_->destroy(under_pipeline_);
     if (laid_pipeline_) device_->destroy(laid_pipeline_);
+    if (again_pipeline_) device_->destroy(again_pipeline_);
     if (nearest_) device_->destroy(nearest_);
     if (pictures_) device_->destroy(pictures_);
     if (no_shadow_) device_->destroy(no_shadow_);
@@ -1649,8 +1672,21 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         const bool solids = std::ranges::any_of(extracted.draws, [&](const scene::Draw& draw) { return there(draw) && lets_through(draw) && !materials[draw.material].see_through && materials[draw.material].thickness > 0; }) &&
                             keep_solids(list, scene, extracted, view, width, height, options.jitter);
         surface.solid = solids ? Row{1, 0, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)} : Row{};
-        list.begin_render({colour, rhi::LoadOp::load}, {.texture = depth, .load = rhi::LoadOp::load});
-        list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
+        if (many) {
+            // Four looks again, each beginning from the mean of what is whole (the looks themselves are not kept past
+            // their resolve), with the depth of each.
+            list.copy(colour, rhi::Region{0, 0, width, height}, many_kept_);
+            list.begin_render({many_colour_, rhi::LoadOp::clear, {0, 0, 0, 0}, colour}, {.texture = many_depth_, .load = rhi::LoadOp::load});
+            list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
+            list.set_pipeline(again_pipeline_);
+            list.push_uniforms(rhi::Stage::fragment, 0, Row{0, 0, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)});
+            list.bind_texture(rhi::Stage::fragment, 0, many_kept_, nearest_);
+            list.bind_vertex_buffer(0, cover_);
+            list.draw(3);
+        } else {
+            list.begin_render({colour, rhi::LoadOp::load}, {.texture = depth, .load = rhi::LoadOp::load});
+            list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
+        }
         list.set_pipeline(traced ? rays_.pipeline : pictured ? about_.pipeline : pipeline_);
         bind_about();
         list.bind_texture(rhi::Stage::fragment, 10, shares_, share_between_);

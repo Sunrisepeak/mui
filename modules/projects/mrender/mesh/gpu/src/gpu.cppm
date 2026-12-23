@@ -106,8 +106,10 @@ public:
     // The pipeline: the pass's shader, a depth test (`reversed`: the nearest at 1), an rgba8 target. `light`: the
     // target is rgba16_float instead and holds the light before the display's curve — what `Glow` takes.
     // `samples` 4 (the reference's `Options::samples`): each pixel is looked at in four places, on targets the pass
-    // keeps, and their mean goes to the colour given; 1 where the device cannot, or with `light` (`samples()` says which
-    // it is). The depth given is then not written.
+    // keeps, and their mean — with `light` of the light, as the reference's `Targets::light` — goes to the colour given;
+    // 1 where the device cannot (`samples()` says which it is). The depth given is then not written. Surfaces that let
+    // light through are tried against each look's depth, from the mean of what is whole behind them; the layers of the
+    // surfaces seen through are laid over at one look.
     [[nodiscard]] static mlibs::rhi::Result<Pass> make(mlibs::rhi::Device& device, bool reversed_depth = false, bool light = false, std::uint32_t samples = 1);
     [[nodiscard]] std::uint32_t samples() const noexcept { return samples_; }
     Pass(Pass&& other) noexcept;
@@ -263,6 +265,7 @@ private:
     };
     Held                         device_;
     mlibs::rhi::GraphicsPipeline through_pipeline_, deep_pipeline_, depth_pipeline_, under_pipeline_, laid_pipeline_;  // a layer of what is seen through; how deep what stops the eye is; a layer under those before it; all over the frame
+    mlibs::rhi::GraphicsPipeline again_pipeline_;  // the resolved light onto four looks again, for what lets light through
     mlibs::rhi::GraphicsPipeline pipeline_, ids_pipeline_, sky_pipeline_, shadow_pipeline_, lamp_shadow_pipeline_, who_pipeline_, velocity_pipeline_, velocity_who_pipeline_, surface_pipeline_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Sampler          pictures_;  // a material's picture: between texels and between levels, repeating
@@ -365,7 +368,7 @@ private:
     bool looks(std::uint32_t width, std::uint32_t height);
     bool                         reversed_ = false, light_ = false;
     std::uint32_t                samples_ = 1;
-    mlibs::rhi::Texture          many_colour_, many_depth_;
+    mlibs::rhi::Texture          many_colour_, many_depth_, many_kept_;
     std::uint32_t                many_width_ = 0, many_height_ = 0;
     std::vector<Id>              before_ids_;    // the scene's instances a frame ago, in id order
     std::vector<mlibs::math::Mat4> before_world_;

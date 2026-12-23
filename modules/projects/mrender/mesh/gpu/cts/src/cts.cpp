@@ -2304,6 +2304,73 @@ Cases suite_of() {
     // complement by the way gone, before the yard — what is whole drawn first, its light kept at every size, the
     // glass reading it where the eye's ray, bent in, leaves (the ball's way out estimated from its far sides) —
     // against the reference, which follows the ball's way exactly
+    // four looks onto the light itself (`Pass::make(device, false, true, 4)`): its mean is the reference's of four looks,
+    // with and without surfaces that let light through, which are tried against each look's depth
+    add(suite, "mesh.looks.light", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        Yard yard(true);
+        yard.made.push_back(*geom::clustered(geom::sheet(2.4f, 1.6f, 4, 4)));
+        yard.meshes.clear(), yard.grown.clear(), yard.trees.clear();
+        for (const geom::ClusteredMesh& one : yard.made) yard.meshes.push_back(&one), yard.grown.push_back(geom::bvh_of(one.mesh));
+        for (const geom::Bvh& tree : yard.grown) yard.trees.push_back(&tree);
+        const std::uint32_t pane = static_cast<std::uint32_t>(yard.materials.size()), sheet = static_cast<std::uint32_t>(yard.made.size() - 1);
+        yard.materials.push_back({.base = {1.0f, 0.8f, 0.45f}, .roughness = 0.05f, .two_sided = true, .transmission = 1});
+        auto pass = mesh::gpu::Pass::make(*device, false, true, 4);
+        if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return;
+        if (pass->samples() != 4) {
+            std::println("four looks: this device cannot; not run");
+            return;
+        }
+        if (!(expect(pass->load(yard.meshes).has_value()))) return;
+        pass->use(yard.materials);
+        // Both pictures' light through the display's curve, the reference's where `apart` reads its colour.
+        const auto level = [](float linear) {
+            const float held = std::clamp(linear, 0.0f, 1.0f);
+            return static_cast<std::uint8_t>(255 * (held <= 0.0031308f ? held * 12.92f : 1.055f * std::pow(held, 1.0f / 2.4f) - 0.055f) + 0.5f);
+        };
+        const mesh::Options options{.shadows = false, .samples = 4};
+        for (const bool glazed : {false, true}) {
+            if (glazed)
+                expect(yard.world.add({.id = 40, .mesh = sheet, .material = pane,
+                                       .world = math::Transform{{-1.3f, 0.1f, 2.2f}, math::Quat::about({0, 1, 0}, 0.3f) * math::Quat::about({1, 0, 0}, 1.5707964f), {1, 1, 1}}.matrix(),
+                                       .bounds = geom::bounds(yard.made[sheet].mesh)})
+                           .has_value());
+            scene::Extracted seen;
+            scene::extract(yard.world, yard.view(), seen);
+            mesh::Targets reference;
+            reference.resize(static_cast<int>(width), static_cast<int>(height));
+            mesh::Pass on_cpu;
+            on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees}, reference, as_device(options));
+            const auto light = device->create(rhi::TextureDesc{rhi::Format::rgba16_float, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "mesh.looks.light"});
+            const auto depth = device->create(rhi::TextureDesc{rhi::Format::d32_float, width, height, rhi::TextureUsage::depth_target, "mesh.looks.depth"});
+            if (!(expect(light.has_value() && depth.has_value()))) return;
+            rhi::CommandList list;
+            pass->record(list, yard.world, seen, yard.view(), yard.materials, *light, *depth, width, height, options);
+            const auto submitted = device->submit(list);
+            if (!(expect(submitted.has_value()) << (submitted ? "" : submitted.error().message))) return;
+            expect(device->wait(*submitted).has_value());
+            const auto read = device->read(*light, rhi::Region{0, 0, width, height});
+            static_cast<void>(device->wait_idle());
+            device->destroy(*light), device->destroy(*depth);
+            if (!(expect(read.has_value()) << (read ? "" : read.error().message))) return;
+            std::vector<std::byte> shown(static_cast<std::size_t>(width) * height * 4);
+            for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(width) * height; ++pixel) {
+                std::array<std::uint16_t, 4> halves{};
+                std::memcpy(halves.data(), read->data() + pixel * 8, 8);
+                const std::array<float, 3> wanted{reference.light[pixel].x, reference.light[pixel].y, reference.light[pixel].z};
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    shown[pixel * 4 + channel] = std::byte{level(of_half(halves[channel]))}, reference.colour[pixel * 4 + channel] = level(wanted[channel]);
+            }
+            keep(shown, glazed ? "yard-looks-glass" : "yard-looks-light");
+            const Apart all = apart(reference, shown, false, 6);
+            std::println("four looks onto the light{}: {} of {} pixels further than 6 levels from the reference ({:.3f}%), mean {:.3f}, worst {}", glazed ? " with a pane" : "", all.off, all.compared,
+                         100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst);
+            expect(eq(pass->last().glass, glazed ? 1u : 0u));
+            expect(lt(static_cast<double>(all.off), 0.001 * static_cast<double>(all.compared)));
+            expect(lt(all.mean, 0.1));
+        }
+    });
+
     add(suite, "mesh.glass", [](Rig& rig) {
         rhi::Device* const device = &rig.device;
         Yard yard(true);

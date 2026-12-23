@@ -276,7 +276,7 @@ std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const
     const auto absolute = std::filesystem::absolute(file, error);
     // Named with `/` (generic) everywhere: QuickJS finds a relative import's base at the name's last `/`,
     // so on Windows a `\`-separated name would make `./shared` no path at all.
-    return evaluate_source(source, mcpplibs::os::fs::generic_utf8(error ? file : absolute), options);
+    return evaluate_source(*source, mcpplibs::os::fs::generic_utf8(error ? file : absolute), options);
 }
 
 std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options) {

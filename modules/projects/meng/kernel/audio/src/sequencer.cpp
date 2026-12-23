@@ -335,9 +335,12 @@ std::expected<std::shared_ptr<Sequencer>, std::vector<mlibs::json::Problem>> Seq
         return it == music.instruments.end() ? -1 : static_cast<std::int32_t>(it - music.instruments.begin());
     };
 
-    // Sections: each layer's pattern laid over its bars.
+    // Sections: each layer's pattern laid over its bars. All of them are held, so how many notes they lay is bounded.
+    constexpr std::size_t most_notes = 1'000'000;
+    std::size_t laid = 0;
     std::vector<double> lowest(music.instruments.size(), 1e9);
     for (const Section& sec : music.sections) {
+        if (laid > most_notes) break;
         Compiled c;
         c.bars = std::max(1, sec.bars);
         const std::int64_t end = c.bars * m->bar_ticks;
@@ -368,7 +371,7 @@ std::expected<std::shared_ptr<Sequencer>, std::vector<mlibs::json::Problem>> Seq
             const std::int32_t times = layer.times > 0 ? layer.times : (c.bars - layer.at + h->bars - 1) / h->bars;
             for (std::int32_t t = 0; t < times; ++t) {
                 const std::int64_t base = static_cast<std::int64_t>(layer.at + t * h->bars) * m->bar_ticks;
-                if (base >= end) break;
+                if (base >= end || (laid += h->hits.size()) > most_notes) break;
                 for (const Hit& hit : h->hits) {
                     const std::int64_t tick = base + hit.tick;
                     if (tick >= end) continue;
@@ -391,6 +394,7 @@ std::expected<std::shared_ptr<Sequencer>, std::vector<mlibs::json::Problem>> Seq
         }
         m->sections.push_back(std::move(c));
     }
+    if (laid > most_notes) problem(std::format("the piece's sections lay more than {} notes", most_notes), "fewer layers or `times`, or shorter sections");
     auto section_list = [&](const std::vector<std::string>& names, std::vector<std::int32_t>& out, std::string_view part) {
         for (const std::string& n : names) {
             const auto it = std::ranges::find(music.sections, n, &Section::name);

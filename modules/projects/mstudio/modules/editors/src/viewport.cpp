@@ -89,13 +89,9 @@ bool differ(std::span<const double> one, std::span<const double> other) {
 
 omui::Element viewport(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
-    return omui::column({.id = "viewport." + id_of(area_id), .padding = omui::Edges(8), .gap = 6, .grow = 1}, {omui::dynamic([&studio, area, area_id, of] {
-        const std::string domain = studio.reads(area);
-        const std::vector<std::string> selected = studio.chosen(domain);
+    return read_column(studio, area, "viewport", [&studio, area_id, of](const std::string& domain, const std::vector<std::string>& selected) {
         std::vector<omui::Element> out;
-        const auto say = [&](std::string what, std::string_view why) {
-            out.push_back(omui::text({.id = std::format("viewport.{}.{}", id_of(area_id), why), .text = std::move(what), .style = "caption", .color = "text_muted"}));
-        };
+        const auto say = [&](std::string what, std::string_view why) { out.push_back(told("viewport", area_id, why, std::move(what))); };
         if (domain.empty()) {
             say(words("viewport.none"), "none");
             return out;
@@ -108,10 +104,9 @@ omui::Element viewport(Studio& studio, const Area& area) {
         double time = 0;
         if (const auto state = studio.states.peek().find(area_id); state != studio.states.peek().end())
             if (auto parsed = mlibs::json::Document::parse(state->second, "state")) time = parsed->root()["time"].number().value_or(0);
-        const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{},"dimensions":3}})", mlibs::quote::json(domain), mlibs::quote::json(of), time));
-        auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "space");
-        if (!reply.done || !parsed) {
-            say(reply.text.empty() ? words("properties.error") : reply.text, "error");
+        auto parsed = answered(studio, std::format(R"({{"op":"space","subject":{},"of":{},"time":{},"dimensions":3}})", mlibs::quote::json(domain), mlibs::quote::json(of), time), "space");
+        if (!parsed) {
+            say(parsed.error(), "error");
             return out;
         }
         // The world as the viewport's scene: each placement an object, its shape a unit mesh of its size.
@@ -218,7 +213,7 @@ omui::Element viewport(Studio& studio, const Area& area) {
         });
         out.push_back(omui::box({.id = std::format("viewport.{}.frame", id_of(area_id)), .min_height = 160, .grow = 1}, {std::move(view)}));
         return out;
-    })});
+    });
 }
 
 }  // namespace mstudio::editors

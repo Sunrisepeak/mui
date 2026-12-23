@@ -166,10 +166,8 @@ void ProjectHistory::operate(std::string_view operation, const meng::agent::Requ
     if (named == history_operations.end()) return answer.fail(openas::error_code::not_found, std::format("`{}` is no operation of `project`", operation));
     const auto done = impl.operations->run(named->second, request.document->root(), openas::format(request.actor));
     if (!done) {
-        const std::string_view code = impl.operations->refused_as.empty() ? std::string_view(openas::error_code::failed) : impl.operations->refused_as;
-        return answer.fail(code, done.error(), openas::exit_code::failed,
-                           impl.operations->refused_next.empty() ? std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"project.history"})"))
-                                                                 : impl.operations->refused_next);
+        impl.operations->refuse(answer, done.error(), R"({"op":"project.history"})");
+        return;
     }
     if (named->second != "history" && named->second != "diff") ++impl.revision;
     if (!impl.operations->undo.empty()) {

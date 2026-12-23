@@ -684,19 +684,7 @@ void Project::operate(std::string_view op, const meng::agent::Request& request, 
     tools_caught() = true;
     const int code = operation(op, meng::agent::Arguments(request, op == "omui.check" || op == "omui.fmt" ? "files" : ""), out, err);
     tools_caught() = false;
-    // Each record it wrote is a data record of the answer; anything else, its text.
-    std::istringstream lines(out.str());
-    std::string text;
-    for (std::string line; std::getline(lines, line);) {
-        if (line.starts_with('{')) answer.data(line);
-        else if (!line.empty()) text += line + "\n";
-    }
-    if (!text.empty()) answer.data(Value{}.set("text", text).json());
-    if (code != 0) {
-        std::string said = err.str();
-        while (!said.empty() && said.back() == '\n') said.pop_back();
-        answer.fail(code == 2 ? openas::error_code::invalid_argument : std::string_view("failed"), said.empty() ? std::format("{} ended with {}", op, code) : said);
-    }
+    answer_written(answer, op, code, out.str(), err.str(), openas::exit_code::failed);
 }
 
 meng::agent::control::Guide Project::guide() const noexcept {

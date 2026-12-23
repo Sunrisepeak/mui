@@ -15,8 +15,6 @@ namespace fs = std::filesystem;
 
 constexpr std::size_t least_words = 100;
 constexpr std::string_view repeat_marker = "REPEAT-OK:";
-// What is there now: said and not counted until the convergence has removed it (closing design §19).
-constexpr std::string_view known_until = "the convergence of closing design §19";
 constexpr std::array<std::string_view, 5> suffixes{".cpp", ".cppm", ".ixx", ".slang", ".js"};
 constexpr std::array<std::string_view, 6> no_implementation{"tests", "cts", "bench", "testing", "generated", "examples"};
 
@@ -282,8 +280,7 @@ std::vector<Problem> check_repeated(const fs::path& root, const Repeats& repeats
         problems.push_back({"repeated", std::format("{}:{}-{}", first.path, from, to),
                             std::format("{} words alike {}:{}-{}: one implementation, its owner's, and the other calls it (D-431); "
                                         "a deliberate one says `{} reason` on a line of the run{}{}",
-                                        run.words, second.path, there_from, there_to, repeat_marker, owner.empty() ? "" : "; ", owner),
-                            std::string(known_until)});
+                                        run.words, second.path, there_from, there_to, repeat_marker, owner.empty() ? "" : "; ", owner)});
     }
     return problems;
 }

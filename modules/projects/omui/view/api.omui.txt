@@ -946,6 +946,7 @@ namespace omui {
   };
   std::expected<void, mlibs::compose::Error> install_morphs();
   [[nodiscard]] bool morphs_installed() noexcept;
+  void install_drawing();
   struct MotionState {
     NodeId node;
     std::string path;

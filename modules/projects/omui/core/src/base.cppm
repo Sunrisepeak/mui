@@ -57,4 +57,7 @@ using hanim::seconds;
 [[nodiscard]] constexpr spec::Point to_spec(Point p) noexcept { return {p.x, p.y}; }
 [[nodiscard]] constexpr Point from_spec(spec::Point p) noexcept { return {p.x, p.y}; }
 
+// An answer's first error: its code and its text (`failed` with none, where it holds none).
+[[nodiscard]] std::pair<std::string, std::string> first_error(const Envelope& answer);
+
 }  // namespace omui

@@ -15,21 +15,6 @@ namespace {
 
 constexpr Log i18n_log{"i18n"};
 
-mlibs::i18n::Arg to_arg(const Value& v) {
-    switch (v.type()) {
-        case Value::Type::boolean: return v.as_bool();
-        case Value::Type::integer: return v.as_int();
-        case Value::Type::real: return v.as_double();
-        case Value::Type::text: return std::string(v.as_string());
-        case Value::Type::list: {
-            std::vector<std::string> items;
-            for (const Value& x : *v.list()) items.emplace_back(x.type() == Value::Type::text ? std::string(x.as_string()) : x.json());
-            return items;
-        }
-        default: return std::monostate{};
-    }
-}
-
 }  // namespace
 
 struct Languages::Impl {
@@ -153,7 +138,7 @@ std::string translate(std::string_view key, const Value& args) {
     l.track();
     mlibs::i18n::Args a;
     if (const auto* m = args.map())
-        for (const auto& [k, v] : *m) a.set(k, to_arg(v));
+        for (const auto& [k, v] : *m) a.set(k, mlibs::i18n::arg_of(v));
     return l.translate(key, a).text;
 }
 
@@ -165,7 +150,7 @@ Source tr(std::string key, std::vector<TrArg> args) {
                       mlibs::i18n::Args a;
                       for (const TrArg& x : args) {
                           if (const auto* c = std::get_if<mlibs::i18n::Arg>(&x.value)) a.set(x.name, *c);
-                          else a.set(x.name, to_arg(std::get<Source>(x.value).current()));
+                          else a.set(x.name, mlibs::i18n::arg_of(std::get<Source>(x.value).current()));
                       }
                       return Value(l.translate(key, a).text);
                   },

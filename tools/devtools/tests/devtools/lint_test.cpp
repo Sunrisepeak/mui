@@ -30,10 +30,9 @@ static UTest cases{"devtools.lint", [] {
         for (const auto& problem : problems)
             if (problem.counts()) listed += problem.text() + "\n";
         expect(listed.empty()) << listed;
-        // What is said and not counted names the change that removes it, and is a duplicate: the owner rule's or
-        // `repeated`'s.
+        // What is said and not counted names the change that removes it, and is a duplicate: the owner rule's.
         for (const auto& problem : problems)
-            if (!problem.counts()) expect((problem.rule == "owner" || problem.rule == "repeated") && !problem.until.empty()) << problem.text();
+            if (!problem.counts()) expect(problem.rule == "owner" && !problem.until.empty()) << problem.text();
         // Its parts' times, said when the whole took long (a run takes seconds where the tree is cached), with how many
         // files the tree holds outside its build trees and its largest ones (what the rules read).
         const double whole = std::ranges::fold_left(spent, 0.0, [](double sum, const lint::Spent& part) { return sum + part.time.count(); });

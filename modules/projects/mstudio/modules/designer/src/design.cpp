@@ -31,6 +31,7 @@ namespace {
 constexpr Log log{"designer"};
 
 using player::Language, player::Player, player::Twin;
+using player::collect, player::read_file;
 
 // A picture written as a PNG file.
 std::expected<void, std::string> write_picture(const std::filesystem::path& file, const mrender::raster::Surface& picture) {
@@ -76,14 +77,6 @@ hanim::timeline::Timeline shot_cut(Size window, int fps, std::int64_t frames, co
                           .kind = timeline::Kind::events,
                           .clips = {{.name = words, .source = "caption", .length = length, .fade = {.in = fade, .out = fade}}}});
     return cut;
-}
-
-void collect(void* user, const char* data, std::size_t size) { static_cast<std::string*>(user)->append(data, size); }
-
-std::optional<std::string> read_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
 class Design final : public player::Designer, private DesignSources {

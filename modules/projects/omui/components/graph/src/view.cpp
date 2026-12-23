@@ -286,10 +286,10 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
     // A hand on the editor: the view stays where it is now, whatever the graph becomes under it.
     if (const auto* press = std::get_if<PointerEvent>(&e); !held_ && ((press && press->kind == PointerKind::down) || std::holds_alternative<KeyEvent>(e)))
         write_camera(camera());
-    if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
+    if (const KeyEvent* key = parts::key_down(e)) {
         const bool shift = key->mods.has(Modifier::shift);
-        if (key->key == omui::Key::tab && !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt)) {
-            if (!step(shift ? -1 : 1).ok) return false;  // past the end: the page's order goes on
+        if (const auto by = parts::tab_step(*key)) {
+            if (!step(*by).ok) return false;  // past the end: the page's order goes on
             ctx.handled = true;
             return true;
         }

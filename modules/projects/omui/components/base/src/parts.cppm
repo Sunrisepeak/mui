@@ -172,6 +172,11 @@ void caption(PaintContext& ctx, const std::string& words, Point at, Color color)
 
 // A key held with none of Control, Alt and Meta: a surface's own key, not a command's.
 [[nodiscard]] bool plain(const KeyEvent& key) noexcept;
+// The key pressed down that `e` is; none where it is no key, or one let go.
+[[nodiscard]] const KeyEvent* key_down(const InputEvent& e) noexcept;
+// Tab on a surface steps through what it holds (Shift back), Control and Alt held being another's: the step, +1 or -1;
+// none for another key.
+[[nodiscard]] std::optional<int> tab_step(const KeyEvent& key) noexcept;
 // The way an arrow key moves something in a view's coordinates (y down), a step of one; none for another key.
 [[nodiscard]] std::optional<Point> arrow_direction(Key key) noexcept;
 

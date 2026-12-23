@@ -34,6 +34,21 @@ export namespace mlibs::ascii {
            std::ranges::all_of(text, [](char c) { return word(c) && !(c >= 'A' && c <= 'Z'); });
 }
 
+// A name written in snake case: "TextBox" and "text-box" are text_box.
+[[nodiscard]] constexpr std::string snake_case(std::string_view text) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c >= 'A' && c <= 'Z') {
+            if (i > 0 && text[i - 1] != '_' && text[i - 1] != '-') out += '_';
+            out += lower(c);
+        } else {
+            out += c == '-' ? '_' : c;
+        }
+    }
+    return out;
+}
+
 // Without the characters of `blank` at either end; the ones `space` tells when none are named.
 [[nodiscard]] constexpr std::string_view trimmed(std::string_view text, std::string_view blank = " \t\n\v\f\r") noexcept {
     const auto first = text.find_first_not_of(blank);

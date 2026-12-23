@@ -293,10 +293,8 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
     const std::string actor = openas::format(request.actor);
     auto done = impl.operations->run(named->second, request.document->root(), actor);
     if (!done) {
-        const std::string_view code = impl.operations->refused_as.empty() ? std::string_view(openas::error_code::failed) : impl.operations->refused_as;
-        return answer.fail(code, done.error(), openas::exit_code::failed,
-                           impl.operations->refused_next.empty() ? std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"plugin.history"})"))
-                                                                 : impl.operations->refused_next);
+        impl.operations->refuse(answer, done.error(), R"({"op":"plugin.history"})");
+        return;
     }
     // A switch, a revert or a merge puts other files in: who did it is the author of what runs now.
     if (!impl.operations->undo.empty()) {

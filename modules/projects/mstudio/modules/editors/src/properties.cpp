@@ -50,9 +50,7 @@ omui::Element properties(Studio& studio, const Area& area) {
              const std::string domain = studio.reads(area);
              const std::vector<std::string> selected = studio.chosen(domain);
              std::vector<omui::Element> out;
-             const auto say = [&](std::string what, std::string_view why) {
-                 out.push_back(omui::text({.id = std::format("properties.{}.{}", id_of(area_id), why), .text = std::move(what), .style = "caption", .color = "text_muted"}));
-             };
+             const auto say = [&](std::string what, std::string_view why) { out.push_back(told("properties", area_id, why, std::move(what))); };
              // What it shows: the node the area names, else the first the person holds selected.
              const std::string at = !of.empty() ? of : selected.empty() ? std::string() : selected.front();
              if (domain.empty()) {
@@ -64,10 +62,9 @@ omui::Element properties(Studio& studio, const Area& area) {
                  return out;
              }
              // What an agent asks: the node's properties, each with its type, its value and the request that writes it.
-             const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at)));
-             auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props");
-             if (!reply.done || !parsed) {
-                 say(reply.text.empty() ? words("properties.error") : reply.text, "error");
+             auto parsed = answered(studio, std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at)), "props");
+             if (!parsed) {
+                 say(parsed.error(), "error");
                  return out;
              }
              // The node by its own name, and where it is.

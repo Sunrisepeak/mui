@@ -68,7 +68,7 @@ UTest cases{"headless", [] {
     "what is in the window is found by the end of its path, pressed where it is seen, read and acted on; a row a list draws, too"_test = [] {
         Headless h(at(HeadlessLevel::pixels));
         auto veiled = signal(false);
-        auto volume = signal(0.2);
+        auto volume = signal(20.0);
         int saved = 0;
         const Value rows = parse_json(R"([{"key":"readme","label":"Read me"},{"key":"notes","label":"Notes"}])").value();
         h.mount("main", column({.id = "page", .padding = 4, .gap = 4},
@@ -77,14 +77,14 @@ UTest cases{"headless", [] {
                                        when([veiled] { return veiled.get(); }, [] { return box({.id = "veil", .width = 80, .height = 24, .background = "surface"}); })}),
                                 slider({.id = "volume", .value = volume}), tree_view({.id = "files", .rows = rows, .height = 60})}));
         h.settle();
-        expect(h.runtime().path(h.find("save")) == "main/page/over/save" && h.find("over/save") == h.find("save") && h.find("main/page/over/save") == h.find("save"));
+        expect(h.runtime().path(h.find("save")) == "main/over/save" && h.find("over/save") == h.find("save") && h.find("main/over/save") == h.find("save"));
         expect(!h.runtime().valid(h.find("ave")) && !h.runtime().valid(h.find("save/none"))) << "whole segments";
         expect(h.text("save") == "Save" && h.text("none").empty()) << h.text("save");
         expect(h.click("save") && saved == 1);
         veiled.set(true);
         h.settle();
         expect(!h.click("save") && saved == 1) << "what is laid over it takes the hand";
-        expect(h.act("volume", "set_value", Value{}.set("value", 0.5)).empty() && volume.peek() == 0.5) << h.act("volume", "set_value", Value{}.set("value", 0.5));
+        expect(h.act("volume", "set_value", Value{}.set("value", 50)).empty() && volume.peek() == 50) << volume.peek();
         expect(!h.act("volume", "none").empty() && !h.act("none", "activate").empty());
         // A row the tree draws itself: where it is, and pressed.
         const Rect row = h.bounds("files/notes");

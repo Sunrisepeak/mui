@@ -61,6 +61,11 @@ std::expected<void, mlibs::compose::Error> install_morphs();
 // Whether they are installed.
 [[nodiscard]] bool morphs_installed() noexcept;
 
+// What a host that draws pixels brings for its renderers, where the program installed none: mrender's pixel effects (a
+// node's `pixel_effect`, a closing window's dissolve), the morphs (a change moving), mlibs.image's picture reader (the
+// view's `image`). What cannot be installed is said.
+void install_drawing();
+
 // A node's drawing moving between two (Runtime::motions).
 struct MotionState {
     NodeId      node;

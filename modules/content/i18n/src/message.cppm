@@ -28,6 +28,24 @@ export namespace mlibs::i18n {
 
 using Arg = std::variant<std::monostate, bool, std::int64_t, double, std::string, CivilTime, std::vector<std::string>>;
 
+// A message's argument read from a tree of values (openmui's Value, a JSON value): a truth, a whole number, a number, a
+// text, a list as texts (an item that is no text written as JSON); none of another.
+template <class Tree>
+[[nodiscard]] Arg arg_of(const Tree& value) {
+    switch (value.type()) {
+        case Tree::Type::boolean: return value.as_bool();
+        case Tree::Type::integer: return value.as_int();
+        case Tree::Type::real: return value.as_double();
+        case Tree::Type::text: return std::string(value.as_string());
+        case Tree::Type::list: {
+            std::vector<std::string> items;
+            for (const Tree& item : *value.list()) items.emplace_back(item.type() == Tree::Type::text ? std::string(item.as_string()) : item.json());
+            return items;
+        }
+        default: return std::monostate{};
+    }
+}
+
 // A message's arguments by name.
 class Args {
 public:

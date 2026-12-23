@@ -7,6 +7,7 @@ import mlibs.json.reader;
 import mlibs.names;
 import mlibs.xdef;
 import mcpplibs.os;
+import :reading;
 
 namespace mstudio {
 
@@ -24,15 +25,10 @@ bool word(std::string_view id) {
     return !id.empty() && std::ranges::all_of(id, [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '-' || letter == '_' || letter == '.'; });
 }
 
-struct Reading : mlibs::json::Reader {
-    using mlibs::json::Reader::Reader;
+struct Reading : TextReader {
+    using TextReader::TextReader;
     std::set<std::string> ids;
 
-    std::string optional(const mlibs::json::Node& at, std::string_view what) { return text(at, what).value_or(""); }
-    std::string required(const mlibs::json::Node& at, std::string_view what) {
-        if (!at) say(at, std::format("{} is missing", what));
-        return optional(at, what);
-    }
     // An area's or a card's id: a word, once in the whole layout.
     std::string id(const mlibs::json::Node& at, std::string_view what) {
         std::string out = required(at, what);
@@ -206,14 +202,10 @@ Area* find_area(Layout& layout, std::string_view id) {
 }
 
 std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string_view snapshot, std::string_view file) {
-    auto document = mlibs::json::Document::parse(snapshot, std::string(file));
-    if (!document) return std::unexpected(std::vector<mlibs::json::Problem>{document.error()});
+    auto document = snapshot_of(snapshot, file, "workbench", "export default defineWorkbench({ … }) from \"mstudio/define\"");
+    if (!document) return std::unexpected(std::move(document.error()));
     Reading reader(*document);
     const auto root = document->root();
-    if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "workbench", 1)) {
-        reader.say(root, *wrong, "export default defineWorkbench({ … }) from \"mstudio/define\"");
-        return std::unexpected(std::move(reader.problems));
-    }
     const auto layout = root["workbench"];
     if (!layout) reader.say(layout, "a layout is an object");
     reader.object(layout, layout_fields, "a layout");

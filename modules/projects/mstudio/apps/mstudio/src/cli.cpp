@@ -145,19 +145,7 @@ void Studio::operate(std::string_view op, const meng::agent::Request& request, m
     }
     std::ostringstream out, err;
     const int code = operation(op, meng::agent::Arguments(request), request.actor, program, out, err, played_);
-    // Each record it wrote is a data record of the answer; anything else, its text.
-    std::istringstream lines(out.str());
-    std::string text;
-    for (std::string line; std::getline(lines, line);) {
-        if (line.starts_with('{')) answer.data(line);
-        else if (!line.empty()) text += line + "\n";
-    }
-    if (!text.empty()) answer.data(Value{}.set("text", text).json());
-    if (code != 0) {
-        std::string said = err.str();
-        while (!said.empty() && said.back() == '\n') said.pop_back();
-        answer.fail(code == 2 ? std::string_view("invalid-argument") : std::string_view("failed"), said.empty() ? std::format("{} ended with {}", op, code) : said, code);
-    }
+    omui::cli::answer_written(answer, op, code, out.str(), err.str(), code);
 }
 
 int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err) {
@@ -165,11 +153,7 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
     // A running application's operations: omui's agent command with the designer's catalog carried.
     const auto running = [](std::span<const std::string_view> rest, std::ostream& out, std::ostream& err) {
         std::vector<std::string> words(rest.begin(), rest.end());
-        std::optional<std::string> dir;
-        if (const auto at = std::ranges::find(words, std::string("--dir")); at != words.end() && at + 1 != words.end()) {
-            dir = *(at + 1);
-            words.erase(at, at + 2);
-        }
+        const std::optional<std::string> dir = omui::cli::take_option(words, "--dir");
         return omui::cli::agent(std::move(words), dir, out, err, carried);
     };
     Studio studio;

@@ -502,10 +502,8 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
         while (retention_before.ends_with('\n')) retention_before.pop_back();
         auto done = impl.operations->run(named->second, request.document->root(), openas::format(request.actor));
         if (!done) {
-            const std::string_view code = impl.operations->refused_as.empty() ? std::string_view(openas::error_code::failed) : impl.operations->refused_as;
-            return answer.fail(code, done.error(), openas::exit_code::failed,
-                               impl.operations->refused_next.empty() ? std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"asset.history"})"))
-                                                                     : impl.operations->refused_next);
+            impl.operations->refuse(answer, done.error(), R"({"op":"asset.history"})");
+            return;
         }
         // A switch, a revert or a merge puts other descriptions in: each asset that differs is a change.
         if (!impl.operations->undo.empty()) {

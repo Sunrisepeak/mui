@@ -51,14 +51,14 @@ void Tree::touch(const std::string& id, Entry& entry) {
     touched_.push_back(id);
 }
 
-namespace {
-
 // The same box, but for what adding a scrolled offset back leaves in the last bits.
 bool same_place(const std::optional<spec::Rect>& a, const std::optional<spec::Rect>& b) {
     if (!a || !b) return !a && !b;
     constexpr float within = 1.0f / 64;
     return std::abs(a->x - b->x) < within && std::abs(a->y - b->y) < within && std::abs(a->width - b->width) < within && std::abs(a->height - b->height) < within;
 }
+
+namespace {
 
 // Whether two reads of a node are one to a reader of places in views: but for where in the window it is, and how far a
 // view that scrolls (its x and y; not how far it goes) is scrolled.
@@ -644,15 +644,6 @@ Invocation step_call(const Invocation& call, const Step& step) {
 
 // What a step is called in an answer.
 std::string step_label(const Step& step) { return std::format("{} on '{}'", step.action, step.id); }
-
-// An answer's first error: its code and its text.
-std::pair<std::string, std::string> first_error(const Envelope& e) {
-    for (const spec::Record& r : e.records())
-        if (r.kind == spec::RecordKind::error)
-            return {std::string(r.body.get("code") ? r.body.get("code")->as_string() : spec::error_code::failed),
-                    std::string(r.body.get("text") ? r.body.get("text")->as_string() : std::string_view{})};
-    return {std::string(spec::error_code::failed), {}};
-}
 
 // What a failed step's error offers (the answer it asks for, a hint, the actions there are), kept with the whole's.
 void keep_options(const Envelope& failed, Value& extra) {

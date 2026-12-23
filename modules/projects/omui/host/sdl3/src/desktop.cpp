@@ -982,15 +982,7 @@ DesktopWindow* Desktop::Impl::make_window(DesktopOptions given, std::string name
 Desktop::Desktop(DesktopOptions options) : impl_(std::make_unique<Impl>()) {
     Impl& h = *impl_;
     h.options = options;
-    // The host brings what its renderers draw, where the program installed none (as the headless host does):
-    // mrender's pixel effects (a node's `pixel_effect`, a framework-drawn window's closing dissolve), hanim's morphs
-    // (a change moving), mlibs.image's picture reader (the view's `image`).
-    if (!mrender::installed_effects())
-        if (auto installed = mrender::install_effects(); !installed) warn("the pixel effects: {}", installed.error().message);
-    if (!morphs_installed())
-        if (auto installed = install_morphs(); !installed) warn("the morphs: {}", installed.error().message);
-    if (!mlibs::image::decoder())
-        if (auto installed = mlibs::image::install(); !installed) warn("the picture reader: {}", installed.error().message);
+    install_drawing();  // what its renderers draw, where the program installed none (as the headless host does)
     // The system's appearance read from now, beside everything that follows (the window opening takes it).
     if (h.options.follow_system) h.system_preferences = SystemPreferences::start([] { platform::wake(); });
     // The interface answers as the platform it runs on does (D6): Command for shortcuts, a scroll's

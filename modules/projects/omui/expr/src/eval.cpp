@@ -19,29 +19,13 @@ using mlibs::expr::max_depth;
 
 namespace {
 
-// A message's argument as openmui.i18n takes it.
-mlibs::i18n::Arg message_arg(const Value& v) {
-    switch (v.type()) {
-        case Value::Type::boolean: return v.as_bool();
-        case Value::Type::integer: return v.as_int();
-        case Value::Type::real: return v.as_double();
-        case Value::Type::text: return std::string(v.as_string());
-        case Value::Type::list: {
-            std::vector<std::string> items;
-            for (const Value& x : *v.list()) items.emplace_back(x.type() == Value::Type::text ? std::string(x.as_string()) : x.json());
-            return items;
-        }
-        default: return std::monostate{};
-    }
-}
-
 // No catalog: the key is the message, written with no locale's data.
 std::string untranslated(std::string_view key, const Value& args) {
     auto m = mlibs::i18n::Message::parse(key);
     if (!m) return std::string(key);
     mlibs::i18n::Args a;
     if (const auto* map = args.map())
-        for (const auto& [k, v] : *map) a.set(k, message_arg(v));
+        for (const auto& [k, v] : *map) a.set(k, mlibs::i18n::arg_of(v));
     static const mlibs::i18n::Formatter plain(std::make_shared<const mlibs::i18n::LocaleData>());
     return m->format(plain, a);
 }

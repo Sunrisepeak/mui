@@ -73,13 +73,9 @@ std::optional<std::string> ease_of(const omui::Value& curves, std::string_view i
 
 omui::Element curves(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
-    return omui::column({.id = "curves." + id_of(area_id), .padding = omui::Edges(8), .gap = 6, .grow = 1}, {omui::dynamic([&studio, area, area_id, of] {
-        const std::string domain = studio.reads(area);
-        const std::vector<std::string> selected = studio.chosen(domain);
+    return read_column(studio, area, "curves", [&studio, area_id, of](const std::string& domain, const std::vector<std::string>& selected) {
         std::vector<omui::Element> out;
-        const auto say = [&](std::string what, std::string_view why) {
-            out.push_back(omui::text({.id = std::format("curves.{}.{}", id_of(area_id), why), .text = std::move(what), .style = "caption", .color = "text_muted"}));
-        };
+        const auto say = [&](std::string what, std::string_view why) { out.push_back(told("curves", area_id, why, std::move(what))); };
         // What it shows: the node the area names, else the first the person holds selected.
         const std::string at = !of.empty() ? of : selected.empty() ? std::string() : selected.front();
         if (domain.empty()) {
@@ -90,10 +86,9 @@ omui::Element curves(Studio& studio, const Area& area) {
             say(words("curves.empty"), "empty");
             return out;
         }
-        const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at)));
-        auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props");
-        if (!reply.done || !parsed) {
-            say(reply.text.empty() ? words("properties.error") : reply.text, "error");
+        auto parsed = answered(studio, std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at)), "props");
+        if (!parsed) {
+            say(parsed.error(), "error");
             return out;
         }
         // Each easing a curve of two keys over the unit square: what the editor draws and its handles move.
@@ -147,7 +142,7 @@ omui::Element curves(Studio& studio, const Area& area) {
                  },
              .grow = 1}));
         return out;
-    })});
+    });
 }
 
 }  // namespace mstudio::editors

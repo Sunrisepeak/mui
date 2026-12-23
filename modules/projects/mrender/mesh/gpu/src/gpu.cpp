@@ -1487,8 +1487,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     }
     const auto shown = [&](float linear) {
         if (light_) return linear;
-        const float held = std::clamp(linear, 0.0f, 1.0f);
-        return held <= 0.0031308f ? held * 12.92f : 1.055f * static_cast<float>(math::det::pow(static_cast<double>(held), 1.0 / 2.4)) - 0.055f;
+        return static_cast<float>(math::color::display_of_linear(std::clamp(linear, 0.0f, 1.0f)));
     };
     // Surfaces that let light through are drawn after what is whole, reading its light at every size (the
     // reference's second stage) — where the target holds the light itself; else as what lets nothing through.

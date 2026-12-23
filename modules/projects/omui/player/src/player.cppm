@@ -22,6 +22,11 @@ import mrender.raster;
 
 export namespace omui::player {
 
+// A file's bytes; none where it cannot be read.
+[[nodiscard]] std::optional<std::string> read_file(const std::filesystem::path& file);
+// What the C ABI writes through, appended to the string `user` names.
+void collect(void* user, const char* data, std::size_t size);
+
 struct Script {
     std::string           lang;   // a registered Language's name: ts, js …
     std::filesystem::path entry;

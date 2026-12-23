@@ -15,15 +15,6 @@ namespace omui {
 
 namespace {
 
-// The code and message of an envelope's first error.
-std::pair<std::string, std::string> first_error(const Envelope& e) {
-    for (const spec::Record& r : e.records())
-        if (r.kind == spec::RecordKind::error)
-            return {std::string(r.body.get("code") ? r.body.get("code")->as_string() : spec::error_code::failed),
-                    std::string(r.body.get("text") ? r.body.get("text")->as_string() : std::string_view{})};
-    return {std::string(spec::error_code::failed), {}};
-}
-
 Envelope refused(std::string message, Value extra = {}) {
     Envelope e;
     e.error(spec::error_code::refused, std::move(message), std::move(extra)).result(spec::exit_code::failure);

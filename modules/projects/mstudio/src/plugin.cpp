@@ -8,6 +8,7 @@ import mlibs.names;
 import mlibs.xdef;
 import openas;
 import mcpplibs.os;
+import :reading;
 
 namespace mstudio {
 
@@ -25,16 +26,7 @@ bool dotted_name(std::string_view name) {
     return std::ranges::all_of(name, [](char letter) { return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '-' || letter == '.' || letter == '_'; });
 }
 
-struct Reading : mlibs::json::Reader {
-    using mlibs::json::Reader::Reader;
-
-    // A text the manifest may leave out, and one it must say.
-    std::string optional(const mlibs::json::Node& at, std::string_view what) { return text(at, what).value_or(""); }
-    std::string required(const mlibs::json::Node& at, std::string_view what) {
-        if (!at) say(at, std::format("{} is missing", what));
-        return optional(at, what);
-    }
-};
+using Reading = TextReader;
 
 // "50ms", "2s"; "8MB", "512KB", "1GB": a budget's amounts.
 std::optional<std::chrono::milliseconds> parse_time(std::string_view text) {
@@ -130,14 +122,10 @@ bool Requirement::admits(const Version& version) const {
 }
 
 std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::string_view snapshot, std::string_view file) {
-    auto document = mlibs::json::Document::parse(snapshot, std::string(file));
-    if (!document) return std::unexpected(std::vector<mlibs::json::Problem>{document.error()});
+    auto document = snapshot_of(snapshot, file, "plugin", "export default definePlugin({ … }) from \"mstudio/define\"");
+    if (!document) return std::unexpected(std::move(document.error()));
     Reading reader(*document);
     const auto root = document->root();
-    if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "plugin", 1)) {
-        reader.say(root, *wrong, "export default definePlugin({ … }) from \"mstudio/define\"");
-        return std::unexpected(std::move(reader.problems));
-    }
     const auto plugin = root["plugin"];
     if (!plugin.is_object()) {
         reader.say(root, "a plugin's manifest is an object", "definePlugin({ name: \"…\", version: \"0.1.0\", role: \"view\", tier: \"script\" })");

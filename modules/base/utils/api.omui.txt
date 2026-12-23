@@ -26,6 +26,7 @@ namespace mlibs::ascii {
   [[nodiscard]] constexpr bool word(char c) noexcept;
   [[nodiscard]] constexpr bool identifier(std::string_view text) noexcept;
   [[nodiscard]] constexpr bool snake_name(std::string_view text) noexcept;
+  [[nodiscard]] constexpr std::string snake_case(std::string_view text);
   [[nodiscard]] constexpr std::string_view trimmed(std::string_view text, std::string_view blank = " \t\n\v\f\r") noexcept;
   [[nodiscard]] constexpr int hex_value(char c) noexcept;
 }

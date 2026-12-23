@@ -1183,6 +1183,8 @@ namespace omui::parts {
   };
   void caption(PaintContext& ctx, const std::string& words, Point at, Color color);
   [[nodiscard]] bool plain(const KeyEvent& key) noexcept;
+  [[nodiscard]] const KeyEvent* key_down(const InputEvent& e) noexcept;
+  [[nodiscard]] std::optional<int> tab_step(const KeyEvent& key) noexcept;
   [[nodiscard]] std::optional<Point> arrow_direction(Key key) noexcept;
   inline constexpr float command_row = 34, command_rows = 8, said_row = 22;
   void palette_style(mlibs::layout::Style& s, bool open, float width, std::size_t commands, bool said);

@@ -142,10 +142,10 @@ omui.host.android = { path = "../host/android" }
 omui.host.web = { path = "../host/web" }
 
 [target.'cfg(all(not(os = "emscripten"), not(env = "android")))'.build]
-sources = ["src/host/desktop/*.cppm", "src/host/desktop/*.cpp"]
+sources = ["src/host/desktop/*.cppm", "src/host/desktop/*.cpp", "src/host/documentless/*.cpp"]
 
 [target.'cfg(env = "android")'.build]
-sources = ["src/host/android/*.cppm", "src/host/android/*.cpp"]
+sources = ["src/host/android/*.cppm", "src/host/android/*.cpp", "src/host/documentless/*.cpp"]
 
 [target.'cfg(os = "emscripten")'.build]
 sources = ["src/host/web/*.cppm", "src/host/web/*.cpp"]

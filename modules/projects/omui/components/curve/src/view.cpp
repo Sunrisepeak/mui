@@ -331,10 +331,10 @@ void CurveEditor::paint(PaintContext& ctx) const {
 
 bool CurveEditor::on_event(EventContext& ctx, const InputEvent& e) {
     const Size size = drawn_;
-    if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
+    if (const KeyEvent* key = parts::key_down(e)) {
         const bool shift = key->mods.has(Modifier::shift);
-        if (key->key == omui::Key::tab && !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt)) {
-            if (!step(shift ? -1 : 1).ok) return false;  // past the end: the page's order goes on
+        if (const auto by = parts::tab_step(*key)) {
+            if (!step(*by).ok) return false;  // past the end: the page's order goes on
             ctx.handled = true;
             return true;
         }

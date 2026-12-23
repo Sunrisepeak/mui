@@ -168,6 +168,7 @@ namespace mlibs::i18n {
 == mlibs.i18n.api:message
 namespace mlibs::i18n {
   using Arg = std::variant<std::monostate, bool, std::int64_t, double, std::string, CivilTime, std::vector<std::string>>;
+  template <class Tree> [[nodiscard]] Arg arg_of(const Tree& value);
   class Args {
     Args() = default;
     Args(std::initializer_list<std::pair<std::string_view, Arg>> values);

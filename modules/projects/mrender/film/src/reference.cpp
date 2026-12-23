@@ -21,10 +21,7 @@ void over_rows(int from, int until, const Work& work) {
 const std::array<float, 256>& light_of_bytes() {
     static const std::array<float, 256> table = [] {
         std::array<float, 256> made{};
-        for (std::size_t byte = 0; byte < made.size(); ++byte) {
-            const double shown = static_cast<double>(byte) / 255;
-            made[byte] = static_cast<float>(shown <= 0.04045 ? shown / 12.92 : math::det::pow((shown + 0.055) / 1.055, 2.4));
-        }
+        for (std::size_t byte = 0; byte < made.size(); ++byte) made[byte] = math::color::linear_of_byte(static_cast<std::uint8_t>(byte));
         return made;
     }();
     return table;

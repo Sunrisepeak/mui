@@ -307,6 +307,16 @@ void raised(PaintContext& ctx, std::string_view corner, float fallback, float sh
 
 bool plain(const KeyEvent& key) noexcept { return !key.mods.has(Modifier::ctrl) && !key.mods.has(Modifier::alt) && !key.mods.has(Modifier::meta); }
 
+const KeyEvent* key_down(const InputEvent& e) noexcept {
+    const auto* key = std::get_if<KeyEvent>(&e);
+    return key && key->kind == KeyKind::down ? key : nullptr;
+}
+
+std::optional<int> tab_step(const KeyEvent& key) noexcept {
+    if (key.key != Key::tab || key.mods.has(Modifier::ctrl) || key.mods.has(Modifier::alt)) return std::nullopt;
+    return key.mods.has(Modifier::shift) ? -1 : 1;
+}
+
 std::optional<Point> arrow_direction(Key key) noexcept {
     switch (key) {
         case Key::left: return Point{-1, 0};

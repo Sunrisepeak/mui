@@ -3,6 +3,7 @@
 import std;
 import mcpplibs.mtest;
 import meng.cli;
+import meng.video.tool;
 import hanim.studio;
 import mrender.raster;
 import mlibs.image;
@@ -123,6 +124,73 @@ static UTest cases{"meng", [] {
         const Ran ran = run({"video", "render", (dir / "card.ts").generic_string(), "--out", (dir / "card.y4m").generic_string()});
         std::filesystem::current_path(here);
         expect(eq(ran.code, 0) && ran.out.contains(R"("frames":5)")) << ran.out << ran.err;
+        std::error_code ignored;
+        std::filesystem::remove_all(dir, ignored);
+    };
+
+    "a source a program registers is cut between two animations: each shot the pixels it has alone, a dissolve between them"_test = [] {
+        const auto dir = temp_dir();
+        const auto moving = [](std::string_view fill) {
+            return std::format(R"({{"version": 1, "size": [96, 64], "background": "#102030", "objects": [{{"id": "ball", "shape": {{"circle": 12}}, "fill": "{}", "at": [16, 32]}}],
+                "program": {{"do": "move_to", "object": "ball", "to": [80, 32], "duration": 0.5, "ease": "linear"}}}})", fill);
+        };
+        std::ofstream(dir / "a.animation.xdef.json", std::ios::binary) << moving("#ff8800");
+        std::ofstream(dir / "b.animation.xdef.json", std::ios::binary) << moving("#22ddee");
+        // The program's own source: one colour, a step lighter each frame.
+        struct Rising final : meng::video::FrameSource {
+            std::vector<std::uint8_t> pixels;
+            int width = 0, height = 0;
+            std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
+                pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4, static_cast<std::uint8_t>(60 + 20 * index));
+                for (std::size_t at = 3; at < pixels.size(); at += 4) pixels[at] = 255;
+                return mlibs::image::View{pixels.data(), width, height, width * 4, mlibs::image::Alpha::premultiplied};
+            }
+        };
+        meng::video::tool::Sources sources = meng::cli::video_sources();
+        sources.kinds.emplace("rising", meng::video::tool::Source{
+            .frames = [](const meng::video::Description& shot, const std::filesystem::path&, std::int64_t)
+                -> std::expected<std::unique_ptr<meng::video::FrameSource>, meng::video::tool::Source::Refused> {
+                auto made = std::make_unique<Rising>();
+                made->width = shot.width, made->height = shot.height;
+                return made;
+            }});
+        meng::video::tool::Video video(std::move(sources));
+        meng::agent::SubjectSession session({&video});
+        const auto render = [&](std::string_view name, std::string_view from, std::string_view seconds) {
+            const auto film = dir / std::format("{}.video.xdef.json", name);
+            std::ofstream(film, std::ios::binary) << std::format(R"({{"$format": "video@1", "video": {{"width": 96, "height": 64, "fps": 10, {}"from": {}}}}})", seconds, from);
+            std::string said;
+            session.request(std::format(R"({{"op":"video.render","file":"{}","out":"{}"}})", film.generic_string(), (dir / std::format("{}-{{:02}}.png", name)).generic_string()),
+                            [&](std::string_view record) { said += record, said += '\n'; });
+            expect(said.contains(R"("exitCode":0)")) << name << ": " << said;
+        };
+        render("cut", R"({"cut": [{"animation": "a.animation.xdef.json", "seconds": 0.5}, {"rising": "up", "seconds": 0.5, "dissolve": 0.2}, {"animation": "b.animation.xdef.json", "seconds": 0.5, "dissolve": 0.2}]})", "");
+        render("a", R"({"animation": "a.animation.xdef.json"})", "");
+        render("up", R"({"rising": "up"})", R"("seconds": 0.5, )");
+        render("b", R"({"animation": "b.animation.xdef.json"})", "");
+        const auto picture = [&](std::string_view name, int frame) {
+            const auto loaded = mlibs::image::load(dir / std::format("{}-{:02}.png", name, frame));
+            expect(fatal(loaded.has_value())) << name << frame;
+            std::vector<std::uint8_t> bytes;
+            for (int row = 0; row < loaded->height; ++row) bytes.insert(bytes.end(), loaded->row(row).begin(), loaded->row(row).begin() + static_cast<std::ptrdiff_t>(loaded->width) * 4);
+            return bytes;
+        };
+        // 0.5 + 0.3 + 0.3 s: 11 frames; the second shot from frame 3, alone from 5; the third from 6, alone from 8.
+        expect(!std::filesystem::exists(dir / "cut-11.png"));
+        for (int frame = 0; frame < 3; ++frame) expect(picture("cut", frame) == picture("a", frame)) << "a alone: " << frame;
+        expect(picture("cut", 5) == picture("up", 2)) << "the program's own alone";
+        for (int frame = 8; frame < 11; ++frame) expect(picture("cut", frame) == picture("b", frame - 6)) << "b alone: " << frame;
+        // Through a dissolve, neither: each pixel between the two.
+        const auto between = [&](int frame, std::string_view from, int of_from, std::string_view to, int of_to) {
+            const auto mixed = picture("cut", frame), before = picture(from, of_from), after = picture(to, of_to);
+            bool within = true;
+            for (std::size_t at = 0; at < mixed.size(); ++at) within = within && mixed[at] >= std::min(before[at], after[at]) && mixed[at] <= std::max(before[at], after[at]);
+            expect(within && mixed != before && mixed != after) << "frame " << frame;
+        };
+        between(3, "a", 3, "up", 0);
+        between(4, "a", 4, "up", 1);
+        between(6, "up", 3, "b", 0);
+        between(7, "up", 4, "b", 1);
         std::error_code ignored;
         std::filesystem::remove_all(dir, ignored);
     };

@@ -203,10 +203,10 @@ sampling does not measure live frame pacing or replace human motion review.
 
 ## Films drawn by a cut
 
-The `film` feature (module `omui.film`) draws a cut of [hanim.timeline](../../hanim) on a window without a screen: `CutFrames` brings the window — a headless host, or a player's twin — to each moment of the cut in turn and hands out what the cut's camera has of it, a picture a frame, asked for in order (a video's encoder pulls them); `film_caption` is the one caption over them. A design's film, a film of a replay and a film of recorded work are drawn by it, so they have one camera and one caption rule. It names no host, so a library draws a film with it and a program brings the window.
+The `film` feature (module `omui.film`) draws a cut of [hanim.timeline](../../hanim) on a window without a screen: `CutFrames` brings the window — a headless host, or a player's twin — to each moment of the cut in turn and hands out what the cut's camera has of it, a picture a frame at the film's rate (24, 30, 30000/1001 a second), asked for onwards (a video's encoder pulls them; a later frame is stepped to and only it drawn); `film_caption` is the one caption over them. A design's film, a film of a replay and a film of recorded work are drawn by it, so they have one camera and one caption rule. It names no host, so a library draws a film with it and a program brings the window.
 
 ```cpp
-omui::CutFrames frames(window, cut, 30, "caption", [&](const hanim::timeline::Moment& moment, double) -> std::expected<void, std::string> {
+omui::CutFrames frames(window, cut, {30, 1}, "caption", [&](const hanim::timeline::Moment& moment, double) -> std::expected<void, std::string> {
     window.mount("caption", omui::film_caption(window.runtime().size(), std::string(moment.words), moment.words_level));
     window.step();
     return {};

@@ -22,9 +22,10 @@
 //     });
 //
 // The film holds what those modules made. Where it names files, they are found from its project's directory (from its
-// own, written as JSON); a module among them is evaluated by the caller's DataReader. A view's frames and an animation's
-// are a composition's to render (`meng video`); this package draws the card and reads PNGs. A film of an animation is as
-// long as it when it says no length.
+// own, written as JSON); a module among them is evaluated by the caller's DataReader. This package draws the card and reads
+// PNGs; every other source is a kind by its name, its frames a composition's (`meng video`: views and animations), and a
+// film of one is as long as it where the film says no length. A shot or `from` may carry `with`, an object its source
+// alone reads.
 export module meng.video:description;
 
 import std;
@@ -36,7 +37,7 @@ import :encode;
 
 export namespace meng::video {
 
-// Where an animation, a piece or a bank is said to come from: a file's name, relative to the description — or the content
+// Where a source's content, a piece or a bank is said to come from: a file's name, relative to the description — or the content
 // itself, its JSON, as a film made in code holds what other modules made (D-421). Content begins with `{`.
 [[nodiscard]] constexpr bool is_content(std::string_view source) noexcept { return source.starts_with('{'); }
 // The content as its snapshot (`{"$format":"animation@1","animation":{…}}`), what its reader takes.
@@ -61,10 +62,13 @@ struct Intensity {
     bool operator==(const Intensity&) const = default;
 };
 
-// One shot of a film cut from several: an animation document's frames from `start`, `seconds` long (0: to its end), come to
-// from the shot before through `dissolve` seconds in which both are seen (0: a cut).
+// One shot of a film cut from several: what a source draws — a kind by its name: an animation document, a view, what a
+// program adds (`work`) — from `start`, `seconds` long (0: to its end), come to from the shot before through `dissolve`
+// seconds in which both are seen (0: a cut). `with` is the source's own: kept as written and read by it alone.
 struct Shot {
-    std::string animation;  // a file, or content
+    std::string kind;
+    std::string source;  // a file, or content
+    std::string with;    // a JSON object (empty: none)
     double      start = 0, seconds = 0, dissolve = 0;
     bool operator==(const Shot&) const = default;
 };
@@ -76,7 +80,8 @@ struct Laid {
     bool operator==(const Laid&) const = default;
 };
 
-enum class FramesFrom : std::uint8_t { card, png, view, animation, cut };
+// The sync card, PNG files by pattern, one source of a kind, or a cut of several.
+enum class FramesFrom : std::uint8_t { card, png, source, cut };
 
 struct Description {
     std::string      doc;
@@ -86,7 +91,9 @@ struct Description {
     std::int64_t     frames = 0;    // how many (from `seconds` when it was written)
 
     FramesFrom  from = FramesFrom::card;
-    std::string source = "sync";    // the card's name, the PNGs' pattern, the view's or the animation's file (or its content)
+    std::string kind;               // FramesFrom::source's: the source's name ("animation", "view", `work`)
+    std::string source = "sync";    // the card's name, the PNGs' pattern, the kind's file (or its content)
+    std::string with;               // the kind's own, as written (a JSON object; empty: none)
     std::vector<Shot> cut;          // the shots, in order
 
     bool                               audio = false;  // an `audio` object: a sound track
@@ -138,15 +145,17 @@ using SoundReader = std::function<std::expected<Heard, std::string>(const std::f
 [[nodiscard]] std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(const Description& description, const std::filesystem::path& base,
                                                                                 const DataReader& read = {}, const SoundReader& sound = {});
 
-// The shots one after another as one source: each opened (`open`: a film of that shot alone) when its first frame is asked
-// for and let go after its last; through a dissolve both are drawn, their light mixed. Its shots' lengths are said
-// (`seconds`); the film is `cut_frames` long.
-using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot)>;
-[[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open);
+// The shots one after another as one source: each opened (`open`: a film of that shot alone, `first` the first of its
+// frames that will be asked for) when it is come to and let go after its last; through a dissolve both are drawn, their
+// light mixed. A source that only goes forward is opened again when an earlier frame of its shot is asked for. A shot's
+// source is opened on another thread while the last frames of the one before are drawn where `ahead` says it may be (none:
+// always). Its shots' lengths are said (`seconds`); the film is `cut_frames` long.
+using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot, std::int64_t first)>;
+[[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open, std::function<bool(const Description& shot)> ahead = {});
 [[nodiscard]] std::int64_t                 cut_frames(const Description& description);
 
 // The card, or the PNG files (each the video's size; relative to `base`).
-// A view is a host's: a problem here.
+// A kind's frames are a composition's: a problem here.
 [[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::vector<mlibs::json::Problem>> frame_source(const Description& description,
                                                                                             const std::filesystem::path& base);
 

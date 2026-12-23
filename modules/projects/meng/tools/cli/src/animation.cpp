@@ -18,7 +18,7 @@ namespace meng::cli {
 namespace {
 
 namespace vid = meng::video;
-using vid::tool::AnimationSource;
+using vid::tool::Source;
 
 // An animation as a film names it: an address from the film's directory, or the content itself (a film made in code holds
 // what other modules made).
@@ -67,27 +67,30 @@ private:
 
 }  // namespace
 
-AnimationSource animation_source() {
+Source animation_source() {
     const auto drawing = std::make_shared<Drawing>();
-    return {.extent = [](std::string_view source, const std::filesystem::path& base) -> std::expected<AnimationSource::Extent, std::string> {
-                auto document = document_of(source, base);
-                if (!document) return std::unexpected(document.error());
+    const auto failed = [](std::string why) { return Source::Refused{.message = std::move(why), .hint = {}, .with = {}}; };
+    return {.extent = [failed](const vid::Description& shot, const std::filesystem::path& base) -> std::expected<Source::Extent, Source::Refused> {
+                if (const auto why = vid::tool::unread(shot.kind, shot.with)) return std::unexpected(*why);
+                auto document = document_of(shot.source, base);
+                if (!document) return std::unexpected(failed(document.error()));
                 auto studio = hanim::studio::Studio::open(*document);
-                if (!studio) return std::unexpected(hanim::document::to_text(studio.error()));
-                return AnimationSource::Extent{static_cast<int>(document->width), static_cast<int>(document->height), studio->duration().count()};
+                if (!studio) return std::unexpected(failed(hanim::document::to_text(studio.error())));
+                return Source::Extent{static_cast<int>(document->width), static_cast<int>(document->height), studio->duration().count()};
             },
-            .frames = [drawing](const vid::Description& description, const std::filesystem::path& base) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
-                auto document = document_of(description.source, base);
-                if (!document) return std::unexpected(document.error());
-                if (std::abs(description.width * document->height - description.height * document->width) > document->width)
-                    return std::unexpected(std::format("a film of {} x {} is not the animation's shape ({:.0f} x {:.0f})", description.width, description.height, document->width, document->height));
+            .frames = [drawing, failed](const vid::Description& shot, const std::filesystem::path& base, std::int64_t) -> std::expected<std::unique_ptr<vid::FrameSource>, Source::Refused> {
+                auto document = document_of(shot.source, base);
+                if (!document) return std::unexpected(failed(document.error()));
+                if (std::abs(shot.width * document->height - shot.height * document->width) > document->width)
+                    return std::unexpected(failed(std::format("a film of {} x {} is not the animation's shape ({:.0f} x {:.0f})", shot.width, shot.height, document->width, document->height)));
                 auto studio = hanim::studio::Studio::open(*document);
-                if (!studio) return std::unexpected(hanim::document::to_text(studio.error()));
+                if (!studio) return std::unexpected(failed(hanim::document::to_text(studio.error())));
                 // One not seen through its look is drawn by the CPU, which is as fast.
                 mlibs::rhi::SharedDevice* const device = drawing->device && studio->developed() ? &*drawing->device : nullptr;
                 if (device) drawing->used = true;
-                return std::make_unique<AnimationFrames>(description, std::move(*studio), document->width, device);
+                return std::make_unique<AnimationFrames>(shot, std::move(*studio), document->width, device);
             },
+            .ahead = true,
             .draw_on = [drawing](std::string_view device) -> std::expected<void, std::string> {
                 if (drawing->drawer) return {};
                 auto drawer = mrender::rhi::sdl::drawer(device, mrender::film::Film::shader_formats());
@@ -96,7 +99,7 @@ AnimationSource animation_source() {
                 if (drawing->drawer->device) drawing->device.emplace(*drawing->drawer->device);
                 return {};
             },
-            .drawn = [drawing]() -> AnimationSource::Drawn {
+            .drawn = [drawing]() -> Source::Drawn {
                 if (!drawing->drawer) return {};
                 return {.on = drawing->used ? drawing->drawer->name : std::string("cpu"), .no_device = drawing->drawer->why};
             }};

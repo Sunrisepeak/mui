@@ -373,7 +373,7 @@ UTest cases{"meng.video", [] {
         };
         std::map<std::string, std::vector<std::int64_t>> asked;
         std::vector<std::string> opened;
-        const auto film = video::cut_source(*read, [&](const video::Description& shot) -> std::expected<std::unique_ptr<video::FrameSource>, std::string> {
+        const auto film = video::cut_source(*read, [&](const video::Description& shot, std::int64_t) -> std::expected<std::unique_ptr<video::FrameSource>, std::string> {
             opened.push_back(std::format("{} {}", shot.source, shot.frames));
             return std::make_unique<Grey>(static_cast<std::uint8_t>(shot.source.starts_with('a') ? 0 : shot.source.starts_with('b') ? 40 : 240), asked[shot.source]);
         });
@@ -398,7 +398,7 @@ UTest cases{"meng.video", [] {
                 return next = index + 1, imageio::view(image);
             }
         };
-        const auto still = video::cut_source(*read, [](const video::Description&) { return std::make_unique<InOrder>(); });
+        const auto still = video::cut_source(*read, [](const video::Description&, std::int64_t) { return std::make_unique<InOrder>(); });
         expect(still->frame(7).has_value());
         const auto back = still->frame(5);
         expect(fatal(!back.has_value()));
@@ -409,6 +409,49 @@ UTest cases{"meng.video", [] {
         }
         const auto wrong = video::read_description(R"({"$format": "video@1", "video": {"from": {"cut": [{"animation": "a", "dissolve": 1}, {"seconds": 1}]}}})", "wrong");
         expect(!wrong && wrong.error().size() == 2);
+        // A source that only goes forward says so: an earlier frame of its shot opens it again, at that frame.
+        struct Onward final : video::FrameSource {
+            imageio::Image image = solid(4, 2, 9, 9, 9);
+            std::int64_t   last = -1;
+            [[nodiscard]] bool forward_only() const noexcept override { return true; }
+            std::expected<imageio::View, std::string> frame(std::int64_t index) override {
+                if (index < last) return std::unexpected(std::format("frame {} after {}", index, last));
+                return last = index, imageio::view(image);
+            }
+        };
+        std::vector<std::int64_t> firsts;
+        const auto again_opened = video::cut_source(
+            *read, [&](const video::Description&, std::int64_t first) { return firsts.push_back(first), std::make_unique<Onward>(); }, [](const video::Description&) { return false; });
+        for (const std::int64_t index : {7, 8, 5, 6, 12}) expect(fatal(again_opened->frame(index).has_value())) << index;
+        expect(eq(firsts, std::vector<std::int64_t>{7, 5, 22})) << "opened at the first frame wanted of its own";
+    };
+
+    "a film of sources of several kinds: each shot's `with` kept as written, written back to the same bytes"_test = [] {
+        constexpr std::string_view two = R"({"$format": "video@1", "video": {"width": 4, "height": 2, "fps": 10, "from": {"cut": [
+            {"animation": "a.animation.xdef.json", "seconds": 1},
+            {"work": "making/bench.timeline.xdef.json", "start": 12, "seconds": 6, "dissolve": 0.5, "with": {"theme": "dark", "language": "zh", "shown": "full", "pace": 1.5}}]}}})";
+        const auto read = video::read_description(two, "two");
+        expect(fatal(read.has_value())) << (read ? "" : read.error().front().text());
+        expect(read->cut.size() == 2 && read->cut[0].kind == "animation" && read->cut[0].with.empty());
+        expect(read->cut[1].kind == "work" && read->cut[1].source == "making/bench.timeline.xdef.json" && read->cut[1].start == 12);
+        expect(eq(read->cut[1].with, std::string(R"({"theme":"dark","language":"zh","shown":"full","pace":1.5})")));
+        const std::string written = video::write_description(*read);
+        const auto again = video::read_description(written, "again");
+        expect(fatal(again.has_value())) << written;
+        expect(*again == *read && video::write_description(*again) == written) << written;
+        const auto one = video::read_description(R"({"$format": "video@1", "video": {"from": {"work": "w.timeline.xdef.json", "with": {"pace": 2}}}})", "one");
+        expect(fatal(one.has_value())) << (one ? "" : one.error().front().text());
+        expect(one->from == video::FramesFrom::source && one->kind == "work" && one->with == R"({"pace":2})" && one->frames == 0) << "as long as its source";
+        const auto back = video::read_description(video::write_description(*one), "back");
+        expect(back && *back == *one);
+        // What is no source's, and a word of a shot's own misspelt.
+        const auto carded = video::read_description(R"({"$format": "video@1", "video": {"seconds": 1, "from": {"card": "sync", "with": {}}}})", "carded");
+        expect(!carded && carded.error().front().message.contains("reads no `with`")) << (carded ? "" : carded.error().front().message);
+        const auto misspelt = video::read_description(R"({"$format": "video@1", "video": {"from": {"cut": [{"animation": "a", "secconds": "2"}]}}})", "misspelt");
+        expect(fatal(!misspelt.has_value()));
+        const mlibs::json::Problem& said = misspelt.error().front();
+        expect(said.message.contains("`animation` and `secconds`") && said.hint.contains("did you mean `seconds`") && said.at == "/video/from/cut/0/secconds")
+            << said.text();
     };
 
     "a film that holds its shots, its piece and its bank: read, written back as itself, heard as from their files"_test = [] {
@@ -420,7 +463,7 @@ UTest cases{"meng.video", [] {
         };
         const auto held = video::read_description(film(bank), "film"), named = video::read_description(film(R"("bank.sound.xdef.json")"), "film");
         expect(fatal(held.has_value() && named.has_value())) << (held ? "" : held.error().front().message);
-        expect(video::is_content(held->sounds) && !video::is_content(named->sounds) && video::is_content(held->cut.front().animation));
+        expect(video::is_content(held->sounds) && !video::is_content(named->sounds) && video::is_content(held->cut.front().source));
         const auto again = video::read_description(video::write_description(*held), "again");
         expect(again && *again == *held);
         const auto one = video::soundtrack(*held, dir), other = video::soundtrack(*named, dir);

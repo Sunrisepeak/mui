@@ -17,7 +17,7 @@ namespace {
 using mlibs::json::Node;
 
 constexpr std::array<std::string_view, 8> video_keys{"doc", "width", "height", "fps", "seconds", "frames", "from", "audio"};
-constexpr std::array<std::string_view, 5> from_keys{"card", "png", "view", "animation", "cut"};  // as FramesFrom has them
+constexpr std::array<std::string_view, 4> shot_words{"seconds", "start", "dissolve", "with"};  // a shot's own; the rest is its source
 constexpr std::array<std::string_view, 11> audio_keys{"rate", "music", "intensity", "sounds", "effects", "recordings", "laid", "cues", "beeps", "timeline", "doc"};
 constexpr std::array<std::string_view, 6> cue_keys{"sound", "at", "frame", "gain", "pan", "pitch"};
 constexpr std::array<std::string_view, 1> cards{"sync"};
@@ -70,50 +70,82 @@ std::expected<Description, std::vector<mlibs::json::Problem>> read_description(s
         if (auto s = r.number(secs, "`seconds`", {0.001, 24 * 3600})) d.seconds = *s;
     } else if (frames) {
         if (auto n = r.whole(frames, "`frames`", {1, 24 * 3600 * 240})) d.frames = *n;
-    } else if (!(v["audio"].is_object() && v["audio"]["timeline"]) && !(v["from"].is_object() && (v["from"]["animation"] || v["from"]["cut"])))
-        r.say(v, "a video says how long: `seconds` or `frames` (or its sound's timeline does, or the animation it is of)", "seconds: 3");
+    }
     if (d.seconds > 0) d.frames = Timing{d.fps, d.rate}.frames_in(d.seconds);
 
-    if (const Node f = v["from"]; r.object(f, from_keys, "`from`")) {
-        int sources = 0;
-        for (const auto [name, kind] : {std::pair{"card", FramesFrom::card}, std::pair{"png", FramesFrom::png}, std::pair{"view", FramesFrom::view}, std::pair{"animation", FramesFrom::animation}}) {
-            const Node n = f[name];
-            if (!n) continue;
-            if (++sources > 1) {
-                r.say(n, "the frames come from one of `card`, `png`, `view` and `animation`");
+    // A source's own `with`: an object, kept as written.
+    const auto own = [&r](const Node& n) -> std::string {
+        if (!n) return {};
+        if (!n.is_object()) {
+            r.say(n, "`with` is an object its source reads", "with: { theme: \"dark\" }");
+            return {};
+        }
+        return n.dump();
+    };
+
+    constexpr std::string_view origins = "the frames come from one of `card`, `png`, `cut` and a source by its name (`animation`, `view`)";
+    if (const Node f = v["from"]; f && !f.is_object()) r.say(f, std::string(origins), "from: { card: \"sync\" }");
+    else if (f) {
+        std::string named;
+        for (const auto& [key, n] : f.members()) {
+            if (key == "with") continue;
+            if (!named.empty()) {
+                r.say(n, std::format("the frames come from one thing: `{}` and `{}` are two", named, key), std::string(origins));
                 continue;
             }
-            auto s = kind == FramesFrom::animation ? r.source(n, "`animation`", "animation: \"bounce.animation.xdef.json\"") : r.name(n, std::format("`{}`", name), kind == FramesFrom::card ? "card: \"sync\"" : kind == FramesFrom::png ? "png: \"shots/{:05}.png\"" : kind == FramesFrom::view ? "view: \"intro.view.xdef.json\"" : "animation: \"bounce.animation.xdef.json\"");
-            if (!s) continue;
-            d.from = kind;
-            d.source = *s;
-            if (kind == FramesFrom::card && std::ranges::find(cards, *s) == cards.end()) r.say(n, std::format("no card `{}`", *s), mlibs::names::nearest(*s, cards));
-            if (kind == FramesFrom::png && !frame_name(*s, 0)) r.say(n, "`png` is a pattern with the frame's number in it", "png: \"shots/{:05}.png\"");
-        }
-        if (const Node cut = f["cut"]) {
-            if (++sources > 1) r.say(cut, "the frames come from one of `card`, `png`, `view`, `animation` and `cut`");
-            d.from = FramesFrom::cut, d.source.clear();
-            if (!cut.is_array() || cut.items().empty()) r.say(cut, "a cut is a list of shots", "cut: [{ animation: \"01.animation.xdef.json\", seconds: 4 }]");
-            else
-                for (const Node& one : cut.items()) {
-                    if (!one.is_object()) {
-                        r.say(one, "a shot is { animation: <file>, seconds, start, dissolve }");
-                        continue;
+            named = key;
+            if (key == "card" || key == "png") {
+                d.from = key == "card" ? FramesFrom::card : FramesFrom::png;
+                auto s = r.name(n, std::format("`{}`", key), key == "card" ? "card: \"sync\"" : "png: \"shots/{:05}.png\"");
+                if (!s) continue;
+                d.source = *s;
+                if (key == "card" && std::ranges::find(cards, *s) == cards.end()) r.say(n, std::format("no card `{}`", *s), mlibs::names::nearest(*s, cards));
+                if (key == "png" && !frame_name(*s, 0)) r.say(n, "`png` is a pattern with the frame's number in it", "png: \"shots/{:05}.png\"");
+            } else if (key == "cut") {
+                d.from = FramesFrom::cut, d.source.clear();
+                if (!n.is_array() || n.items().empty()) r.say(n, "a cut is a list of shots", "cut: [{ animation: \"01.animation.xdef.json\", seconds: 4 }]");
+                else
+                    for (const Node& one : n.items()) {
+                        if (!one.is_object()) {
+                            r.say(one, "a shot is { <source>: <file>, seconds, start, dissolve, with }");
+                            continue;
+                        }
+                        Shot shot;
+                        for (const auto& [word, value] : one.members()) {
+                            if (std::ranges::find(shot_words, word) != shot_words.end()) continue;
+                            if (!shot.kind.empty()) {
+                                // One of the two is a word of the shot's own, misspelt, more often than not.
+                                const std::string other(mlibs::names::nearest(word, shot_words).starts_with("did you mean") ? std::string_view(word) : std::string_view(shot.kind));
+                                r.say(value, std::format("a shot draws one thing: `{}` and `{}` are two", shot.kind, word),
+                                      std::format("its own words are seconds, start, dissolve and with: {}", mlibs::names::nearest(other, shot_words)));
+                                continue;
+                            }
+                            shot.kind = word;
+                            if (auto s = r.source(value, std::format("a shot's `{}`", word), std::format("{}: \"01.{}.xdef.json\"", word, word))) shot.source = *s;
+                        }
+                        if (shot.kind.empty()) r.say(one, "a shot draws something: a source by its name", "{ animation: \"01.animation.xdef.json\", seconds: 4 }");
+                        shot.with = own(one["with"]);
+                        if (auto s = r.number(one["seconds"], "a shot's `seconds`", {0.001, 24 * 3600})) shot.seconds = *s;
+                        if (auto s = r.number(one["start"], "a shot's `start`", {0, 24 * 3600})) shot.start = *s;
+                        if (auto s = r.number(one["dissolve"], "a shot's `dissolve`", {0, 60})) shot.dissolve = *s;
+                        if (shot.dissolve > 0 && d.cut.empty()) r.say(one["dissolve"], "the first shot has none before it to come from");
+                        if (shot.dissolve > 0 && shot.seconds > 0 && shot.dissolve > shot.seconds) r.say(one["dissolve"], "a dissolve is no longer than its shot");
+                        d.cut.push_back(std::move(shot));
                     }
-                    r.object(one, {"animation", "seconds", "start", "dissolve"}, "a shot");
-                    Shot shot;
-                    if (auto s = r.source(one["animation"], "a shot's `animation`", "animation: \"01.animation.xdef.json\"")) shot.animation = *s;
-                    else if (!one["animation"]) r.say(one, "a shot has an `animation`");
-                    if (auto s = r.number(one["seconds"], "a shot's `seconds`", {0.001, 24 * 3600})) shot.seconds = *s;
-                    if (auto s = r.number(one["start"], "a shot's `start`", {0, 24 * 3600})) shot.start = *s;
-                    if (auto s = r.number(one["dissolve"], "a shot's `dissolve`", {0, 60})) shot.dissolve = *s;
-                    if (shot.dissolve > 0 && d.cut.empty()) r.say(one["dissolve"], "the first shot has none before it to come from");
-                    if (shot.dissolve > 0 && shot.seconds > 0 && shot.dissolve > shot.seconds) r.say(one["dissolve"], "a dissolve is no longer than its shot");
-                    d.cut.push_back(std::move(shot));
-                }
+            } else {
+                d.from = FramesFrom::source, d.kind = key;
+                if (auto s = r.source(n, std::format("`{}`", key), std::format("{}: \"intro.{}.xdef.json\"", key, key))) d.source = *s;
+            }
         }
-        if (sources == 0) r.say(f, "the frames come from one of `card`, `png`, `view`, `animation` and `cut`", "from: { card: \"sync\" }");
+        if (named.empty()) r.say(f, std::string(origins), "from: { card: \"sync\" }");
+        if (const Node w = f["with"]) {
+            if (d.from == FramesFrom::source) d.with = own(w);
+            else r.say(w, d.from == FramesFrom::cut ? std::string("a cut's shots each have their own `with`") : std::format("`{}` reads no `with`", named));
+        }
     }
+    // The card and PNG files have no length of their own: said, or a sound's timeline's.
+    if (!secs && !frames && !(v["audio"].is_object() && v["audio"]["timeline"]) && (d.from == FramesFrom::card || d.from == FramesFrom::png))
+        r.say(v, "a video says how long: `seconds` or `frames` (or its sound's timeline does, or what it is of)", "seconds: 3");
 
     if (const Node a = v["audio"]; r.object(a, audio_keys, "`audio`")) {
         d.audio = true;
@@ -195,14 +227,17 @@ std::string write_description(const Description& d) {
         s += ",\n  \"from\": {\"cut\": [";
         for (std::size_t i = 0; i < d.cut.size(); ++i) {
             const Shot& shot = d.cut[i];
-            s += std::format("{}\n    {{\"animation\": {}", i ? "," : "", said(shot.animation));
+            s += std::format("{}\n    {{{}: {}", i ? "," : "", mlibs::quote::json(shot.kind), said(shot.source));
             for (const auto [name, value] : {std::pair{"seconds", shot.seconds}, std::pair{"start", shot.start}, std::pair{"dissolve", shot.dissolve}})
                 if (value > 0) s += std::format(", \"{}\": {}", name, num(value));
+            if (!shot.with.empty()) s += std::format(", \"with\": {}", shot.with);
             s += "}";
         }
         s += "\n  ]}";
     } else {
-        s += std::format(",\n  \"from\": {{\"{}\": {}}}", from_keys[static_cast<std::size_t>(d.from)], said(d.source));
+        const std::string_view key = d.from == FramesFrom::card ? "card" : d.from == FramesFrom::png ? "png" : std::string_view(d.kind);
+        s += std::format(",\n  \"from\": {{{}: {}{}}}", mlibs::quote::json(key), d.from == FramesFrom::source ? said(d.source) : mlibs::quote::json(d.source),
+                         d.with.empty() ? std::string() : std::format(", \"with\": {}", d.with));
     }
     if (d.audio) {
         std::vector<std::string> fields;

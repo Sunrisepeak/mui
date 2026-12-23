@@ -58,7 +58,9 @@ export default film({
 });
 ```
 
-A film of several shots says so: `cut: [{ animation: fall, seconds: 4.6 }, { animation: wake, dissolve: 0.5 }, home]` — each shot an animation other modules made (`animation({ … })` of `"hanim"`), or a document's file, from `start`, as long as it says or to its end; through `dissolve` seconds the light of two is mixed. A shot is opened when it is come to and let go after it. Music made elsewhere is laid under it: `audio: { laid: [{ file: "theme.weba", at: 0, from: 4.64, to: 35.4, gain: 1, fade_out: 0.5 }] }`, a WAV or a WebM's Opus at the film's rate, each part on its sample, the whole held under the mix's ceiling without a cut-off peak.
+A film of several shots says so: `cut: [{ animation: fall, seconds: 4.6 }, { animation: wake, dissolve: 0.5 }, home]` — each shot a source by its name, from `start`, as long as it says or to its end; through `dissolve` seconds the light of two is mixed. A shot is opened when it is come to and let go after it.
+
+A source is a kind by its name with what it is made from: `animation` (what `animation({ … })` of `"hanim"` made, or a document's file), `view` (a view document's file), and what a program registers, so one film cuts recorded work beside animations: `cut: [{ animation: title }, { work: "making/bench.timeline.xdef.json", start: 12, seconds: 6, dissolve: 0.5, with: { theme: "dark" } }]`; a film of one says `from: { view: "intro.view.xdef.json" }`. `with` is the source's own, kept as written and read by it alone. This package knows none of them: it reads the name, the source and `with`, and a composition draws them (`FrameSource`, `cut_source`); one that only goes forward says so and is opened again for an earlier frame. In TypeScript the names are the members of `FilmSources` in `"meng/video"`, to which a program's types add theirs (`declare module "meng/video" { interface FilmSources { work: { from: string; with?: WorkLook } } }`), so `tsc` knows `work` where it is drawn and refuses it elsewhere. Music made elsewhere is laid under it: `audio: { laid: [{ file: "theme.weba", at: 0, from: 4.64, to: 35.4, gain: 1, fade_out: 0.5 }] }`, a WAV or a WebM's Opus at the film's rate, each part on its sample, the whole held under the mix's ceiling without a cut-off peak.
 
 The film holds what those modules made: one document, whole. Where it names a file instead, a module (`src/theme.ts`, `src/theme.ts#chorus`) is evaluated by the caller's `DataReader` (the video toolkit's), anything else is read as it is; files are found from the project's directory (from its own, for a description written as JSON).
 
@@ -75,7 +77,7 @@ A sound can be what a timeline states instead (`audio: { timeline: "main.show.ti
 
 ## The video command
 
-The command line is [`video`](tool) (meng.video.tool, the subject `video` behind the tool kernel's entries): `render` to WebM (VP9 and Opus), Y4M (with a WAV beside it), a PNG sequence or a WAV; `still`; `check`; `probe`; `timing`; `video mcp`. Records out and an exit code (D-61). A view's frames need the headless host, which this project does not know: meng composes omui's view source in (`meng video render x.view.xdef.json …`).
+The command line is [`video`](tool) (meng.video.tool, the subject `video` behind the tool kernel's entries): `render` to WebM (VP9 and Opus), Y4M (with a WAV beside it), a PNG sequence or a WAV; `still`; `check`; `probe`; `timing`; `video mcp`. Records out and an exit code (D-61). A view's frames need the headless host, which this project does not know: meng registers omui's view source (`meng video render x.view.xdef.json …`).
 
 ## Tests
 

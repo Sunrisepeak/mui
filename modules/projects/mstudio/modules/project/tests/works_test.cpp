@@ -372,6 +372,37 @@ UTest cases{"mstudio.project.works", [] {
         }
     };
 
+    "an act of a cut whose table is elsewhere in the project: written there and taken back; a file that is no table is left as it is"_test = [] {
+        const Worked work = worked("works-act-elsewhere");
+        Opened open = reopened(work.directory, std::make_shared<Stand>());
+        const fs::path cut = work.directory / "first.timeline.xdef.json", styles = work.directory / "styles";
+        (void)open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
+        open.pump();
+        expect(fatal(open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hidden":true})").done));
+        const std::string own = read(cut);
+        constexpr std::string_view table = "first.acts.xdef.json";
+        fs::create_directories(styles);
+        // The clip names another's file: what a cut received from someone may say.
+        const auto naming = [&](std::string_view file, std::string_view text) {
+            std::string other = own;
+            other.replace(other.find(table), table.size(), file);
+            std::ofstream(cut) << other;
+            std::ofstream(work.directory / std::string(file)) << text;
+        };
+        const std::string calm = R"({"$format":"acts@1","acts":{"#1":"none"}})";
+        naming("styles/calm.acts.xdef.json", calm);
+        const auto written = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hand":"press"})");
+        expect(fatal(written.done)) << written.text;
+        expect(read(styles / "calm.acts.xdef.json").contains(R"("#2":{"hand":"press"})")) << read(styles / "calm.acts.xdef.json");
+        const auto undone = open.studio().ask(R"({"op":"undo"})");
+        expect(undone.done && read(styles / "calm.acts.xdef.json") == calm) << undone.text;
+        const std::string drawn = R"({"version":1,"size":[10,10],"objects":[]})";
+        naming("styles/ball.animation.xdef.json", drawn);
+        const auto refused = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hand":"press"})");
+        expect(!refused.done && refused.text.contains("not a table")) << refused.text;
+        expect(read(styles / "ball.animation.xdef.json") == drawn);
+    };
+
     "two hundred quick changes by one participant to one object are watched, not flashed by, and the caption says how many"_test = [] {
         const fs::path directory = temp_dir() / "works-burst";
         fs::remove_all(directory);

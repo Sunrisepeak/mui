@@ -178,6 +178,11 @@ std::optional<fs::path> record_of(const timeline::Timeline& cut, const fs::path&
     return file;
 }
 
+// What a change here writes, and what taking one back writes, is one of these wherever in the project it is: a cut, or a
+// table of acts.
+bool is_table(std::string_view file) { return agent::documents::below(file) && file.ends_with(table_suffix); }
+bool is_ours(std::string_view file) { return is_table(file) || (agent::documents::below(file) && file.ends_with(cut_suffix)); }
+
 // A file a change wrote: what it held before and holds after (none: no file).
 struct Written {
     std::string                name;  // in the project
@@ -454,7 +459,7 @@ struct Works::State {
         bool clip_added = false;
         if (holding) {
             table_name = holding->source;
-            if (!table_name.ends_with(".json") || !agent::documents::below(table_name))
+            if (!is_table(table_name))
                 return refuse(answer, openas::error_code::refused, std::format("the acts seen there move as `{}` says, which is not a table this writes (a `{}` of the project): change it there", table_name, table_suffix));
         } else if (!entry.empty()) {
             const mlibs::time::Flicks duration = cut_timeline.duration();
@@ -505,9 +510,7 @@ struct Works::State {
         std::vector<Written> files;
         for (const mlibs::json::Node& one : request["files"].items()) {
             const std::string name = one["file"].text().value_or("");
-            const std::string where = os::fs::generic_utf8(path_of(name).parent_path());
-            const bool ours = agent::documents::below(name) && (where.empty() || where == "data" || where == "data/cuts") && (name.ends_with(cut_suffix) || name.ends_with(table_suffix));
-            if (!ours) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no cut or table of acts of the project", name));
+            if (!is_ours(name)) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no cut or table of acts of the project", name));
             const auto now = text_of(project / path_of(name));
             if (left_of(now) != one["left"].text().value_or(""))
                 return refuse(answer, openas::error_code::stale, std::format("`{}` has changed since: it is left as it is", name));

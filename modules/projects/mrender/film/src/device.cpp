@@ -17,8 +17,6 @@ namespace {
 
 namespace rhi = mlibs::rhi;
 
-constexpr std::size_t most_lamps = 16;  // plane.slang's
-
 struct Row {
     float x = 0, y = 0, z = 0, w = 0;
 };
@@ -90,6 +88,7 @@ public:
         const World& world = instant.world;
         const scene::Scene& scene = world.scene ? *world.scene : nothing;
         scene::extract(scene, world.view, seen_);
+        if (instant.options.occlusion_rays > 0) return std::unexpected(std::string("how open a place is (`occlusion_rays`) is counted by the reference alone: leave it 0 on a device"));
         const bool casts = instant.options.shadows || instant.options.reflection_rays > 0;
         if (auto held = hold(world, casts && settings_.rays); !held) return held;
         const mesh::gpu::Shadows* maps = nullptr;
@@ -141,7 +140,7 @@ public:
             Row                         size;
             std::array<Row, most_lamps> place, colour;
         } told{};
-        const std::size_t count = std::min(lamps.size(), most_lamps);
+        const std::size_t count = lamps.size();
         told.size = {1.0f / static_cast<float>(width_), 1.0f / static_cast<float>(height_), plane.gives, static_cast<float>(count)};
         for (std::size_t lamp = 0; lamp < count; ++lamp)
             told.place[lamp] = {lamps[lamp].at.x, lamps[lamp].at.y, lamps[lamp].reach}, told.colour[lamp] = {lamps[lamp].colour.x, lamps[lamp].colour.y, lamps[lamp].colour.z};

@@ -45,7 +45,7 @@ struct Halo {
 [[nodiscard]] std::optional<Halo> halo_of(const scene::View& view, Vec3 at, float reach, Vec3 colour, float share, int width, int height) noexcept;
 
 // A lamp on the plane: what is drawn near it is seen by an even white light and by the lamp's, more in its colour the
-// nearer.
+// nearer. A plane is lit by 64 of them: of more, by those that give the most light the farthest.
 struct Lamp {
     Vec2  at;            // pixels
     float reach = 0;     // pixels

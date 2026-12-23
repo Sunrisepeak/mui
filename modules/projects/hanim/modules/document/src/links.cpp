@@ -37,6 +37,21 @@ struct Outline {
 
 Vec2 mixed(Vec2 from, Vec2 to, double part) noexcept { return {from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part}; }
 
+// A contour drawn call by call (mlibs.geom's ribbon) taken into an outline: every segment a cubic, a line's too.
+struct Contoured {
+    Outline&    outline;
+    Vec2        start{};
+    std::size_t begun = 0;
+    void move_to(Vec2 to) { start = to, begun = outline.cubics.size(); }
+    void line_to(Vec2 to) {
+        const Vec2 from = reached();
+        outline.cubics.push_back({from, mixed(from, to, 1.0 / 3), mixed(from, to, 2.0 / 3), to});
+    }
+    void cubic_to(Vec2 first, Vec2 second, Vec2 to) { outline.cubics.push_back({reached(), first, second, to}); }
+    void close() { outline.contours.push_back({0, outline.contours.size(), begun, outline.cubics.size() - begun, true}); }
+    [[nodiscard]] Vec2 reached() const { return outline.cubics.size() == begun ? start : outline.cubics.back().end; }
+};
+
 // A region's edges as cubics: lines, and the curves it was made of (no arcs: what is combined here has none).
 void cubics_of(const geom::Region& region, Outline& out) {
     out.clear();
@@ -179,9 +194,8 @@ struct Tracing {
     std::vector<Curve<Vec2>> last;     // the part of a step up to the end
     std::vector<Curve<Vec3>> last_world;
     double drawn = std::numeric_limits<double>::quiet_NaN();  // the end the outline was last made to (an object's)
-    std::vector<Vec2> along;  // a ribbon's middle, its half widths, and the two sides
+    std::vector<Vec2> along;  // a ribbon's middle and its half widths
     std::vector<double> half;
-    std::vector<Vec2> left, right;
     Outline outline;
 };
 
@@ -461,8 +475,6 @@ public:
                 const double u = static_cast<double>(step) / steps;
                 const Vec2 there = on(flat, u);
                 const double half = trace.width / 2 * (from + (to - from) * u);
-                // Points on one another are one: a side has no direction from them.
-                if (!trace.along.empty() && squared(sub(there, trace.along.back())) < 0.01) continue;
                 trace.along.push_back(there), trace.half.push_back(half);
             }
             reached = curve.end;
@@ -476,41 +488,10 @@ public:
         at_.reset();  // a camera that follows a node moves the playback to see
         return {};
     }
-    // The ribbon along the points taken, as one closed contour: a side out, round the end, the other side back, round.
+    // The ribbon along the points taken (mlibs.geom's), as one closed contour of cubics.
     static void flush(Tracing& trace) {
-        const std::size_t count = trace.along.size();
-        if (count < 2) {
-            trace.along.clear(), trace.half.clear();
-            return;
-        }
-        constexpr double round = 0.5522847498307936;
-        const auto direction = [&](std::size_t index) {
-            const Vec2 step = sub(trace.along[std::min(index + 1, count - 1)], trace.along[index == 0 ? 0 : index - 1]);
-            const double length = std::sqrt(squared(step));
-            return length > 0 ? times(step, 1 / length) : Vec2{1, 0};
-        };
-        trace.left.clear(), trace.right.clear();
-        for (std::size_t index = 0; index < count; ++index) {
-            const Vec2 ahead = direction(index), aside = times(Vec2{-ahead.y, ahead.x}, trace.half[index]);
-            trace.left.push_back(add(trace.along[index], aside)), trace.right.push_back(sub(trace.along[index], aside));
-        }
-        const std::size_t begun = trace.outline.cubics.size();
-        const auto line = [&](Vec2 to) {
-            const Vec2 from = trace.outline.cubics.size() == begun ? trace.left.front() : trace.outline.cubics.back().end;
-            trace.outline.cubics.push_back({from, mixed(from, to, 1.0 / 3), mixed(from, to, 2.0 / 3), to});
-        };
-        // Half a circle about `middle`, from `middle + aside` by way of `middle + ahead` to `middle - aside`.
-        const auto cap = [&](Vec2 middle, Vec2 ahead, Vec2 aside, Vec2 to) {
-            const Vec2 from = add(middle, aside), tip = add(middle, ahead);
-            trace.outline.cubics.push_back({from, add(from, times(ahead, round)), add(tip, times(aside, round)), tip});
-            trace.outline.cubics.push_back({tip, sub(tip, times(aside, round)), add(sub(middle, aside), times(ahead, round)), to});
-        };
-        for (std::size_t index = 1; index < count; ++index) line(trace.left[index]);
-        const Vec2 last = direction(count - 1), first = direction(0);
-        cap(trace.along.back(), times(last, trace.half.back()), times(Vec2{-last.y, last.x}, trace.half.back()), trace.right.back());
-        for (std::size_t index = count - 1; index-- > 0;) line(trace.right[index]);
-        cap(trace.along.front(), times(first, -trace.half.front()), times(Vec2{first.y, -first.x}, trace.half.front()), trace.left.front());
-        trace.outline.contours.push_back({0, trace.outline.contours.size(), begun, trace.outline.cubics.size() - begun, true});
+        Contoured out{trace.outline};
+        geom::ribbon(std::span<const Vec2>(trace.along), std::span<const double>(trace.half), out);
         trace.along.clear(), trace.half.clear();
     }
 

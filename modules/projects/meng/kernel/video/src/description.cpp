@@ -131,15 +131,12 @@ private:
     std::vector<std::uint8_t> both_;
 };
 
-// The whole held under `ceiling`: a gain that comes down over the hundredth of a second before a peak and goes back over a
-// fifth after it.
+// The whole held under `ceiling`, between its samples too: a gain that comes down over the hundredth of a second before a
+// peak and goes back over a fifth after it.
 void held_under(std::vector<float>& samples, std::int32_t rate, float ceiling) {
     const std::size_t count = samples.size() / 2;
-    std::vector<float> gain(count);
-    for (std::size_t at = 0; at < count; ++at) {
-        const float loud = std::max(std::abs(samples[2 * at]), std::abs(samples[2 * at + 1]));
-        gain[at] = loud > ceiling ? ceiling / loud : 1;
-    }
+    std::vector<float> gain = mlibs::signal::peaks({.samples = samples, .rate = static_cast<double>(rate), .channels = 2});
+    for (float& one : gain) one = one > ceiling ? ceiling / one : 1;
     const float down = 1 / (0.01f * static_cast<float>(rate)), up = 1 / (0.2f * static_cast<float>(rate));
     for (std::size_t at = count; at-- > 1;) gain[at - 1] = std::min(gain[at - 1], gain[at] + down);
     for (std::size_t at = 1; at < count; ++at) gain[at] = std::min(gain[at], gain[at - 1] + up);
@@ -362,8 +359,9 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         mixer.render(std::span(out).subspan(static_cast<std::size_t>(2 * done), static_cast<std::size_t>(2 * (until - done))));
         done = until;
     }
-    // What is laid under it, each part on its sample; the sum held under the mix's ceiling: as much quieter as its loudest
-    // moment asks, the moments about it too, so that nothing is cut off.
+    // What is laid under it, each part on its sample; the sum held under 1.5 dB below the most there is, so that with the half
+    // a decibel a lossy code adds it stays a decibel below: as much quieter as its loudest moment asks, the moments about it
+    // too, so that nothing is cut off.
     for (std::size_t which = 0; which < laid.size(); ++which) {
         const Laid& one = d.laid[which];
         const Heard& heard = laid[which];
@@ -377,7 +375,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
             for (std::int64_t side = 0; side < 2; ++side) out[static_cast<std::size_t>(2 * into + side)] += level * heard.samples[static_cast<std::size_t>(sample * channels + std::min(side, channels - 1))];
         }
     }
-    if (!laid.empty()) held_under(out, d.rate, 0.89f);
+    if (!laid.empty()) held_under(out, d.rate, 0.84f);
     if (d.beeps) {
         const std::vector<float> beeps = card_track({.width = d.width, .height = d.height, .timing = f.timing, .frames = f.frames, .channels = 2});
         for (std::size_t i = 0; i < out.size(); ++i) out[i] += beeps[i];

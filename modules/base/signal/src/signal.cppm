@@ -128,6 +128,11 @@ inline constexpr double bass_hz = 200, bass_weight = 4;
 // The programme's loudness: 400 ms blocks, 75 % overlapped, gated at −70 LUFS and then 10 LU below
 // their mean (BS.1770-4 §2.8). −∞ for silence.
 [[nodiscard]] double integrated_loudness(const Audio& audio);
+// How far each frame goes from nothing, its channels' farthest: at it, or between it and the next, where what is heard
+// may go beyond every sample (BS.1770-4 annex 2: four places a sample). 1 is full scale.
+[[nodiscard]] std::vector<float> peaks(const Audio& audio);
+// The farthest of them, the true peak: 20 log10 of it is in dBTP. 0 for silence.
+[[nodiscard]] float true_peak(const Audio& audio);
 
 // ── all of it ──────────────────────────────────────────────────────────────
 

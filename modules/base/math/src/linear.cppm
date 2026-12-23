@@ -134,6 +134,15 @@ struct Quat {
     const Vec3 twice = cross(axis, vector) * 2.0f;
     return vector + twice * rotation.w + cross(axis, twice);
 }
+// The same in doubles (q v q⁻¹), for what is placed to more figures than a float holds. A template, so that three
+// numbers in braces stay a `Vec3`.
+template <std::same_as<Vec3d> Wide>
+[[nodiscard]] constexpr Vec3d rotate(const Quat& rotation, Wide vector) noexcept {
+    const auto cross_of = [](Vec3d one, Vec3d other) { return Vec3d{one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x}; };
+    const Vec3d axis{rotation.x, rotation.y, rotation.z};
+    const Vec3d twice = cross_of(axis, vector) * 2.0;
+    return vector + twice * static_cast<double>(rotation.w) + cross_of(axis, twice);
+}
 // The way from one rotation to another along the shorter arc, of length 1: a normalised mix — the
 // same path as the spherical one, at a speed that is not quite even, and no trigonometry.
 [[nodiscard]] inline Quat mix(const Quat& from, const Quat& to, float share) noexcept {

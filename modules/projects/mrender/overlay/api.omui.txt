@@ -50,6 +50,11 @@ namespace mrender::overlay {
     Color axis_second = Color{…};
   };
   [[nodiscard]] Grid grid_about(double away, mlibs::math::Vec3d about, mlibs::math::Vec3d from);
+  struct GridFrame {
+    Vec3 up, first, second;
+    float extent = 0, reach = 0;
+  };
+  [[nodiscard]] std::optional<GridFrame> grid_frame(const Grid& grid) noexcept;
   inline constexpr std::uint32_t grid_node = 0x7C000001;
   void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth = {…});
   void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View& view, const Grid& grid, const Depth& depth = {…});

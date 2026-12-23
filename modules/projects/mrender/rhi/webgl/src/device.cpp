@@ -17,7 +17,7 @@ namespace {
 
 bool alive = false;  // one device in a page at a time: the page's tables are its
 
-class WebGlDevice final : public Device {
+class WebGlDevice final : public Remembering {
 public:
     WebGlDevice(Caps caps, page::Context context, bool canvas) : caps_(std::move(caps)), context_(std::move(context)), canvas_(canvas) {
         alive = true;
@@ -30,37 +30,6 @@ public:
 
     const Caps& caps() const noexcept override { return caps_; }
 
-    void destroy(Buffer b) noexcept override {
-        if (buffers_.contains(b)) page::destroy(page::Kind::buffer, b.index), buffers_.erase(b);
-    }
-    void destroy(Texture t) noexcept override {
-        if (textures_.contains(t)) page::destroy(page::Kind::texture, t.index), textures_.erase(t);
-    }
-    void destroy(Sampler s) noexcept override {
-        if (samplers_.contains(s)) page::destroy(page::Kind::sampler, s.index), samplers_.erase(s);
-    }
-    void destroy(GraphicsPipeline p) noexcept override {
-        if (graphics_.contains(p)) page::destroy(page::Kind::graphics, p.index), graphics_.erase(p);
-    }
-    void destroy(ComputePipeline) noexcept override {}  // none are made
-
-    std::size_t live() const noexcept override { return buffers_.size() + textures_.size() + samplers_.size() + graphics_.size(); }
-
-    std::optional<BufferDesc> describe(Buffer b) const noexcept override {
-        const auto* d = buffers_.get(b);
-        return d ? std::optional(*d) : std::nullopt;
-    }
-    std::optional<TextureDesc> describe(Texture t) const noexcept override {
-        const auto* d = textures_.get(t);
-        return d ? std::optional(*d) : std::nullopt;
-    }
-    bool exists(Sampler s) const noexcept override { return samplers_.contains(s); }
-    std::optional<GraphicsPipelineInfo> describe(GraphicsPipeline p) const noexcept override {
-        const auto* d = graphics_.get(p);
-        return d ? std::optional(*d) : std::nullopt;
-    }
-    std::optional<ComputePipelineInfo> describe(ComputePipeline) const noexcept override { return std::nullopt; }
-
     // WebGL2 is synchronous: what a caller can see of a submission (a
     // readback) comes after it in GL's order. Nothing to wait for — but GL's
     // errors of the work so far are read (a caller that waits wants to know).
@@ -68,17 +37,16 @@ public:
     Result<void> wait_idle() override { return settled(); }
 
 protected:
+    void released(wire::Kind kind, std::uint32_t slot) noexcept override { page::destroy(kind, slot); }
+
     Result<Buffer> make(const BufferDesc& d) override {
         if (has(d.usage, BufferUsage::storage_read) || has(d.usage, BufferUsage::compute_read) || has(d.usage, BufferUsage::compute_write))
             return fail(Errc::unsupported, "WebGL2 has no storage buffers");
         if (has(d.usage, BufferUsage::index) && d.usage != BufferUsage::index)
             return fail(Errc::unsupported, "WebGL2 binds a buffer as indices or as anything else, never both");
-        const Buffer b = buffers_.insert({d.size, d.usage, {}});
-        if (!page::buffer(b.index, d.size, static_cast<std::uint32_t>(d.usage))) {
-            buffers_.erase(b);
-            return fail(Errc::backend, mlibs::message::format("WebGL2: creating a buffer of {} bytes: {}", d.size, page::error()));
-        }
-        return b;
+        const auto b = remember(buffers_, BufferDesc{d.size, d.usage, {}}, [&](std::uint32_t at) { return page::buffer(at, d.size, static_cast<std::uint32_t>(d.usage)); });
+        if (!b) return fail(Errc::backend, mlibs::message::format("WebGL2: creating a buffer of {} bytes: {}", d.size, page::error()));
+        return *b;
     }
 
     Result<Texture> make(const TextureDesc& d) override {
@@ -89,22 +57,17 @@ protected:
             if ((half && !context_.color_half_float) || (single && !context_.color_float))
                 return fail(Errc::unsupported, mlibs::message::format("{} renders to no {} target (EXT_color_buffer_float)", caps_.device, name(d.format)));
         }
-        const Texture t = textures_.insert({d.format, d.width, d.height, d.usage, {}, d.samples, d.levels});
-        if (!page::texture(t.index, static_cast<std::uint32_t>(d.format), d.width, d.height, d.samples, d.levels)) {
-            textures_.erase(t);
-            return fail(Errc::backend, mlibs::message::format("WebGL2: creating a {}×{} {} texture: {}", d.width, d.height, name(d.format), page::error()));
-        }
-        return t;
+        const auto t = remember(textures_, TextureDesc{d.format, d.width, d.height, d.usage, {}, d.samples, d.levels}, [&](std::uint32_t at) {
+            return page::texture(at, static_cast<std::uint32_t>(d.format), d.width, d.height, d.samples, d.levels);
+        });
+        if (!t) return fail(Errc::backend, mlibs::message::format("WebGL2: creating a {}×{} {} texture: {}", d.width, d.height, name(d.format), page::error()));
+        return *t;
     }
 
     Result<Sampler> make(const SamplerDesc& d) override {
-        const Sampler s = samplers_.insert(d);
-        if (!page::sampler(s.index, static_cast<std::uint32_t>(d.min), static_cast<std::uint32_t>(d.mag), static_cast<std::uint32_t>(d.u),
-                           static_cast<std::uint32_t>(d.v), static_cast<std::uint32_t>(d.between))) {
-            samplers_.erase(s);
-            return fail(Errc::backend, mlibs::message::format("WebGL2: creating a sampler: {}", page::error()));
-        }
-        return s;
+        const auto s = remember_sampler(d, page::sampler);
+        if (!s) return fail(Errc::backend, mlibs::message::format("WebGL2: creating a sampler: {}", page::error()));
+        return *s;
     }
 
     Result<GraphicsPipeline> make(const GraphicsPipelineDesc& d) override {
@@ -115,15 +78,10 @@ protected:
         const ShaderCode* fs = d.fragment->code_for(ShaderFormat::essl);
         words_.clear();
         wire::encode(d, words_);
-        GraphicsPipelineInfo described{counts(*d.vertex), counts(*d.fragment), static_cast<std::uint32_t>(d.vertex_buffers.size()), d.target, d.depth_target, d.samples, {}, 0};
-        for (const MoreTarget& another : d.more_targets) described.more_targets[described.more++] = another.format;
-        const GraphicsPipeline p = graphics_.insert(described);
         const std::string_view label = d.label.empty() ? d.fragment->entry : d.label;
-        if (!page::graphics(p.index, words_, vs->bytes, fs->bytes, label)) {
-            graphics_.erase(p);
-            return fail(Errc::backend, mlibs::message::format("WebGL2: creating the pipeline {}: {}", label, page::error()));
-        }
-        return p;
+        const auto p = remember(graphics_, info_of(d), [&](std::uint32_t at) { return page::graphics(at, words_, vs->bytes, fs->bytes, label); });
+        if (!p) return fail(Errc::backend, mlibs::message::format("WebGL2: creating the pipeline {}: {}", label, page::error()));
+        return *p;
     }
 
     Result<ComputePipeline> make(const ComputePipelineDesc&) override {
@@ -176,10 +134,6 @@ private:
     Caps                                               caps_;
     page::Context                                      context_;
     bool                                               canvas_ = false;
-    mlibs::memory::SlotMap<BufferDesc, BufferTag>                     buffers_;
-    mlibs::memory::SlotMap<TextureDesc, TextureTag>                   textures_;
-    mlibs::memory::SlotMap<SamplerDesc, SamplerTag>                   samplers_;
-    mlibs::memory::SlotMap<GraphicsPipelineInfo, GraphicsPipelineTag> graphics_;
     std::vector<std::uint32_t>                         words_;
     std::uint64_t                                      next_ = 1;
 };

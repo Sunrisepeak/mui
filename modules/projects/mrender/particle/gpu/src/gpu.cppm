@@ -56,18 +56,6 @@ public:
 private:
     Pass() = default;
     void release() noexcept;
-    struct Held {
-        mlibs::rhi::Device* device = nullptr;
-        Held() = default;
-        Held(mlibs::rhi::Device* on) noexcept : device(on) {}
-        Held(Held&& other) noexcept : device(std::exchange(other.device, nullptr)) {}
-        Held& operator=(Held&& other) noexcept {
-            device = std::exchange(other.device, nullptr);
-            return *this;
-        }
-        mlibs::rhi::Device* operator->() const noexcept { return device; }
-        operator mlibs::rhi::Device*() const noexcept { return device; }
-    };
     struct Run {
         std::uint32_t batch = 0, count = 0;
         std::array<std::uint32_t, 3> at{};  // where the device's buffer has them, in particles: in the middle of their stretch, where it begins, where it ends
@@ -84,7 +72,7 @@ private:
     };
     void order(std::span<const Batch> batches, const scene::View& view, float at, int width, int height);
     mlibs::rhi::Result<void> make_room(std::uint32_t particles);
-    Held                         device_;
+    mlibs::rhi::MadeOn           device_;
     mlibs::rhi::GraphicsPipeline added_, laid_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Buffer           particles_;

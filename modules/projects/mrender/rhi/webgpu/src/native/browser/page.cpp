@@ -82,7 +82,7 @@ bool compute(std::uint32_t id, std::span<const std::uint32_t> words, std::span<c
                                z(label).c_str()) != 0;
 }
 
-void destroy(Kind kind, std::uint32_t id) { omui_webgpu_destroy(static_cast<std::uint32_t>(kind), id); }
+void destroy(mlibs::rhi::wire::Kind kind, std::uint32_t id) { omui_webgpu_destroy(static_cast<std::uint32_t>(kind), id); }
 
 bool run(std::span<const std::uint32_t> words) { return omui_webgpu_run(words.data(), static_cast<std::uint32_t>(words.size())) != 0; }
 

@@ -34,7 +34,7 @@ meng.agent      = { path = "../../../magent" }
 openlifa.openas = "0.2.8"
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: the tables' state
-mcpplibs.os     = "0.4.21"
+mcpplibs.os     = "0.4.22"
 
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.7"

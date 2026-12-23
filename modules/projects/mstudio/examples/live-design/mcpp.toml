@@ -50,7 +50,7 @@ omui.build = { path = "../../../../../mcpp/build", host-module = true }
 [dev-dependencies]
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.stats: an edit's p95
 mcpplibs.mtest     = "0.11.7"
-mcpplibs.os        = "0.4.21"
+mcpplibs.os        = "0.4.22"
 meng.agent        = { path = "../../../magent" }
 omui.player        = { path = "../../../omui/player" }
 mstudio.designer   = { path = "../../modules/designer" }

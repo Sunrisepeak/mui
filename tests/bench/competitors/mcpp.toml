@@ -63,7 +63,7 @@ mlibs.image = { path = "../../../modules/base/image" }
 mlibs.markdown = { path = "../../../modules/content/markdown" }
 mlibs.signal = { path = "../../../modules/base/signal" }
 meng.audio = { path = "../../../modules/projects/meng/kernel/audio", default-features = false }  # read_wav
-mcpplibs.os = "0.4.21"  # omui-bench-beats: curl and gzip run, the corpus's files
+mcpplibs.os = "0.4.22"  # omui-bench-beats: curl and gzip run, the corpus's files
 
 # The Web's programs read their input (the markdown corpus) from node's file system.
 [target.'cfg(os = "emscripten")'.build]

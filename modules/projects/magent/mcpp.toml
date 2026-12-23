@@ -66,7 +66,7 @@ mlibs.xdef    = { path = "../../base/xdef" }  # requests@1's head (:work)
 # Authority: every request of a subject is decided there first (openas).
 meng.agent.control = { path = "modules/control" }
 openlifa.openas = "0.2.8"
-mcpplibs.os   = "0.4.21"
+mcpplibs.os   = "0.4.22"
 
 [test]
 features = ["host", "session", "remote", "documents"]  # tests/host_test.cpp, session_test.cpp, remote_test.cpp, documents_test.cpp

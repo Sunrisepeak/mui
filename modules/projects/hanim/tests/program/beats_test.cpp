@@ -39,7 +39,7 @@ struct Run {
 };
 }  // namespace
 
-UTest cases{"hanim.on_beats", [] {
+static UTest cases{"hanim.on_beats", [] {
     "a pulse on each beat: it starts at the beat, peaks half a cue on, ends at rest; between beats the object rests"_test = [] {
         const std::vector<double> beats{0.5, 1.0, 1.5};
         Run run([&](ObjectRef box) { return anim::on_beats(box, beats); });

@@ -141,7 +141,9 @@ std::expected<std::string, std::string> assign(std::string_view text, std::strin
 
 std::filesystem::path Files::path(std::string_view file) const {
     std::filesystem::path at = os::fs::from_utf8(file);
-    return !directory.empty() && at.is_relative() ? directory / at : at;
+    if (directory.empty() || at.is_absolute()) return at;
+    const Folder own = folder();
+    return own.takes(file) ? own.file(file) : directory / at;
 }
 
 std::expected<Document, std::string> Files::read(std::string_view text, std::string_view file) const {

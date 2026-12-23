@@ -6,7 +6,7 @@ import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
 
-UTest cases{"version", [] {
+static UTest cases{"version", [] {
     namespace version = mlibs::version;
     "numbers part by part, not as text; a missing part is 0"_test = [] {
         expect(version::compare("0.1.10", "0.1.9") > 0 && version::compare("0.2", "0.10") < 0);

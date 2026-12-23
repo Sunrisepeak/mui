@@ -19,7 +19,7 @@ namespace ca = meng::cellular;
 namespace rhi = mlibs::rhi;
 namespace geom = mlibs::geom;
 
-UTest cases{"cellular.present.device", [] {
+static UTest cases{"cellular.present.device", [] {
     "the field drawn by the GPU from the device's own cells is the CPU's picture, one command each"_test = [] {
         auto created = mrender::rhi::sdl::create(mrender::rhi::sdl::environment_options({.formats = mrender::gpu_shader_formats() & ca::gpu::shader_formats()}));
         if (!created) {

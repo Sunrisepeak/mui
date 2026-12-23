@@ -180,9 +180,10 @@ struct ThreeWay {
 };
 // Two changes of `base` merged onto `ours` (D-349; the plan 2026-12-21's MK2): what both sides changed alike is taken
 // once, what one side changed is taken, what both changed apart is a conflict and ours is kept there. Objects merge
-// member by member; arrays whose elements are all objects with a distinct string member `key` merge element by
-// element by it (theirs' new elements after the element they follow in theirs, ours' order kept); arrays of the same
-// length in all three merge element by element; any other value both changed apart is a conflict whole. A member or
+// member by member; arrays whose elements are all objects with a distinct string or number member `key` merge element
+// by element by it (theirs' new elements after the element they follow in theirs, ours' order kept); arrays of the same
+// length in all three merge element by element; of other lengths, where the elements each side changed are apart from
+// the other's, both stand; any other value both changed apart is a conflict whole. A member or
 // element one side removed and the other left as it was is removed; one side removed and the other changed is a
 // conflict.
 [[nodiscard]] ThreeWay merge(const Node& base, const Node& ours, const Node& theirs, std::string_view key = "id");

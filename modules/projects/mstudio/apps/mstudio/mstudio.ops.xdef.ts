@@ -137,7 +137,7 @@ export default defineOps({
       params: [
         { name: "work", type: "path", doc: "the work: a session's record (`.mstudio/work/<when>.requests.jsonl`), a list written by hand (`<name>.requests.xdef.ts`, `defineRequests` of \"mstudio/define\": [{ at: seconds, as: \"person:ana\" or \"agent:ada\", request: { op, … } }], those at 0 setting the window up)" },
         { name: "dir", type: "path", doc: "the project (the record's own; else here): read, not changed", optional: true },
-        { name: "out", type: "path", doc: "the cut (<project>/boards/<name>.timeline.xdef.json)", optional: true },
+        { name: "out", type: "path", doc: "the cut (the project's `data/<name>.timeline.xdef.json`; of a list in a directory of its own, beside it)", optional: true },
         { name: "rules", type: "path", doc: "how it is directed, `<name>.direction.xdef.ts` (direction@1): the shortest shot, how near the camera comes, a pause's length …", optional: true },
         { name: "size", type: "string", doc: "the window, WxH (1152x648)", optional: true },
         { name: "force", type: "boolean", doc: "write over a cut that is there", optional: true },
@@ -155,7 +155,7 @@ export default defineOps({
         { name: "work", type: "path", doc: "the work: a session's record (`.mstudio/work/<when>.requests.jsonl`), a list written by hand (`<name>.requests.xdef.ts`, `defineRequests` of \"mstudio/define\": [{ at: seconds, as: \"person:ana\" or \"agent:ada\", request: { op, … } }], those at 0 setting the window up), or a cut of either (`<name>.timeline.xdef.json`)" },
         { name: "at", type: "number", doc: "seconds into the film" },
         { name: "dir", type: "path", doc: "the project (the record's own; else here): read, not changed", optional: true },
-        { name: "out", type: "path", doc: "the picture (beside the work, <name>.png)", optional: true },
+        { name: "out", type: "path", doc: "the picture (the project's `out/<name>.png`; of a list in a directory of its own, beside it)", optional: true },
         { name: "size", type: "string", doc: "the window, WxH (1152x648; a cut's own)", optional: true },
         { name: "scale", type: "number", doc: "pixels a point it is drawn at, 0.5 to 4 (1): drawn anew, not enlarged", optional: true },
         { name: "theme", type: "string", doc: "the window's look (light), whatever it was while they worked", optional: true, values: ["light", "dark"] },
@@ -173,11 +173,11 @@ export default defineOps({
     {
       name: "mstudio.work.film",
       effect: "irreversible",
-      summary: "Recorded work made into a film: played again in the workbench on a copy of its project, in a window without a screen on a clock of its own, each request asked by who asked it; a pointer has come as the thing it does is done. A WebM with its cut's sound (`--out <name>.webm`), or an animated WebP (<name>-1.webp, -2, … where one file would hold more than 64 million pixels). What is refused, or leaves a file otherwise than the record says, ends the run with its place and the reason, and no film is written",
+      summary: "Recorded work made into a film: played again in the workbench on a copy of its project, in a window without a screen on a clock of its own, each request asked by who asked it; a pointer has come as the thing it does is done. A WebM with its cut's sound (`--out <name>.webm`), or an animated WebP (<name>.1.webp, .2, … where one file would hold more than 64 million pixels). What is refused, or leaves a file otherwise than the record says, ends the run with its place and the reason, and no film is written",
       params: [
         { name: "work", type: "path", doc: "the work: a session's record (`.mstudio/work/<when>.requests.jsonl`), a list written by hand (`<name>.requests.xdef.ts`, `defineRequests` of \"mstudio/define\": [{ at: seconds, as: \"person:ana\" or \"agent:ada\", request: { op, … } }], those at 0 setting the window up), or a cut of either (`<name>.timeline.xdef.json`), which says what is seen, how fast, from where and with which words" },
         { name: "dir", type: "path", doc: "the project (the record's own; else here): read, not changed", optional: true },
-        { name: "out", type: "path", doc: "the film, .webp or .webm (beside the work, <name>.webp)", optional: true },
+        { name: "out", type: "path", doc: "the film, .webp or .webm (the project's `out/<name>.webp`; of a list in a directory of its own, beside it)", optional: true },
         { name: "size", type: "string", doc: "the window, WxH (1152x648; a cut's own)", optional: true },
         { name: "scale", type: "number", doc: "pixels a point it is drawn at, 0.5 to 4 (1): drawn anew, not enlarged", optional: true },
         { name: "theme", type: "string", doc: "the window's look (light), whatever it was while they worked", optional: true, values: ["light", "dark"] },

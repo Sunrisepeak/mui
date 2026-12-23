@@ -243,7 +243,7 @@ UTest cases{"mstudio.project.works", [] {
         expect(fatal(part.has_value()));
         const double in = mlibs::time::to_seconds(part->tracks.front().clips.front().in);
         expect(part->tracks.front().clips.front().at == 0 && in >= 3.9 && in <= 4.1) << in;
-        expect(open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"none","from":100,"to":101}})", work.record)).code == "nothing_to_show");
+        expect(open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"none","from":100,"to":101}})", work.record)).code == openas::error_code::invalid_argument);
     };
 
     "a cut is made at once from the record alone, with no camera; its undo takes it away"_test = [] {
@@ -263,7 +263,7 @@ UTest cases{"mstudio.project.works", [] {
         expect(made->tracks.front().name == "work" && made->tracks.front().clips.front().source.ends_with(std::format("{}.requests.jsonl", work.record)));
 
         const auto again = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
-        expect(!again.done && again.code == "exists") << again.code << again.text;
+        expect(!again.done && again.code == openas::error_code::refused) << again.code << again.text;
 
         const auto undone = open.studio().ask(R"({"op":"undo"})");
         expect(undone.done) << undone.text;
@@ -302,37 +302,42 @@ UTest cases{"mstudio.project.works", [] {
     };
 
     "an act of a cut hidden, or moved another way, and taken back gives both files their bytes"_test = [] {
-        const Worked work = worked("works-act");
-        const auto stand = std::make_shared<Stand>();
-        Opened open = reopened(work.directory, stand);
-        const fs::path cut = work.directory / "first.timeline.xdef.json", table = work.directory / "first.acts.xdef.json";
-        (void)open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
-        open.pump();
-        const std::string plain = read(cut);
-        expect(fatal(!plain.empty()));
+        for (const bool project : {false, true}) {
+            const Worked work = worked(project ? "works-act-project" : "works-act");
+            // In a project, the cut is in its data/, its table below it: what stands in data/ itself is the window's.
+            if (project) std::ofstream(work.directory / "mcpp.toml") << "[package]\nname = \"film\"\nversion = \"0.1.0\"\n";
+            const std::string at = project ? "data/" : "", tables = project ? "data/cuts/" : "";
+            const auto stand = std::make_shared<Stand>();
+            Opened open = reopened(work.directory, stand);
+            const fs::path cut = work.directory / (at + "first.timeline.xdef.json"), table = work.directory / (tables + "first.acts.xdef.json");
+            (void)open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
+            open.pump();
+            const std::string plain = read(cut);
+            expect(fatal(!plain.empty()));
 
-        const auto hidden = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hidden":true})");
-        expect(fatal(hidden.done)) << hidden.text;
-        expect(read(table).contains(R"("#2":"none")")) << read(table);
-        const std::string held = read(cut);
-        expect(held != plain && held.contains("first.acts.xdef.json")) << held;
+            const auto hidden = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hidden":true})");
+            expect(fatal(hidden.done)) << hidden.text;
+            expect(read(table).contains(R"("#2":"none")")) << read(table);
+            const std::string held = read(cut);
+            expect(held != plain && held.contains("\"" + tables + "first.acts.xdef.json\"")) << held;
 
-        const auto moved = open.studio().ask(R"({"op":"work.act","cut":"first","act":1,"hand":"press"})");
-        expect(fatal(moved.done)) << moved.text;
-        expect(read(table).contains(R"("#1":{"hand":"press"})") && read(table).contains(R"("#2":"none")")) << read(table);
-        expect(read(cut) == held) << "the clip that holds the table is there already";
+            const auto moved = open.studio().ask(R"({"op":"work.act","cut":"first","act":1,"hand":"press"})");
+            expect(fatal(moved.done)) << moved.text;
+            expect(read(table).contains(R"("#1":{"hand":"press"})") && read(table).contains(R"("#2":"none")")) << read(table);
+            expect(read(cut) == held) << "the clip that holds the table is there already";
 
-        const std::string both = read(table);
-        const auto refused = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hand":"no such hand at all"})");
-        expect(!refused.done);
-        expect(!open.studio().ask(R"({"op":"work.act","cut":"first","act":9,"hidden":true})").done);
-        expect(read(table) == both) << "a refusal writes nothing";
+            const std::string both = read(table);
+            const auto refused = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hand":"no such hand at all"})");
+            expect(!refused.done);
+            expect(!open.studio().ask(R"({"op":"work.act","cut":"first","act":9,"hidden":true})").done);
+            expect(read(table) == both) << "a refusal writes nothing";
 
-        expect(open.studio().ask(R"({"op":"undo"})").done);
-        expect(read(table).contains(R"("#2":"none")") && !read(table).contains(R"("#1")")) << read(table);
-        expect(open.studio().ask(R"({"op":"undo"})").done);
-        expect(!there(table)) << "there was none";
-        expect(read(cut) == plain) << "its bytes";
+            expect(open.studio().ask(R"({"op":"undo"})").done);
+            expect(read(table).contains(R"("#2":"none")") && !read(table).contains(R"("#1")")) << read(table);
+            expect(open.studio().ask(R"({"op":"undo"})").done);
+            expect(!there(table)) << "there was none";
+            expect(read(cut) == plain) << "its bytes";
+        }
     };
 
     "a film is a job: cancelled, its process ends and there is no file; else it says what it wrote"_test = [] {
@@ -353,15 +358,15 @@ UTest cases{"mstudio.project.works", [] {
         const auto cancelled = open.studio().ask(R"({"op":"work.cancel","job":1})");
         expect(cancelled.done && cancelled.data.contains(R"("state":"cancelled")")) << cancelled.text << cancelled.data;
         expect(stand->ended == ended + 1) << "its process ended";
-        expect(!there(work.directory / "boards" / "first.webp"));
+        expect(!there(work.directory / "out" / "first.webp"));
         expect(!open.studio().ask(R"({"op":"work.cancel","job":1})").done) << "it runs no more";
 
         stand->films_end = true;
-        expect(open.studio().ask(R"({"op":"work.film","cut":"first","out":"boards/again.webm","fps":30})").done);
+        expect(open.studio().ask(R"({"op":"work.film","cut":"first","out":"out/again.webm","fps":30})").done);
         open.pump();
         const auto made = open.studio().ask(R"({"op":"work.job","job":2})");
         expect(made.data.contains(R"("state":"done")")) << made.data;
-        expect(there(work.directory / "boards" / "again.webm"));
+        expect(there(work.directory / "out" / "again.webm"));
         expect(!open.studio().ask(R"({"op":"work.film","cut":"first","out":"../outside.webm"})").done);
     };
 

@@ -32,7 +32,7 @@ std::string all(const tl::Timeline& t) { return tl::write_timeline(t); }
 
 }  // namespace
 
-UTest cases{"timeline", [] {
+static UTest cases{"timeline", [] {
 
     "time is exact: every common frame rate and sample rate is a whole number of flicks; frames and samples found from a time"_test = [] {
         for (const mlibs::time::Rate r : {mlibs::time::Rate{24, 1}, {25, 1}, {30, 1}, {48, 1}, {50, 1}, {60, 1}, {90, 1}, {120, 1}, {24000, 1001}, {30000, 1001}, {60000, 1001}})

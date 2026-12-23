@@ -6,7 +6,7 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 using namespace hanim;
 
-UTest cases{"hanim.repeater", [] {
+static UTest cases{"hanim.repeater", [] {
     "copies by multiples of the step; the growth compounds as powers; opacity mixed evenly from first to last"_test = [] {
         const auto copies = repeat({.copies = 4, .shift = {10, 5}, .turn = 0.5, .growth = {0.9, 0.5}, .first_opacity = 1, .last_opacity = 0.4});
         expect(copies.size() == 4u);

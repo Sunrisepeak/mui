@@ -43,7 +43,7 @@ omui.agent    = { path = "../../../omui/agent" }
 openlifa.openas = "0.2.8"
 # The design's history — the store and its operations — is the agent kernel's (D-173: one for every domain);
 # the verbs' arguments go to it as JSON.
-meng.agent   = { path = "../../../magent" }
+meng.agent   = { path = "../../../magent", features = ["documents"] }
 # View documents as a design's sources (:view_sources): read and put in canonical form by their owner.
 omui.viewdoc  = { path = "../../../omui/viewdoc" }
 mcpplibs.os   = "0.4.22"

@@ -15,7 +15,7 @@ std::vector<std::uint64_t> letters(std::size_t n) {
 }
 }  // namespace
 
-UTest cases{"hanim.range", [] {
+static UTest cases{"hanim.range", [] {
     "a square window reaches the letters inside it and no others"_test = [] {
         const auto keys = letters(10);
         const auto weights = select({.start = 0.2, .end = 0.6}, keys);

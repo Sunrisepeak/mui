@@ -10,7 +10,7 @@ namespace {
 std::vector<std::uint8_t> bytes_of(std::string_view text) { return {text.begin(), text.end()}; }
 }  // namespace
 
-UTest cases{"base64", [] {
+static UTest cases{"base64", [] {
     "RFC 4648's vectors, encoded and decoded back"_test = [] {
         const std::array<std::pair<std::string_view, std::string_view>, 7> vectors{{
             {"", ""}, {"f", "Zg=="}, {"fo", "Zm8="}, {"foo", "Zm9v"}, {"foob", "Zm9vYg=="}, {"fooba", "Zm9vYmE="}, {"foobar", "Zm9vYmFy"}}};

@@ -22,7 +22,7 @@ export namespace hanim::studio {
 
 class DocumentSources final : public meng::agent::Sources {
 public:
-    // The documents of `directory` (each `<name>.animation.xdef.json`, the directory's own, not below it); `writes`
+    // The documents of `directory` (each `<name>.animation.xdef.json`, its own, and a project's in its `data/`); `writes`
     // where they are written off the caller's thread (none: written at once).
     explicit DocumentSources(std::filesystem::path directory, meng::agent::documents::Writes* writes = nullptr);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
@@ -50,6 +50,9 @@ public:
     [[nodiscard]] std::optional<std::expected<meng::agent::Merged, std::string>> merge(const std::map<std::string, std::string>& base,
                                                                                     const std::map<std::string, std::string>& ours,
                                                                                     const std::map<std::string, std::string>& theirs) override;
+
+    // Where the document of a file name is, or goes.
+    [[nodiscard]] std::filesystem::path file(std::string_view name) const { return folder_.file(name); }
 
 private:
     meng::agent::documents::Folder folder_;

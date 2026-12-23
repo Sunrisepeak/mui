@@ -6,13 +6,14 @@ export module mstudio.designer:view_sources;
 
 import std;
 import meng.agent;
+import meng.agent.documents;
 
 export namespace mstudio::designer {
 
 class ViewSources final : public meng::agent::Sources {
 public:
-    // The view documents of `directory` (each `<name>.view.xdef.json`, the directory's own, not below it).
-    explicit ViewSources(std::filesystem::path directory) : directory_(std::move(directory)) {}
+    // The view documents of `directory` (each `<name>.view.xdef.json`: its own, and a project's in its `data/`).
+    explicit ViewSources(std::filesystem::path directory);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     // Every document read first; an error in one refuses the edit, at its line and column, nothing written. Then
     // each that differs written, each no longer among them removed: {"changed":[…],"removed":[…]}.
@@ -21,7 +22,7 @@ public:
     [[nodiscard]] std::string state() override;
 
 private:
-    std::filesystem::path directory_;
+    meng::agent::documents::Folder folder_;
 };
 
 }  // namespace mstudio::designer

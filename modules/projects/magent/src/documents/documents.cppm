@@ -129,7 +129,7 @@ struct Files {
     // `pointer`, worked out in order — a member's `rename` (its key, `to` the new one) among them.
     std::function<std::expected<std::vector<std::string>, std::string>(std::string_view verb, const mlibs::json::Node& asked, const mlibs::json::Node& root)> steps = {};
 
-    // A request's `file`: the directory's when it is relative.
+    // A request's `file`: one of the directory's documents by its name, a path from the directory, or a whole path.
     [[nodiscard]] std::filesystem::path path(std::string_view file) const;
     // A document of the directory by its stem, its value read.
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> open(std::string_view stem) const;

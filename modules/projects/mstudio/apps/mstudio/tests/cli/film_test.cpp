@@ -176,14 +176,14 @@ static UTest cases{"mstudio.film", [] {
 )", {"--size", "320x200", "--scale", "4", "--fps", "30", "--seconds", "3"});
         expect(fatal(eq(ran.code, 0))) << ran.said;
         std::uint32_t lasts = 0;
-        for (const std::string_view name : {"shown-1.webp", "shown-2.webp"}) {
+        for (const std::string_view name : {"shown.1.webp", "shown.2.webp"}) {
             const auto film = mlibs::image::load_animated_webp(desk.project / "boards" / name);
             expect(fatal(film.has_value())) << name << (film ? "" : film.error());
             expect(eq(film->width, 1280) && eq(film->height, 800));
             for (const auto& frame : film->frames) lasts += frame.delay_ms;
         }
         expect(eq(lasts, 3000u)) << lasts;
-        expect(!fs::exists(desk.project / "boards" / "shown-3.webp") && !fs::exists(desk.project / "boards" / "shown.webp"));
+        expect(!fs::exists(desk.project / "boards" / "shown.3.webp") && !fs::exists(desk.project / "boards" / "shown.webp"));
     };
 
     "how much of the participants is shown is the film's to say: the same work, its pointers going from act to act, or nothing of them"_test = [] {

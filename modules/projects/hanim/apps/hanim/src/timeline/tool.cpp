@@ -691,8 +691,8 @@ void Timelines::flush() {
 
 std::filesystem::path Timelines::file_of(std::string_view given) const {
     std::filesystem::path file = os::fs::from_utf8(given);
-    if (!folder_.directory.empty() && file.is_relative()) file = folder_.directory / file;
-    return file;
+    if (folder_.directory.empty() || file.is_absolute()) return file;
+    return folder_.takes(given) ? folder_.file(given) : folder_.directory / file;
 }
 
 void Timelines::operate(std::string_view operation, const Request& request, Answer& answer) {
@@ -794,10 +794,10 @@ struct Found {
     Opened opened;
     std::optional<std::size_t> track, clip;
 };
-std::expected<Found, std::string> find(const documents::Writes* writes, const std::filesystem::path& directory, std::string_view address) {
+std::expected<Found, std::string> find(const documents::Folder& folder, std::string_view address) {
     auto where = where_of(address);
     if (!where) return std::unexpected(where.error());
-    auto opened = open(writes, directory / os::fs::from_utf8(where->stem + std::string(suffix)));
+    auto opened = open(folder.writes, folder.file(where->stem + std::string(suffix)));
     if (!opened) return std::unexpected(std::format("no timeline `{}` here (ask `tree`)", where->stem));
     Found out{std::move(*where), std::move(*opened), {}, {}};
     if (out.where.track) {
@@ -823,7 +823,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Timelines::chil
         }
         return out;
     }
-    const auto found = find(writes_.get(), folder_.directory, address);
+    const auto found = find(folder_, address);
     if (!found) return std::unexpected(found.error());
     const auto& t = found->opened.timeline;
     const Names& names = found->opened.names;
@@ -842,7 +842,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Timelines::chil
 
 std::expected<std::vector<meng::agent::DesignProperty>, std::string> Timelines::properties(std::string_view address) {
     using meng::agent::ValueType;
-    const auto found = find(writes_.get(), folder_.directory, address);
+    const auto found = find(folder_, address);
     if (!found) return std::unexpected(found.error());
     const std::string file = found->where.stem + std::string(suffix);
     const auto& t = found->opened.timeline;
@@ -891,7 +891,7 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> Timelines::
 
 std::expected<meng::agent::DesignTime, std::string> Timelines::time(std::string_view at) {
     if (at.empty()) return std::unexpected(std::string("the timelines' time is each one's: name one (`<timeline>`)"));
-    const auto found = find(writes_.get(), folder_.directory, at);
+    const auto found = find(folder_, at);
     if (!found) return std::unexpected(found.error());
     const std::string& stem = found->where.stem;
     const std::string file = stem + std::string(suffix);

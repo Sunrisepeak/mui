@@ -69,7 +69,7 @@ struct Registry {
 // What a file holds, and the directory the paths in it start from.
 struct Content {
     mlibs::ts::Data data;        // a module's export: its kind, its value; any other file: its text as `json`, no kind
-    std::filesystem::path base;  // a module's: its project's directory; any other file's: its own
+    std::filesystem::path base;  // a module's: its project's directory; any other file's: `base_of` it
     // What its reader takes: `{"$format":"animation@1","animation":…}`, or the file as it is.
     [[nodiscard]] std::string text() const { return data.kind.empty() ? data.json : data.snapshot(); }
 };
@@ -79,6 +79,8 @@ struct Content {
 [[nodiscard]] std::expected<Content, std::string> content(std::string_view address, std::span<const mlibs::ts::NamedModule> built_in = {});
 // The project a file is in: the nearest directory above it with a mcpp.toml; else its own directory.
 [[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
+// The directory a document's own paths start from: the one it is in, or the project's of one in its `data/` (D-422).
+[[nodiscard]] std::filesystem::path base_of(const std::filesystem::path& file);
 
 // The content of a project made in code (D-425): every content export of the files its packages start from
 // (`[package.metadata.openmui.entries]`) and of every file they reach, in one run, with the modules `content` gives

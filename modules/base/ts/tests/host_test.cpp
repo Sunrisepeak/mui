@@ -120,6 +120,11 @@ UTest cases{"mlibs.ts host", [] {
         expect(eq(said(full, "typeof Date"), std::string("function")));
         const auto endless = plain.run("let n = 0;\nwhile (true) n++;\n", "/p/loop.ts");
         expect(!endless && endless.error().out_of_time && endless.error().message.contains("ran out of its time"));
+        for (const std::size_t room : {std::size_t{300} << 10, std::size_t{1} << 20, std::size_t{3} << 20}) {
+            ts::Host small(ts::Language::plain, {.memory_bytes = room});
+            const auto full_up = small.run("const all: string[] = [];\nwhile (true) all.push(\"x\".repeat(1000) + all.length);\n", "/p/grows.ts");
+            expect(!full_up && full_up.error().message.contains("memory")) << room << (full_up ? std::string("ran") : full_up.error().text());
+        }
         const auto thrown = plain.run("\n\n  throw new Error(\"here\");\n", "/p/thrown.ts");
         expect(!thrown && thrown.error().at.file == "/p/thrown.ts" && thrown.error().at.line == 3u) << (thrown ? std::string("ran") : thrown.error().text());
         const auto waits = plain.run("await new Promise(() => {});", "/p/waits.ts");

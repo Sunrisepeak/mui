@@ -357,7 +357,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         if (opening.told) opening.told(what);
     };
     // A passing cut a window left behind (closed, or fallen over) goes with the next opening.
-    for (const std::string_view kind : {".timeline.xdef.json", ".acts.xdef.json"}) std::filesystem::remove(dir / std::format("{}{}", passing_cut, kind), error);
+    for (const std::filesystem::path& where : {dir, dir / "data"}) std::filesystem::remove(where / std::format("{}.timeline.xdef.json", passing_cut), error);
     std::unique_ptr<Project> out(new Project(std::make_unique<Impl>()));
     Impl& impl = *out->impl_;
     impl.directory = dir;

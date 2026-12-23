@@ -67,10 +67,11 @@ private:
 // A file's text as the latest write gives it where writes wait (none given: as it is on disk). Error: why not.
 [[nodiscard]] std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file);
 // The text in the file: written behind where writes are given (a failure is theirs to say: `waiting`), else at once;
-// either way whole, a new file beside it renamed over it.
+// either way whole, a new file beside it renamed over it, its directory made where there is none.
 std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text);
 
-// The files of one kind in a directory (not below it), by their file names. Every write is whole (a new file beside it
+// The files of one kind in a directory, by their file names: its own, and a project's in its `data/` (D-422, D-453; of two
+// of one name, the directory's own). None below those. Every write is whole (a new file beside it
 // renamed over it). `apply` takes a whole state of the folder: a file of the kind that is not in it is removed; nothing
 // else removes one.
 struct Folder {
@@ -82,6 +83,9 @@ struct Folder {
 
     // Whether a name is one of the folder's: of the kind, the directory's own (no path in it).
     [[nodiscard]] bool takes(std::string_view name) const;
+    // Where the file of a name is; one that is not there yet goes to a project's `data/` (a directory with a manifest),
+    // else to the directory.
+    [[nodiscard]] std::filesystem::path file(std::string_view name) const;
     // Every file's name, in order.
     [[nodiscard]] std::vector<std::string> names() const;
     // Every file's text; what is written and not on disk yet is what a file is.

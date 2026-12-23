@@ -4,6 +4,7 @@ module mstudio.part;
 import std;
 import meng.agent;
 import meng.agent.control;
+import meng.agent.documents;
 import mcpplibs.os;
 import mlibs.geom;
 import mlibs.hash;
@@ -26,9 +27,16 @@ using meng::agent::Request;
 using mlibs::math::Vec2d;
 
 constexpr std::array<std::string_view, 4> kind_names{"point", "line", "arc", "circle"};
+// Where a project keeps what is made of it (D-422).
+constexpr std::string_view made_directory = "out/";
 
 void wrong(Answer& answer, std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); }
 void absent(Answer& answer, std::string_view text) { answer.fail(openas::error_code::not_found, text); }
+std::string told(const std::vector<mlibs::json::Problem>& problems) {
+    std::string out;
+    for (const auto& problem : problems) out += problem.text() + "\n";
+    return out;
+}
 void done(Answer& answer, const Json& data) {
     answer.data(data.dump());
     answer.result();
@@ -38,47 +46,17 @@ bool word(std::string_view name) {
     return !name.empty() && std::ranges::all_of(name, [](char each) { return std::isalnum(static_cast<unsigned char>(each)) || each == '-' || each == '_'; });
 }
 
-// A directory a part is not looked for in: the program's own, what a build made, what was written out.
-bool passed_over(const std::filesystem::path& directory) {
-    const std::string name = fs::utf8(directory.filename());
-    return name.starts_with(".") || name == "target" || name == "exports" || name == "node_modules";
-}
+std::string part_of_file(std::string_view file) { return std::string(file.substr(0, file.size() - file_suffix.size())); }
+std::string file_of_part(std::string_view name) { return std::string(name) + std::string(file_suffix); }
 
-// The project's part files: their paths from it, '/' between.
-std::map<std::string, std::string> files_of(const std::filesystem::path& project) {
-    std::map<std::string, std::string> out;
-    std::error_code error;
-    std::filesystem::recursive_directory_iterator entry(project, std::filesystem::directory_options::skip_permission_denied, error), end;
-    for (; !error && entry != end; entry.increment(error)) {
-        if (entry->is_directory(error)) {
-            if (passed_over(entry->path())) entry.disable_recursion_pending();
-            continue;
-        }
-        const std::string file = fs::utf8(entry->path().filename());
-        if (!file.ends_with(file_suffix) || file.size() == file_suffix.size()) continue;
-        const auto text = fs::read(entry->path());
-        if (!text) continue;
-        std::string relative = fs::utf8(entry->path().lexically_relative(project));
-        std::ranges::replace(relative, '\\', '/');
-        out.emplace(std::move(relative), *text);
-    }
-    return out;
-}
-std::string part_of_file(std::string_view file) {
-    const std::size_t slash = file.rfind('/');
-    const std::string_view name = slash == std::string_view::npos ? file : file.substr(slash + 1);
-    return std::string(name.substr(0, name.size() - file_suffix.size()));
-}
-// The parts the files are: of two of one name, the first by path.
+// The parts the files are, those of the same text kept as they were read before.
 std::map<std::string, Loaded> parts_of(const std::map<std::string, std::string>& files, std::map<std::string, Loaded>* before) {
     std::map<std::string, Loaded> out;
     for (const auto& [file, text] : files) {
-        const std::string name = part_of_file(file);
-        if (out.contains(name)) continue;
+        std::string name = part_of_file(file);
         if (before)
-            if (const auto known = before->find(name); known != before->end() && known->second.file == file && known->second.text == text) {
-                out.emplace(name, std::move(known->second));
-                before->erase(known);
+            if (auto known = before->extract(name); known && known.mapped().text == text) {
+                out.insert(std::move(known));
                 continue;
             }
         out.emplace(name, loaded(name, file, text));
@@ -87,9 +65,8 @@ std::map<std::string, Loaded> parts_of(const std::map<std::string, std::string>&
 }
 
 void refresh(Files& state) {
-    if (state.project.empty()) return;
     std::map<std::string, Loaded> before = std::move(state.parts);
-    state.parts = parts_of(files_of(state.project), &before);
+    state.parts = parts_of(state.folder.texts(), &before);
 }
 
 std::expected<void, std::string> write_file(const std::filesystem::path& path, std::string_view text) {
@@ -248,7 +225,26 @@ Json read_json(const Loaded& part) {
 
 // ── changing ──
 
-Json put_back(const Loaded& part) { return {{"op", "part.put"}, {"part", part.name}, {"document", part.text}}; }
+// What takes a change back: the part as it was, put in place of what the change left (null: there was, or is, none).
+Json put_back(std::string_view name, const Json& before, const Json& after) { return {{"op", "part.put"}, {"part", name}, {"document", before}, {"was", after}}; }
+
+// What `before` differs from `left` in, put into `now`: a change taken back with what others wrote since kept. Error: the
+// places both changed.
+std::expected<std::string, std::string> taken_back(const std::string& file, std::string_view now, std::string_view left, std::string_view before) {
+    const auto ours = mlibs::json::Document::parse(now, file), base = mlibs::json::Document::parse(left, file), theirs = mlibs::json::Document::parse(before, file);
+    if (!ours || !base || !theirs) return std::unexpected(std::format("{} does not read as it is, or as it was", file));
+    const mlibs::json::ThreeWay merged = mlibs::json::merge(base->root(), ours->root(), theirs->root());
+    if (!merged.conflicts.empty()) {
+        std::string places;
+        for (const mlibs::json::Conflict& each : merged.conflicts) places += std::format("{}{}", places.empty() ? "" : ", ", each.pointer.empty() ? "/" : each.pointer);
+        return std::unexpected(std::format("{} changed since at {}", file, places));
+    }
+    auto text = mlibs::json::apply(now, merged.edits);
+    if (!text) return std::unexpected(text.error());
+    const auto read = read_part(*text, file);
+    if (!read) return std::unexpected(told(read.error()));
+    return write_part(*read);
+}
 
 // Refuses a change whose constraints cannot all hold, naming them in the part, with the way out.
 void unsolved(Answer& answer, const std::string& part, std::size_t step, const shape::Unsolved& why) {
@@ -301,9 +297,11 @@ void commit(Files& state, std::string name, shape::Steps next, Answer& answer, c
         if (!answered) return unsolved(answer, name, at + 1, answered.error());
         if (!drawn || apart(drawn->sketch, answered->sketch) > 1e-6 * size_of(answered->sketch)) placed(*sketch, answered->sketch);
     }
-    const std::string text = write_part(next), file = before ? before->file : name + std::string(file_suffix);
-    if (const auto written = write_file(state.project / fs::from_utf8(file), text); !written) return answer.fail(openas::error_code::failed, written.error());
-    Json undo = before ? put_back(*before) : Json{{"op", "part.put"}, {"part", name}, {"document", nullptr}};
+    const std::string text = write_part(next), file = file_of_part(name);
+    // What is written reads again: a name a part cannot have is refused here, before the file.
+    if (const auto read = read_part(text, file); !read) return wrong(answer, told(read.error()));
+    if (const auto written = state.folder.put(file, text); !written) return answer.fail(openas::error_code::failed, written.error());
+    const Json undo = put_back(name, before ? Json(before->text) : Json(), text);
     refresh(state);
     Json out = summary(state.parts.at(name));
     if (!added.empty()) out["added"] = added;
@@ -369,20 +367,35 @@ std::vector<std::string> names_in(const mlibs::json::Node& node) {
     return out;
 }
 
+// Every name an element or a region's edge has in the part.
+std::set<std::string> names_taken(const shape::Steps& steps) {
+    std::set<std::string> out;
+    for (const shape::Step& each : steps.steps) {
+        if (const auto* sketch = std::get_if<shape::Sketch>(&each.drawn)) {
+            for (const shape::Element& element : sketch->elements)
+                if (!element.name.empty()) out.insert(element.name);
+        } else {
+            for (const std::string& name : std::get<geom::Region>(each.drawn).parts) out.insert(name);
+        }
+    }
+    return out;
+}
+
 // The outlines draw: elements into the sketch, held and dimensioned. Each answers why it cannot.
 std::string rectangle(Drawing& drawing, const Request& request) {
     const auto at = place_in(request["at"]), size = place_in(request["size"]);
     if (!at || !size || !(size->x > 0) || !(size->y > 0)) return "a rectangle has `at`, its lower left [x, y], and `size`, [width, height] above 0";
-    const shape::Id a = drawing.point(*at), b = drawing.point({at->x + size->x, at->y}), c = drawing.point(*at + *size), d = drawing.point({at->x, at->y + size->y});
+    const shape::Id lower_left = drawing.point(*at), lower_right = drawing.point({at->x + size->x, at->y});
+    const shape::Id upper_right = drawing.point(*at + *size), upper_left = drawing.point({at->x, at->y + size->y});
     const std::string prefix = request["name"].text() ? std::string(*request["name"].text()) + "-" : std::string{};
-    const shape::Id lower = drawing.line(a, b, drawing.fresh(prefix + "lower")), right = drawing.line(b, c, drawing.fresh(prefix + "right"));
-    const shape::Id upper = drawing.line(c, d, drawing.fresh(prefix + "upper")), left = drawing.line(d, a, drawing.fresh(prefix + "left"));
+    const shape::Id lower = drawing.line(lower_left, lower_right, drawing.fresh(prefix + "lower")), right = drawing.line(lower_right, upper_right, drawing.fresh(prefix + "right"));
+    const shape::Id upper = drawing.line(upper_right, upper_left, drawing.fresh(prefix + "upper")), left = drawing.line(upper_left, lower_left, drawing.fresh(prefix + "left"));
     shape::Sketch& sketch = drawing.sketch;
     sketch.constrain(shape::Relation::horizontal, lower), sketch.constrain(shape::Relation::horizontal, upper);
     sketch.constrain(shape::Relation::vertical, right), sketch.constrain(shape::Relation::vertical, left);
-    sketch.dimension(shape::Relation::distance, drawing.parameter(prefix + "width", size->x), a, b);
-    sketch.dimension(shape::Relation::distance, drawing.parameter(prefix + "height", size->y), a, d);
-    sketch.constrain(shape::Relation::fixed, a);
+    sketch.dimension(shape::Relation::distance, drawing.parameter(prefix + "width", size->x), lower_left, lower_right);
+    sketch.dimension(shape::Relation::distance, drawing.parameter(prefix + "height", size->y), lower_left, upper_left);
+    sketch.constrain(shape::Relation::fixed, lower_left);
     return {};
 }
 std::string disc(Drawing& drawing, const Request& request, bool hole) {
@@ -411,10 +424,10 @@ std::string slot(Drawing& drawing, const Request& request) {
     const Vec2d aside = Vec2d{-way.y, way.x} * (*radius / length);
     const std::string base = request["name"].text() ? std::string(*request["name"].text()) : "slot";
     const shape::Id one = drawing.point(*from), two = drawing.point(*to);
-    const shape::Id p = drawing.point(*from - aside), q = drawing.point(*to - aside), r = drawing.point(*to + aside), s = drawing.point(*from + aside);
-    const shape::Id lower = drawing.line(p, q, drawing.fresh(base + "-lower")), upper = drawing.line(r, s, drawing.fresh(base + "-upper"));
+    const shape::Id below_from = drawing.point(*from - aside), below_to = drawing.point(*to - aside), above_to = drawing.point(*to + aside), above_from = drawing.point(*from + aside);
+    const shape::Id lower = drawing.line(below_from, below_to, drawing.fresh(base + "-lower")), upper = drawing.line(above_to, above_from, drawing.fresh(base + "-upper"));
     shape::Sketch& sketch = drawing.sketch;
-    const shape::Id end = sketch.arc(two, q, r, false, drawing.fresh(base + "-end")), start = sketch.arc(one, s, p, false, drawing.fresh(base + "-start"));
+    const shape::Id end = sketch.arc(two, below_to, above_to, false, drawing.fresh(base + "-end")), start = sketch.arc(one, above_from, below_from, false, drawing.fresh(base + "-start"));
     drawing.made.insert(drawing.made.end(), {end, start});
     for (const shape::Id line : {lower, upper})
         for (const shape::Id arc : {start, end}) sketch.constrain(shape::Relation::tangent, line, arc);
@@ -579,15 +592,7 @@ void draw(Files& state, const Request& request, Answer& answer, const Change& ch
     } else {
         next.steps.push_back({shape::Sketch{}, *how, {}});
     }
-    std::set<std::string> taken;
-    for (const shape::Step& each : next.steps) {
-        if (const auto* sketch = std::get_if<shape::Sketch>(&each.drawn)) {
-            for (const shape::Element& element : sketch->elements)
-                if (!element.name.empty()) taken.insert(element.name);
-        } else {
-            for (const std::string& name : std::get<geom::Region>(each.drawn).parts) taken.insert(name);
-        }
-    }
+    std::set<std::string> taken = names_taken(next);
     if (const auto name = request["name"].text(); name && (name->empty() || name->contains('/') || name->contains('.') || *name == "top" || *name == "bottom"))
         return wrong(answer, "`name` is a word with no `/` or `.`, not `top` or `bottom`");
     Drawing drawing{next, std::get<shape::Sketch>(next.steps[at].drawn), std::move(taken), {}};
@@ -717,6 +722,7 @@ void edit(Files& state, const Request& request, Answer& answer, const Change& ch
     if (!element) return absent(answer, std::format("step {} has no element {}: part.read lists them", *step + 1, number.value_or(0)));
     if (const auto name = request["name"].text()) {
         if (name->contains('/') || name->contains('.') || *name == "top" || *name == "bottom") return wrong(answer, "a `name` has no `/` or `.`, and is not `top` or `bottom`");
+        if (*name != element->name && names_taken(next).contains(std::string(*name))) return wrong(answer, std::format("`{}` is another face's name: a face is found by its own", *name));
         element->name = std::string(*name);
     }
     if (const auto way = request["clockwise"].boolean()) {
@@ -752,10 +758,10 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     const std::string at = request["at"].text().value_or("");
     std::vector<std::string> words;
     for (const auto each : std::views::split(at, '/')) words.emplace_back(each.begin(), each.end());
-    if (words.size() == 2 && words[0] == "exports") {
-        const std::filesystem::path file = state.project / "exports" / fs::from_utf8(words[1]);
+    if (words.size() == 2 && at.starts_with(made_directory)) {
+        const std::filesystem::path file = state.folder.directory / fs::from_utf8(at);
         std::error_code error;
-        if (words[1].contains("..") || !std::filesystem::is_regular_file(file, error)) return absent(answer, std::format("there is no file `{}`", at));
+        if (!meng::agent::documents::below(at) || !std::filesystem::is_regular_file(file, error)) return absent(answer, std::format("there is no file `{}`", at));
         if (!std::filesystem::remove(file, error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", at, error.message()));
         answer.changed(at, {}, "remove");
         return done(answer, {{"removed", at}});
@@ -764,9 +770,9 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     if (found == state.parts.end()) return absent(answer, std::format("`{}` names no part", at));
     const Loaded& part = found->second;
     if (words.size() == 1) {
-        const Json undo = put_back(part);
+        const Json undo = put_back(part.name, part.text, nullptr);
         std::error_code error;
-        if (!std::filesystem::remove(state.project / fs::from_utf8(part.file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", part.file, error.message()));
+        if (!std::filesystem::remove(state.folder.file(part.file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", part.file, error.message()));
         answer.changed(part.name, {}, "remove");
         answer.undo(undo.dump());
         refresh(state);
@@ -813,7 +819,7 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
             }
         }
     } else {
-        return wrong(answer, std::format("`{}`: a part, `<part>/parameters/<name>`, `<part>/steps/<n>`, `<part>/steps/<n>/<number>` or `exports/<file>`", at));
+        return wrong(answer, std::format("`{}`: a part, `<part>/parameters/<name>`, `<part>/steps/<n>`, `<part>/steps/<n>/<number>` or `out/<file>`", at));
     }
     commit(state, part.name, std::move(next), answer, told);
 }
@@ -875,43 +881,56 @@ void exported(Files& state, const Request& request, Answer& answer) {
     std::string name = std::format("{}.{}", part->name, format);
     for (int count = 2;; ++count) {
         std::error_code error;
-        const std::filesystem::path file = state.project / "exports" / fs::from_utf8(name);
+        const std::filesystem::path file = state.folder.directory / fs::from_utf8(made_directory) / fs::from_utf8(name);
         if (!std::filesystem::exists(file, error)) break;
-        if (const auto there = fs::read(file); there && *there == bytes) return done(answer, {{"file", "exports/" + name}, {"bytes", bytes.size()}, {"unchanged", true}});
+        if (const auto there = fs::read(file); there && *there == bytes) return done(answer, {{"file", std::string(made_directory) + name}, {"bytes", bytes.size()}, {"unchanged", true}});
         name = std::format("{}-{}.{}", part->name, count, format);
     }
-    if (const auto written = write_file(state.project / "exports" / fs::from_utf8(name), bytes); !written) return answer.fail(openas::error_code::failed, written.error());
-    const Json undo{{"op", "part.remove"}, {"at", "exports/" + name}};
-    answer.changed("exports/" + name, {}, "insert");
+    const std::string file = std::string(made_directory) + name;
+    if (const auto written = write_file(state.folder.directory / fs::from_utf8(file), bytes); !written) return answer.fail(openas::error_code::failed, written.error());
+    const Json undo{{"op", "part.remove"}, {"at", file}};
+    answer.changed(file, {}, "insert");
     answer.undo(undo.dump());
-    done(answer, {{"file", "exports/" + name}, {"bytes", bytes.size()}, {"undo", undo}});
+    done(answer, {{"file", file}, {"bytes", bytes.size()}, {"undo", undo}});
 }
 
 void put(Files& state, const Request& request, Answer& answer) {
     const std::string name = request["part"].text().value_or("");
     if (!word(name)) return wrong(answer, "`part` is a name of letters, digits, `-` and `_`");
     const auto found = state.parts.find(name);
-    const Json undo = found == state.parts.end() ? Json{{"op", "part.put"}, {"part", name}, {"document", nullptr}} : put_back(found->second);
-    const std::string file = found == state.parts.end() ? name + std::string(file_suffix) : found->second.file;
-    const auto document = request["document"];
-    if (document && document.is_null()) {
-        if (found == state.parts.end()) return done(answer, {{"part", name}});
+    const bool there = found != state.parts.end();
+    const std::string file = file_of_part(name);
+    const Json now = there ? Json(found->second.text) : Json();
+    const auto document = request["document"], was = request["was"];
+    if (!document || (!document.is_null() && !document.text())) return wrong(answer, "`document` is a part@1 file's text, or null");
+    if (was && !was.is_null() && !was.text()) return wrong(answer, "`was` is the text `document` is in place of, or null where there was none");
+    std::optional<std::string> text;
+    if (!document.is_null()) text = document.text();
+    // Taken back after others wrote: what they wrote stays, and where that is the same place nothing is taken back.
+    const Json left = was && !was.is_null() ? Json(*was.text()) : Json();
+    if (was && left != now) {
+        const auto stale = [&](std::string_view why) {
+            answer.fail(openas::error_code::stale, std::format("{}; nothing changed", why), openas::exit_code::failed,
+                        Json::array({{{"why", "read the part as it is"}, {"request", {{"op", "part.read"}, {"part", name}}}}}).dump());
+        };
+        if (now.is_null() || left.is_null() || !text) return stale(std::format("`{}` {} since", name, there ? "changed" : "was taken away"));
+        auto merged = taken_back(file, now.get_ref<const std::string&>(), left.get_ref<const std::string&>(), *text);
+        if (!merged) return stale(merged.error());
+        text = std::move(*merged);
+    }
+    if (!text) {
+        if (!there) return done(answer, {{"part", name}});
         std::error_code error;
-        if (!std::filesystem::remove(state.project / fs::from_utf8(file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", file, error.message()));
+        if (!std::filesystem::remove(state.folder.file(file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", file, error.message()));
     } else {
-        const auto text = document.text();
-        if (!text) return wrong(answer, "`document` is a part@1 file's text, or null");
         const auto read = read_part(*text, file);
-        if (!read) {
-            std::string problems;
-            for (const auto& problem : read.error()) problems += problem.text() + "\n";
-            return wrong(answer, problems);
-        }
+        if (!read) return wrong(answer, told(read.error()));
         for (std::size_t at = 0; at < read->steps.size(); ++at)
             if (const auto* sketch = std::get_if<shape::Sketch>(&read->steps[at].drawn))
                 if (const auto solved = shape::solve(dimensioned(*read, *sketch)); !solved) return unsolved(answer, name, at + 1, solved.error());
-        if (const auto written = write_file(state.project / fs::from_utf8(file), *text); !written) return answer.fail(openas::error_code::failed, written.error());
+        if (const auto written = state.folder.put(file, *text); !written) return answer.fail(openas::error_code::failed, written.error());
     }
+    const Json undo = put_back(name, now, text ? Json(*text) : Json());
     refresh(state);
     Json out = state.parts.contains(name) ? summary(state.parts.at(name)) : Json{{"part", name}};
     out["undo"] = undo;
@@ -922,8 +941,10 @@ void put(Files& state, const Request& request, Answer& answer) {
 
 }  // namespace
 
-Parts::Parts(std::filesystem::path project) : state_(std::make_unique<Files>()) {
-    state_->project = std::move(project);
+Parts::Parts(std::filesystem::path project)
+    : state_(std::make_unique<Files>(Files{.folder = {.directory = meng::agent::documents::directory_of(std::move(project)),
+                                                      .holds = [](std::string_view file) { return file.ends_with(file_suffix) && file.size() > file_suffix.size(); }},
+                                           .parts = {}})) {
     refresh(*state_);
 }
 Parts::Parts(std::unique_ptr<Files> state) : state_(std::move(state)) {}
@@ -996,31 +1017,13 @@ std::map<std::string, std::string> Parts::texts() {
 }
 
 std::expected<std::string, std::string> Parts::apply(const std::map<std::string, std::string>& texts, Reason) {
-    refresh(*state_);
     for (const auto& [file, text] : texts) {
-        if (!file.ends_with(file_suffix) || file.contains("..")) return std::unexpected(std::format("`{}` is no part's file", file));
-        if (const auto read = read_part(text, file); !read) {
-            std::string problems;
-            for (const auto& problem : read.error()) problems += problem.text() + "\n";
-            return std::unexpected(std::move(problems));
-        }
+        if (!state_->folder.takes(file)) return std::unexpected(std::format("`{}` is no part's file (<name>{})", file, file_suffix));
+        if (const auto read = read_part(text, file); !read) return std::unexpected(told(read.error()));
     }
-    const std::map<std::string, std::string> now = this->texts();
-    Json changed = Json::array();
-    for (const auto& [file, text] : texts) {
-        const auto there = now.find(file);
-        if (there != now.end() && there->second == text) continue;
-        if (const auto written = write_file(state_->project / fs::from_utf8(file), text); !written) return std::unexpected(written.error());
-        changed.push_back(file);
-    }
-    for (const auto& [file, text] : now)
-        if (!texts.contains(file)) {
-            std::error_code error;
-            std::filesystem::remove(state_->project / fs::from_utf8(file), error);
-            changed.push_back(file);
-        }
+    auto out = state_->folder.apply(texts);
     refresh(*state_);
-    return Json{{"changed", std::move(changed)}}.dump();
+    return out;
 }
 
 std::string Parts::state() { return std::format("{:016x}", state_hash()); }
@@ -1028,11 +1031,12 @@ std::string Parts::state() { return std::format("{:016x}", state_hash()); }
 std::expected<std::unique_ptr<meng::agent::Design>, std::string> Parts::version(const std::map<std::string, std::string>& given) {
     std::map<std::string, std::string> files = texts();
     for (const auto& [file, text] : given) {
-        if (!file.ends_with(file_suffix)) return std::unexpected(std::format("`{}` is no part's file", file));
+        if (!state_->folder.takes(file)) return std::unexpected(std::format("`{}` is no part's file (<name>{})", file, file_suffix));
         if (text.empty()) files.erase(file);
         else files[file] = text;
     }
     auto state = std::make_unique<Files>();
+    state->folder = {.directory = {}, .holds = state_->folder.holds, .fixed = files};
     state->parts = parts_of(files, nullptr);
     for (const auto& [name, part] : state->parts)
         if (!part.steps) return std::unexpected(part.wrong);

@@ -63,6 +63,7 @@ std::expected<std::string, std::string> read_through(const Writes* writes, const
 }
 
 std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text) {
+    if (std::error_code error; file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), error);  // (the write says what is wrong with it)
     if (writes) writes->write(file, std::string(text));
     else if (auto written = os::fs::write_atomic(file, text); !written) return std::unexpected(written.error().message());
     return {};
@@ -179,7 +180,62 @@ std::expected<void, std::string> Writes::settle(const std::filesystem::path& dir
 
 // ── a folder ──
 
+namespace {
+
+// Whether a directory is a project: what it declares is in its `data/` too (D-422).
+bool project(const std::filesystem::path& directory) {
+    std::error_code error;
+    return std::filesystem::is_regular_file(directory / "mcpp.toml", error);
+}
+// Where a folder's files are, the first of a name being it.
+std::vector<std::filesystem::path> places(const std::filesystem::path& directory) {
+    std::vector<std::filesystem::path> out{directory};
+    if (project(directory)) out.push_back(directory / "data");
+    return out;
+}
+
+// Every file of a kind there, once a name: `take` gets its name and where it is; those waiting to be written with their
+// text (none: to be taken away, which no `take` hears of).
+void each_file(const Folder& folder, const auto& take) {
+    // What waits is taken before the disk is read: the writer takes a text off what waits only once it is on disk, so a
+    // write landing during the read is either in this list or already read. Taken after, such a write is in neither — the
+    // read had the text before it (or, on Windows while the file is replaced, none).
+    auto waiting = folder.writes ? folder.writes->pending(folder.directory) : std::map<std::filesystem::path, std::optional<std::string>>{};
+    std::set<std::string> seen;
+    for (const std::filesystem::path& place : places(folder.directory)) {
+        std::map<std::string, std::optional<std::string>*> unwritten;
+        for (auto& [file, text] : waiting)
+            if (std::string name = os::fs::utf8(file.filename()); own(file, place) && folder.holds(name)) unwritten.emplace(std::move(name), &text);
+        std::error_code error;
+        for (std::filesystem::directory_iterator entry(place, error), end; !error && entry != end; entry.increment(error)) {
+            std::string name = os::fs::utf8(entry->path().filename());
+            if (std::error_code other; !entry->is_regular_file(other) || !folder.holds(name) || unwritten.contains(name)) continue;
+            if (seen.insert(name).second) take(std::move(name), entry->path(), nullptr);
+        }
+        for (const auto& [name, text] : unwritten)
+            if (*text && seen.insert(name).second) take(name, place / os::fs::from_utf8(name), text);
+    }
+}
+
+// Where each of a folder's files is, by its name as the directories have it, on every file system (one that ignores case
+// too).
+std::map<std::string, std::filesystem::path, std::less<>> found_in(const Folder& folder) {
+    std::map<std::string, std::filesystem::path, std::less<>> out;
+    each_file(folder, [&](const std::string& name, const std::filesystem::path& file, std::optional<std::string>*) { out.emplace(name, file); });
+    return out;
+}
+// Where a new one goes.
+std::filesystem::path home_of(const std::filesystem::path& directory) { return project(directory) ? directory / "data" : directory; }
+
+}  // namespace
+
 bool Folder::takes(std::string_view name) const { return below(name) && !name.contains('/') && holds(name); }
+
+std::filesystem::path Folder::file(std::string_view name) const {
+    const auto there = found_in(*this);
+    const auto found = there.find(name);
+    return found != there.end() ? found->second : home_of(directory) / os::fs::from_utf8(name);
+}
 
 std::vector<std::string> Folder::names() const {
     std::set<std::string> out;
@@ -187,40 +243,18 @@ std::vector<std::string> Folder::names() const {
         for (const auto& [name, text] : *fixed)
             if (holds(name)) out.insert(name);
     } else {
-        const auto waiting = writes ? writes->pending(directory) : std::map<std::filesystem::path, std::optional<std::string>>{};
-        std::error_code error;
-        for (std::filesystem::directory_iterator entry(directory, error), end; !error && entry != end; entry.increment(error))
-            if (std::error_code other; entry->is_regular_file(other))
-                if (std::string name = os::fs::utf8(entry->path().filename()); holds(name)) out.insert(std::move(name));
-        for (const auto& [file, text] : waiting) {
-            std::string name = os::fs::utf8(file.filename());
-            if (!own(file, directory) || !holds(name)) continue;
-            if (text) out.insert(std::move(name));
-            else out.erase(name);
-        }
+        each_file(*this, [&](std::string name, const std::filesystem::path&, std::optional<std::string>*) { out.insert(std::move(name)); });
     }
     return {out.begin(), out.end()};
 }
 
 std::map<std::string, std::string> Folder::texts() const {
     if (fixed) return *fixed;
-    // What waits is taken before the disk is read: the writer takes a text off what waits only once it is on disk,
-    // so a write landing during the read is either in this list or already read. Taken after, such a write is in
-    // neither — the read had the text before it (or, on Windows while the file is replaced, none).
-    auto waiting = writes ? writes->pending(directory) : std::map<std::filesystem::path, std::optional<std::string>>{};
     std::map<std::string, std::string> out;
-    std::error_code error;
-    for (std::filesystem::directory_iterator entry(directory, error), end; !error && entry != end; entry.increment(error)) {
-        const std::string name = os::fs::utf8(entry->path().filename());
-        if (std::error_code other; !entry->is_regular_file(other) || !holds(name)) continue;
-        if (auto text = os::fs::read(entry->path())) out.emplace(name, std::move(*text));
-    }
-    for (auto& [file, text] : waiting) {
-        const std::string name = os::fs::utf8(file.filename());
-        if (!own(file, directory) || !holds(name)) continue;
-        if (text) out.insert_or_assign(name, std::move(*text));
-        else out.erase(name);
-    }
+    each_file(*this, [&](std::string name, const std::filesystem::path& file, std::optional<std::string>* waiting) {
+        if (waiting) out.emplace(std::move(name), std::move(**waiting));
+        else if (auto text = os::fs::read(file)) out.emplace(std::move(name), std::move(*text));
+    });
     return out;
 }
 
@@ -230,24 +264,13 @@ std::optional<std::string> Folder::text(std::string_view name) const {
         const auto found = fixed->find(std::string(name));
         return found == fixed->end() ? std::nullopt : std::optional(found->second);
     }
-    const auto file = directory / os::fs::from_utf8(name);
-    if (writes) {
-        auto waiting = writes->pending(directory);
-        if (const auto found = waiting.find(file.lexically_normal()); found != waiting.end()) return std::move(found->second);
-    }
-    // The name as the directory has it, on every file system (one that ignores case too): its entries' names
-    // compared, no file but this one read.
-    std::error_code error;
-    bool there = false;
-    for (std::filesystem::directory_iterator entry(directory, error), end; !error && entry != end; entry.increment(error))
-        if (os::fs::utf8(entry->path().filename()) == name) {
-            std::error_code other;
-            there = entry->is_regular_file(other);
-            break;
-        }
-    if (!there) return std::nullopt;
-    auto text = os::fs::read(file);
-    return text ? std::optional<std::string>(std::move(*text)) : std::nullopt;
+    std::optional<std::string> out;
+    each_file(*this, [&](const std::string& each, const std::filesystem::path& file, std::optional<std::string>* waiting) {
+        if (each != name) return;
+        if (waiting) out = std::move(**waiting);
+        else if (auto text = os::fs::read(file)) out = std::move(*text);
+    });
+    return out;
 }
 
 std::expected<void, std::string> Folder::put(std::string_view name, std::string_view text) {
@@ -256,8 +279,7 @@ std::expected<void, std::string> Folder::put(std::string_view name, std::string_
         fixed->insert_or_assign(std::string(name), std::string(text));
         return {};
     }
-    if (auto written = write_through(writes, directory / os::fs::from_utf8(name), text); !written)
-        return std::unexpected(std::format("{}: {}", name, written.error()));
+    if (auto written = write_through(writes, file(name), text); !written) return std::unexpected(std::format("{}: {}", name, written.error()));
     return {};
 }
 
@@ -265,25 +287,28 @@ std::expected<std::string, std::string> Folder::apply(const std::map<std::string
     if (writes && !fixed)
         if (auto settled = writes->settle(directory); !settled) return std::unexpected(settled.error());
     const auto now = texts();
+    const auto there = fixed ? std::map<std::string, std::filesystem::path, std::less<>>{} : found_in(*this);
+    const std::filesystem::path home = fixed ? directory : home_of(directory);
     std::vector<std::string> changed, removed;
     for (const auto& [name, text] : now) {
         if (given.contains(name)) continue;
         if (!fixed) {
-            const auto file = directory / os::fs::from_utf8(name);
-            if (writes) writes->write(file, std::nullopt);
+            if (writes) writes->write(there.at(name), std::nullopt);
             else {
                 std::error_code error;
-                std::filesystem::remove(file, error);
+                std::filesystem::remove(there.at(name), error);
             }
         }
         removed.push_back(name);
     }
     for (const auto& [name, text] : given) {
         if (!takes(name)) continue;
-        if (const auto there = now.find(name); there != now.end() && there->second == text) continue;
-        if (!fixed)
-            if (auto written = write_through(writes, directory / os::fs::from_utf8(name), text); !written)  // in order with the edits before it
+        if (const auto before = now.find(name); before != now.end() && before->second == text) continue;
+        if (!fixed) {
+            const auto found = there.find(name);
+            if (auto written = write_through(writes, found != there.end() ? found->second : home / os::fs::from_utf8(name), text); !written)  // in order with the edits before it
                 return std::unexpected(std::format("{}: {}", name, written.error()));
+        }
         changed.push_back(name);
     }
     if (fixed) fixed = given;

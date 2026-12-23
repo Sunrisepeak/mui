@@ -141,7 +141,7 @@ bool near(mlibs::json::Node pixel, std::array<int, 4> wanted) {
     return true;
 }
 
-UTest cases{"hanim.player.package", [] {
+static UTest cases{"hanim.player.package", [] {
     "installed in a clean directory, its pictures under Node are the native player's to the pixel"_test = [] {
         const auto directory = installed();
         if (!directory) return void(skip("no package: HANIM_PLAYER_PACKAGE names the packed archive"));

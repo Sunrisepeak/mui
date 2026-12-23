@@ -1,7 +1,7 @@
 # 工程规范：一切都是代码或数据
 
 日期：2026-12-23。状态：方向已由维护者确认（四类内容先改为代码，C++ 入口随后）；实施中。
-决定：D-420–D-426、D-449、D-451、D-452。修订 D-139（TS 声明的范围）与 D-209（xdef 的范围）。
+决定：D-420–D-426、D-449、D-451–D-453。修订 D-139（TS 声明的范围）与 D-209（xdef 的范围）。
 
 ## 1. 问题
 
@@ -85,7 +85,8 @@ module = { name = "meng/audio", file = "typescript/audio.js" }   # 类型：type
 - **任何工程都符合它**：应用、影片、游戏、插件、组件库。没有用到的目录不必存在。它是 mcpp 包布局的超集，所以同一个目录也是可以构建的包。
 - **入口写在工程定义里**：`entries = { film = "src/film.ts", teaser = "src/film.ts#teaser" }`；`mstudio render film` 按名字找。
 - **自定义目录要说明自己是什么**：`[package.metadata.openmui.directories]` 里写 `shots = { holds = "code", doc = "一个镜头一个模块" }`。没有登记的目录可以存在，工具不去读它，工作台把它列为“其他”。
-- **路径从工程根起算**：素材写 `assets/figure.glb`，与引用它的代码在哪里无关。
+- **路径从工程根起算**：素材写 `assets/figure.glb`，与引用它的代码或 `data/` 里的文档在哪里无关。
+- **声明的文档在 `data/`（D-453）**：动画、时间线、状态机、骨架、零件与视图的文件，工作台与命令从工程根和 `data/` 一起读，按文件名组成一个名字空间（同名时根目录的为准）；改动写回原处，新的写进 `data/`；没有 `mcpp.toml` 的目录只认目录自己。规则只写在 `meng.agent.documents` 的 `Folder`，各领域不另写。由文档做出的文件（影片、导出的零件）写进 `out/`。
 - 布局由 `mlibs.project` 的规则检查（`general.layout`，已实现）；`mstudio new` 按它生成。
 
 ## 5. 一个脚本宿主（D-423）

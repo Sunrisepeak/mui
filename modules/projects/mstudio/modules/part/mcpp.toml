@@ -30,7 +30,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-meng.agent      = { path = "../../../magent" }
+meng.agent      = { path = "../../../magent", features = ["documents"] }
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 openlifa.openas = "0.2.8"
 mlibs.shape     = { path = "../../../../base/shape" }

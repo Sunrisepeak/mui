@@ -162,26 +162,15 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         const double time = time_in(state);
         const auto whole = domain.empty() ? std::nullopt : studio.extent(of, time, domain);
         if (!whole) return out;
-        const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", mlibs::quote::json(domain), mlibs::quote::json(of), time));
-        auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "space");
-        if (!reply.done || !parsed) return out;
         // Each box by an id of its own (an address has `/`, which names a box's item), and its place.
         auto placed = std::make_shared<std::map<std::string, BoxPlace, std::less<>>>();
         omui::Value::List items;
         std::size_t index = 0;
-        for (const auto& box : parsed->root()["boxes"].items()) {
-            const auto at = box["box"].items();
-            if (at.size() != 4) continue;
-            BoxPlace place{.address = std::string(box["address"].text().value_or("")),
-                           .x = at[0].number().value_or(0), .y = at[1].number().value_or(0), .width = at[2].number().value_or(0), .height = at[3].number().value_or(0),
-                           .moves = {}, .sizes = {}};
-            for (std::size_t axis = 0; axis < 2; ++axis) {
-                place.moves[axis] = std::string(box["moves"][axis].text().value_or(""));
-                place.sizes[axis] = std::string(box["sizes"][axis].text().value_or(""));
-            }
+        for (const meng::agent::DesignBox& box : studio.boxes(area_id, of, time, domain)) {
+            BoxPlace place{.address = box.address, .x = box.x, .y = box.y, .width = box.width, .height = box.height, .moves = box.moves, .sizes = box.sizes};
             const std::string id = std::format("n{}", index++);
             omui::Value item;
-            item.set("id", id).set("name", std::string(box["label"].text().value_or(place.address))).set("x", place.x).set("y", place.y).set("width", place.width).set("height", place.height);
+            item.set("id", id).set("name", box.label).set("x", place.x).set("y", place.y).set("width", place.width).set("height", place.height);
             if (place.moves[0].empty() && place.sizes[0].empty()) item.set("locked", true);
             items.push_back(std::move(item));
             (*placed)[id] = std::move(place);

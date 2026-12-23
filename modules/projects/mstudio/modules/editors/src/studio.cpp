@@ -110,6 +110,12 @@ struct Studio::Impl {
     std::vector<std::string> drawn_apart;
     std::unique_ptr<PictureThread> apart;
     void take_pictures();
+    [[nodiscard]] bool drawn_elsewhere(const meng::agent::Subject* subject) const;
+    // A view, asked for this moment of this document now; whether it has asked for it long enough (else `settled` tells);
+    // what it wants next asked of the thread, once.
+    [[nodiscard]] Viewed& viewed_by(std::string_view view, const meng::agent::Subject& subject, std::string_view of, double time, double scale);
+    [[nodiscard]] bool stood(Viewed& held, std::string_view view, omui::Signal<std::uint64_t>& settled);
+    void ask_apart(Viewed& held, PictureAsk next);
     // Each area's image in the window's store, and the picture it holds now.
     struct Shown {
         mrender::ImageStore* store = nullptr;
@@ -1174,8 +1180,9 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
 namespace {
 
 // Of pictures drawn apart: how long one of a moment on its way may take, and one shown whole at once (seconds); how long
-// what is asked stands before a picture that takes longer is drawn whole; the scale of the first, whose cost is not known.
-constexpr double quick_enough = 1.0 / 15, stands = 0.3, first_scale = 0.25, least_scale = 0.125;
+// what is asked stands before a picture that takes longer is drawn whole; the scale of the first, whose cost is not known;
+// boxes that take less are found where they are asked.
+constexpr double quick_enough = 1.0 / 15, stands = 0.3, first_scale = 0.25, least_scale = 0.125, boxes_here = 1.0 / 30;
 
 }  // namespace
 
@@ -1191,7 +1198,7 @@ void Studio::Impl::take_pictures() {
         if (place == viewed.end() || place->second.subject != one.asked.subject || place->second.of != one.asked.of) continue;  // shows another by now
         Viewed& view = place->second;
         if (view.asked == one.asked) view.asked.reset();
-        if (one.surface && !one.pending) {
+        if (one.surface && !one.pending && !one.asked.boxes) {
             const double cost = one.seconds / std::max(1.0, static_cast<double>(one.surface->width()) * one.surface->height());
             (one.asked.quick ? view.quick : view.whole) = cost;
             if (one.asked.quick && !one.sharp) view.whole = cost;  // nothing was left out of it
@@ -1200,27 +1207,54 @@ void Studio::Impl::take_pictures() {
     }
 }
 
+bool Studio::Impl::drawn_elsewhere(const meng::agent::Subject* subject) const {
+    return subject && apart && services && !services->deterministic() && std::ranges::contains(drawn_apart, subject->name());
+}
+
+Studio::Impl::Viewed& Studio::Impl::viewed_by(std::string_view view, const meng::agent::Subject& subject, std::string_view of, double time, double scale) {
+    take_pictures();
+    Viewed& held = viewed[std::string(view)];
+    if (held.subject != subject.name() || held.of != of) {
+        if (held.standing) services->cancel(held.standing);
+        held = {.subject = std::string(subject.name()), .of = std::string(of)};
+    }
+    if (const std::uint64_t now = subject.state_hash(); held.state != now || held.time != time || held.scale != scale)
+        held.state = now, held.time = time, held.scale = scale, held.since = services->now().count();
+    return held;
+}
+
+void Studio::Impl::ask_apart(Viewed& held, PictureAsk next) {
+    if (const auto unsaved = workbench->unsaved()) next.saved = unsaved->files == 0 || !unsaved->why.empty();  // (one that cannot be saved is not waited for)
+    if (held.asked == next) return;
+    held.asked = next;
+    apart->ask(std::move(next));
+}
+
+bool Studio::Impl::stood(Viewed& held, std::string_view view, omui::Signal<std::uint64_t>& settled) {
+    const double left = stands - (services->now().count() - held.since);
+    if (left <= 0) return true;
+    if (!held.standing)
+        held.standing = services->ambient_after(omui::seconds(left + 0.01), [this, settled, name = std::string(view), still = std::weak_ptr<int>(alive)]() mutable {
+            if (still.expired()) return;
+            if (const auto place = viewed.find(name); place != viewed.end()) place->second.standing = 0;
+            settled.set(settled.peek() + 1);
+        });
+    return false;
+}
+
 std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, std::string_view of, double time, double scale, std::string_view named, bool moving) {
     const meng::agent::Subject* const subject = impl_->designed(named);
-    if (!subject || !impl_->apart || !impl_->services || impl_->services->deterministic() || !std::ranges::contains(impl_->drawn_apart, subject->name())) {
+    if (!impl_->drawn_elsewhere(subject)) {
         bool pending = false;
         auto drawn = picture(of, time, scale, named, &pending);
         if (!drawn) return std::unexpected(std::move(drawn.error()));
         return Shown{.surface = std::move(*drawn), .whole = !pending};
     }
     (void)settled.get();  // the view reading it reads again when another is there
-    impl_->take_pictures();
-    Impl::Viewed& held = impl_->viewed[std::string(view)];
-    if (held.subject != subject->name() || held.of != of) {
-        if (held.standing) impl_->services->cancel(held.standing);
-        held = {.subject = std::string(subject->name()), .of = std::string(of)};
-    }
-    const double now = impl_->services->now().count();
-    const std::uint64_t state = subject->state_hash();
-    if (held.state != state || held.time != time || held.scale != scale) held.state = state, held.time = time, held.scale = scale, held.since = now;
+    Impl::Viewed& held = impl_->viewed_by(view, *subject, of, time, scale);
     // What was drawn last is of what is asked, or not; whole, or not.
     const DrawnPicture* const last = held.last ? &*held.last : nullptr;
-    const bool same = last && last->asked.saved && last->asked.state == state && last->asked.time == time;
+    const bool same = last && last->asked.saved && last->asked.state == held.state && last->asked.time == time;
     const bool whole = same && !last->pending && (!last->surface || (last->asked.scale == scale && !(last->asked.quick && last->sharp)));
     const auto answer = [&]() -> std::expected<Shown, std::string> {
         if (last && !last->surface) return std::unexpected(last->why);
@@ -1228,29 +1262,51 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
     };
     if (whole) return answer();
     // How long a whole one takes, by the size it has: what is known of the last, brought to the scale asked.
-    const double pixels = last && last->surface ? static_cast<double>(last->surface->width()) * last->surface->height() * (scale / last->asked.scale) * (scale / last->asked.scale) : 0;
+    const double pixels = last && last->surface ? static_cast<double>(last->surface->width()) * last->surface->height() * std::pow(scale / last->asked.scale, 2) : 0;
     const bool light = pixels > 0 && held.whole && *held.whole * pixels <= quick_enough;
-    PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .quick = false, .state = state, .saved = true};
-    if (const auto unsaved = impl_->workbench->unsaved()) next.saved = unsaved->files == 0 || !unsaved->why.empty();  // (one that cannot be saved is not waited for)
+    PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state};
     if (!light && (moving || !same)) {
-        next.quick = true;
         const double share = pixels > 0 && held.quick ? std::sqrt(quick_enough / std::max(1e-12, *held.quick * pixels)) : first_scale;
-        next.scale = scale * std::clamp(std::floor(share * 8) / 8, least_scale, 1.0);
-    } else if (!light && now - held.since < stands) {
-        // The quick one is shown: the whole one once what is asked has stood.
-        if (!held.standing)
-            held.standing = impl_->services->ambient_after(omui::seconds(stands - (now - held.since) + 0.01), [this, name = std::string(view), still = std::weak_ptr<int>(impl_->alive)] {
-                if (still.expired()) return;
-                if (const auto place = impl_->viewed.find(name); place != impl_->viewed.end()) place->second.standing = 0;
-                settled.set(settled.peek() + 1);
-            });
-        return answer();
+        next.quick = true, next.scale = scale * std::clamp(std::floor(share * 8) / 8, least_scale, 1.0);
+    } else if (!light && !impl_->stood(held, view, settled)) {
+        return answer();  // the quick one is shown, the whole one asked once what is asked has stood
     }
-    if (held.asked != next) {
-        held.asked = next;
-        impl_->apart->ask(std::move(next));
-    }
+    impl_->ask_apart(held, std::move(next));
     return answer();
+}
+
+std::vector<meng::agent::DesignBox> Studio::boxes(std::string_view view, std::string_view of, double time, std::string_view named) {
+    meng::agent::Subject* const subject = impl_->designed(named);
+    if (!subject) return {};
+    const auto here = [&] {
+        std::vector<meng::agent::DesignBox> out;
+        const auto reply = ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", mlibs::quote::json(subject->name()), mlibs::quote::json(of), time));
+        const auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "space");
+        if (!reply.done || !parsed) return out;
+        for (const auto& box : parsed->root()["boxes"].items()) {
+            const auto at = box["box"].items();
+            if (at.size() != 4) continue;
+            const auto property = [&](std::string_view what, std::size_t axis) { return std::string(box[what][axis].text().value_or("")); };
+            const std::string address(box["address"].text().value_or(""));
+            out.push_back({.address = address, .label = std::string(box["label"].text().value_or(address)),
+                           .x = at[0].number().value_or(0), .y = at[1].number().value_or(0), .width = at[2].number().value_or(0), .height = at[3].number().value_or(0),
+                           .moves = {property("moves", 0), property("moves", 1)}, .sizes = {property("sizes", 0), property("sizes", 1)}});
+        }
+        return out;
+    };
+    if (!impl_->drawn_elsewhere(subject)) return here();
+    if (!subject->design()->facets().space) return {};
+    (void)settled.get();
+    const std::string name = std::format("{}/boxes", view);
+    Impl::Viewed& held = impl_->viewed_by(name, *subject, of, time, 1);
+    const DrawnPicture* const last = held.last ? &*held.last : nullptr;
+    const bool now = last && last->asked.time == time;
+    if (now && last->asked.saved && last->asked.state == held.state) return last->boxes;
+    if (last && last->why.empty() && last->seconds < boxes_here) return here();
+    if (!last || impl_->stood(held, name, settled))
+        impl_->ask_apart(held, {.view = name, .subject = held.subject, .of = held.of, .time = time, .scale = 1, .state = held.state, .boxes = true});
+    // Meanwhile those of the picture shown: the one before, where it is drawn apart too.
+    return now && !impl_->services->device() ? last->boxes : std::vector<meng::agent::DesignBox>{};
 }
 
 std::optional<meng::agent::Design::Extent> Studio::extent(std::string_view of, double time, std::string_view named) {
@@ -1258,7 +1314,7 @@ std::optional<meng::agent::Design::Extent> Studio::extent(std::string_view of, d
     meng::agent::Design* const design = subject ? impl_->designed(named)->design() : nullptr;
     if (!design) return std::nullopt;
     if (const auto said = design->extent(of)) return said;
-    if (impl_->apart && impl_->services && !impl_->services->deterministic() && std::ranges::contains(impl_->drawn_apart, subject->name())) return std::nullopt;
+    if (impl_->drawn_elsewhere(subject)) return std::nullopt;
     const auto drawn = picture(of, time, 1, named);
     if (!drawn || !*drawn) return std::nullopt;
     return meng::agent::Design::Extent{static_cast<double>((*drawn)->width()), static_cast<double>((*drawn)->height())};

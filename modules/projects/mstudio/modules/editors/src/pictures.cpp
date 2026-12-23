@@ -28,6 +28,12 @@ DrawnPicture drawn_by(PictureSource& source, PictureAsk asked, std::stop_token l
         return out;
     }
     const auto began = std::chrono::steady_clock::now();
+    if (ask.boxes) {
+        if (auto boxes = design->boxes(ask.of, ask.time)) out.boxes = std::move(*boxes);
+        else out.why = std::move(boxes.error());
+        out.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        return out;
+    }
     const auto picture = design->preview({.at = ask.of, .time = ask.time, .format = std::string(meng::agent::rgba8), .scale = ask.scale, .moving = ask.quick, .let_go = std::move(let_go)});
     if (!picture) {
         out.why = picture.error();
@@ -93,7 +99,7 @@ void PictureThread::run(std::stop_token stop) {
         DrawnPicture drawn = drawn_by(*source, std::move(asked), let_go);
         lock.lock();
         drawing_.reset();
-        if (let_go.stop_requested() && !drawn.surface) continue;  // no longer wanted: what it would have said is no answer
+        if (let_go.stop_requested() && !drawn.surface && !drawn.asked.boxes) continue;  // no longer wanted: what it would have said is no answer
         drawn_.push_back(std::move(drawn));
         if (told_) told_();
     }

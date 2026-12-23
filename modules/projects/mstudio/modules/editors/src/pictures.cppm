@@ -22,6 +22,7 @@ struct PictureAsk {
     bool quick = false;       // for a moment on its way: without what makes one picture cost many (`PreviewAsk::moving`)
     std::uint64_t state = 0;  // the subject's as it was asked
     bool saved = true;        // whether its files had that state then: one that had not is asked again
+    bool boxes = false;       // not the picture: where it draws its nodes (`Design::boxes`), found by drawing it
     bool operator==(const PictureAsk&) const = default;
 };
 struct DrawnPicture {
@@ -30,6 +31,7 @@ struct DrawnPicture {
     std::string why;
     bool sharp = false, pending = false;  // as `Picture`'s
     double seconds = 0;                   // what it took
+    std::vector<meng::agent::DesignBox> boxes;
 };
 
 // A picture as a surface. Error: why there is none.

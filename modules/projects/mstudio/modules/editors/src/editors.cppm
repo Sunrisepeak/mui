@@ -189,6 +189,9 @@ public:
     // How large a document's picture is at scale 1, said without drawing it where its subject says so. None: it is known
     // once one is drawn.
     [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of, double time, std::string_view subject = {});
+    // Where a document's nodes are in its picture at a moment (the facet `space`), for a view. Of a subject drawn apart
+    // those that take long are found there, once the moment has stood (`settled` tells).
+    [[nodiscard]] std::vector<meng::agent::DesignBox> boxes(std::string_view view, std::string_view of, double time, std::string_view subject = {});
     // The subjects whose pictures a live window has drawn on a thread of their own, by what `make` gives, called there once.
     // Where every frame is a function of what is asked — a film, a picture of the window, a test — they are drawn where
     // they are asked.

@@ -161,7 +161,7 @@ constexpr std::string_view workbench_keys = R"({"$format":"keymap@1","keymap":{"
 
 }  // namespace
 
-UTest cases{"ui.palette", [] {
+static UTest cases{"ui.palette", [] {
 
     "every operation of a catalog is a command: its name, summary, parameters, effect and words; a name two sets share is told by its source"_test = [] {
         palette::CommandSet set;

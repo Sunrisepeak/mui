@@ -55,7 +55,7 @@ std::vector<double> distances(const mo::Morph& morph, double t) {
 
 }  // namespace
 
-UTest cases{"visual turn", [] {
+static UTest cases{"visual turn", [] {
     "an arrow turning a quarter keeps every point its distance from the centre; going straight it cuts across"_test = [] {
         const auto turning = morph(true), straight = morph(false);
         const auto rest = distances(turning, 0);

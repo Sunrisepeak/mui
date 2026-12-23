@@ -40,6 +40,7 @@ export default defineTheme({
       thumb: "#ffffff",
       tooltip: "#0f172a",
       on_tooltip: "#f8fafc",
+      // A theme may add `ghost`: a ghost button's text (neutral's); without it, `accent`.
     },
 
     text: {
@@ -66,6 +67,7 @@ export default defineTheme({
       switch_width: 40,
       switch_height: 22,
       switch_thumb_inset: 2,
+      // A theme may add `split`: the room between a split view's panes (neutral's seam); without it, 8.
     },
 
     radius: {

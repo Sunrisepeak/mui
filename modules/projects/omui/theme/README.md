@@ -61,6 +61,7 @@ Every mistake in a file is reported in one reading, at its JSON pointer (`/theme
 - **Theme packages** carry their file embedded and add it with one call:
   - [default](packs/default): light, dark, the scheme `system` between them, reduced_motion; the runtime's built-in tokens as data, held equal by its test.
   - [compact](packs/compact): the compact density.
+  - [neutral](packs/neutral): greys without a hue, for tools that show pictures; light, dark and the scheme between them.
   - [styles](packs/styles): the style packs — glass, neon, retro CRT, ink on paper, liquid; and the platforms' looks: fluent, cupertino, material.
 - **A part of a window**: `apply_style(runtime, name, scope)` gives a style to a theme scope only (`Runtime::set_scope`): the nodes whose `theme_scope` names it take the pack, and its cross-fade covers their area. The site shows S2's workshop this way, in the pack chosen, inside a page that keeps its own theme.
 - **An application's own files** are listed in its manifest: `themes = ["themes/*.theme.xdef.ts"]` and `theme = ["light"]` for the composition to start with.

@@ -892,6 +892,11 @@ Value Theme::describe() const {
     out.set("name", name).set("dark", dark).set("density", static_cast<double>(density)).set("colors", std::move(colours));
     out.set("spacing", std::move(lengths)).set("radius", std::move(corners)).set("text", names(text)).set("shadows", names(shadows));
     out.set("motion", names(motion)).set("motions", names(motion_library)).set("marks", names(marks)).set("acts", names(acts));
+    Value::List drawn;
+    for (const std::string_view icon_name : icon_names()) drawn.emplace_back(std::string(icon_name));
+    for (const auto& [icon_name, own] : icons)
+        if (!std::ranges::contains(icon_names(), icon_name)) drawn.emplace_back(icon_name);
+    out.set("icons", Value(std::move(drawn)));
     return out;
 }
 

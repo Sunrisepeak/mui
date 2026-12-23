@@ -2,9 +2,9 @@
 # `*.theme.xdef.ts` files declare themes (light, dark) and overlays
 # (density, reduced motion); a library composes layers into the runtime's
 # Theme, with every mistake reported where it is. The built-in packs are such files, embedded (packs/<name>/:
-# its .theme.xdef.ts, src/ with the generated partition): default, compact, and the
+# its .theme.xdef.ts, src/ with the generated partition): default, compact, neutral, and the
 # style packs (packs/styles/styles/*.style.xdef.ts: glass, neon, retro CRT, ink on paper, liquid; fluent,
-# cupertino, material). Each keeps its module (omui.theme.default_theme, omui.theme.compact, omui.theme.styles)
+# cupertino, material). Each keeps its module (omui.theme.default_theme, omui.theme.compact, omui.theme.neutral, omui.theme.styles)
 # and is added by a call (`omui::themes::add_compact()` …): a program links the packs it adds. A theme of one's
 # own is a package of its own (templates/theme).
 [package]
@@ -38,7 +38,7 @@ mlibs.xdef     = { path = "../../../base/xdef" }  # a snapshot's format checked 
 mlibs.utils    = { path = "../../../base/utils" }  # mlibs.error: why a theme cannot be composed
 
 [build-dependencies]
-omui.build = { path = "../../../../mcpp/build", host-module = true }  # the style packs
+omui.build = { path = "../../../../mcpp/build", host-module = true }  # the style packs and the neutral theme
 
 [test]
 programs = "directory"  # tests/theme/: one program, each file run and filtered as before
@@ -47,3 +47,4 @@ programs = "directory"  # tests/theme/: one program, each file run and filtered 
 mcpplibs.mtest = "0.11.7"
 omui.lang.ts = { path = "../lang/ts" }  # the theme packages' modules, evaluated as the build does
 mlibs.cts = { path = "../../../base/cts" }
+mlibs.math = { path = "../../../base/math" }  # neutral_test: a contrast is of linear light

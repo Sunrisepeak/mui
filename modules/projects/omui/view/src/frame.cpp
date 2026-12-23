@@ -439,6 +439,12 @@ void Runtime::Impl::trap_focus() {
         modal_focus.pop_back();
         if (ParticipantInput* whose = owner_of(held.whose); whose && alive(held.before))
             as_owner(*whose, [&] { set_focus(held.before, whose->focus_visible); });
+        // Nobody's is left in what is closed: where nothing was focused before, nothing is.
+        const auto leave = [&](ParticipantInput& one) {
+            if (alive(held.modal) && alive(one.focus) && contains(held.modal, one.focus)) as_owner(one, [&] { set_focus({}, false); });
+        };
+        leave(system_input);
+        for (const auto& one : others) leave(*one);
     }
     const NodeId modal = topmost_modal();
     if (!modal || (!modal_focus.empty() && modal_focus.back().modal == modal)) return;

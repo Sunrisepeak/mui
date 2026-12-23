@@ -252,6 +252,17 @@ struct ActsProblem {
 };
 [[nodiscard]] std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table);
 
+// An icon a style has by a name ("play", "chevron_right"): what a button's `icon`, a link's and a tree's rows name. SVG
+// path data in a 24-unit square, as icon sets draw them: stroked with round ends, `width` units wide, or filled.
+struct IconStyle {
+    std::string path;
+    bool        filled = false;
+    float       width = 1.75f;
+    friend bool operator==(const IconStyle&, const IconStyle&) noexcept;  // defaulted in icons.cpp
+};
+// The names of the framework's own, which every style has (Theme::icon).
+[[nodiscard]] std::span<const std::string_view> icon_names() noexcept;
+
 class Theme {
 public:
     std::string name = "light";
@@ -279,6 +290,8 @@ public:
     // pointers go between them.
     std::map<std::string, ActMotion, std::less<>>   acts = default_acts();
     TravelStyle                                     travel;
+    // The style's own icons, by name, over the framework's.
+    std::map<std::string, IconStyle, std::less<>>   icons;
     std::map<std::string, Transition, std::less<>>  motion;
     // Defaults, style, targeted style, then application rules. Within a
     // layer a type beats a role, then "*"; the later equal match wins.
@@ -299,6 +312,14 @@ public:
     // How an act is shown: as that one by its number (0: none), else of its operation (the longest family that has it), else
     // of its kind; for the participant, else their role, else anyone. A kind unknown here: the pointer alone.
     [[nodiscard]] const ActMotion& act(std::string_view kind, std::string_view operation = {}, std::string_view participant = {}, std::string_view role = {}, std::uint64_t number = 0) const;
+
+    // An icon by its name: the style's own, else the framework's; none: it names none.
+    struct Icon {
+        std::string_view path;
+        bool             filled = false;
+        float            width = 1.75f;
+    };
+    [[nodiscard]] std::optional<Icon> icon(std::string_view name) const;
 
     // Its tokens as data, what a script, a view document or an agent may name
     // (the agent protocol's describe, W3): colours as #rrggbbaa, lengths in

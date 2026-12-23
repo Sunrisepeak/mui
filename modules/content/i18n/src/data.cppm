@@ -6,6 +6,7 @@
 export module mlibs.i18n.api:data;
 
 import std;
+export import mlibs.json;  // the problems a reader answers with
 import :locale;
 import :plural;
 
@@ -84,17 +85,9 @@ struct LocaleData {
     ListData     lists;
 };
 
-// What a pack or a catalog says is wrong, and where.
-struct Diagnostic {
-    std::string file;
-    int         line = 0, column = 0;
-    std::string message;
-    [[nodiscard]] std::string text() const;
-};
-
 // `<tag>.locale.xdef.json`: one locale's data.
-[[nodiscard]] std::expected<LocaleData, std::vector<Diagnostic>> read_locale_data(std::string_view json, std::string_view file = "locale.xdef.json");
+[[nodiscard]] std::expected<LocaleData, std::vector<mlibs::json::Problem>> read_locale_data(std::string_view json, std::string_view file = "locale.xdef.json");
 // `likely.locale.xdef.json`: CLDR's likely subtags for the languages packed.
-[[nodiscard]] std::expected<LikelySubtags, std::vector<Diagnostic>> read_likely_subtags(std::string_view json, std::string_view file = "likely.locale.xdef.json");
+[[nodiscard]] std::expected<LikelySubtags, std::vector<mlibs::json::Problem>> read_likely_subtags(std::string_view json, std::string_view file = "likely.locale.xdef.json");
 
 }  // namespace mlibs::i18n

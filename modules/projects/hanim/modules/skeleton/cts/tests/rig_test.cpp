@@ -136,7 +136,7 @@ static UTest cases{"hanim.skeleton.rig", [] {
         expect(eq(order_at, std::string("/rig/clips/0/bones/0/keys/2/time"))) << order_text;
         const auto [key_at, key_text] = problem_of(R"("bend": 1 })", R"("bend": 1, "elbow": true })");
         expect(eq(key_at, std::string("/rig/ik/0/elbow"))) << key_text;
-        expect(key_text.contains("its keys are")) << key_text;
+        expect(key_text.contains("has no key `elbow`")) << key_text;
         const auto [format_at, format_text] = problem_of(R"("rig@1")", R"("rig@2")");
         expect(eq(format_at, std::string("/$format"))) << format_text;
         const auto [chain_at, chain_text] = problem_of(R"("bones": ["upper", "lower"])", R"("bones": ["lower", "upper"])");

@@ -51,7 +51,7 @@ rig   = { sources = ["src/rig/*.cppm", "src/rig/*.cpp"] }
 mrender.asset = { path = "../../../mrender/asset" }
 
 [feature-deps.rig]
-mlibs.json = { path = "../../../../base/json" }
+mlibs.json = { path = "../../../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../../../base/xdef" }
 
 [feature-deps.agent]

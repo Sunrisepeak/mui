@@ -68,7 +68,7 @@ mlibs.statechart = { path = "../../base/statechart" }
 
 [feature-deps.machine]
 mlibs.statechart = { path = "../../base/statechart", features = ["json"] }  # a machine document's chart, its section read
-mlibs.json = { path = "../../base/json" }
+mlibs.json = { path = "../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
 
 [feature-deps.timeline]

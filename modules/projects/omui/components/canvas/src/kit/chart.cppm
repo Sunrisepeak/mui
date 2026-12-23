@@ -36,7 +36,7 @@ struct Tree {
 };
 
 // tree.cpp: the JSON as a tree, or where it is malformed.
-[[nodiscard]] std::expected<Tree, world::BehaviorProblem> parse_tree(std::string_view text, std::string_view file);
+[[nodiscard]] std::expected<Tree, mlibs::json::Problem> parse_tree(std::string_view text, std::string_view file);
 
 enum class Event : std::uint8_t { pointer_down, pointer_move, pointer_up, pointer_cancel, tap, key };
 inline constexpr std::array<std::string_view, 6> event_names{"pointer_down", "pointer_move", "pointer_up", "pointer_cancel", "tap", "key"};

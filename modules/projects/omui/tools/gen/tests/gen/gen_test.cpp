@@ -7,6 +7,7 @@ import omui.gen.emit;
 import omui.gen.data;
 import mlibs.xdef.tool;
 import mcpplibs.mtest;
+import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
 namespace gen = omui::gen;
@@ -175,9 +176,9 @@ static UTest cases{"gen", [] {
         int seen = 0;
         for (const auto& pkg : std::filesystem::directory_iterator(root, ec)) {
             for (const auto& f : std::filesystem::directory_iterator(pkg.path() / "native", ec)) {
-                const std::string file = gen::generic_utf8(f.path().filename());
+                const std::string file = mcpplibs::os::fs::generic_utf8(f.path().filename());
                 if (!file.ends_with(".native.omui.toml") && !file.ends_with(".native.xdef.ts")) continue;
-                const std::string module = "omui.native." + gen::generic_utf8(pkg.path().filename());
+                const std::string module = "omui.native." + mcpplibs::os::fs::generic_utf8(pkg.path().filename());
                 auto modules = gen::read_natives(f.path(), reg, diags);
                 expect(!diags.has_errors()) << diags.text();
                 auto read = [](const std::filesystem::path& p) {
@@ -188,7 +189,7 @@ static UTest cases{"gen", [] {
                     ++seen;
                     const gen::CppOptions o{module, "omui::natives", false};
                     expect(read(pkg.path() / "src" / "generated" / (m.name + "_native.cppm")) == gen::emit_cpp_native(m, o, file)) << std::format("{}: run omui-gen native {} --registry spec/registry --module {} --namespace omui::natives --out {}/src/generated --part cpp",
-                                      m.name, gen::generic_utf8(f.path()), module, gen::generic_utf8(pkg.path()));
+                                      m.name, mcpplibs::os::fs::generic_utf8(f.path()), module, mcpplibs::os::fs::generic_utf8(pkg.path()));
                 }
                 expect(read(pkg.path() / "stubs" / (module + ".natives.d.ts")) == gen::emit_native_dts(modules, module)) << module + ".natives.d.ts";
             }
@@ -201,7 +202,7 @@ static UTest cases{"gen", [] {
         std::error_code ec;
         int seen = 0;
         for (const auto& pkg : std::filesystem::directory_iterator(root, ec)) {
-            const std::string name = gen::generic_utf8(pkg.path().filename());
+            const std::string name = mcpplibs::os::fs::generic_utf8(pkg.path().filename());
             const auto file = pkg.path() / (name + ".theme.xdef.ts");
             if (!std::filesystem::exists(file)) continue;
             ++seen;
@@ -217,7 +218,7 @@ static UTest cases{"gen", [] {
                               name, module);
             // Its staged overlays (staged/*.theme.xdef.ts), carried beside it as text, never in its library.
             for (const auto& staged : std::filesystem::directory_iterator(pkg.path() / "staged", ec)) {
-                const std::string file_name = gen::generic_utf8(staged.path().filename());
+                const std::string file_name = mcpplibs::os::fs::generic_utf8(staged.path().filename());
                 if (!file_name.ends_with(".theme.xdef.ts")) continue;
                 const std::string stage = file_name.substr(0, file_name.size() - std::string_view(".theme.xdef.ts").size());
                 const auto staged_snapshot = gen::snapshot(staged.path());

@@ -52,9 +52,9 @@ namespace omui::lang::ts {
 export import mlibs.ts;
 namespace omui::lang::ts {
   inline constexpr std::array<std::string_view, 3> spec_kinds{…};
-  inline constexpr std::array<std::string_view, 11> omui_kinds{…};
+  inline constexpr std::array<std::string_view, 12> omui_kinds{…};
   inline constexpr std::array<std::string_view, 4> foundation_kinds{…};
-  inline constexpr std::array<std::string_view, 18> data_kinds{…};
+  inline constexpr std::array<std::string_view, 19> data_kinds{…};
   [[nodiscard]] std::string define_module_source(bool spec);
   [[nodiscard]] mlibs::ts::DataOptions data_options(mlibs::ts::DataOptions options = {…});
   [[nodiscard]] std::expected<mlibs::ts::Data, mlibs::ts::TsFailure> evaluate(const std::filesystem::path& file, mlibs::ts::DataOptions options = {…});

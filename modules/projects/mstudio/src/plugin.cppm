@@ -92,6 +92,9 @@ struct Manifest {
     std::vector<WidgetContribution> widgets;
     std::vector<std::string> importers, exporters;  // formats: "image/png", "font/otf"
     std::vector<Setting> settings;
+    // How its own operations are shown while it is active (`contributes.acts`, D-436): a table of acts as JSON, its keys
+    // operations of its catalogs or their families (`acts@1`'s entries); empty: none.
+    std::string acts;
     // When it is activated: a kind of data opened, an operation of these names asked (exact, `prefix.*`), a domain
     // a project declares. None of the three: when it is enabled.
     std::vector<std::string> kinds, operations, domains;

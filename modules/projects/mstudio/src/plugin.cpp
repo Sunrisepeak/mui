@@ -15,7 +15,7 @@ namespace {
 
 constexpr std::array plugin_fields = std::to_array<std::string_view>(
     {"name", "summary", "version", "role", "tier", "base", "design", "catalogs", "entry", "arguments", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
-constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings"});
+constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings", "acts"});
 constexpr std::array activation_fields = std::to_array<std::string_view>({"kinds", "operations", "domains"});
 constexpr std::array places = std::to_array<std::string_view>({"left", "right", "bottom", "floating"});
 
@@ -225,6 +225,10 @@ std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::st
                 if (!made.type.empty() && !meng::agent::parse_value_type(made.type)) reader.say(setting["type"], "a setting's type is a property type of meng.agent.design@1");
                 manifest.settings.push_back(std::move(made));
             }
+        }
+        if (const auto acts = contributes["acts"]) {
+            if (!acts.is_object()) reader.say(acts, "its acts are a table: an operation of its own, and how it is shown");
+            else manifest.acts = acts.dump();
         }
     }
     if (const auto activation = plugin["activation"]) {

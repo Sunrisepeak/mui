@@ -80,7 +80,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_shared{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
-  inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
+  inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set{…};
   inline constexpr std::array<meng::agent::control::CatalogEntry, 43> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
@@ -282,6 +282,7 @@ namespace mstudio {
     std::vector<WidgetContribution> widgets;
     std::vector<std::string> importers, exporters;
     std::vector<Setting> settings;
+    std::string acts;
     std::vector<std::string> kinds, operations, domains;
     std::vector<Requirement> requirements;
     std::vector<std::string> effects;
@@ -599,6 +600,9 @@ namespace mstudio {
     std::vector<std::string> opens;
     std::string plugin;
   };
+  struct ActsFault {
+    std::string pointer, message, hint;
+  };
   class Workbench final : public meng::agent::Subject {
     Workbench(Layout project, PluginHost& plugins);
     ~Workbench() override;
@@ -614,6 +618,7 @@ namespace mstudio {
     void govern(Governance governance);
     [[nodiscard]] const Governance& governance() const noexcept;
     void keep(Keeping keeping);
+    void reads_acts(std::function<std::vector<ActsFault>(std::string_view table)> reads);
     void sharing(std::function<std::string()> told);
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     [[nodiscard]] Personal personal() const;

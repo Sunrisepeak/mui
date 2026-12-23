@@ -190,13 +190,14 @@ export default defineOps({
       undo: "none needed: what was edited is taken back by `undo`", examples: [{ op: "workbench.save" }],
     },
     {
-      name: "workbench.settings.get", effect: "read", summary: "The settings: each plugin's typed settings with their values (`<plugin>.<name>`)", result: "json",
+      name: "workbench.settings.get", effect: "read", summary: "The settings, typed, with their values and defaults: the workbench's own, how others' work is shown (`participants.shown`, `.pace`, `.acts`), and each plugin's (`<plugin>.<name>`)", result: "json",
       params: [{ name: "name", type: "string", optional: true }],
     },
     {
       name: "workbench.settings.set", effect: "reversible", summary: "Set a setting to a value of its type", result: "json", cost: "instant",
-      params: [{ name: "name", type: "string", doc: "<plugin>.<setting>" }, { name: "value", type: "json" }],
-      undo: "the answer's `undo`", examples: [{ op: "workbench.settings.set", name: "animation.timeline.snap", value: 0.0333 }],
+      params: [{ name: "name", type: "string", doc: "a setting as workbench.settings.get names it" }, { name: "value", type: "json" }],
+      undo: "the answer's `undo`",
+      examples: [{ op: "workbench.settings.set", name: "participants.shown", value: "pointer" }, { op: "workbench.settings.set", name: "participants.acts", value: { travel: { trail: "shadow" } } }],
     },
   ],
   tasks: [

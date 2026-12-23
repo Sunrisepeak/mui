@@ -107,6 +107,25 @@ static UTest cases{"mstudio.host", [] {
         expect(usage.memory > 64 * 1024 && usage.memory < 32 * 1024 * 1024) << usage.memory;
     };
 
+    "a plugin says how its own operations are shown and nothing else's: its own and their families taken, any other key refused at its place"_test = [] {
+        const auto make = [](const mstudio::Manifest&) { return std::make_unique<PosterPlugin>(); };
+        mstudio::PluginHost host;
+        mstudio::Manifest own = manifest("poster");
+        own.acts = R"({"poster.set":"none","poster.*":{"pieces":[]},"poster.insert@reviewer":"none"})";
+        host.add_builtin(own, make);
+        expect(host.enable("poster").has_value() && host.find("poster")->state == mstudio::PluginState::active) << host.find("poster")->why;
+        // A kind of act, the pointer's travel, the kernel's own requests and another's operations are everyone's.
+        for (const std::string_view key : {"set", "travel", "release", "discard", "notes.add", "note.*"}) {
+            mstudio::PluginHost other;
+            mstudio::Manifest one = manifest("poster");
+            one.acts = std::format(R"({{"{}":"none"}})", key);
+            other.add_builtin(one, make);
+            (void)other.enable("poster");
+            const mstudio::PluginEntry* entry = other.find("poster");
+            expect(entry->state == mstudio::PluginState::failed && entry->why.contains(std::format("/plugin/contributes/acts/{}: ", key)) && other.subjects().empty()) << key << ": " << entry->why;
+        }
+    };
+
     "a project opened: each domain it declares activates the plugins that serve it, and nothing else"_test = [] {
         const auto root = temp_dir() / "host-declared";
         std::error_code error;

@@ -198,6 +198,31 @@ private:
 
 }  // namespace
 
+namespace {
+
+// A setting as it stands: a plugin's (`<plugin>.<name>`), or the workbench's own.
+struct Declared {
+    std::string name, type;
+    std::string value, initial;  // as JSON
+    std::string_view doc;        // what the workbench's own is
+    std::span<const std::string_view> values;  // … and a choice's words
+};
+
+// The workbench's own settings, each person's: how the others' work is shown (D-436, D-437).
+constexpr std::array<std::string_view, 4> shown_words{"full", "pointer", "marks", "off"};
+struct OwnSetting {
+    std::string_view name, type, initial, doc;
+    std::span<const std::string_view> values;
+};
+constexpr std::array<OwnSetting, 3> own_settings{{
+    {"participants.shown", "choice", R"("full")",
+     "How much of what others do is shown: every act with its motion; the pointers going from place to place; where everyone is, nothing moving; nothing", shown_words},
+    {"participants.pace", "number", "1", "How fast it is shown: 2 twice as fast, 0.5 half; what is done is done at once whatever this says", {}},
+    {"participants.acts", "json", "{}", "How each kind of act is shown, over the theme's, the plugins' and the project's: a table of acts (`acts`), its `travel` with the trail", {}},
+}};
+
+}  // namespace
+
 struct Workbench::Impl {
     Layout project, layout;
     PluginHost* plugins = nullptr;
@@ -208,6 +233,7 @@ struct Workbench::Impl {
     std::optional<Keeping> keeping;                              // how the files are kept, once told
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
+    std::function<std::vector<ActsFault>(std::string_view)> reads_acts;
     std::unique_ptr<LayoutSources> sources;
     std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the plugin host's listener checks: this workbench is still here
 
@@ -252,16 +278,18 @@ struct Workbench::Impl {
         for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", wanted, counter);
         return id;
     }
-    // The settings the enabled plugins declare, with their values (set, or their defaults).
-    [[nodiscard]] std::vector<std::pair<std::string, std::pair<std::string, std::string>>> declared_settings() const {
-        std::vector<std::pair<std::string, std::pair<std::string, std::string>>> out;  // name → (type, value)
+    // The workbench's own settings and those the enabled plugins declare, with their values (set, or their defaults).
+    [[nodiscard]] std::vector<Declared> declared_settings() const {
+        std::vector<Declared> out;
+        const auto add = [&](std::string name, std::string_view type, std::string_view initial, std::string_view doc, std::span<const std::string_view> values) {
+            const auto set = settings.find(name);
+            std::string value = set == settings.end() ? std::string(initial) : set->second;
+            out.push_back({std::move(name), std::string(type), std::move(value), std::string(initial), doc, values});
+        };
+        for (const OwnSetting& own : own_settings) add(std::string(own.name), own.type, own.initial, own.doc, own.values);
         for (const PluginEntry* entry : plugins->plugins()) {
             if (entry->state != PluginState::enabled && entry->state != PluginState::active) continue;
-            for (const Setting& setting : entry->manifest.settings) {
-                const std::string name = std::format("{}.{}", entry->manifest.name, setting.name);
-                const auto set = settings.find(name);
-                out.push_back({name, {setting.type, set == settings.end() ? setting.value : set->second}});
-            }
+            for (const Setting& setting : entry->manifest.settings) add(std::format("{}.{}", entry->manifest.name, setting.name), setting.type, setting.value, {}, {});
         }
         return out;
     }
@@ -320,6 +348,7 @@ void Workbench::govern(Governance governance) {
 const Governance& Workbench::governance() const noexcept { return impl_->governance; }
 
 void Workbench::keep(Keeping keeping) { impl_->keeping = std::move(keeping); }
+void Workbench::reads_acts(std::function<std::vector<ActsFault>(std::string_view)> reads) { impl_->reads_acts = std::move(reads); }
 void Workbench::sharing(std::function<std::string()> told) { impl_->sharing = std::move(told); }
 std::optional<Unsaved> Workbench::unsaved() const {
     if (!impl_->keeping) return std::nullopt;
@@ -968,9 +997,16 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         const auto wanted = request["name"].text();
         std::string out = "{\"settings\":[";
         bool comma = false;
-        for (const auto& [name, typed] : impl.declared_settings()) {
-            if (wanted && *wanted != name) continue;
-            out += std::format("{}{{\"name\":{},\"type\":{},\"value\":{}}}", comma ? "," : "", json_text(name), json_text(typed.first), typed.second);
+        for (const Declared& setting : impl.declared_settings()) {
+            if (wanted && *wanted != setting.name) continue;
+            out += std::format("{}{{\"name\":{},\"type\":{},\"value\":{},\"default\":{}", comma ? "," : "", json_text(setting.name), json_text(setting.type), setting.value, setting.initial);
+            if (!setting.doc.empty()) out += std::format(",\"doc\":{}", json_text(setting.doc));
+            if (!setting.values.empty()) {
+                out += ",\"values\":[";
+                for (std::size_t index = 0; index < setting.values.size(); ++index) out += std::format("{}{}", index ? "," : "", json_text(setting.values[index]));
+                out += "]";
+            }
+            out += "}";
             comma = true;
         }
         answer.data(out + "]}");
@@ -979,17 +1015,32 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
     if (operation == "workbench.settings.set") {
         const std::string name = request["name"].text().value_or("");
         const auto settings = impl.declared_settings();
-        const auto setting = std::ranges::find(settings, name, &std::pair<std::string, std::pair<std::string, std::string>>::first);
+        const auto setting = std::ranges::find(settings, name, &Declared::name);
         if (setting == settings.end()) return missing(std::format("no setting `{}` is here: ask workbench.settings.get", name));
         const auto value = request["value"];
-        const std::string& type = setting->second.first;
+        const std::string& type = setting->type;
         const bool fits = type == "boolean" ? value.is_boolean()
                           : type == "integer" ? value.is_integer()
                           : type == "number" || type == "duration" ? value.is_number() && (type != "duration" || *value.number() >= 0)
                           : type == "text" || type == "color" || type == "choice" || type == "reference" ? value.is_string()
                                                                                                     : true;
         if (!fits) return wrong(std::format("`{}` is a {}: {} is not one", name, type, value.dump()));
-        const std::string undo = std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", json_text(name), setting->second.second);
+        if (!setting->values.empty() && !std::ranges::contains(setting->values, value.text().value_or(""))) {
+            std::string words;
+            for (const std::string_view word : setting->values) words += std::format("{}{}", words.empty() ? "" : ", ", word);
+            return wrong(std::format("`{}` is one of {}: {} is none of them", name, words, value.dump()));
+        }
+        if (name == "participants.pace" && !(*value.number() > 0)) return wrong(std::format("`{}` is above 0 (1: as it is): {} is not", name, value.dump()));
+        if (name == "participants.acts") {
+            if (!value.is_object()) return wrong(std::format("`{}` is a table of acts, an object: {} is not one", name, value.dump()));
+            if (impl.reads_acts) {
+                std::string said;
+                for (const ActsFault& fault : impl.reads_acts(value.dump()))
+                    said += std::format("{}{}: {}{}{}", said.empty() ? "" : "; ", fault.pointer, fault.message, fault.hint.empty() ? "" : " — ", fault.hint);
+                if (!said.empty()) return wrong(std::format("`{}`: {}", name, said));
+            }
+        }
+        const std::string undo = std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", json_text(name), setting->value);
         impl.settings[name] = value.dump();
         answer.changed(std::format("settings/{}", name), {}, "set", value.dump());
         answer.undo(undo);

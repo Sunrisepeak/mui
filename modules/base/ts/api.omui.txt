@@ -202,6 +202,7 @@ namespace mlibs::ts::source {
   struct Written {
     std::string file;
     Place place;
+    bool absent = false;
   };
   [[nodiscard]] std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports, std::span<const std::string> ids = {…});
   [[nodiscard]] std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value, const Imports& imports, std::span<const std::string> ids = {…});

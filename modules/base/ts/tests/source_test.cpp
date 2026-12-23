@@ -163,6 +163,7 @@ static UTest cases{"ts.source", [] {
         expect(eq(where("default", "/speed"), std::string("src/shots/walk.ts:12:33")));
         expect(eq(where("walk", "/ink"), std::string("src/stage.ts:1:31"))) << "a default import, to what writes it";
         expect(eq(where("stroll", "/seconds"), std::string("src/shots/walk.ts:4:17 an expression"))) << "computed where it is computed";
+        expect(source::place(walk, "default", "/loops", imports).transform([](const source::Written& one) { return one.absent; }) == true) << "not written is not computed";
         expect(eq(where("walk", "/tint"), std::string("src/shots/walk.ts:9:9 a name"))) << "an import that is no file of the project's";
         // The data's second object is `curve`: in the source it follows a spread, and is known by its id.
         const std::vector<std::string> curve{"", "curve", "", ""};

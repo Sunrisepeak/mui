@@ -14,6 +14,7 @@ import mlibs.json;
 import mlibs.ts;
 import mlibs.hash;
 import mlibs.trace;
+import mlibs.xdef.tool;
 import mcpplibs.os;
 import mlibs.text.math;
 
@@ -33,7 +34,11 @@ struct Opened {
     std::optional<Studio> studio;
 };
 
-std::string stem_of(std::string_view file) { return std::string(file.substr(0, file.size() - suffix.size())); }
+// A document made in code is named by its module's file and export (`src/shots/walk.ts#walk`; `src/film.ts`, its
+// default): slashes and all, the one name its file, its stem and the first part of its nodes' addresses.
+bool in_code(std::string_view name) { return name.ends_with(".ts") || name.contains(".ts#"); }
+
+std::string stem_of(std::string_view file) { return std::string(in_code(file) ? file : file.substr(0, file.size() - suffix.size())); }
 
 // A node's address, read: its document and what is inside it.
 struct Address {
@@ -42,11 +47,13 @@ struct Address {
 };
 Address split(std::string_view address) {
     Address out;
-    for (const auto part : std::views::split(address, '/')) {
-        const std::string_view word(part.begin(), part.end());
-        if (out.document.empty() && out.inside.empty()) out.document = word;
-        else out.inside.emplace_back(word);
-    }
+    std::size_t end = std::string_view::npos;  // where the document's name ends
+    if (const auto named = address.find(".ts#"); named != std::string_view::npos) end = address.find('/', named);
+    else if (const auto bare = address.find(".ts/"); bare != std::string_view::npos) end = bare + 3;
+    else if (!address.ends_with(".ts")) end = address.find('/');
+    out.document = address.substr(0, end);
+    if (end == std::string_view::npos) return out;
+    for (const auto part : std::views::split(address.substr(end + 1), '/')) out.inside.emplace_back(part.begin(), part.end());
     return out;
 }
 
@@ -306,16 +313,96 @@ struct Documents::Held {
         return &*kept.document;
     }
 
+    // Content made in code (D-425): where the directory is a project's, what its modules export that is an
+    // animation, each a document by its address — read again when a file they reach changes.
+    struct Code {
+        mlibs::xdef::Made project;
+        std::uint64_t key = 0;  // of the files' texts; 0: read again (not yet read, or it did not evaluate)
+        mlibs::ts::Contents contents;
+        std::map<std::string, std::string> documents;  // by address
+        std::string problem;  // why the modules did not evaluate last (the documents are the last that did)
+    };
+    std::optional<Code> made;
+    bool looked = false;
+
+    // A module's text as the latest write gives it, or as it is on disk.
+    [[nodiscard]] std::string module_text(const std::filesystem::path& file) const {
+        if (writes) return writes->read(file).value_or(std::string());
+        auto text = mcpplibs::os::fs::read(file);
+        return text ? std::move(*text) : std::string();
+    }
+    // Edits of modules not on disk yet.
+    [[nodiscard]] std::map<std::filesystem::path, std::string> unwritten() const {
+        std::map<std::filesystem::path, std::string> out;
+        if (writes && made)
+            for (auto& [file, text] : writes->pending(made->project.root))
+                if (text && file.extension() == ".ts") out.emplace(file, std::move(*text));
+        return out;
+    }
+    [[nodiscard]] std::uint64_t key_of(const mlibs::ts::Contents& contents) const {
+        mlibs::hash::Fnv1a hash;
+        hash.str(module_text(made->project.root / "mcpp.toml"));
+        for (const auto& file : contents.files) hash.str(module_text(file));
+        return hash.value() | 1;
+    }
+    // The documents a project's content gives: an animation as the JSON a document's file holds; one that is not data,
+    // why (which does not read, and says so where it is asked for).
+    static std::map<std::string, std::string> documents_of(const mlibs::ts::Contents& contents) {
+        std::map<std::string, std::string> out;
+        for (const auto& one : contents.exports) {
+            if (one.data.kind != "animation") continue;
+            std::string text = one.problem.empty() ? one.data.json : one.problem;
+            if (one.problem.empty() && text.starts_with("{"))
+                if (const auto parsed = mlibs::json::Document::parse(text, one.address); parsed && !parsed->root()["version"])
+                    text = text == "{}" ? std::string(R"({"version":1})") : R"({"version":1,)" + text.substr(1);
+            out.emplace(one.address, std::move(text));
+        }
+        return out;
+    }
+    void install(mlibs::ts::Contents contents) {
+        made->documents = documents_of(contents);
+        made->key = key_of(contents);
+        made->contents = std::move(contents);
+        made->problem.clear();
+    }
+    // The project's content as it is now (none: the directory is no project with content made in code).
+    [[nodiscard]] Code* code() {
+        if (fixed || directory.empty()) return nullptr;
+        if (!looked) {
+            looked = true;
+            std::error_code error;
+            if (std::filesystem::is_regular_file(directory / "mcpp.toml", error)) {
+                auto project = mlibs::xdef::Made::open(directory);
+                if (!project) made.emplace(Code{.project = {}, .problem = project.error()});
+                else if (!project->entries.empty()) made.emplace(Code{.project = std::move(*project)});
+            }
+        }
+        if (!made || made->project.entries.empty()) return made ? &*made : nullptr;
+        if (made->key == 0 || made->key != key_of(made->contents)) {
+            auto read = made->project.contents(unwritten());
+            if (read) install(std::move(*read));
+            else made->problem = read.error(), made->key = 0;
+        }
+        return &*made;
+    }
+
     [[nodiscard]] std::map<std::string, std::string> texts() {
         if (fixed) return *fixed;
-        return sources ? sources->texts() : std::map<std::string, std::string>{};
+        auto out = sources ? sources->texts() : std::map<std::string, std::string>{};
+        if (const Code* in = code()) out.insert(in->documents.begin(), in->documents.end());
+        return out;
     }
     // A document's text by its stem: its file alone read (a tree of every document asks once a node).
     [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string> text_of(std::string_view stem) {
-        const std::string file = std::format("{}{}", stem, suffix);
+        const std::string file = in_code(stem) ? std::string(stem) : std::format("{}{}", stem, suffix);
         std::optional<std::string> text;
         if (fixed) {
             if (const auto found = fixed->find(file); found != fixed->end()) text = found->second;
+        } else if (in_code(stem)) {
+            const Code* in = code();
+            if (!in) return std::unexpected(std::format("no document `{}` here: a design of its project's directory holds it", stem));
+            if (const auto found = in->documents.find(file); found != in->documents.end()) text = found->second;
+            else if (!in->problem.empty()) return std::unexpected(std::format("`{}` is not read: {}", stem, in->problem));
         } else if (directory.empty()) {
             // A command run alone keeps no directory: a document is the file of its name beside whoever asks.
             if (auto read = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(file))) text = std::move(*read);
@@ -407,7 +494,7 @@ std::expected<std::vector<agent::DesignAsset>, std::string> Documents::assets() 
     for (const auto& [file, text] : held_->texts()) {
         auto parsed = held_->parsed_of(file, text);
         if (!parsed) continue;
-        const std::string stem = file.substr(0, file.size() - suffix.size());
+        const std::string stem = stem_of(file);
         for (const auto& node : (*parsed)->root()["world"]["nodes"].items()) {
             const auto named = node["mesh"]["gltf"].text();
             if (!named) continue;
@@ -468,6 +555,8 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
             const std::size_t inner = parsed ? ((*parsed)->root()["world"].is_object() ? 3u : 2u) : 0u;
             out.push_back({.address = stem_of(file), .kind = "document", .label = std::move(label), .children = inner});
         }
+        if (const Held::Code* in = held_->code(); in && !in->problem.empty())
+            out.push_back({.address = "mcpp.toml", .kind = "document", .label = std::format("content made in code is not read: {}", in->problem), .children = 0});
         return out;
     }
     const Address split_address = split(address);
@@ -596,7 +685,34 @@ std::vector<agent::NodeKind> Documents::kinds() const {
     };
 }
 
+// A document made in code: a property whose value its module computes has no write, and says where.
 std::expected<std::vector<DesignProperty>, std::string> Documents::properties(std::string_view address) {
+    auto out = written_properties(address);
+    const Address split_address = split(address);
+    if (!out || !in_code(split_address.document)) return out;
+    Held::Code* in = held_->code();
+    auto text = held_->text_of(split_address.document);
+    if (!in || !text) return out;
+    const auto parsed = held_->parsed_of(text->first, text->second);
+    if (!parsed) return out;
+    const auto located = locate((*parsed)->root(), split_address);
+    if (!located) return out;
+    const auto texts = held_->unwritten();
+    for (DesignProperty& property : *out) {
+        if (property.write.empty()) continue;
+        const auto request = mlibs::json::Document::parse(property.write, "write");
+        if (!request) continue;
+        const std::string name = request->root()["property"].text().value_or("");
+        const std::string pointer = located->kind == "term" ? located->pointer + "/shape/formula/latex" : located->pointer + "/" + name;
+        if (auto where = mlibs::xdef::computed_at(in->project, in->contents, split_address.document, pointer, texts)) {
+            property.computed = std::move(*where);
+            property.write.clear();
+        }
+    }
+    return out;
+}
+
+std::expected<std::vector<DesignProperty>, std::string> Documents::written_properties(std::string_view address) {
     const Address split_address = split(address);
     auto text = held_->text_of(split_address.document);
     if (!text) return std::unexpected(text.error());
@@ -1026,6 +1142,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
         std::string text_before, text;  // the document's text before this edit and after it
         std::string said, where, property, kind, value, undo;
     };
+    // Of documents made in code: the modules the edits so far change, and the project with them.
+    std::map<std::filesystem::path, std::string> modules;
+    std::optional<mlibs::ts::Contents> staged;
     struct Refused {
         std::string_view code;
         std::string text;
@@ -1083,6 +1202,37 @@ void Documents::change(std::string_view operation, const agent::Request& request
             pointer = asked["pointer"].text().value_or("");
             if (file.empty() || (pointer.empty() && op != "document.insert")) return wrong(std::format("`{}` names where: `node`, or `file` and `pointer`", op));
             if (op == "document.insert" && pointer.empty()) return wrong("`document.insert` names the array: `pointer` (/objects, /program/items)");
+        }
+        if (in_code(file)) {
+            // A value of content made in code is changed where its module writes it, checked by evaluating again.
+            if (op != "document.set")
+                return wrong(std::format("`{}` is made in code: `document.set` changes a value where it is written (null takes a member out); add, move or take out the rest in its module", file));
+            const auto value = asked["value"];
+            if (!value) return wrong("`document.set` needs `value` (null: an optional member taken out)");
+            Held::Code* in = held_->code();
+            if (!in || !in->problem.empty()) return wrong(in ? in->problem : std::format("`{}` is of a project: design its directory", file));
+            auto texts = held_->unwritten();
+            for (const auto& [module, text] : modules) texts.insert_or_assign(module, text);
+            const std::string wanted = term_source ? agent::json_text(*term_source) : agent::documents::inline_text(value);
+            auto changed = mlibs::xdef::change(in->project, {.address = file, .pointer = pointer, .value = wanted, .written = asked["written"].text().value_or("")}, texts,
+                                               staged ? &*staged : &in->contents);
+            if (!changed) return wrong(changed.error());
+            const std::string was = changed->was.empty() ? "null" : changed->was;
+            const std::string module = mcpplibs::os::fs::generic_utf8(changed->file.lexically_relative(in->project.root));
+            std::string also;
+            for (const std::string& other : changed->also) also += (also.empty() ? "" : ",") + agent::json_text(other);
+            // The document asked, as it is with the change: what a next edit of the same `document.edit` is worked out on.
+            auto documents = Held::documents_of(changed->contents);
+            Prepared out{.file = file, .path = changed->file, .text_before = {}, .text = std::move(documents[file]),
+                         .said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{},"module":{},"also":[{}]}})", agent::json_text(changed->address),
+                                             agent::json_text(changed->pointer), was, wanted, agent::json_text(module), also),
+                         .where = node ? *node : file, .property = node ? asked["property"].text().value_or("") : pointer, .kind = "set", .value = wanted,
+                         .undo = std::format(R"({{"op":"document.set","file":{},"pointer":{},"value":{}{}}})", agent::json_text(changed->address),
+                                             agent::json_text(changed->pointer), was,
+                                             changed->written.empty() ? std::string() : std::format(R"(,"written":{})", agent::json_text(changed->written)))};
+            modules.insert_or_assign(changed->file, std::move(changed->after));
+            staged = std::move(changed->contents);
+            return out;
         }
         const auto path = file_of(file);
         if (!path) return wrong(path.error());
@@ -1221,6 +1371,43 @@ void Documents::change(std::string_view operation, const agent::Request& request
             held_->opened[mcpplibs::os::fs::utf8(path.filename())] = {.text = mlibs::hash::fnv1a(text), .studio = std::move(*opened)};
         return true;
     };
+    // The edits of modules, written: every document they change read and opened first, so what is kept always opens.
+    const auto keep_code = [&]() -> bool {
+        const auto before = held_->made->documents;
+        std::map<std::string, Opened> checked;  // the studios opened to check are the ones shown next
+        for (const auto& [address, text] : Held::documents_of(*staged)) {
+            if (const auto was = before.find(address); was != before.end() && was->second == text) continue;
+            auto document = read(text, extensions());
+            if (!document) {
+                std::string problems;
+                for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);
+                answer.fail(openas::error_code::invalid_argument, std::format("{} would not read: {}", address, problems));
+                return false;
+            }
+            document->directory = held_->directory;
+            auto opened = Studio::open(*document);
+            if (!opened) {
+                answer.fail(openas::error_code::invalid_argument, std::format("{} would not open: {}", address, to_text(opened.error())));
+                return false;
+            }
+            checked[address] = {.text = mlibs::hash::fnv1a(text), .studio = std::move(*opened)};
+        }
+        if (held_->writes)
+            if (auto settled = held_->writes->settle(held_->directory); !settled) {
+                answer.fail(openas::error_code::failed, settled.error());
+                return false;
+            }
+        for (const auto& [file, text] : modules) {
+            if (held_->writes) held_->writes->write(file, text);
+            else if (auto written = mcpplibs::os::fs::write_atomic(file, text); !written) {
+                answer.fail(openas::error_code::failed, std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), written.error().message()));
+                return false;
+            }
+        }
+        held_->install(std::move(*staged));
+        for (auto& [address, one] : checked) held_->opened[address] = std::move(one);
+        return true;
+    };
     // Several edits of one document as one change (`document.edit`): each worked out on the text the ones before it
     // left, then the document read, opened and written once; taken back the last first.
     if (operation == "document.edit") {
@@ -1239,7 +1426,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             done.push_back(std::move(*one));
             ++index;
         }
-        if (!keep(done.front().file, done.front().path, done.front().text_before, done.back().text)) return;
+        if (!(staged ? keep_code() : keep(done.front().file, done.front().path, done.front().text_before, done.back().text))) return;
         std::string undo, said;
         for (const Prepared& one : done) {
             answer.changed(one.where, one.property, one.kind, one.value);
@@ -1253,7 +1440,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
     }
     auto one = prepare(operation, request.document->root(), nullptr);
     if (!one) return answer.fail(one.error().code, one.error().text);
-    if (!keep(one->file, one->path, one->text_before, one->text)) return;
+    if (!(staged ? keep_code() : keep(one->file, one->path, one->text_before, one->text))) return;
     answer.changed(one->where, one->property, one->kind, one->value);
     answer.undo(one->undo);
     // What was done, and the request that takes it back: as the other kinds of document answer.

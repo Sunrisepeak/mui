@@ -104,6 +104,10 @@ UTest cases{"mlibs.xdef.tool", [] {
         expect(low && low->also == std::vector<std::string>{"src/songs/all.ts /notes/1"}) << "the chorus spreads the same list";
         const auto mine = xdef::change(*made, {"src/songs/all.ts", "/notes/2", "9"});
         expect(!mine && mine.error().contains("`/notes/2` is computed at")) << (mine ? mine->after : mine.error()) << " a list behind a spread has no place by number";
+        const auto now = made->contents();
+        expect(now && xdef::computed_at(*made, *now, "src/songs/all.ts", "/notes/2") == "src/songs/all.ts:4") << "where code makes it";
+        expect(now && !xdef::computed_at(*made, *now, "src/songs/all.ts#verse", "/notes/1") && !xdef::computed_at(*made, *now, "src/songs/all.ts#verse", "/loud"))
+            << "a literal, and what is not written";
         const auto absent = xdef::change(*made, {"src/songs/all.ts#bridge", "/notes/0", "1"});
         expect(!absent && absent.error().contains("src/songs/all.ts#verse")) << (absent ? "" : absent.error());
         const std::map<std::filesystem::path, std::string> held{{keys, "export const low: number[] = [0x04, 5];\n"}};

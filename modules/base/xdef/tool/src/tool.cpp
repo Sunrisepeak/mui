@@ -173,7 +173,73 @@ std::expected<std::vector<std::string>, std::string> also_changed(const mlibs::t
     return out;
 }
 
+// A value of a project's content as its source has it: the export that writes it (a held value's own), its pointer
+// there, the ids on the way, and the modules it is followed through.
+struct Site {
+    const mlibs::ts::Export* one = nullptr;
+    std::string at;
+    std::optional<mlibs::json::Document> data;
+    std::vector<std::string> ids;
+};
+
+std::expected<Site, std::string> site_of(const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer) {
+    Site site{.one = export_at(read, address), .at = std::string(pointer), .data = {}, .ids = {}};
+    if (!site.one) {
+        std::string there;
+        for (const auto& each : read.exports) there += (there.empty() ? "" : ", ") + each.address;
+        return std::unexpected(std::format("the project has no `{}`; it has {}", address, there.empty() ? "no content made in code" : there));
+    }
+    // A value held from another export is changed in that one.
+    for (std::size_t hop = 0; hop < read.exports.size(); ++hop) {
+        const auto held = std::ranges::find_if(site.one->held, [&](const mlibs::ts::Held& each) { return site.at.starts_with(each.pointer + "/"); });
+        if (held == site.one->held.end()) break;
+        site.at = site.at.substr(held->pointer.size());
+        site.one = export_at(read, held->address);
+    }
+    if (!site.one->problem.empty()) return std::unexpected(std::format("{} is not data: {}", site.one->address, site.one->problem));
+    if (site.at.empty() || site.at.front() != '/') return std::unexpected(std::string("the pointer names a value in what the export holds: /objects/0/fill"));
+    auto data = mlibs::json::Document::parse(site.one->data.json, site.one->address);
+    if (!data) return std::unexpected(data.error().text());
+    for (std::size_t end = site.at.find('/', 1);; end = site.at.find('/', end + 1)) {
+        site.ids.push_back(data->root().at(site.at.substr(0, end))["id"].text().value_or(""));
+        if (end == std::string::npos) break;
+    }
+    site.data = std::move(*data);
+    return site;
+}
+
+std::expected<std::string, std::string> text_in(const std::filesystem::path& file, const std::map<std::filesystem::path, std::string>& texts) {
+    if (const auto held = texts.find(file); held != texts.end()) return held->second;
+    auto read = mcpplibs::os::fs::read(file);
+    if (!read) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), read.error().message()));
+    return std::move(*read);
+}
+
+// The project's modules as the placement follows them: a specifier's file, inside the project alone.
+mlibs::ts::source::Imports imports_of(const std::filesystem::path& root, const std::map<std::filesystem::path, std::string>& texts) {
+    return [&root, &texts](std::string_view from, std::string_view specifier) -> std::optional<mlibs::ts::source::Module> {
+        const auto file = mlibs::ts::imported_file(root / mcpplibs::os::fs::from_utf8(from), specifier);
+        if (!file) return std::nullopt;
+        const auto inside = file->lexically_relative(root);
+        if (inside.empty() || *inside.begin() == "..") return std::nullopt;
+        const auto read = text_in(*file, texts);
+        return read ? std::optional(mlibs::ts::source::Module{mcpplibs::os::fs::generic_utf8(inside), *read}) : std::nullopt;
+    };
+}
+
 }  // namespace
+
+std::optional<std::string> computed_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer,
+                                       const std::map<std::filesystem::path, std::string>& texts) {
+    const auto site = site_of(read, address, pointer);
+    if (!site) return std::nullopt;
+    const auto text = text_in(site->one->file, texts);
+    if (!text) return std::nullopt;
+    const mlibs::ts::source::Module module{mcpplibs::os::fs::generic_utf8(site->one->file.lexically_relative(project.root)), *text};
+    const auto written = mlibs::ts::source::place(module, site->one->name, site->at, imports_of(project.root, texts), site->ids);
+    if (!written || written->absent || written->place.literal) return std::nullopt;
+    return std::format("{}:{}", written->file, written->place.line);
+}
 
 std::expected<Change, std::string> change(const Made& project, const Asked& request, const std::map<std::filesystem::path, std::string>& texts,
                                           const mlibs::ts::Contents* read) {
@@ -196,12 +262,7 @@ std::expected<Change, std::string> change(const Made& project, const Asked& requ
         if (mlibs::ts::source::value_at(probe, "/a") != std::optional<std::string_view>(source))
             return std::unexpected(std::format("`written` is one literal as a module writes it, not `{}`", source));
     }
-    const auto text_of = [&](const std::filesystem::path& file) -> std::expected<std::string, std::string> {
-        if (const auto held = texts.find(file); held != texts.end()) return held->second;
-        auto read = mcpplibs::os::fs::read(file);
-        if (!read) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), read.error().message()));
-        return std::move(*read);
-    };
+    const auto text_of = [&](const std::filesystem::path& file) { return text_in(file, texts); };
     const auto relative = [&](const std::filesystem::path& file) { return mcpplibs::os::fs::generic_utf8(file.lexically_relative(root)); };
     // The project with the file changed, or why it is not read.
     const auto with = [&](const std::filesystem::path& file, const std::string& text) {
@@ -228,39 +289,15 @@ std::expected<Change, std::string> change(const Made& project, const Asked& requ
         return Change{file, std::move(*text), std::move(*changed), std::string(address), std::string(pointer), was, {}, std::move(*also), std::move(*after)};
     }
 
-    const mlibs::ts::Export* one = export_at(*before, address);
-    if (!one) {
-        std::string there;
-        for (const auto& each : before->exports) there += (there.empty() ? "" : ", ") + each.address;
-        return std::unexpected(std::format("the project has no `{}`; it has {}", address, there.empty() ? "no content made in code" : there));
-    }
-    // A value held from another export is changed in that one.
-    std::string at(pointer);
-    for (std::size_t hop = 0; hop < before->exports.size(); ++hop) {
-        const auto held = std::ranges::find_if(one->held, [&](const mlibs::ts::Held& each) { return at.starts_with(each.pointer + "/"); });
-        if (held == one->held.end()) break;
-        at = at.substr(held->pointer.size());
-        one = export_at(*before, held->address);
-    }
-    if (!one->problem.empty()) return std::unexpected(std::format("{} is not data: {}", one->address, one->problem));
-    if (at.empty() || at.front() != '/') return std::unexpected(std::string("the pointer names a value in what the export holds: /objects/0/fill"));
-    const auto data = mlibs::json::Document::parse(one->data.json, one->address);
-    if (!data) return std::unexpected(data.error().text());
-    std::vector<std::string> ids;
-    for (std::size_t end = at.find('/', 1);; end = at.find('/', end + 1)) {
-        ids.push_back(data->root().at(at.substr(0, end))["id"].text().value_or(""));
-        if (end == std::string::npos) break;
-    }
+    auto site = site_of(*before, address, pointer);
+    if (!site) return std::unexpected(site.error());
+    const mlibs::ts::Export* one = site->one;
+    const std::string& at = site->at;
+    const mlibs::json::Document* data = &*site->data;
+    const std::vector<std::string>& ids = site->ids;
     auto text = text_of(one->file);
     if (!text) return std::unexpected(text.error());
-    const mlibs::ts::source::Imports imports = [&](std::string_view from, std::string_view specifier) -> std::optional<mlibs::ts::source::Module> {
-        const auto file = mlibs::ts::imported_file(root / mcpplibs::os::fs::from_utf8(from), specifier);
-        if (!file) return std::nullopt;
-        const auto inside = file->lexically_relative(root);
-        if (inside.empty() || *inside.begin() == "..") return std::nullopt;
-        const auto read = text_of(*file);
-        return read ? std::optional(mlibs::ts::source::Module{relative(*file), *read}) : std::nullopt;
-    };
+    const auto imports = imports_of(root, texts);
     const mlibs::ts::source::Module module{relative(one->file), *text};
     const bool taken_out = asked->root().is_null() && request.written.empty() && static_cast<bool>(data->root().at(at));
     const auto written = mlibs::ts::source::place(module, one->name, at, imports, ids);

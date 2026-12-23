@@ -52,9 +52,31 @@ struct Slow final : agent::Session {
 const agent::control::Parameter hour[] = {{.name = "hour", .type = "integer", .doc = "0 to 23"}};
 const agent::control::CatalogEntry clock_catalog[] = {{.operation = {.name = "clock.set", .effect = openas::Effect::reversible}, .summary = "Set the hour", .parameters = hour, .result = "json", .undoable = true}};
 
+// A session whose subject answers a property that code computes.
+struct Made final : agent::Session {
+    void request(std::string_view line, const agent::Reply& reply) override {
+        if (line.contains("\"subjects\""))
+            reply(R"({"kind":"data","data":{"subjects":[{"name":"clock","interface":"clock@1","hash":"0000000000000007"}]}})");
+        else
+            reply(R"({"kind":"data","data":{"at":"hand","properties":[{"name":"hour","type":"number","value":3,"write":null,"computed":"src/stage.ts:41"}]}})");
+        reply(R"({"kind":"result","exitCode":0})");
+    }
+    void poll() override {}
+};
+
 }  // namespace
 
 UTest cases{"meng.agent.proxy", [] {
+    "a property code computes says where, through a session, and has no write"_test = [] {
+        Made session;
+        agent::ProxySubject reached(session, {.name = "clock", .interface_name = "clock@1", .operations = clock_catalog, .listing = {}, .guide = {}});
+        const auto met = reached.meet(std::chrono::milliseconds(1000));
+        expect(fatal(met.has_value())) << (met ? "" : met.error());
+        const auto properties = static_cast<agent::Design&>(reached).properties("hand");
+        expect(fatal(properties.has_value() && properties->size() == 1)) << (properties ? "" : properties.error());
+        expect(properties->front().computed == "src/stage.ts:41" && properties->front().write.empty()) << properties->front().computed;
+    };
+
     agent::cts::DesignProbe through = contract::Poster::probe();
     through.make = [] { return std::make_unique<Reached>(); };
     contract::declare_design(through, {.subject = "reached"});

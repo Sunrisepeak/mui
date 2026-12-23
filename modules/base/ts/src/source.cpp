@@ -736,7 +736,7 @@ std::expected<Written, std::string> place(const Module& module, std::string_view
     const auto [line, column] = code.line_column(begin);
     Place place{begin, code.token(found->at.value.last).end, line, column, found->at.value.literal, found->at.value.what};
     if (found->parent) place.literal = false, place.what = "nothing: it is not written";
-    return Written{found->at.in->file, std::move(place)};
+    return Written{found->at.in->file, std::move(place), found->parent.has_value()};
 }
 
 std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value,

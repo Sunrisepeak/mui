@@ -115,6 +115,7 @@ using Imports = std::function<std::optional<Module>(std::string_view file, std::
 struct Written {
     std::string file;
     Place place;
+    bool absent = false;  // not written: `place` is the object it would be added to
 };
 // `ids[i]`: the `id` of what the pointer's first `i + 1` tokens name in the evaluated data (empty: it has none).
 [[nodiscard]] std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,

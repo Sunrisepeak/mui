@@ -496,6 +496,12 @@ struct Options {
     // sample is taken (`jitter`): one moment's, the same for the frames gathered into one — a shutter's instants —,
     // which so share the ball out among them.
     std::uint64_t lamp_seed = 1;
+    // This picture is the `instant`-th of `instants` added together — a shutter's —, which between them ask what one
+    // picture would, so that many instants cost no more rays than they need. Of a lamp's ball seen large each asks its
+    // share of the sixteen places, ceil(16 / instants) from `instant` times that on, turned by the pixel's draw without
+    // its jitter (which differs between instants), and no places of the rim first; and its reflections' rays are the
+    // ones of the pixel's stream that follow those of the instants before it. `instants` 1: a picture of its own.
+    std::uint32_t instant = 0, instants = 1;
     // What a smooth surface shows of the others: that many rays leave each sample the ways the eye's look is thrown back
     // (spread as the surface is rough), and each brings the light of what it meets there — what that gives off and what
     // the lights send it, taken as matt: a thing seen in a mirror mirrors nothing itself. Through the assets' trees, as

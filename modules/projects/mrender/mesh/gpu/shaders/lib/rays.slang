@@ -145,19 +145,29 @@ float seen_of(int index, float3 middle, float3 lifted, float3 place, float3 norm
     const int column = int(ray_pixel.x), row = int(ray_pixel.y);
     const float2 draw = float2(frac(unevenly(column, row) + surface.rays_jitter.x + 0.5 + said.x), frac(unevenly(row + 31, column + 17) + surface.rays_jitter.y + 0.5 + said.y));
     if (!closely || radius * surface.ball_rule.x <= apart) return ball_seen(middle, radius, lifted, place, normal, draw) ? 1.0 : 0.0;
-    // (The rim's two places are one in `ball_rule.y`: the far one; the near one is as far from the other side.)
-    const float side = surface.ball_rule.z * (2 * draw.x - 1), edge = surface.ball_rule.y, other = 1 - edge;
-    const float2 rim[4] = { float2(edge, 0.5 + side / 2), float2(0.5 - side / 2, edge), float2(other, 0.5 - side / 2), float2(0.5 + side / 2, other) };
-    int round_ = 0;
-    for (int which = 0; which < 4; ++which) round_ += ball_seen(middle, radius, lifted, place, normal, rim[which]) ? 1 : 0;
-    if (round_ == 0 || round_ == 4) return round_ == 0 ? 0.0 : 1.0;
+    // The places asked of the sixteen: `count` from `first` on, turned about the square's sides by `turned`.
+    float2 turned = draw;
+    int first = 0, count = 16;
+    if (surface.of_instants.x > 1.5) {
+        // One of the instants added: its share of them, turned without the jitter (mrender.mesh's `Options::instants`).
+        turned = float2(frac(unevenly(column, row) + 0.5 + said.x), frac(unevenly(row + 31, column + 17) + 0.5 + said.y));
+        count = int(surface.of_instants.z), first = int(surface.of_instants.y) * count;
+    } else {
+        // (The rim's two places are one in `ball_rule.y`: the far one; the near one is as far from the other side.)
+        const float side = surface.ball_rule.z * (2 * draw.x - 1), edge = surface.ball_rule.y, other = 1 - edge;
+        const float2 rim[4] = { float2(edge, 0.5 + side / 2), float2(0.5 - side / 2, edge), float2(other, 0.5 - side / 2), float2(0.5 + side / 2, other) };
+        int round_ = 0;
+        for (int which = 0; which < 4; ++which) round_ += ball_seen(middle, radius, lifted, place, normal, rim[which]) ? 1 : 0;
+        if (round_ == 0 || round_ == 4) return round_ == 0 ? 0.0 : 1.0;
+    }
     int seen = 0;
-    for (int which = 0; which < 16; ++which) {
+    for (int nth = 0; nth < count; ++nth) {
+        const int which = (first + nth) & 15;
         const float4 pair = surface.ball_places[which / 2];
         const float2 place_of = (which & 1) == 0 ? pair.xy : pair.zw;
-        seen += ball_seen(middle, radius, lifted, place, normal, frac(draw + place_of)) ? 1 : 0;
+        seen += ball_seen(middle, radius, lifted, place, normal, frac(turned + place_of)) ? 1 : 0;
     }
-    return float(seen) / 16.0;
+    return float(seen) / float(count);
 }
 
 // What a ray meets first: the thing, the triangle (in the tree's order), how far.
@@ -293,6 +303,8 @@ float3 shown_of_others<A : IAbout>(float3 normal, float3 place, float3 toward_ey
     if (!(seen > 0)) return float3(0, 0, 0);
     const uint at_pixel = ray_pixel.y * uint(surface.rays.w) + ray_pixel.x;
     uint2 state = mix64(add64(surface.rays_seed.xy, uint2(at_pixel, 0u)));
+    // The instants added take the stream's rays one after another, two numbers a ray.
+    if (surface.of_instants.x > 1.5) state = add64(state, mul64(golden64, uint2(2u * uint(surface.of_instants.w) * uint(rays), 0u)));
     const float3 aside = normalize(cross(abs(normal.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0), normal)), other = cross(normal, aside), lifted = leaving(place, normal);
     const float rough = clamp(rough_said, 0.0, 1.0), spread = max(rough * rough, 1e-4);
     const float3 eye_here = float3(dot(toward_eye, aside), dot(toward_eye, other), seen);

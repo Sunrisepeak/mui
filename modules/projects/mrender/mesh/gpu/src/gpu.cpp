@@ -81,6 +81,7 @@ struct SurfaceUniforms {
     Row           ball_places[8];
     Row           lamp_draw[most_lamps];
     Row           edges;
+    Row           of_instants;  // x: how many pictures are added (`Options::instants`); y: which this is, mod 16; z: the places each asks of a ball; w: which this is
 };
 // What the passes that draw no colour ask of a draw's material (the shaders' `Whole`).
 struct WholeUniforms {
@@ -1397,6 +1398,8 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         surface.rays_jitter = {options.jitter.x, options.jitter.y, options.shadows ? 1.0f : 0.0f, 0};
         surface.rays_seed[0] = static_cast<std::uint32_t>(stream), surface.rays_seed[1] = static_cast<std::uint32_t>(stream >> 32);
         surface.ball_rule = {ball_rays.small, ball_rays.far, ball_rays.span, ray_lift};
+        const std::uint32_t places = static_cast<std::uint32_t>(ball_rays.places.size()), together = std::max(options.instants, 1u);
+        surface.of_instants = {static_cast<float>(together), static_cast<float>(options.instant % places), static_cast<float>(std::max(1u, (places + together - 1) / together)), static_cast<float>(options.instant)};
         for (std::size_t pair = 0; pair < 8; ++pair)
             surface.ball_places[pair] = {ball_rays.places[pair * 2][0] / 16.0f, ball_rays.places[pair * 2][1] / 16.0f, ball_rays.places[pair * 2 + 1][0] / 16.0f, ball_rays.places[pair * 2 + 1][1] / 16.0f};
     }

@@ -159,7 +159,9 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
     mrender::scene::extract(world_, view, seen_);
     on.pass->use(materials_);
     const auto wide = static_cast<std::uint32_t>(width), high = static_cast<std::uint32_t>(height);
-    on.pass->record(list, world_, seen_, view, materials_, *on.colour, *on.depth, wide, high, options_of_frame());
+    mrender::mesh::Options taken = options_of_frame();
+    taken.samples = on.pass->samples();  // as many looks as the pass takes, as the CPU's frame does
+    on.pass->record(list, world_, seen_, view, materials_, *on.colour, *on.depth, wide, high, taken);
     on.pass->record_ids(list, world_, seen_, view, *on.ids, *on.depth, wide, high);
     on.pass->record_depth(list, world_, seen_, view, *on.deep, *on.depth, wide, high);
     if (props.grid) on.ground->record(list, *on.colour, *on.deep, view, grid_of_frame(), wide, high, {.reversed = true});

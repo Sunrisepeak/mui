@@ -12,8 +12,8 @@ struct VIn {
 };
 struct VOut {
     float4 clip : SV_Position;
-    float3 place : TEXCOORD0;   // in the world
-    float3 normal : TEXCOORD1;  // in the world, not of length 1
+    centroid float3 place : TEXCOORD0;   // in the world; centroid: of a pixel an outline crosses, a place the triangle has
+    centroid float3 normal : TEXCOORD1;  // in the world, not of length 1
     float4 uv : TEXCOORD2;      // the mesh's place in a picture: by its first set of texture coordinates, and by its second
     float4 tangent : TEXCOORD3; // in the world, not of length 1; w as given
     float4 colour : TEXCOORD4;  // the mesh's own
@@ -883,8 +883,8 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
 }
 // Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it,
 // whatever its normals say; the other way where its place mirrors it. (Not by the normal against the eye: a pixel at an
-// outline, looked at in four places, is worked out at its middle, which may lie beside the triangle, where a normal that
-// bends faces away already — and what the triangle does cover would be lost with it.)
+// outline is worked out at a place near the triangle's rim, where a normal that bends may face away already — and what
+// the triangle does cover would be lost with it.)
 bool turned_away(bool front) { return front == (surface.own.w > 0.5); }
 struct Lit {
     float3 light;

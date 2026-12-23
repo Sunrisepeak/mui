@@ -1447,6 +1447,46 @@ Cases suite_of() {
         expect(lt(static_cast<double>(all.off), 0.005 * static_cast<double>(all.compared)));
         expect(lt(static_cast<double>(blocks.off), 0.005 * static_cast<double>(blocks.compared)));
     });
+    // one pass that takes four looks, drawing one, then four, then one: each the reference's at as many; with shadows by
+    // rays, where a pixel an outline crosses must still be worked out on the triangle (a box's foot on the floor)
+    add(suite, "mesh.looks.turns", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        const Yard yard;
+        auto pass = mesh::gpu::Pass::make(*device, false, false, 4);
+        if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return;
+        if (!(expect(pass->load(yard.meshes).has_value()))) return;
+        for (std::uint32_t which = 0; which < yard.meshes.size(); ++which) expect(pass->cast(which, yard.grown[which], *yard.meshes[which]).has_value());
+        scene::Extracted seen;
+        scene::extract(yard.world, yard.view(), seen);
+        std::vector<std::byte> first;
+        for (const std::uint32_t looks : {1u, 4u, 1u}) {
+            if (looks > pass->samples()) continue;
+            const mesh::Options options{.shadows = true, .samples = looks};
+            mesh::Targets reference;
+            reference.resize(static_cast<int>(width), static_cast<int>(height));
+            mesh::Pass on_cpu;
+            on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees}, reference, as_device(options));
+            rhi::CommandList list;
+            const auto pixels = finished(*device, *pass, list, yard.world, seen, yard.view(), yard.materials, options);
+            if (!pixels) return;
+            if (pass->last().untraced) {
+                std::println("the device's shaders walk no trees: not run");
+                return;
+            }
+            const Apart all = apart(reference, *pixels, false, 6);
+            const Blocks8 blocks = blocks_apart(reference, *pixels);
+            std::println("{} looks of a pass that takes four: {} of {} pixels further than 6 levels from the reference ({:.3f}%), mean {:.3f}, worst {}; the furthest block of 8 {:.2f}", looks, all.off, all.compared,
+                         100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, blocks.worst);
+            expect(lt(blocks.worst, 3.0)) << looks;
+            // (A pixel an outline crosses, worked out beside its triangle, is in the box's shadow under the floor it stands
+            // on: a row of them, 75 pixels on the RTX 4080 before the shading was held to the triangle.)
+            expect(lt(static_cast<double>(all.off), 0.0004 * static_cast<double>(all.compared))) << looks;
+            expect(lt(all.mean, 0.1)) << looks;
+            if (looks != 1) continue;
+            if (first.empty()) first = *pixels;
+            else expect(*pixels == first) << "one look after four: the bytes of one look before";
+        }
+    });
     // the harbour at night on the device is the reference's: lamps' and a spot's shadows by maps for its traced ones, the wet quay, fog, the lamps' glow
     add(suite, "mesh.harbour", [](Rig& rig) {
         rhi::Device* const device = &rig.device;

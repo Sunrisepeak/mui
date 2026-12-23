@@ -22,6 +22,9 @@ import meng.cli;
 import omui;
 import mstudio.plugin.cts;
 import mlibs.quote;
+import mlibs.rhi;
+import mrender.film;
+import mrender.rhi.sdl;
 
 namespace mstudio::cli {
 
@@ -58,6 +61,26 @@ mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::f
 constexpr std::chrono::milliseconds slowest_frame{250};
 constexpr std::uint64_t             serving_bytes = std::uint64_t{2} << 30;
 constexpr std::uint64_t             held_pixels = 64'000'000;
+
+// What a live window's pictures are drawn on, on their thread: a device of their own, so that no picture holds the window's.
+// It is made as the window opens; the first picture, a small one, does not wait for it.
+struct PictureDevice {
+    mrender::rhi::sdl::Making making;
+    std::unique_ptr<mlibs::rhi::Device> device;
+    bool first = true;
+
+    void begin() {
+        mrender::rhi::sdl::Options options;
+        options.formats = mrender::film::Film::shader_formats(), options.hardware_only = true;
+        making = mrender::rhi::sdl::create_async(mrender::rhi::sdl::environment_options(std::move(options)));
+    }
+    mlibs::rhi::Device* here() {
+        if (std::exchange(first, false) && !(making.valid() && making.ready())) return nullptr;
+        if (making.valid())
+            if (auto made = making.get(); made && !(*made)->caps().software) device = std::move(*made);
+        return device.get();
+    }
+};
 
 // What plays recorded work beside the window: the command's own operations (`mstudio serve`) in a process of its own,
 // its bounds set from what it is asked for — a request answered once every frame it steps has been drawn.
@@ -121,10 +144,11 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     } else if (share) {
         person = openas::Actor{openas::Kind::person, "owner", {}};
     }
+    const auto pictured = std::make_shared<PictureDevice>();
     Opening opening{.directory = dir, .domains = domains({}, served(program)), .plugins = {}, .installed = installed_plugins(dir), .carried = {}, .document = arguments.value("document").value_or(""),
                     .follows = std::move(follows), .person = person, .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what); },
                     .record = !arguments.value("png"),  // (a picture of it is no work)
-                    .pictures = [program] { return domains({}, served(program)); }};
+                    .pictures = [program, pictured] { return domains([pictured] { return pictured->here(); }, served(program)); }};
     if (const auto given = arguments.value("plugins")) opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
     // The workbench's own designers, laid once in this user's cache.
     if (auto carried = designers(mcpplibs::os::dirs::cache().value_or(std::filesystem::temp_directory_path()) / "mstudio")) opening.carried = std::move(*carried);
@@ -191,7 +215,9 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     // said on the output as it starts.
     const std::string address = arguments.value("address").value_or("");
     const std::string tls = arguments.value("tls").value_or("");
-    spec.setup = [&project, share, address, tls, &out, &err](omui::Runtime& runtime) {
+    const bool on_device = !options.headless && arguments.value("gpu").value_or("true") != "false";
+    spec.setup = [&project, share, address, tls, &out, &err, pictured, on_device](omui::Runtime& runtime) {
+        if (on_device) pictured->begin();
         project.attach(runtime);
         if (!share) return;
         auto options = sharing(*share, address, tls, err);
@@ -209,9 +235,11 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         followed.emplace(studio, editors::WindowsHost{.open = [&windows](std::string_view id, std::string_view title) { return windows.open(id, title); },
                                                       .close = [&windows](std::string_view id) { windows.close(id); }});
     };
-    spec.teardown = [&project, &followed](omui::Runtime& runtime) {
+    spec.teardown = [&project, &followed, pictured](omui::Runtime& runtime) {
         followed.reset();
         project.detach(runtime);
+        project.studio().draws_apart({}, {});  // its thread ended, then what it drew on, while the window system is there
+        pictured->device.reset(), pictured->making = {};
     };
     const int code = omui::run(std::move(spec), options);
     out << std::format(R"({{"dir":{},"domain":{},"exit":{}}})", mlibs::quote::json(mcpplibs::os::fs::utf8(std::filesystem::absolute(dir))),

@@ -24,6 +24,9 @@ import mlibs.quote;
 
 namespace mstudio::editors {
 
+// Of a view's quick pictures: how large the first is, how small they get, and how long one may take (a film's frame).
+constexpr double first_share = 0.25, least_share = 0.125, moving_within = 1.0 / 24;
+
 struct Studio::Impl {
     Workbench* workbench = nullptr;
     std::string commands = [] {
@@ -95,13 +98,14 @@ struct Studio::Impl {
             settled.set(settled.peek() + 1);
         });
     }
-    // What the views show of the subjects drawn apart: the last picture drawn for each, the one it asked, and what a picture
-    // of it takes a pixel, in seconds (none: not known).
+    // What the views show of the subjects drawn apart: the last picture drawn for each, the one it asked, how large its quick
+    // ones are (a share of the scale asked), and how long a whole one takes, by its scale (none: not known).
     struct Viewed {
         std::string subject, of;
         std::optional<DrawnPicture> last;
         std::optional<PictureAsk> asked;
-        std::optional<double> quick, whole;
+        double share = first_share;
+        std::optional<std::pair<double, double>> whole;  // its scale, its seconds
         std::uint64_t state = 0;  // what it is to show, and since when, on the window's clock
         double time = 0, scale = 0, since = 0;
         std::uint64_t standing = 0;  // the timer that waits until it has stood
@@ -1203,10 +1207,9 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
 
 namespace {
 
-// Of pictures drawn apart: how long one may take while its moment is on its way, and one shown whole at once (seconds); how
-// long what is asked stands before a picture that takes longer is drawn whole; the scale of the first, whose cost is not
-// known; boxes that take less are found where they are asked.
-constexpr double moving_within = 1.0 / 30, whole_within = 1.0 / 15, stands = 0.3, first_scale = 0.25, least_scale = 0.125, boxes_here = 1.0 / 30;
+// Of pictures drawn apart: how long what is asked stands before a picture that takes long is drawn whole; boxes that take
+// less are found where they are asked (seconds).
+constexpr double whole_within = 1.0 / 15, stands = 0.3, boxes_here = 1.0 / 30;
 
 }  // namespace
 
@@ -1225,9 +1228,10 @@ std::pair<bool, bool> Studio::Impl::take_pictures() {
         (one.asked.boxes ? out.second : out.first) = true;
         if (view.asked == one.asked) view.asked.reset();
         if (one.surface && !one.pending && !one.asked.boxes) {
-            const double cost = one.seconds / std::max(1.0, static_cast<double>(one.surface->width()) * one.surface->height());
-            (one.asked.quick ? view.quick : view.whole) = cost;
-            if (one.asked.quick && !one.sharp) view.whole = cost;  // nothing was left out of it
+            // Nothing left out of a quick one: a whole one takes as long, by its scale.
+            if (!one.asked.quick || !one.sharp) view.whole = {one.asked.scale, one.seconds};
+            // The next quick one smaller where this took too long, larger where it took no time.
+            if (one.asked.quick) view.share = std::clamp(view.share * (one.seconds > moving_within ? std::max(0.5, std::sqrt(moving_within / one.seconds)) : one.seconds < moving_within * 0.7 ? 1.5 : 1.0), least_share, 1.0);
         }
         view.last = std::move(one);
     }
@@ -1268,6 +1272,8 @@ bool Studio::Impl::stood(Viewed& held, std::string_view view, omui::Signal<std::
     return false;
 }
 
+bool Studio::apart(std::string_view named) const { return impl_->drawn_elsewhere(impl_->designed(named)); }
+
 std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, std::string_view of, double time, double scale, std::string_view named, bool moving) {
     const meng::agent::Subject* const subject = impl_->designed(named);
     if (!impl_->drawn_elsewhere(subject)) {
@@ -1287,14 +1293,11 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
         return Shown{.surface = last ? last->surface : nullptr, .whole = whole};
     };
     if (whole) return answer();
-    // How long a whole one takes, by the size it has: what is known of the last, brought to the scale asked.
-    const double pixels = last && last->surface ? static_cast<double>(last->surface->width()) * last->surface->height() * std::pow(scale / last->asked.scale, 2) : 0;
-    const double within = moving ? moving_within : whole_within;
-    const bool light = pixels > 0 && held.whole && *held.whole * pixels <= within;
+    // Whether a whole one is there in a moment: as the last did at the scale asked (at most by as many pixels more).
+    const bool light = held.whole && held.whole->second * std::max(1.0, std::pow(scale / held.whole->first, 2)) <= (moving ? moving_within : whole_within);
     PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state};
     if (!light && (moving || !same)) {
-        const double share = pixels > 0 && held.quick ? std::sqrt(within / std::max(1e-12, *held.quick * pixels)) : first_scale;
-        next.quick = true, next.scale = scale * std::clamp(std::floor(share * 8) / 8, least_scale, 1.0);
+        next.quick = true, next.scale = scale * std::max(least_share, std::floor(held.share * 8) / 8);
     } else if (!light && !impl_->stood(held, view, settled)) {
         return answer();  // the quick one is shown, the whole one asked once what is asked has stood
     }

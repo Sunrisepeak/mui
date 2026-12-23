@@ -206,6 +206,8 @@ public:
     // Where every frame is a function of what is asked — a film, a picture of the window, a test — they are drawn where
     // they are asked.
     void draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make);
+    // Whether a subject's are, here and now.
+    [[nodiscard]] bool apart(std::string_view subject = {}) const;
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);

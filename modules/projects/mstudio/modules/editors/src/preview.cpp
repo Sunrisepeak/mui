@@ -321,7 +321,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
     // interface, and moves to seek; paused, the moment it stopped at becomes the area's (one request).
     struct Run {
         bool playing = false;
-        double from = 0, started = 0, length = 0;
+        double from = 0, started = 0, length = 0, rate = 0;  // its frames a second (0: as many as the window shows)
         double stated = 0;  // the area's moment as the run last read it: moved meanwhile, the run goes from there
         omui::Services* services = nullptr;
         omui::NodeId node{};
@@ -340,11 +340,16 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
         if (!run->playing || !run->services) return;
         if (const double now = stated(); now != run->stated) run->stated = now, run->from = now, run->started = run->services->now().count();
         const double elapsed = run->services->now().count() - run->started;
-        const double at = run->length > 0 ? std::fmod(run->from + elapsed, run->length) : run->from + elapsed;
-        clock.set(at);
-        studio.running.set(Studio::Running{domain, of, at, run});
-        if (run->node) run->services->invalidate_paint(run->node);
-        if (auto next = weak.lock()) run->timer = run->services->ambient_after(omui::seconds(1.0 / 60.0), *next);
+        const double reached = run->length > 0 ? std::fmod(run->from + elapsed, run->length) : run->from + elapsed;
+        // One of its own frames, for as long as that frame is seen: nothing is drawn between two.
+        const double frame = std::floor(reached * run->rate + 1e-6), at = run->rate > 0 ? frame / run->rate : reached;
+        if (at != clock.peek()) {
+            clock.set(at);
+            studio.running.set(Studio::Running{domain, of, at, run});
+            if (run->node) run->services->invalidate_paint(run->node);
+        }
+        const double next_in = run->rate > 0 ? std::max(0.001, (frame + 1) / run->rate - reached) : 1.0 / 60.0;
+        if (auto next = weak.lock()) run->timer = run->services->ambient_after(omui::seconds(next_in), *next);
     };
     const auto start = [&studio, domain, of, run, clock, playing, stated, tick](double from) {
         if (!run->services) return;
@@ -352,6 +357,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                   "time");
         const double length = timed ? timed->root()["duration"].number().value_or(0) : 0;
         run->length = timed && timed->root()["ends"].boolean().value_or(false) ? length : 0;
+        run->rate = timed ? timed->root()["rate"].number().value_or(0) : 0;
         run->from = from, run->started = run->services->now().count(), run->playing = true, run->stated = stated();
         clock.set(from);
         playing.set(true);
@@ -418,9 +424,10 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  const double time = moment();
                  placed->time = time;
                  // The domain's vectors, where it gives them: drawn by the window's renderer, at any size, on its device. A
-                 // world under them is drawn on the window's device too, at the size shown; with no device, the picture.
+                 // world under them takes a frame's time and more: it is the picture drawn apart; where nothing is, it is drawn
+                 // on the window's device too, at the size shown; with no device, the picture.
                  auto drawing = studio.drawing(of, time, domain);
-                 mlibs::rhi::Device* device = context.services.device();
+                 mlibs::rhi::Device* device = studio.apart(domain) ? nullptr : context.services.device();
                  if (drawing && (drawing->list || drawing->world) && drawing->width > 0 && drawing->height > 0 && (!drawing->world || device)) {
                      placed->look(view.peek(), box, drawing->width, drawing->height);
                      context.list.push_clip(box.intersection(placed->dest));

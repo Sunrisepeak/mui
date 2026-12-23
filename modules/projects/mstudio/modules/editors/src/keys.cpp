@@ -19,7 +19,7 @@ namespace mstudio::editors {
 
 namespace {
 
-// A row's id: a word of the node's address and the property's name (`promo/0/1` `keys.opacity` → `promo_0_1_keys_opacity`).
+// A row's id: a word of the node's address and the property's name (`promo/picture/fight` `keys.opacity` → `promo_picture_fight_keys_opacity`).
 std::string row_id(std::string_view node, std::string_view property) {
     std::string out;
     for (const char c : std::format("{}_{}", node, property)) out += std::isalnum(static_cast<unsigned char>(c)) ? c : '_';

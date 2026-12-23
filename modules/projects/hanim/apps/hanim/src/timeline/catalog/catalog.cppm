@@ -7,7 +7,7 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace hanim::timeline::tool::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1906\0" "" R"words(a *.timeline.xdef.json (what a .timeline.xdef.ts evaluates to: xdef snapshot)90f, 1.5s, 250ms or 123flsplit, trim, move, remove, ripple-remove or keysthe track's index (0: the first)the clip's index on its tracksplit: where; trim: the new start; move: the new starttrim: the new length`at` as seconds (what an editor's field writes)`length` as secondstrim: where it ends, in place of a length (its beginning dragged, the end staying)move: another track of its kindkeys: the clip's property (opacity, x, …)keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken outonly say what it would leavethe text before the editthe hash of the text the edit left (16 hexadecimal digits): refused when the file is no longer thatAsk before changing: `timeline.at` a moment says what plays there, and `timeline.edit` with `dry_run` says what an edit would leave. Edit with `split` (a clip at a moment), `trim` (new start and length, its source staying under the same time), `move` (on its track or another of its kind), `remove`, or `ripple-remove` (later clips moved back by its length). An edit that cannot be made is refused whole: the file stays as it was. After every edit `timeline.check` is clean, and `timeline.at` the moments the task names says what the task asked; keep the edits and their answers as the record.`timeline.check` answers the tracks and clips, the markers and the length, or every problem at its line and column with the nearest right word. A file is fixed until it checks clean before it is edited. Times are exact: `90f` (frames at the timeline's rate), `1.5s`, `250ms`, `123fl` (flicks); a frame is never a rounding.`timeline.undo` gives back the file's text before the last edit, exactly: the very bytes the file had, which a hash before and after confirms.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2674\0" "" R"words(a *.timeline.xdef.json (what a .timeline.xdef.ts evaluates to: xdef snapshot)90f, 1.5s, 250ms or 123flwhat is donethe track: its name, or its index (0: the first)the clip on its track: its name, or its indexsplit: where; trim, move, stretch: the new start; add, add-marker, move-marker: wheretrim, stretch: the new length; add: the clip's`at` as seconds (what an editor's field writes)`length` as secondstrim: where it ends, in place of a length (its beginning dragged, the end staying)move: another track of its kind: its name, index or address (`<timeline>/<track>`)keys: the clip's property (opacity, x, …); set: a clip's name, source, in, speed or words (a caption's), a track's name or muted, a marker's namekeys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken outset: the property's new valueadd: what the clip plays (a file, a view document, a sound's name)add, add-track, add-marker: its name (none: after its source, or its kind)add-track: video, audio, animation or events (video); add-marker: cue, beat, onset, word or chapter (cue)move-marker, remove-marker, set: the marker: its name, or its indexonly say what it would leavethe text before the editthe hash of the text the edit left (16 hexadecimal digits): refused when the file is no longer thatAsk before changing: `timeline.at` a moment says what plays there, and `timeline.edit` with `dry_run` says what an edit would leave. Edit with `split` (a clip at a moment), `trim` (new start and length, its source staying under the same time), `stretch` (a new length, all it holds faster or slower), `move` (on its track or another of its kind), `remove`, or `ripple-remove` (later clips moved back by its length); `add` puts a clip on a track, `set` changes a property (a clip's name, source, in, speed; a track's name, muted). Tracks and clips are named by name or by index. An edit that cannot be made is refused whole: the file stays as it was. After every edit `timeline.check` is clean, and `timeline.at` the moments the task names says what the task asked; keep the edits and their answers as the record.`timeline.check` answers the tracks and clips, the markers and the length, or every problem at its line and column with the nearest right word. A file is fixed until it checks clean before it is edited. Times are exact: `90f` (frames at the timeline's rate), `1.5s`, `250ms`, `123fl` (flicks); a frame is never a rounding.`timeline.undo` gives back the file's text before the last edit, exactly: the very bytes the file had, which a hash before and after confirms.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace hanim::timeline::tool::carried
 
@@ -20,28 +20,33 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_timel
     {"file", "path", "", false},
     {"time", "string", std::string_view{carried::words + 77, 25}, false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 13> parameters_timeline_edit{{
+inline constexpr std::array<meng::agent::control::Parameter, 18> parameters_timeline_edit{{
     {"file", "path", "", false},
-    {"edit", "string", std::string_view{carried::words + 102, 48}, false, "split trim move remove ripple-remove keys"},
-    {"track", "integer", std::string_view{carried::words + 150, 32}, false},
-    {"clip", "integer", std::string_view{carried::words + 182, 29}, false},
-    {"at", "string", std::string_view{carried::words + 211, 54}, true},
-    {"length", "string", std::string_view{carried::words + 265, 20}, true},
-    {"at_seconds", "number", std::string_view{carried::words + 285, 47}, true},
-    {"length_seconds", "number", std::string_view{carried::words + 332, 19}, true},
-    {"end_seconds", "number", std::string_view{carried::words + 351, 82}, true},
-    {"to_track", "integer", std::string_view{carried::words + 433, 31}, true},
-    {"property", "string", std::string_view{carried::words + 464, 43}, true},
-    {"keys", "json", std::string_view{carried::words + 507, 191}, true},
-    {"dry_run", "bool", std::string_view{carried::words + 698, 28}, true},
+    {"edit", "string", std::string_view{carried::words + 102, 12}, false, "set split trim move stretch remove ripple-remove keys add add-track remove-track add-marker move-marker remove-marker"},
+    {"track", "json", std::string_view{carried::words + 114, 48}, true},
+    {"clip", "json", std::string_view{carried::words + 162, 45}, true},
+    {"at", "string", std::string_view{carried::words + 207, 85}, true},
+    {"length", "string", std::string_view{carried::words + 292, 46}, true},
+    {"at_seconds", "number", std::string_view{carried::words + 338, 47}, true},
+    {"length_seconds", "number", std::string_view{carried::words + 385, 19}, true},
+    {"end_seconds", "number", std::string_view{carried::words + 404, 82}, true},
+    {"to_track", "json", std::string_view{carried::words + 486, 82}, true},
+    {"property", "string", std::string_view{carried::words + 568, 147}, true},
+    {"keys", "json", std::string_view{carried::words + 715, 191}, true},
+    {"value", "json", std::string_view{carried::words + 906, 29}, true},
+    {"source", "string", std::string_view{carried::words + 935, 66}, true},
+    {"name", "string", std::string_view{carried::words + 1001, 74}, true},
+    {"kind", "string", std::string_view{carried::words + 1075, 105}, true},
+    {"marker", "json", std::string_view{carried::words + 1180, 67}, true},
+    {"dry_run", "bool", std::string_view{carried::words + 1247, 28}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_timeline_undo{{
     {"file", "path", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_timeline_restore{{
     {"file", "path", "", false},
-    {"text", "string", std::string_view{carried::words + 726, 24}, false},
-    {"left", "string", std::string_view{carried::words + 750, 99}, false},
+    {"text", "string", std::string_view{carried::words + 1275, 24}, false},
+    {"left", "string", std::string_view{carried::words + 1299, 99}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_timeline_check{{
     "{\"op\":\"timeline.check\",\"file\":\"short.timeline.xdef.json\"}",
@@ -60,7 +65,7 @@ inline constexpr std::array<std::string_view, 1> examples_timeline_undo{{
 inline constexpr std::array<meng::agent::control::CatalogEntry, 5> catalog{{
     {{"timeline.check", openas::Effect::read, false}, "The timeline (rate, size, tracks and clips, markers, length), or every problem at its line and column", parameters_timeline_check, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_timeline_check},
     {{"timeline.at", openas::Effect::read, false}, "What plays at a moment: each clip, where in its source, at what level", parameters_timeline_at, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_timeline_at},
-    {{"timeline.edit", openas::Effect::reversible, false}, "Split, trim, move, remove or ripple-remove a clip, or key one of its properties anew; the file written as the edit leaves it (or only said, with dry_run)", parameters_timeline_edit, "json", meng::agent::control::Cost::instant, "timeline.undo", false, false, false, examples_timeline_edit},
+    {{"timeline.edit", openas::Effect::reversible, false}, "Set a property of a clip, a track or a marker; split, trim, move, stretch, remove or ripple-remove a clip; key one of its properties anew; add a clip, a track or a marker, or take one out; the file written as the edit leaves it (or only said, with dry_run)", parameters_timeline_edit, "json", meng::agent::control::Cost::instant, "timeline.undo", false, false, false, examples_timeline_edit},
     {{"timeline.undo", openas::Effect::reversible, false}, "Take back the last edit this command made to the file (its text before it restored exactly; the last 64 kept)", parameters_timeline_undo, "json", meng::agent::control::Cost::instant, "make the edit again (timeline.edit)", false, false, false, examples_timeline_undo},
     {{"timeline.restore", openas::Effect::reversible, false}, "Put a timeline's text back as it was before an edit, only while the file is still what that edit left: how an edit is taken back for whoever made it (the session's `undo`)", parameters_timeline_restore, "json", meng::agent::control::Cost::instant, "the edit again", false, false, false, {}},
 }};
@@ -78,9 +83,9 @@ inline constexpr std::array<std::string_view, 2> steps_take_an_edit_back{{
     "{\"op\":\"timeline.undo\",\"file\":\"short.timeline.xdef.json\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"cut-a-clip", "See what plays, try a split, then make it (timeline.undo takes it back)", steps_cut_a_clip, std::string_view{carried::words + 849, 593}},
-    {"check-a-timeline", "Read the tracks, clips, markers and length, or every problem found", steps_check_a_timeline, std::string_view{carried::words + 1442, 322}},
-    {"take-an-edit-back", "Make an edit and take it back to the file's exact bytes", steps_take_an_edit_back, std::string_view{carried::words + 1764, 142}},
+    {"cut-a-clip", "See what plays, try a split, then make it (timeline.undo takes it back)", steps_cut_a_clip, std::string_view{carried::words + 1398, 812}},
+    {"check-a-timeline", "Read the tracks, clips, markers and length, or every problem found", steps_check_a_timeline, std::string_view{carried::words + 2210, 322}},
+    {"take-an-edit-back", "Make an edit and take it back to the file's exact bytes", steps_take_an_edit_back, std::string_view{carried::words + 2532, 142}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Check timelines, read what plays at a moment, make the usual edits and take them back. Each operation is `hanim` by its name (`hanim timeline.check --file F`), or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 refused or failed with why and the ways out, 2 arguments that make no request. Playing a timeline (pictures, sound) is its players': the promo video's renderer, the mixer; a game's agent player has its own catalog (breakout's), and the cellular workspace is the Inspector's.", guide_tasks};
 }  // namespace hanim::timeline::tool
@@ -88,7 +93,7 @@ inline constexpr meng::agent::control::Guide guide{"Check timelines, read what p
 // The listing (timeline.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::timeline::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7126\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8227\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "timeline",
@@ -100,9 +105,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7126\0" "" R"lis
     {"name": "timeline.at", "description": "What plays at a moment: each clip, where in its source, at what level", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.at","file":"short.timeline.xdef.json","time":"1s"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "time": {"type": "string", "description": "90f, 1.5s, 250ms or 123fl"}}, "required": ["file", "time"]}},
-    {"name": "timeline.edit", "description": "Split, trim, move, remove or ripple-remove a clip, or key one of its properties anew; the file written as the edit leaves it (or only said, with dry_run)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "timeline.undo", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "timeline.edit", "description": "Set a property of a clip, a track or a marker; split, trim, move, stretch, remove or ripple-remove a clip; key one of its properties anew; add a clip, a track or a marker, or take one out; the file written as the edit leaves it (or only said, with dry_run)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "timeline.undo", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f","dry_run":true}],
-     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "edit": {"type": "string", "enum": ["split", "trim", "move", "remove", "ripple-remove", "keys"], "description": "split, trim, move, remove, ripple-remove or keys"}, "track": {"type": "integer", "description": "the track's index (0: the first)"}, "clip": {"type": "integer", "description": "the clip's index on its track"}, "at": {"type": "string", "description": "split: where; trim: the new start; move: the new start"}, "length": {"type": "string", "description": "trim: the new length"}, "at_seconds": {"type": "number", "description": "`at` as seconds (what an editor's field writes)"}, "length_seconds": {"type": "number", "description": "`length` as seconds"}, "end_seconds": {"type": "number", "description": "trim: where it ends, in place of a length (its beginning dragged, the end staying)"}, "to_track": {"type": "integer", "description": "move: another track of its kind"}, "property": {"type": "string", "description": "keys: the clip's property (opacity, x, …)"}, "keys": {"description": "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out"}, "dry_run": {"type": "boolean", "description": "only say what it would leave"}}, "required": ["file", "edit", "track", "clip"]}},
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "edit": {"type": "string", "enum": ["set", "split", "trim", "move", "stretch", "remove", "ripple-remove", "keys", "add", "add-track", "remove-track", "add-marker", "move-marker", "remove-marker"], "description": "what is done"}, "track": {"description": "the track: its name, or its index (0: the first)"}, "clip": {"description": "the clip on its track: its name, or its index"}, "at": {"type": "string", "description": "split: where; trim, move, stretch: the new start; add, add-marker, move-marker: where"}, "length": {"type": "string", "description": "trim, stretch: the new length; add: the clip's"}, "at_seconds": {"type": "number", "description": "`at` as seconds (what an editor's field writes)"}, "length_seconds": {"type": "number", "description": "`length` as seconds"}, "end_seconds": {"type": "number", "description": "trim: where it ends, in place of a length (its beginning dragged, the end staying)"}, "to_track": {"description": "move: another track of its kind: its name, index or address (`<timeline>/<track>`)"}, "property": {"type": "string", "description": "keys: the clip's property (opacity, x, …); set: a clip's name, source, in, speed or words (a caption's), a track's name or muted, a marker's name"}, "keys": {"description": "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out"}, "value": {"description": "set: the property's new value"}, "source": {"type": "string", "description": "add: what the clip plays (a file, a view document, a sound's name)"}, "name": {"type": "string", "description": "add, add-track, add-marker: its name (none: after its source, or its kind)"}, "kind": {"type": "string", "description": "add-track: video, audio, animation or events (video); add-marker: cue, beat, onset, word or chapter (cue)"}, "marker": {"description": "move-marker, remove-marker, set: the marker: its name, or its index"}, "dry_run": {"type": "boolean", "description": "only say what it would leave"}}, "required": ["file", "edit"]}},
     {"name": "timeline.undo", "description": "Take back the last edit this command made to the file (its text before it restored exactly; the last 64 kept)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "make the edit again (timeline.edit)", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"timeline.undo","file":"short.timeline.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}}, "required": ["file"]}},
@@ -111,7 +116,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7126\0" "" R"lis
   ],
   "tiers": [],
   "tasks": [
-    {"name": "cut-a-clip", "summary": "See what plays, try a split, then make it (timeline.undo takes it back)", "doc": "Ask before changing: `timeline.at` a moment says what plays there, and `timeline.edit` with `dry_run` says what an edit would leave. Edit with `split` (a clip at a moment), `trim` (new start and length, its source staying under the same time), `move` (on its track or another of its kind), `remove`, or `ripple-remove` (later clips moved back by its length). An edit that cannot be made is refused whole: the file stays as it was. After every edit `timeline.check` is clean, and `timeline.at` the moments the task names says what the task asked; keep the edits and their answers as the record.", "steps": [
+    {"name": "cut-a-clip", "summary": "See what plays, try a split, then make it (timeline.undo takes it back)", "doc": "Ask before changing: `timeline.at` a moment says what plays there, and `timeline.edit` with `dry_run` says what an edit would leave. Edit with `split` (a clip at a moment), `trim` (new start and length, its source staying under the same time), `stretch` (a new length, all it holds faster or slower), `move` (on its track or another of its kind), `remove`, or `ripple-remove` (later clips moved back by its length); `add` puts a clip on a track, `set` changes a property (a clip's name, source, in, speed; a track's name, muted). Tracks and clips are named by name or by index. An edit that cannot be made is refused whole: the file stays as it was. After every edit `timeline.check` is clean, and `timeline.at` the moments the task names says what the task asked; keep the edits and their answers as the record.", "steps": [
       {"op":"timeline.at","file":"short.timeline.xdef.json","time":"1s"},
       {"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f","dry_run":true},
       {"op":"timeline.edit","file":"short.timeline.xdef.json","edit":"split","track":0,"clip":0,"at":"15f"}
@@ -129,5 +134,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "7126\0" "" R"lis
 }  // namespace hanim::timeline::tool::carried
 
 export namespace hanim::timeline::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 7126};
+inline constexpr std::string_view listing{carried::listing + 22, 8227};
 }  // namespace hanim::timeline::tool

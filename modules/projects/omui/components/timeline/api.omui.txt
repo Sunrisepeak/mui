@@ -75,6 +75,7 @@ namespace omui::lanes {
   struct Row {
     std::string id, label, kind;
     bool muted = false;
+    std::string icon;
   };
   struct Span {
     std::string id, label, kind;
@@ -103,6 +104,7 @@ namespace omui::lanes {
     std::vector<Marker> markers;
     std::vector<Other> others;
     double rate = 30;
+    float row_height = 46;
   };
   struct View {
     double start = 0;
@@ -138,6 +140,7 @@ namespace omui::lanes {
     std::size_t row = 0;
   };
   [[nodiscard]] Placed placed(const Model& model, const Gesture& gesture, std::size_t span) noexcept;
+  [[nodiscard]] Rect box_in(const Model& model, const View& view, const Placed& where) noexcept;
   struct Done {
     bool consumed = false;
     bool repaint = false;
@@ -150,6 +153,7 @@ namespace omui::lanes {
   bool wheel(View& view, const WheelEvent& event, Point local) noexcept;
   struct Labels {
     std::vector<parts::Label> spans, rows, seconds;
+    std::vector<parts::Icon> icons;
   };
   void paint(PaintContext& ctx, const Model& model, const View& view, const Gesture& gesture, std::span<const std::size_t> chosen, std::optional<std::size_t> hovered, Labels& labels);
 }

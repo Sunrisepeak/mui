@@ -31,7 +31,7 @@ function properties_of(address: string): Property[] {
   return answered.data ? (answered.data.properties as Property[]) : [];
 }
 
-// A row's id: a word of the clip's address and the property's name (`promo/0/1` `keys.opacity` → `promo_0_1_opacity`).
+// A row's id: a word of the clip's address and the property's name (`promo/picture/fight` `keys.opacity` → `promo_picture_fight_opacity`).
 const row_id = (address: string, name: string) => `${address}_${name.replace(/^keys\./, "")}`.replace(/[^A-Za-z0-9]/g, "_");
 
 // Each keyed property of a clip as a row on the timeline's time: its keys at the clip's start plus their own time, and
@@ -128,7 +128,7 @@ operation("animation.timeline.view", (asked: { of?: string }) => {
 });
 
 operation("animation.timeline.choose", (asked: { clip: string }) => {
-  if (typeof asked.clip !== "string") throw new Error("`clip` is a clip's address (`promo/0/1`), or empty for none");
+  if (typeof asked.clip !== "string") throw new Error("`clip` is a clip's address (`promo/picture/fight`), or empty for none");
   const before = clip;
   clip = asked.clip;
   return { clip, undo: { op: "animation.timeline.choose", clip: before }, changed: [{ at: "clip", property: "address", value: clip }] };

@@ -23,7 +23,7 @@ export default defineCases({
     {
       name: "choose-then-undo",
       steps: [
-        { ask: { op: "animation.timeline.choose", clip: "promo/0/1" }, gives: { clip: "promo/0/1" } },
+        { ask: { op: "animation.timeline.choose", clip: "promo/picture/fight" }, gives: { clip: "promo/picture/fight" } },
         { ask: { op: "undo" } },
         { ask: { op: "animation.timeline.choose", clip: 3 }, fails: "failed" },
       ],

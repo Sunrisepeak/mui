@@ -53,6 +53,13 @@ namespace mstudio::editors {
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({…});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
+    struct Running {
+      std::string document;
+      double time = 0;
+      std::weak_ptr<const void> player;
+      bool operator==(const Running& other) const;
+    };
+    omui::Signal<std::optional<Running>> running = omui::signal<std::optional<Running>>(std::nullopt);
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");

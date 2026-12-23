@@ -15,6 +15,7 @@ export namespace omui::lanes {
 struct Row {
     std::string id, label, kind;
     bool        muted = false;
+    std::string icon;  // drawn at its head in the kind's colour, by the style's name for it ("": a bar of that colour)
 };
 
 struct Span {
@@ -49,6 +50,7 @@ struct Model {
     std::vector<Marker> markers;  // in time order
     std::vector<Other>  others;
     double              rate = 30;  // frames a second, at least 1
+    float               row_height = 46;
 };
 
 // What of it is seen.
@@ -58,7 +60,7 @@ struct View {
     double time = 0;    // the playhead
 };
 
-// The layout, in the node's coordinates: the ruler's height, a row's, the heads' width, how near a span's end the
+// The layout, in the node's coordinates: the ruler's height, a row's where none is asked for, the heads' width, how near a span's end the
 // pointer drags it, how near a moment a dragged one snaps to it.
 inline constexpr float ruler = 26, row_height = 46, header = 112, edge = 6, snap_reach = 6;
 inline constexpr double zoom_least = 4, zoom_most = 4000;
@@ -99,6 +101,8 @@ struct Placed {
     std::size_t row = 0;
 };
 [[nodiscard]] Placed placed(const Model& model, const Gesture& gesture, std::size_t span) noexcept;
+// A span's box: as it is drawn and as a reader is told it.
+[[nodiscard]] Rect box_in(const Model& model, const View& view, const Placed& where) noexcept;
 
 // What the pointer did, for the owner to carry out.
 struct Done {
@@ -114,12 +118,15 @@ struct Done {
 // snapping off is held.
 [[nodiscard]] Done pointer(const Model& model, const View& view, Gesture& gesture, std::span<const std::size_t> chosen, const PointerEvent& event, Point local,
                            bool several);
-// The wheel: zoom about the pointer with Ctrl, else along. True when the view changed.
+// A wheel or a trackpad over the time axis, as they move a canvas (omui.ui.canvas's `Camera::wheel`), along time
+// alone: a mouse's wheel and Ctrl zoom about the pointer, nearer as it is turned away; a trackpad's sideways movement
+// goes along. False: not the axis's (a trackpad moved up or down, left to what holds the rows).
 bool wheel(View& view, const WheelEvent& event, Point local) noexcept;
 
 // The labels the drawing keeps.
 struct Labels {
     std::vector<parts::Label> spans, rows, seconds;
+    std::vector<parts::Icon>  icons;
 };
 void paint(PaintContext& ctx, const Model& model, const View& view, const Gesture& gesture, std::span<const std::size_t> chosen, std::optional<std::size_t> hovered,
            Labels& labels);

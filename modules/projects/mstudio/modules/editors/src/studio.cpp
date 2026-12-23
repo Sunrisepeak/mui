@@ -500,6 +500,7 @@ void register_components() {
         omui::register_base_components();
         omui::register_graph_editor();
         omui::register_dope_sheet();
+        omui::register_tracks();
         omui::register_curve_editor();
         omui::register_scene_viewport();
         omui::register_point_brush();

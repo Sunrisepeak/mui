@@ -149,16 +149,16 @@ UTest cases{"mstudio.keys", [] {
         Sheet sheet;
         auto other = sheet.agent_session("other");
         const std::string original = sheet.text();
-        expect(sheet.studio->ask(R"({"op":"select","subject":"document","at":["promo/0/0","promo/0/1"]})").done);
+        expect(sheet.studio->ask(R"({"op":"select","subject":"document","at":["promo/picture/title","promo/picture/fight"]})").done);
         sheet.headless.settle();
         // Three rows on the timeline's time: the fight's keys at 2 s and after.
         const omui::Value seen = sheet.seen();
         const omui::Value::List* rows = seen.get("rows") ? seen.get("rows")->list() : nullptr;
         expect(fatal(rows != nullptr && rows->size() == 3)) << seen.json();
-        expect(eq(std::string((*rows)[2].get("id")->as_string()), std::string("promo_0_1_keys_opacity")));
+        expect(eq(std::string((*rows)[2].get("id")->as_string()), std::string("promo_picture_fight_keys_opacity")));
         expect(eq((*(*rows)[2].get("keys")->list())[1].get("at")->as_double(), 2.3)) << "the fight's second key at 2 s + 9 frames";
         // Where times and rows are: 0.5 s and 1.5 s of the title's opacity a second apart.
-        const omui::Point half = sheet.item("promo_0_0_keys_opacity.k1"), late = sheet.item("promo_0_0_keys_opacity.k2"), fight = sheet.item("promo_0_1_keys_opacity.k0");
+        const omui::Point half = sheet.item("promo_picture_title_keys_opacity.k1"), late = sheet.item("promo_picture_title_keys_opacity.k2"), fight = sheet.item("promo_picture_fight_keys_opacity.k0");
         expect(fatal(half.x > 0 && late.x > half.x && fight.y > half.y)) << "the keys drawn";
         const float second = late.x - half.x;
         const auto x_at = [&](double seconds) { return half.x + static_cast<float>((seconds - 0.5) * second); };
@@ -168,7 +168,7 @@ UTest cases{"mstudio.keys", [] {
         for (int part = 1; part <= 4; ++part) sheet.step(omui::PointerKind::move, {from.x + (to.x - from.x) * part / 4, from.y + (to.y - from.y) * part / 4});
         sheet.step(omui::PointerKind::up, to);
         sheet.headless.settle();
-        expect(eq(sheet.chosen(), std::vector<std::string>{"promo_0_0_keys_opacity.k1", "promo_0_0_keys_opacity.k2", "promo_0_0_keys_y.k1", "promo_0_1_keys_opacity.k0"}));
+        expect(eq(sheet.chosen(), std::vector<std::string>{"promo_picture_title_keys_opacity.k1", "promo_picture_title_keys_opacity.k2", "promo_picture_title_keys_y.k1", "promo_picture_fight_keys_opacity.k0"}));
         expect(eq(sheet.text(), original)) << "a choice writes nothing";
         // One drag of a chosen key by a fifth of a second: every chosen key with it. Held meanwhile.
         sheet.step(omui::PointerKind::down, half);
@@ -179,9 +179,9 @@ UTest cases{"mstudio.keys", [] {
         expect(eq(sheet.text(), original)) << "nothing written while the hand is down";
         sheet.step(omui::PointerKind::up, {half.x + second * 0.2f, half.y});
         sheet.headless.settle();
-        expect(eq(sheet.keys("promo/0/0", "keys.opacity"), std::string(R"([[0.0,0.0],[0.7,1.0,"out_cubic"],[1.7,1.0]])")));
-        expect(eq(sheet.keys("promo/0/0", "keys.y"), std::string("[[0.0,40.0],[0.8,0.0]]")));
-        expect(eq(sheet.keys("promo/0/1", "keys.opacity"), std::string("[[0.2,0.0],[0.3,1.0]]"))) << "the fight's first key, on its own time";
+        expect(eq(sheet.keys("promo/picture/title", "keys.opacity"), std::string(R"([[0.0,0.0],[0.7,1.0,"out_cubic"],[1.7,1.0]])")));
+        expect(eq(sheet.keys("promo/picture/title", "keys.y"), std::string("[[0.0,40.0],[0.8,0.0]]")));
+        expect(eq(sheet.keys("promo/picture/fight", "keys.opacity"), std::string("[[0.2,0.0],[0.3,1.0]]"))) << "the fight's first key, on its own time";
         expect(eq(sheet.batches(), std::size_t{1})) << "three properties of two clips: one batch";
         expect(eq(sheet.chosen().size(), std::size_t{4})) << "the keys still chosen";
         const std::string moved = sheet.text();
@@ -194,9 +194,9 @@ UTest cases{"mstudio.keys", [] {
         sheet.step(omui::PointerKind::move, {late.x + second, late.y}, omui::Modifier::alt);
         sheet.step(omui::PointerKind::up, {late.x + second, late.y}, omui::Modifier::alt);
         sheet.headless.settle();
-        expect(eq(sheet.keys("promo/0/0", "keys.opacity"), std::string(R"([[0.0,0.0],[0.5,1.0,"out_cubic"],[2.5,1.0]])")));
-        expect(eq(sheet.keys("promo/0/0", "keys.y"), std::string("[[0.0,40.0],[0.7,0.0]]")));
-        expect(eq(sheet.keys("promo/0/1", "keys.opacity"), std::string("[[0.3,1.0],[1.5,0.0]]"))) << "past the key it did not move: kept in order";
+        expect(eq(sheet.keys("promo/picture/title", "keys.opacity"), std::string(R"([[0.0,0.0],[0.5,1.0,"out_cubic"],[2.5,1.0]])")));
+        expect(eq(sheet.keys("promo/picture/title", "keys.y"), std::string("[[0.0,40.0],[0.7,0.0]]")));
+        expect(eq(sheet.keys("promo/picture/fight", "keys.opacity"), std::string("[[0.3,1.0],[1.5,0.0]]"))) << "past the key it did not move: kept in order";
         expect(sheet.text() != moved);
         expect(sheet.studio->ask(R"({"op":"undo"})").done);
         expect(eq(sheet.text(), original)) << "undone to the byte";

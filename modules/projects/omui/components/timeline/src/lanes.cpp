@@ -32,7 +32,7 @@ double to_frame(const Model& model, double seconds) noexcept { return std::round
 
 std::optional<std::size_t> row_at(const Model& model, float y) noexcept {
     if (y < ruler) return std::nullopt;
-    const auto index = static_cast<std::size_t>((y - ruler) / row_height);
+    const auto index = static_cast<std::size_t>((y - ruler) / model.row_height);
     return index < model.rows.size() ? std::optional<std::size_t>(index) : std::nullopt;
 }
 
@@ -182,8 +182,8 @@ Done pointer(const Model& model, const View& view, Gesture& gesture, std::span<c
             std::vector<std::size_t> picked(chosen.begin(), chosen.end());
             for (std::size_t index = 0; index < model.spans.size(); ++index) {
                 const Span& span = model.spans[index];
-                const float band = ruler + static_cast<float>(span.row) * row_height;
-                if (span.start <= high && span.start + span.length >= low && band < bottom && band + row_height > top && !std::ranges::contains(picked, index)) picked.push_back(index);
+                const float band = ruler + static_cast<float>(span.row) * model.row_height;
+                if (span.start <= high && span.start + span.length >= low && band < bottom && band + model.row_height > top && !std::ranges::contains(picked, index)) picked.push_back(index);
             }
             out.selected = std::move(picked);
         }
@@ -194,14 +194,20 @@ Done pointer(const Model& model, const View& view, Gesture& gesture, std::span<c
 }
 
 bool wheel(View& view, const WheelEvent& event, Point local) noexcept {
-    if (event.mods.has(Modifier::ctrl)) {  // zoom about the pointer
-        const double under = time_at(view, local.x);
-        view.zoom = std::clamp(view.zoom * std::pow(1.0015, static_cast<double>(event.delta.y)), zoom_least, zoom_most);
-        view.start = under - static_cast<double>(local.x - header) / view.zoom;
+    if (event.precise && !event.mods.has(Modifier::ctrl) && !event.mods.has(Modifier::meta)) {
+        if (std::abs(event.delta.x) <= std::abs(event.delta.y)) return false;
+        view.start = std::max(0.0, view.start + static_cast<double>(event.delta.x) / view.zoom);
         return true;
     }
-    view.start = std::max(0.0, view.start - static_cast<double>(event.delta.x != 0 ? event.delta.x : event.delta.y) / view.zoom);
+    const double under = time_at(view, local.x);
+    view.zoom = std::clamp(view.zoom * std::exp(-static_cast<double>(event.delta.y) * (event.precise ? 0.01 : 0.0025)), zoom_least, zoom_most);
+    view.start = under - static_cast<double>(local.x - header) / view.zoom;
     return true;
+}
+
+Rect box_in(const Model& model, const View& view, const Placed& where) noexcept {
+    const float high = model.row_height, inset = high < 32 ? 2.0f : 4.0f;
+    return {x_of(view, where.start), ruler + static_cast<float>(where.row) * high + inset, std::max(2.0f, static_cast<float>(where.length * view.zoom)), high - 2 * inset - 1};
 }
 
 void paint(PaintContext& ctx, const Model& model, const View& view, const Gesture& gesture, std::span<const std::size_t> chosen, std::optional<std::size_t> hovered,
@@ -230,19 +236,19 @@ void paint(PaintContext& ctx, const Model& model, const View& view, const Gestur
         labels.seconds[numbers++].paint(ctx, {x + 4, 4}, text.with_alpha(0.75f));
     }
     for (std::size_t row = 0; row < model.rows.size(); ++row)
-        out.fill_rect({header, ruler + static_cast<float>(row + 1) * row_height - 1, width - header, 1}, line, mrender::PixelAlign::device);
+        out.fill_rect({header, ruler + static_cast<float>(row + 1) * model.row_height - 1, width - header, 1}, line, mrender::PixelAlign::device);
     // Where others are on a row, under the spans: their ink across the stretch.
     for (const Other& other : model.others) {
         if (!other.row || *other.row >= model.rows.size()) continue;
-        const float top = ruler + static_cast<float>(*other.row) * row_height, left = x_of(view, other.from);
-        out.fill_rect({left, top, std::max(2.0f, x_of(view, other.to) - left), row_height - 1}, agent_ink(theme, other.hue).with_alpha(other.holds ? 0.22f : 0.1f));
+        const float top = ruler + static_cast<float>(*other.row) * model.row_height, left = x_of(view, other.from);
+        out.fill_rect({left, top, std::max(2.0f, x_of(view, other.to) - left), model.row_height - 1}, agent_ink(theme, other.hue).with_alpha(other.holds ? 0.22f : 0.1f));
     }
     // The spans; those a hand holds are drawn after the others: over them.
     if (labels.spans.size() < model.spans.size()) labels.spans.resize(model.spans.size());
     const auto draw = [&](std::size_t index) {
         const Span& span = model.spans[index];
         const Placed where = placed(model, gesture, index);
-        const Rect box{x_of(view, where.start), ruler + static_cast<float>(where.row) * row_height + 4, std::max(2.0f, static_cast<float>(where.length * view.zoom)), row_height - 9};
+        const Rect box = box_in(model, view, where);
         if (box.x > width || box.x + box.width < header) return;
         out.fill_round_rect(box, CornerRadii::all(4), mrender::Paint::solid(kind_colour(theme, span.kind.empty() ? model.rows[span.row].kind : span.kind).with_alpha(span.muted ? 0.35f : 1.0f)));
         // Picked: an outline of the text's colour. Under the pointer: a thinner, lighter one.
@@ -271,7 +277,7 @@ void paint(PaintContext& ctx, const Model& model, const View& view, const Gestur
         if (box.x + box.width - named > 24) {
             labels.spans[index].set_text(span.label);
             out.push_clip(box);
-            labels.spans[index].paint(ctx, {named + 6, box.y + 4}, on_colour);
+            labels.spans[index].paint(ctx, {named + 6, box.y + (model.row_height < 32 ? (box.height - 16) / 2 : 4)}, on_colour);
             out.pop_clip();
         }
     };
@@ -286,8 +292,8 @@ void paint(PaintContext& ctx, const Model& model, const View& view, const Gestur
     for (const Other& other : model.others) {
         if (!other.span || *other.span >= model.spans.size()) continue;
         const Placed where = placed(model, gesture, *other.span);
-        const Rect box{x_of(view, where.start) - 2, ruler + static_cast<float>(where.row) * row_height + 2, std::max(2.0f, static_cast<float>(where.length * view.zoom)) + 4,
-                       row_height - 5};
+        const Rect under = box_in(model, view, where);
+        const Rect box{under.x - 2, under.y - 2, under.width + 4, under.height + 4};
         out.stroke_round_rect(box, CornerRadii::all(5), other.holds ? 3.0f : 1.5f, mrender::Paint::solid(agent_ink(theme, other.hue)));
     }
     // The markers: the whole's a flag on the ruler and a line down, a row's a tick on it. Those too near to be told
@@ -319,7 +325,7 @@ void paint(PaintContext& ctx, const Model& model, const View& view, const Gestur
         const float x = x_of(view, it->at);
         if (x - drawn[*it->row] < 1) continue;
         drawn[*it->row] = x;
-        out.fill_rect({x, ruler + static_cast<float>(*it->row) * row_height + row_height - 9, 2, 6}, mark);
+        out.fill_rect({x, ruler + static_cast<float>(*it->row) * model.row_height + model.row_height - 9, 2, 6}, mark);
     }
     // The moment snapped to, and the box being drawn over spans.
     if (gesture.line) out.fill_rect({x_of(view, *gesture.line), ruler, 1, height - ruler}, theme.color("accent"));
@@ -339,12 +345,24 @@ void paint(PaintContext& ctx, const Model& model, const View& view, const Gestur
     out.fill_rect({0, 0, header, height}, head_surface);
     out.fill_rect({header - 1, 0, 1, height}, line);
     if (labels.rows.size() < model.rows.size()) labels.rows.resize(model.rows.size());
+    if (labels.icons.size() < model.rows.size()) labels.icons.resize(model.rows.size());
+    const float high = model.row_height;
     for (std::size_t row = 0; row < model.rows.size(); ++row) {
-        const float y = ruler + static_cast<float>(row) * row_height;
-        out.fill_rect({4, y + 8, 4, row_height - 16}, kind_colour(theme, model.rows[row].kind));
+        const float y = ruler + static_cast<float>(row) * high;
+        const Color ink = model.rows[row].muted ? text.with_alpha(0.45f) : text;
+        float named = 14;
+        // Its kind: its icon in the kind's colour, else a bar of that colour.
+        if (labels.icons[row].set(theme, model.rows[row].icon)) {
+            constexpr float side = 14;
+            labels.icons[row].paint(ctx, {8, y + (high - side) / 2, side, side}, kind_colour(theme, model.rows[row].kind));
+            named = 28;
+        } else {
+            const float inset = high < 32 ? 4.0f : 8.0f;
+            out.fill_rect({4, y + inset, 4, high - 2 * inset}, kind_colour(theme, model.rows[row].kind));
+        }
         labels.rows[row].set_text(model.rows[row].label);
-        out.push_clip({0, y, header - 4, row_height});
-        labels.rows[row].paint(ctx, {14, y + 12}, model.rows[row].muted ? text.with_alpha(0.45f) : text);
+        out.push_clip({0, y, header - 4, high});
+        labels.rows[row].paint(ctx, {named, y + (high < 32 ? (high - 16) / 2 : 12)}, ink);
         out.pop_clip();
     }
 }

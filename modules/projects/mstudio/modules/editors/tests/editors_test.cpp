@@ -562,15 +562,34 @@ static UTest cases{"mstudio.editors", [] {
         Desk desk;
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);
         desk.headless.settle();
-        expect(desk.bounds("timeline.tl.moment").width > 0 && desk.bounds("timeline.tl.sky.sun").width > 0);
+        expect(desk.bounds("timeline.tl.moment").width > 0 && desk.bounds("timeline.tl.tracks").width > 0);
         expect(desk.headless.runtime().perform(desk.node("timeline.tl.moment"), "set_value", omui::Value{}.set("value", 1.0)));
         desk.headless.settle();
         const mstudio::Area* shown = nullptr;
         for (const mstudio::Area* each : mstudio::areas_of(desk.workbench.layout()))
             if (each->id == "preview") shown = each;
         expect(shown && shown->state.contains("\"time\":1")) << (shown ? shown->state : "none");
-        expect(desk.press("timeline.tl.sky.sun"));
+        expect(desk.press("timeline.tl.tracks/sky:sun"));  // a span: an item `tracks` draws
         expect(desk.workbench.selection("person:you") == std::vector<std::string>{"sky/sun"});
+        // Played in the preview, the playhead goes with it (run mode): the preview's own moment; stopped, it stays there.
+        const auto playhead = [&] {
+            const omui::Value value = desk.headless.runtime().semantic_node(desk.node("timeline.tl.tracks")).value;
+            return value.get("time") ? value.get("time")->as_double() : -1.0;
+        };
+        const auto previewed = [&] { return desk.headless.runtime().get(desk.node("preview.preview.run.moment"), "value").as_double(); };
+        // Its button by the action, not the point: in a window this low the preview's controls are under the timeline.
+        expect(desk.headless.act("preview.preview.run.play", "activate").empty());
+        const double begun = playhead();
+        desk.headless.advance(omui::seconds(0.5));
+        desk.headless.settle();
+        const double playing = playhead();
+        expect(std::abs(std::fmod(playing - begun + 2.0, 2.0) - 0.5) < 0.1) << "half a second on: " << playing << " from " << begun;
+        expect(std::abs(playing - previewed()) < 0.05) << "the preview's moment: " << previewed() << " against " << playing;
+        expect(desk.headless.act("preview.preview.run.play", "activate").empty());
+        const double stopped = playhead();
+        desk.headless.advance(omui::seconds(0.5));
+        desk.headless.settle();
+        expect(std::abs(playhead() - stopped) < 0.001) << playhead() << " after stopping at " << stopped;
     };
 
     test("the operations: the domain's catalog, an operation a form; Run sends the request on the person's record") = [] {

@@ -239,8 +239,15 @@ bool DopeSheet::on_event(EventContext& ctx, const InputEvent& e) {
         return true;
     }
     if (const auto* wheel = std::get_if<WheelEvent>(&e)) {
-        const double at = time_at(ctx.local.x), factor = std::pow(1.0015, static_cast<double>(wheel->delta.y));
-        write_view(at - (at - props.start) / factor, at + (props.end - at) / factor);
+        // As the wheel moves `tracks` and a canvas: a mouse's and Ctrl zoom, nearer as turned away; a trackpad's sideways goes along.
+        if (wheel->precise && !wheel->mods.has(Modifier::ctrl) && !wheel->mods.has(Modifier::meta)) {
+            if (std::abs(wheel->delta.x) <= std::abs(wheel->delta.y)) return false;
+            const double by = static_cast<double>(wheel->delta.x) * (props.end - props.start) / std::max(drawn_.width - names_width_, 1.0f);
+            write_view(props.start + by, props.end + by);
+        } else {
+            const double at = time_at(ctx.local.x), factor = std::exp(-static_cast<double>(wheel->delta.y) * (wheel->precise ? 0.01 : 0.0025));
+            write_view(at - (at - props.start) / factor, at + (props.end - at) / factor);
+        }
         ctx.handled = true;
         return true;
     }

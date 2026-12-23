@@ -2,6 +2,7 @@
 module mlibs.ops;
 
 import std;
+import mcpplibs.os;
 import mlibs.json;
 import mlibs.xdef.tool;
 import mlibs.ts;
@@ -421,8 +422,7 @@ std::expected<Catalog, std::vector<std::string>> read_catalog(std::string_view t
 }
 
 std::expected<Catalog, std::vector<std::string>> read_catalog_file(const std::filesystem::path& file) {
-    std::string name;  // UTF-8, never through the code page
-    for (const char8_t unit : file.filename().generic_u8string()) name += static_cast<char>(unit);
+    const std::string name = mcpplibs::os::fs::utf8(file.filename());  // never through the code page
     if (const auto parsed = mlibs::xdef::parse_name(name); parsed && parsed->extension == "ts") {
         const auto workspace = mlibs::xdef::workspace_of(file);
         if (!workspace) {
@@ -442,10 +442,9 @@ std::expected<Catalog, std::vector<std::string>> read_catalog_file(const std::fi
         if (!doc) return std::unexpected(std::vector<std::string>{doc.error().text()});
         return read_root(*doc, name);
     }
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::vector<std::string>{std::format("{}: cannot be read", name)});
-    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    return read_catalog(text, name);  // its JSON snapshot
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text) return std::unexpected(std::vector<std::string>{std::format("{}: cannot be read", name)});
+    return read_catalog(*text, name);  // its JSON snapshot
 }
 
 // The mark before `length` bytes of data carried apart (mlibs.apart), as C++ literals, and how long it is.

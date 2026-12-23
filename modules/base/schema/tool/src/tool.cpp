@@ -30,10 +30,9 @@ std::expected<Schema, std::vector<std::string>> read_file(const std::filesystem:
         }
         return Schema::read(snapshot, name);
     }
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::vector<std::string>{std::format("{}: cannot be read", name)});
-    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    return Schema::read(text, name);
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text) return std::unexpected(std::vector<std::string>{std::format("{}: cannot be read", name)});
+    return Schema::read(*text, name);
 }
 
 std::vector<std::pair<std::filesystem::path, std::string>> outputs(const Schema& schema, const std::filesystem::path& file) {

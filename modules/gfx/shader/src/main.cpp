@@ -29,13 +29,7 @@ int usage(std::string_view why) {
 }
 
 bool write_if_changed(const std::filesystem::path& file, std::string_view text) {
-    {
-        std::ifstream in(file, std::ios::binary);
-        if (in) {
-            const std::string old((std::istreambuf_iterator<char>(in)), {});
-            if (old == text) return true;
-        }
-    }
+    if (const auto old = mcpplibs::os::fs::read(file); old && *old == text) return true;
     std::error_code ec;
     if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), ec);
     std::ofstream out(file, std::ios::binary | std::ios::trunc);

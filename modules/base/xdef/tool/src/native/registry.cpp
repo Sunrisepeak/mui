@@ -12,14 +12,13 @@ namespace mlibs::xdef {
 namespace {
 
 std::optional<toml::table> parsed(const std::filesystem::path& file, std::string& problem) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text) {
         problem = std::format("{}: cannot be read", mcpplibs::os::fs::utf8(file));
         return std::nullopt;
     }
-    const std::string text{std::istreambuf_iterator<char>(in), {}};
     try {
-        return toml::parse(text);
+        return toml::parse(*text);
     } catch (const toml::parse_error& failure) {
         problem = std::format("{}:{}: {}", mcpplibs::os::fs::utf8(file), failure.source().begin.line, failure.description());
         return std::nullopt;
@@ -108,12 +107,12 @@ void offered_by(const toml::table& manifest, const std::filesystem::path& direct
             registry.problems.push_back(std::format("{}: the module {} is another owner's already (one name, one owner)", owner, *name));
             return;
         }
-        std::ifstream in(directory / mcpplibs::os::fs::from_utf8(*file), std::ios::binary);
-        if (!in) {
+        const auto text = mcpplibs::os::fs::read(directory / mcpplibs::os::fs::from_utf8(*file));
+        if (!text) {
             registry.problems.push_back(std::format("{}: the module {} it contributes is not at {}", owner, *name, *file));
             return;
         }
-        registry.offered.push_back({*name, {std::istreambuf_iterator<char>(in), {}}});
+        registry.offered.push_back({*name, *text});
     };
     const auto modules = manifest.at_path("package.metadata.typescript.contributes.module");
     if (const auto* several = modules.as_array())

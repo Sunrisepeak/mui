@@ -8,11 +8,6 @@ namespace mlibs::delivery {
 
 namespace {
 
-std::string generic(const std::filesystem::path& path) {
-    const std::u8string text = path.generic_u8string();
-    return {reinterpret_cast<const char*>(text.data()), text.size()};
-}
-
 std::uintmax_t measured(const File& file, Measure measure) { return measure == Measure::bytes ? file.bytes : measure == Measure::gzip ? file.gzip : file.sent(); }
 
 // `pattern` from `p` against `path` from `s`.
@@ -91,7 +86,7 @@ std::expected<Manifest, std::string> measure(const std::filesystem::path& direct
         if (!entry.is_regular_file()) continue;
         const auto bytes = mcpplibs::os::fs::read(entry.path());
         if (!bytes) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(entry.path()), bytes.error().message()));
-        files.push_back(measured(generic(entry.path().lexically_relative(directory)), *bytes));
+        files.push_back(measured(mcpplibs::os::fs::generic_utf8(entry.path().lexically_relative(directory)), *bytes));
     }
     if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
     return held(std::move(files), budgets);

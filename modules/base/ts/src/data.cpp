@@ -270,9 +270,8 @@ Address address_of(std::string_view written) {
 std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options) {
     // Opened in the long spelling (`extended`): on Windows a file deep in a project passes the 260 characters a name
     // may otherwise have.
-    std::ifstream in(mcpplibs::os::fs::extended(file), std::ios::binary);
-    if (!in) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
-    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto source = mcpplibs::os::fs::read(mcpplibs::os::fs::extended(file));
+    if (!source) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
     std::error_code error;
     const auto absolute = std::filesystem::absolute(file, error);
     // Named with `/` (generic) everywhere: QuickJS finds a relative import's base at the name's last `/`,

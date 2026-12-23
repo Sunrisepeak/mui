@@ -13,14 +13,13 @@ namespace {
 constexpr std::array build_trees{"target", ".git", ".mcpp", ".xlings", ".cache", "node_modules", ".venv", "__pycache__", ".omui"};
 
 std::optional<toml::table> parsed(const std::filesystem::path& file, std::string& problem) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text) {
         problem = std::format("{}: cannot be read", mcpplibs::os::fs::utf8(file));
         return std::nullopt;
     }
-    const std::string text{std::istreambuf_iterator<char>(in), {}};
     try {
-        return toml::parse(text);
+        return toml::parse(*text);
     } catch (const toml::parse_error& failure) {
         problem = std::format("{}:{}: {}", mcpplibs::os::fs::utf8(file), failure.source().begin.line, failure.description());
         return std::nullopt;

@@ -31,7 +31,7 @@ export default defineCases({
       steps: [
         {
           ask: { op: "machine.designer.machine", of: "note/note" },
-          gives: { rows: [{ title: "note/note", inputs: "Variables", graph: { nodes: [{ id: "idle", kind: "initial", at: [40, 40] }, { id: "carrying" }], edges: [{ id: "t0", from: "idle", to: "carrying" }, { id: "t2" }, { id: "t3" }] } }] },
+          gives: { rows: [{ of: "note/note", machine: false, graph: { nodes: [{ id: "idle", kind: "initial", at: [40, 40] }, { id: "carrying" }], edges: [{ id: "t0", from: "idle", to: "carrying" }, { id: "t2" }, { id: "t3" }] } }] },
         },
         { ask: { op: "machine.designer.inputs", of: "note/note" }, gives: { rows: [{ name: "locked", shown: "boolean", write: "" }] } },
         { ask: { op: "machine.designer.sources", of: "note" }, gives: { rows: [{ shown: "carrying on pointer_move: move(hit.node, delta.world)" }] } },

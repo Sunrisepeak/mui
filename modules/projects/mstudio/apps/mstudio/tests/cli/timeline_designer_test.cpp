@@ -242,7 +242,8 @@ static UTest cases{"mstudio.timeline_designer", [] {
         const auto file = project.plugin / "ui" / "animation-timeline.view.xdef.ts";
         const std::string before = read(file);
         std::string after = before;
-        after.replace(after.find("'{} at {} s'"), 12, "'{} · {} s'");
+        constexpr std::string_view worded = R"(tr('animation.timeline.title', {'of': of, 'moment': moment}))";
+        after.replace(after.find(worded), worded.size(), "format('{} · {} s', of, moment)");
         const Reply props = ask(helper, R"({"op":"props","subject":"plugin","at":"ui/animation-timeline.view.xdef.ts"})");
         auto parsed = mlibs::json::Document::parse(props.data, "props");
         expect(fatal(props.done && parsed.has_value())) << props.text;

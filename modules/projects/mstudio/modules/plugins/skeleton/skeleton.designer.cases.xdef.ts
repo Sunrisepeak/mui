@@ -81,7 +81,7 @@ export default defineCases({
     {
       name: "clip-key-unkey",
       steps: [
-        { ask: { op: "skeleton.designer.tracks", of: "arm" }, gives: { rows: [{ name: "target translate", times: [0, 0.5, 1] }, { name: "hand colour" }] } },
+        { ask: { op: "skeleton.designer.tracks", of: "arm" }, gives: { rows: [{ name: "target translate", times: "0, 0.5, 1" }, { name: "hand colour" }] } },
         { ask: { op: "skeleton.designer.key", of: "arm", bone: "spare", time: 0.5, degrees: 15 }, gives: { keyed: "spare", time: 0.5 } },
         { ask: { op: "skeleton.designer.key", of: "arm", bone: "spare", time: 0.5, degrees: 15 } },
         { ask: { op: "props", subject: "rig", at: "arm/clips/wave/bones/1" }, gives: { properties: [{ name: "bone", value: "spare" }, { name: "channel", value: "rotate" }, { name: "keys", value: [{ time: 0.5, value: 30 }] }] } },
@@ -101,7 +101,7 @@ export default defineCases({
         { ask: { op: "skeleton.designer.choose", bone: "hand_r" } },
         { ask: { op: "skeleton.designer.constraints", of: "walker/world/figure/joints", time: 2 }, gives: { rows: [{ node: "walker/world/figure/looks/watch" }, { node: "walker/world/figure/reaches/point", mix: 0.9 }] } },
         { ask: { op: "skeleton.designer.clips", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "idle", duration: 2 }, { name: "walk" }, { name: "run" }, { name: "wave" }] } },
-        { ask: { op: "skeleton.designer.tracks", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "walk from 0 s" }, { name: "idle from 1.2 s", times: [1.2] }, { times: [1.2, 2] }] } },
+        { ask: { op: "skeleton.designer.tracks", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "walk from 0 s" }, { name: "idle from 1.2 s", times: "1.2" }, { times: "1.2, 2" }] } },
         { ask: { op: "skeleton.designer.meshes", of: "walker/world/figure/joints" }, gives: { rows: [] } },
         { ask: { op: "undo" } },
       ],
@@ -112,7 +112,7 @@ export default defineCases({
         { ask: { op: "skeleton.designer.play", of: "walker/world/figure/joints", clip: "run", time: 0.6 }, gives: { plays: "run", start: 0.6 } },
         { ask: { op: "skeleton.designer.look", of: "walker/world/figure/joints", bone: "chest", target: "ball" }, gives: { added: "chest-look", target: "ball" } },
         { ask: { op: "skeleton.designer.key", of: "walker/world/figure/joints", bone: "neck", time: 0.5, degrees: 20 }, gives: { keyed: "neck" } },
-        { ask: { op: "skeleton.designer.tracks", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "walk from 0 s" }, { name: "run from 0.6 s" }, { name: "idle from 1.2 s" }, {}, { node: "walker/world/figure/turns/neck", times: [0.5] }] } },
+        { ask: { op: "skeleton.designer.tracks", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "walk from 0 s" }, { name: "run from 0.6 s" }, { name: "idle from 1.2 s" }, {}, { node: "walker/world/figure/turns/neck", times: "0.5" }] } },
         { ask: { op: "skeleton.designer.unkey", of: "walker/world/figure/joints", bone: "neck", time: 0.5 }, gives: { unkeyed: "neck" } },
         { ask: { op: "skeleton.designer.unkey", of: "walker/world/figure/joints", bone: "neck", time: 0.5 }, fails: "failed" },
         { ask: { op: "undo" } },

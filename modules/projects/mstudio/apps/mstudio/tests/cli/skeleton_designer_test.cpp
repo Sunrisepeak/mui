@@ -171,7 +171,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         const Project project("bones");
         Window window(project);
         expect(eq(window.row("upper"), std::string("upper · 40 · 0°"))) << " — " << window.get("area.skeleton.missing", "text");
-        expect(window.row("lower").starts_with("lower · 36 long")) << window.row("lower");
+        expect(window.row("lower").starts_with("lower · 36 · ")) << window.row("lower");
         const std::string before = read(project.document);
         expect(fatal(window.choose("lower").empty())) << window.choose("lower");
         expect(fatal(window.click("child")));

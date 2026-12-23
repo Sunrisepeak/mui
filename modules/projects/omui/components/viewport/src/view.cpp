@@ -780,6 +780,14 @@ std::optional<spec::SemanticNode> SceneViewport::virtual_item(std::string_view p
     return std::nullopt;
 }
 
+std::vector<std::string> SceneViewport::held_items() const {
+    if (drag_.kind != Drag::Kind::handle) return {};
+    // Its handles hold it too: they move the chosen object, which is the one in the hand.
+    std::vector<std::string> out{viewport::address_of(drag_.object)};
+    for (const std::string_view handle : {"x", "y", "z", "xy", "yz", "zx", "free"}) out.push_back(std::format("handle.{}", handle));
+    return out;
+}
+
 ActResult SceneViewport::act_item(ActContext& ctx, std::string_view key, std::string_view action) {
     // What takes an item's action back is the node's own action (the history performs it on the item it was done to,
     // which may be gone: an object taken out comes back by `set_scene`).

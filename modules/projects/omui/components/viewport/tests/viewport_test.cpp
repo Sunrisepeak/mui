@@ -229,6 +229,19 @@ UTest cases{"ui.viewport", [] {
         expect(eq(v.text(), original));
     };
 
+    "an object a person is dragging by a handle is held, the others are not"_test = [] {
+        Viewer v;
+        v.click(*v.view().screen_of(v.at("crate").position));
+        const auto grab = *v.view().position_of("handle.y");
+        v.h.step({Viewer::pointer(grab, PointerKind::down), Viewer::pointer({grab.x, grab.y - 40}, PointerKind::move)});
+        const Value away = Value{}.set("dx", 1).set("dy", 0).set("dz", 0);
+        expect(v.act("main/object.ball", "nudge", away)) << v.failure("main/object.ball", "nudge", away);
+        const std::string object = v.failure("main/object.crate", "nudge", away);
+        expect(object.contains("is dragging")) << object;
+        const std::string handle = v.failure("main/handle.x", "drag", Value{}.set("by", 1));
+        expect(handle.contains("is dragging")) << handle;
+    };
+
     "while it is dragged the model is as it was and the picture follows the hand; at the end it is the edit"_test = [] {
         Viewer v;
         v.click(*v.view().screen_of(v.at("crate").position));

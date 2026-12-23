@@ -197,7 +197,7 @@ std::expected<Change, std::string> change(const std::filesystem::path& project, 
         auto text = text_of(file);
         if (!text) return std::unexpected(text.error());
         auto changed = mlibs::ts::source::set_knob(*text, knob->line, name, value);
-        if (!changed) return std::unexpected(changed.error());
+        if (!changed) return std::unexpected(std::format("{}: {}", knob->file, changed.error()));
         const auto after = with(file, *changed);
         if (!after) return std::unexpected(std::format("with the change the project does not evaluate: {}", after.error()));
         auto also = also_changed(*before, *after, "", "");  // nothing was asked by pointer: every change is said

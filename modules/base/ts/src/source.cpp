@@ -467,7 +467,7 @@ std::string pointer_of(std::span<const std::string> tokens) {
 }
 
 // A computed value's refusal: where, what computes it, and the two ways out.
-std::string refusal(const Code& code, std::string_view pointer, const Value& value) {
+std::string refusal(const Code& code, std::string_view pointer, const Value& value, std::string_view file = {}) {
     const std::size_t begin = code.token(value.first).begin, end = code.token(value.last).end;
     const auto [line, column] = code.line_column(begin);
     std::string excerpt;
@@ -477,8 +477,8 @@ std::string refusal(const Code& code, std::string_view pointer, const Value& val
         excerpt += blank ? ' ' : letter;
     }
     if (excerpt.size() > 48) excerpt = excerpt.substr(0, 47) + "…";
-    return std::format("`{}` is computed at {}:{} ({}: `{}`): change the code there, or override `{}` in a layer of its own", pointer, line,
-                       column, value.what, excerpt, pointer);
+    return std::format("`{}` is computed at {}{}{}:{} ({}: `{}`): change the code there, or override `{}` in a layer of its own", pointer, file,
+                       file.empty() ? "" : ":", line, column, value.what, excerpt, pointer);
 }
 
 // The value `tokens` names: a computed one on the way stops it (the caller sees it is not literal).
@@ -675,10 +675,27 @@ std::expected<Followed, std::string> follow_export(Modules& modules, const Modul
     if (!read) return std::unexpected(read.error());
     auto at = modules.exported(**read, exported, 0);
     if (!at) return std::unexpected(at.error());
+    // What the export is written with, and — through a define call — where that call is.
+    const bool called = at->value.what == "a call";
+    const Modules::At whole = *at;
     auto settled = modules.settled(std::move(*at), true);
     if (!settled) return std::unexpected(settled.error());
     const auto tokens = tokens_of(pointer);
-    for (std::size_t index = 0; index < tokens.size(); ++index) {
+    std::size_t first_token = 0;
+    // A define function may nest what it is given (a film's `cut`, its `from.cut`): a level the source has not is
+    // stepped over when the name under it is written there. Whether that was the value, evaluating again says.
+    if (called && tokens.size() > 1 && settled->value.literal && settled->in->code.is(settled->value.first, "{")) {
+        Resolver resolver(settled->in->code, false);
+        const auto here = resolver.lookup(settled->value, tokens[0]);
+        const auto under = resolver.lookup(settled->value, tokens[1]);
+        if (here && !*here && under && *under) first_token = 1;
+        else if (here && !*here) {
+            const auto [line, column] = whole.in->code.line_column(whole.in->code.token(whole.value.first).begin);
+            return std::unexpected(std::format("`{}` is computed at {}:{}:{} (by the call there, from what it is given): change the code there, or override `{}` in a layer of its own",
+                                               pointer_of(std::span(tokens).first(1)), whole.in->file, line, column, pointer));
+        }
+    }
+    for (std::size_t index = first_token; index < tokens.size(); ++index) {
         if (!settled->value.literal) return Followed{std::move(*settled), std::nullopt};
         const Modules::At container = *settled;
         const Code& code = container.in->code;
@@ -730,7 +747,7 @@ std::expected<Module, std::string> set(const Module& module, std::string_view ex
     }
     const Code& code = found->at.in->code;
     const Value& written = found->at.value;
-    if (!written.literal) return std::unexpected(std::format("{}: {}", found->at.in->file, refusal(code, pointer, written)));
+    if (!written.literal) return std::unexpected(refusal(code, pointer, written, found->at.in->file));
     return Module{found->at.in->file, spliced(code.text(), code.token(written.first).begin, code.token(written.last).end, value)};
 }
 

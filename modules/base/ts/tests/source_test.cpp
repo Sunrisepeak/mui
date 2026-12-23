@@ -180,8 +180,14 @@ static UTest cases{"ts.source", [] {
         const auto added = source::set(walk, "default", "/loops", "true", imports);
         expect(added && added->text.contains("animation({ speed: 3, loops: true })")) << (added ? added->text : added.error());
         const auto refused = source::set(walk, "walk", "/seconds", "9", imports);
-        expect(!refused && refused.error().starts_with("src/shots/walk.ts: `/seconds` is computed at 4:17 (an expression: `4 * 2`)"))
+        expect(!refused && refused.error().starts_with("`/seconds` is computed at src/shots/walk.ts:4:17 (an expression: `4 * 2`)"))
             << (refused ? std::string("set") : refused.error());
+        // What a define function nests under a member of its own is written without it.
+        const source::Module film{"src/film.ts", "export default video({ fps: 24, cut: [{ seconds: 3 }] });\n"};
+        const auto nested = source::set(film, "default", "/from/cut/0/seconds", "4", imports);
+        expect(nested && nested->text == "export default video({ fps: 24, cut: [{ seconds: 4 }] });\n") << (nested ? nested->text : nested.error());
+        const auto made = source::set(film, "default", "/timeline/length", "9", imports);
+        expect(!made && made.error().starts_with("`/timeline` is computed at src/film.ts:1:16 (by the call there")) << (made ? made->text : made.error());
         expect(!source::place(walk, "run", "/a", imports).has_value());
 
         const std::string knobs = "const a = knob(\"pace\", 1.15, { max: 2 }), b = knob(\"lift\", 1 + 1);\n";

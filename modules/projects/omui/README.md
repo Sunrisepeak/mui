@@ -10,8 +10,8 @@ A UI framework in which one semantic tree drives pixels, strong motion, accessib
 |---|---|---|
 | One semantic tree drives pixels, accessibility, agents and tests, so they cannot disagree | stable | [semantic_test](semantic/tests/semantic_test.cpp), [sdl3_test](host/sdl3/tests/sdl3/sdl3_test.cpp) |
 | Agent-native: transactions, undo, dry runs, region pixels and authorisation (openas) built into the protocol, with tiers for development and release | stable | [agent_session_test](agent/tests/agent/agent_session_test.cpp) |
-| Strong motion with no animation code in components: any state change morphs (by node, meaning or glyph), interruptible and reducible, sampled at any time | stable | [motion_test](view/tests/view/motion_test.cpp), [component_motion_sweep_test](host/headless/tests/component_motion_sweep_test.cpp) |
-| Headless pixels byte-identical across platforms and the Web | stable | [headless_test](host/headless/tests/headless_test.cpp), [the Web's drawing_test](host/web/tests/drawing_test.cpp) |
+| Strong motion with no animation code in components: any state change morphs (by node, meaning or glyph), interruptible and reducible, sampled at any time | stable | [motion_test](view/tests/view/motion_test.cpp), [component_motion_sweep_test](viewdoc/tests/component_motion_sweep_test.cpp) |
+| Headless pixels byte-identical across platforms and the Web | stable | [headless_test](components/base/tests/headless_test.cpp), [the Web's drawing_test](host/web/tests/drawing_test.cpp) |
 | One tree, many renderings: window, terminal cells, a page's own HTML and Markdown read back without loss | stable | [terminal host](host/terminal/README.md), [ui.markdown](components/markdown/README.md) |
 
 ## Start

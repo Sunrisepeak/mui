@@ -37,7 +37,7 @@ static UTest cases{"devtools.run", [] {
     };
 }};
 
-UTest consumer_cases{"devtools.consumer", [] {
+static UTest consumer_cases{"devtools.consumer", [] {
     "a PNG's size from its header; build.ninja's outputs; the probes by name"_test = [] {
         namespace consumer = mlibs::devtools::consumer;
         std::string png("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x40\0\0\0\xf0", 24);

@@ -143,7 +143,7 @@ struct Sheet {
 
 }  // namespace
 
-UTest cases{"mstudio.keys", [] {
+static UTest cases{"mstudio.keys", [] {
 
     test("ED2: keys of two clips chosen by one box, moved together in one edit held from agents, their times scaled; each undone to the byte") = [] {
         Sheet sheet;

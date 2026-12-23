@@ -174,7 +174,7 @@ void same(Window& window, std::string_view name, const std::function<void()>& ge
 
 }  // namespace
 
-UTest cases{"mstudio.tracks", [] {
+static UTest cases{"mstudio.tracks", [] {
 
     test("each gesture by hand is the request an agent sends, one edit and one undo to the very bytes") = [] {
         Window window("gestures");

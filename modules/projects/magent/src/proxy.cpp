@@ -54,6 +54,7 @@ struct ProxySubject::Owed {
     bool took = false;  // what it changed is told
     std::string operation;
     std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
+    std::optional<std::size_t> said;  // its data record's number
 };
 
 ProxySubject::ProxySubject(Session& session, ProxyOptions options) : session_(session), options_(std::move(options)) {}
@@ -157,12 +158,14 @@ void ProxySubject::deliver() {
             const auto record = owed.asked->records[owed.given].root();
             const std::string kind = text_of(record["kind"]);
             if (kind == "result") {
+                // What changed is where a kernel's session says it, the result; a program that knows none says it in its data.
+                if (record["changed"].size() == 0 && owed.said) took(owed, owed.asked->records[*owed.said].root()["data"]);
                 took(owed, record);
                 break;
             }
             if (kind == "data") {
                 const auto data = record["data"];
-                took(owed, data);
+                owed.said = owed.given;
                 std::string text = data.dump();
                 if (!options_.content.empty() && data.is_object() && !data[openas::content::key])
                     text = std::format("{{\"{}\":{}{}{}", openas::content::key, json_text(options_.content), data.size() ? "," : "", std::string_view(text).substr(1));

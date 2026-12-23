@@ -257,19 +257,35 @@ std::expected<Made, Refusal> make(const Files& files, Draft& draft, std::string_
         pointer = asked["pointer"].text().value_or("");
         if (pointer.empty()) return refuse(std::format("`{}` names where: `node`, or `file` and `pointer`", operation()));
     }
-    // A copy (an insert `from` a node): that node's value, and its text as written, under a name of its own in the list.
+    // A copy (an insert `from` a node, of this document or another of the directory): that node's value, and its text as
+    // written, under a name of its own in the list it goes into.
     std::optional<Document> copied;
     std::string copied_text;
+    bool elsewhere = false;  // copied from another document
     if (const auto from = asked["from"].text(); from && verb == "insert") {
+        if (!node) return refuse("`from` goes with `node`: the node the copy is put into");
         const Address source_address = split(*from);
-        if (!node || source_address.stem != split(*node).stem) return refuse(std::format("`{}` is copied within its own document, into a `node` of it", *from));
-        const auto source_at = locate(root, source_address.stem, source_address.inside);
+        // This document as the changes so far leave it, another as it is on disk.
+        std::string other_text;
+        std::optional<Document> other;
+        elsewhere = source_address.stem != split(*node).stem;
+        if (elsewhere) {
+            const std::string file = source_address.stem + std::string(files.suffix);
+            auto read = os::fs::read(files.path(file));
+            if (!read) return missing(std::format("no {} `{}` here (ask `tree`)", files.name, source_address.stem));
+            other_text = std::move(*read);
+            auto evaluated = files.read(other_text, file);
+            if (!evaluated) return refuse(std::format("{} does not read: {}", file, evaluated.error()));
+            other.emplace(std::move(*evaluated));
+        }
+        const mlibs::json::Node source_root = elsewhere ? other->root() : root;
+        const auto source_at = locate(source_root, source_address.stem, source_address.inside);
         if (!source_at) return missing(source_at.error());
-        const mlibs::json::Node item = root.at(source_at->pointer);
+        const mlibs::json::Node item = source_root.at(source_at->pointer);
         if (!item || !item.is_object()) return refuse(std::format("`{}` is no item of a list: it is not copied", *from));
         const std::string_view key = item["id"].text() ? "id" : item["name"].text() ? "name" : "";
         std::string json = item.dump();
-        copied_text = std::string(source::value_at(draft.text, source_at->pointer).value_or(json));
+        copied_text = std::string(source::value_at(elsewhere ? other_text : draft.text, source_at->pointer).value_or(json));
         if (!key.empty()) {
             const mlibs::json::Node list = root.at(pointer);
             const auto taken = [&](std::string_view one) { return list.is_array() && std::ranges::any_of(list.items(), [&](const auto& each) { return each[key].text() == one; }); };
@@ -320,23 +336,33 @@ std::expected<Made, Refusal> make(const Files& files, Draft& draft, std::string_
     } else if (verb == "insert") {
         const auto length = static_cast<std::int64_t>(now.is_array() ? now.size() : now ? 1 : 0);
         const auto index = std::clamp<std::int64_t>(asked["index"].integer().value_or(length), 0, length);
-        const std::string written = copied ? copied_text : text_of(value);
-        std::string item = std::format("{}/{}", pointer, index);
-        if (!now) {
-            // Where one stands alone or a list may be, the first is written alone; elsewhere its list is made with it. Both go with it.
-            const bool alone = files.one_or_list && files.one_or_list(pointer);
-            changed = assign(text, pointer, alone ? written : std::format("[{}]", written));
-            if (alone) item = pointer;
-            made.undo = {put_back()};
-        } else if (!now.is_array() && written_as && files.one_or_list && files.one_or_list(pointer)) {
-            keep();  // a list of the one there and this
-            changed = assign(text, pointer, index == 0 ? std::format("[{}, {}]", written, *written_as) : std::format("[{}, {}]", *written_as, written));
-            made.undo = {put_back()};
-        } else {
-            changed = source::insert(text, pointer, static_cast<std::size_t>(index), written);
-            made.undo = {request("remove", std::format(R"("pointer":{})", json_text(item)))};
-        }
-        made.said = std::format(R"("pointer":{},"value":{})", json_text(item), value.dump());
+        std::string item;
+        const auto put = [&](const std::string& written) {
+            item = std::format("{}/{}", pointer, index);
+            if (!now) {
+                // Where one stands alone or a list may be, the first is written alone; elsewhere its list is made with it. Both go with it.
+                const bool alone = files.one_or_list && files.one_or_list(pointer);
+                changed = assign(text, pointer, alone ? written : std::format("[{}]", written));
+                if (alone) item = pointer;
+                made.undo = {put_back()};
+            } else if (!now.is_array() && written_as && files.one_or_list && files.one_or_list(pointer)) {
+                keep();  // a list of the one there and this
+                changed = assign(text, pointer, index == 0 ? std::format("[{}, {}]", written, *written_as) : std::format("[{}, {}]", *written_as, written));
+                made.undo = {put_back()};
+            } else {
+                changed = source::insert(text, pointer, static_cast<std::size_t>(index), written);
+                made.undo = {request("remove", std::format(R"("pointer":{})", json_text(item)))};
+            }
+        };
+        put(copied ? copied_text : text_of(value));
+        // Another document's source that does not give its value here (a name not known here): the values it gave.
+        std::string note;
+        if (elsewhere && changed)
+            if (const auto after = files.read(*changed, draft.file); !after || !same(after->root().at(item), value)) {
+                note = as_values(after ? std::string() : after.error());
+                put(text_of(value));
+            }
+        made.said = std::format(R"("pointer":{},"value":{}{})", json_text(item), value.dump(), note);
     } else if (verb == "remove") {
         keep();
         changed = source::remove(text, pointer);
@@ -388,6 +414,19 @@ std::expected<Made, Refusal> make(const Files& files, Draft& draft, std::string_
 bool same_value(std::string_view one, std::string_view other) {
     const auto first = Document::parse(one, "one"), second = Document::parse(other, "other");
     return first && second && same(first->root(), second->root());
+}
+
+std::string as_values(std::string_view why) {
+    constexpr std::string_view undefined = " is not defined";
+    std::string_view name;
+    if (const std::size_t end = why.find(undefined); end != std::string_view::npos) {
+        std::size_t begin = end;
+        while (begin > 0 && why[begin - 1] != ' ' && why[begin - 1] != ':') --begin;
+        name = why.substr(begin, end - begin);
+        if (name.size() > 2 && name.front() == '\'' && name.back() == '\'') name = name.substr(1, name.size() - 2);
+    }
+    if (name.empty()) return R"(,"copied_as_values":"its source does not give the same there")";
+    return std::format(R"(,"copied_as_values":{},"unknown":{})", json_text(std::format("`{}` is not known there", name)), json_text(name));
 }
 
 std::vector<std::string> addresses_in(Design& design, std::string_view address) {

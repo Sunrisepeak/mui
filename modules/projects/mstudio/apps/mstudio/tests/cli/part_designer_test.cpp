@@ -212,6 +212,21 @@ static UTest cases{"mstudio.part_designer", [] {
         expect(read(project.document) == before);
     };
 
+    "a point with lines on it deleted: what stood on it goes too, said on the bar, all put back by one undo"_test = [] {
+        const Project project("deleted");
+        Window window(project);
+        const std::string before = read(project.document);
+        expect(window.studio->ask(R"({"op":"select","subject":"part","at":["plate/steps/1/1"]})").done);
+        window.headless.settle();
+        window.headless.key(omui::Key::delete_);
+        window.headless.settle();
+        // Its two lines, and the five constraints that held it or them.
+        expect(window.headless.text("workbench.told") == "7 others went with it") << window.headless.text("workbench.told");
+        expect(!read(project.document).contains("\"lower\"") && !read(project.document).contains("\"left\"")) << read(project.document);
+        expect(window.undo());
+        expect(read(project.document) == before) << "byte for byte";
+    };
+
     "`mstudio plugin check` passes on the designer as it is in the repository"_test = [] {
         std::ostringstream out, err;
         const int code = mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);

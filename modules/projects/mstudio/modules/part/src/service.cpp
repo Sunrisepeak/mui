@@ -280,6 +280,8 @@ void placed(shape::Sketch& sketch, const shape::Sketch& from) {
 // What a request changes, as the book of changes names it: the node, its property and the value written.
 struct Change {
     std::string address, property, value;
+    std::string_view verb;           // empty: `set`, or `insert` of a part made
+    std::vector<std::string> gone;   // the other nodes taken out with the one at `address`
 };
 
 // Solves each sketch of `next` from the last answer, writes the file and answers. A change whose constraints cannot hold
@@ -306,7 +308,8 @@ void commit(Files& state, std::string name, shape::Steps next, Answer& answer, c
     Json out = summary(state.parts.at(name));
     if (!added.empty()) out["added"] = added;
     out["undo"] = undo;
-    answer.changed(change.address.empty() ? std::string_view(name) : std::string_view(change.address), change.property, before ? "set" : "insert", change.value);
+    answer.changed(change.address.empty() ? std::string_view(name) : std::string_view(change.address), change.property, !change.verb.empty() ? change.verb : before ? "set" : "insert", change.value);
+    for (const std::string& each : change.gone) answer.changed(each, {}, "remove");
     answer.undo(undo.dump());
     done(answer, out);
 }
@@ -771,6 +774,8 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     }
     if (!part.steps) return wrong(answer, std::format("`{}` does not read: {}", part.name, part.wrong));
     shape::Steps next = *part.steps;
+    Change told = change;
+    told.verb = "remove";
     const auto number = [](std::string_view text) {
         std::uint32_t out = 0;
         const auto read = std::from_chars(text.data(), text.data() + text.size(), out);
@@ -793,14 +798,24 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
                 std::set<shape::Id> gone{id};
                 for (const shape::Element& element : sketch->elements)
                     if (element.kind != shape::Kind::point && std::ranges::contains(element.of, id)) gone.insert(element.id);
-                std::erase_if(sketch->elements, [&](const shape::Element& each) { return gone.contains(each.id); });
-                std::erase_if(sketch->constraints, [&](const shape::Constraint& each) { return gone.contains(each.of[0]) || gone.contains(each.of[1]); });
+                // Every node that goes is told: the one asked first, then what stood on it.
+                const auto went = [&](shape::Id each) { told.gone.push_back(std::format("{}/steps/{}/{}", part.name, step, each)); };
+                std::erase_if(sketch->elements, [&](const shape::Element& each) {
+                    if (!gone.contains(each.id)) return false;
+                    if (each.id != id) went(each.id);
+                    return true;
+                });
+                std::erase_if(sketch->constraints, [&](const shape::Constraint& each) {
+                    if (!gone.contains(each.of[0]) && !gone.contains(each.of[1])) return false;
+                    went(each.id);
+                    return true;
+                });
             }
         }
     } else {
         return wrong(answer, std::format("`{}`: a part, `<part>/parameters/<name>`, `<part>/steps/<n>`, `<part>/steps/<n>/<number>` or `exports/<file>`", at));
     }
-    commit(state, part.name, std::move(next), answer, change);
+    commit(state, part.name, std::move(next), answer, told);
 }
 
 void measure(Files& state, const Request& request, Answer& answer) {

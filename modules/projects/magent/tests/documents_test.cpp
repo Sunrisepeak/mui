@@ -82,7 +82,7 @@ documents::Files ts_trees(const std::filesystem::path& directory) {
 }
 
 struct Done {
-    std::string error, undo;
+    std::string error, undo, data;
 };
 Done change(const documents::Files& files, std::string_view request) {
     const auto asked = agent::parse_request(request);
@@ -92,6 +92,7 @@ Done change(const documents::Files& files, std::string_view request) {
         [&](std::string_view record) {
             const auto said = Document::parse(record, "record");
             if (said && said->root()["kind"].text() == "error") out.error = said->root()["text"].text().value_or("?");
+            if (said && said->root()["kind"].text() == "data") out.data = said->root()["data"].dump();
         },
         "");
     files.change(asked->op, *asked, answer);
@@ -131,6 +132,23 @@ export default defineTree({
         { name: 'c2' },
       ],
     },
+  ],
+});
+)ts";
+
+// Another document of the same kind, to copy into.
+constexpr std::string_view json_other = R"json({
+  "items": [
+    { "name": "b" }
+  ]
+}
+)json";
+constexpr std::string_view ts_other = R"ts(// Another tree.
+import { defineTree } from 'test/define';
+
+export default defineTree({
+  items: [
+    { name: 'b' },
   ],
 });
 )ts";
@@ -181,6 +199,33 @@ UTest cases{"meng.agent.documents", [] {
             one(R"({"op":"tree.move","node":"one/a","into":"one/b","index":0})", "a1");  // into one with no list
             // Several as one, each on what the ones before it left: taken back as one.
             one(R"({"op":"tree.edit","edits":[{"op":"tree.insert","node":"one","index":0,"value":{"name":"zero"}},{"op":"tree.set","node":"one/zero","property":"note","value":"n"},{"op":"tree.remove","node":"one/b"},{"op":"tree.move","node":"one/c/c2","into":"one/zero","index":0}]})", "zero");
+        }
+    };
+
+    "a copy from another document: its text as written, under a name of its own; where a name is not known there, its values"_test = [] {
+        for (const bool module : {false, true}) {
+            const auto directory = fresh(module ? "copy-ts" : "copy-json");
+            const auto files = module ? ts_trees(directory) : json_trees(directory);
+            const auto one = directory / ("one" + std::string(files.suffix)), two = directory / ("two" + std::string(files.suffix));
+            const std::string_view written = module ? ts_tree : json_tree, other = module ? ts_other : json_other;
+            write(one, written), write(two, other);
+            const auto copied = [&](std::string_view request, std::string_view now_has) {
+                const Done done = change(files, request);
+                expect(fatal(done.error.empty())) << done.error;
+                expect(read(two).contains(now_has)) << read(two);
+                expect(eq(read(one), written)) << "the document copied from is as it was";
+                expect(change(files, done.undo).error.empty()) << done.undo;
+                expect(eq(read(two), other)) << "taken back to the byte: " << request;
+                return done.data;
+            };
+            const std::string literal = copied(R"({"op":"tree.insert","node":"two/b","from":"one/c/c1"})",
+                                               module ? "{ name: 'c1', items: [{ name: 'deep' }] }" : R"({ "name": "c1", "items": [ { "name": "deep" } ] })");
+            expect(!literal.contains("copied_as_values")) << literal;
+            (void)copied(R"({"op":"tree.insert","node":"two","from":"one/b"})", "b-2");  // the name is taken there
+            if (!module) continue;
+            // `note` is a name of the first module's own.
+            const std::string values = copied(R"({"op":"tree.insert","node":"two/b","from":"one/a"})", "\"shared\"");
+            expect(values.contains(R"("unknown":"note")") && values.contains("copied_as_values")) << values;
         }
     };
 

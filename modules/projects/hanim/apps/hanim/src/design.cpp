@@ -1262,6 +1262,7 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
             widen(nodes[cloud.node], std::min(width - 1, static_cast<int>(std::floor(cloud.right))), std::min(height - 1, static_cast<int>(std::floor(cloud.bottom))));
         }
     }
+    std::optional<mlibs::xdef::Places> places;
     std::vector<agent::DesignBox> out;
     for (const auto& [node, extent] : nodes)
         out.push_back({.address = std::format("{}/world/{}", split_address.document, node),
@@ -1272,18 +1273,30 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
                        .height = static_cast<double>(extent.bottom - extent.top + 1),
                        .moves = {},
                        .sizes = {}});
+    // In a document made in code, what code computes is not moved by hand (`properties` says where it is computed).
+    Held::Code* const in = in_code(split_address.document) ? held_->code() : nullptr;
+    std::optional<std::pair<std::string, std::string>> text;
+    if (in)
+        if (auto read = held_->text_of(split_address.document)) text = std::move(*read);
     for (std::size_t index = 0; index < extents.size(); ++index) {
         const Extent& extent = extents[index];
         if (extent.right < 0) continue;  // nothing of it drawn now
         const std::string& id = document.objects[index].id;
-        out.push_back({.address = std::format("{}/objects/{}", split_address.document, id),
-                       .label = id,
-                       .x = static_cast<double>(extent.left),
-                       .y = static_cast<double>(extent.top),
-                       .width = static_cast<double>(extent.right - extent.left + 1),
-                       .height = static_cast<double>(extent.bottom - extent.top + 1),
-                       .moves = {"at/0", "at/1"},
-                       .sizes = {}});
+        agent::DesignBox box{.address = std::format("{}/objects/{}", split_address.document, id),
+                             .label = id,
+                             .x = static_cast<double>(extent.left),
+                             .y = static_cast<double>(extent.top),
+                             .width = static_cast<double>(extent.right - extent.left + 1),
+                             .height = static_cast<double>(extent.bottom - extent.top + 1),
+                             .moves = {"at/0", "at/1"},
+                             .sizes = {}};
+        if (text) {
+            if (!places) places.emplace(in->project, in->contents, held_->unwritten());
+            const auto parsed = held_->parsed_of(text->first, text->second);
+            const auto located = parsed ? std::optional(locate((*parsed)->root(), split(box.address))) : std::nullopt;
+            if (located && *located && places->computed(split_address.document, (*located)->pointer + "/at")) box.moves = {};
+        }
+        out.push_back(std::move(box));
     }
     return out;
 }
@@ -1556,6 +1569,16 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 place = agent::documents::index_of(pointer.substr(list.size() + 1)).value_or(0);
             }
             auto changed = mlibs::xdef::change(in->project, change, texts, staged ? &*staged : &in->contents);
+            // A copy whose source does not give its value where it lands (a name not known there): the values it gave.
+            std::string note;
+            if (!changed && copy) {
+                const std::string why = changed.error();
+                change.written.clear();
+                if (!lone)
+                    if (const auto put = mlibs::json::Document::parse(wanted, "value")) change.written = agent::documents::inline_text(put->root(), true);
+                if (auto again = mlibs::xdef::change(in->project, change, texts, staged ? &*staged : &in->contents))
+                    changed = std::move(again), note = agent::documents::as_values(why);
+            }
             if (!changed) return wrong(changed.error());
             const std::string was = changed->was.empty() ? "null" : changed->was, module = mcpplibs::os::fs::generic_utf8(changed->file.lexically_relative(in->project.root));
             std::string also;
@@ -1569,8 +1592,8 @@ void Documents::change(std::string_view operation, const agent::Request& request
             // The document asked, as it is with the change: what a next edit of the same `document.edit` is worked out on.
             auto documents = Held::documents_of(changed->contents);
             Prepared out{.file = file, .path = changed->file, .text_before = {}, .text = std::move(documents[file]),
-                         .said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{},"module":{},"also":[{}]}})", agent::json_text(changed->address),
-                                             agent::json_text(changed->pointer), was, wanted.empty() ? std::string("null") : wanted, agent::json_text(module), also),
+                         .said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{},"module":{},"also":[{}]{}}})", agent::json_text(changed->address),
+                                             agent::json_text(changed->pointer), was, wanted.empty() ? std::string("null") : wanted, agent::json_text(module), also, note),
                          .where = node ? *node : file, .property = {}, .kind = std::string(op.substr(op.find('.') + 1)), .value = wanted, .undo = {}};
             if (op == "document.set") {
                 out.property = node ? asked["property"].text().value_or("") : pointer;
@@ -1607,6 +1630,11 @@ void Documents::change(std::string_view operation, const agent::Request& request
             const auto value = asked["value"];
             if (!value && !copy) return wrong("`document.insert` needs `value`: the object or step");
             const auto now = mlibs::json::Document::parse(text, file);
+            // Into a data document goes data: a module's source that is none goes in as the values it gave.
+            std::string note;
+            if (copy && !mlibs::json::Document::parse(copy->written, "copy"))
+                if (const auto values = mlibs::json::Document::parse(copy->json, "copy"))
+                    copy->written = agent::documents::inline_text(values->root()), note = agent::documents::as_values({});
             const std::string inserted = copy ? copy->written : now ? with_own_id(now->root(), value) : agent::documents::inline_text(value);
             const auto array = mlibs::ts::source::value_at(text, pointer);
             const std::size_t length = array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
@@ -1614,7 +1642,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             // A list a character has not yet is made with its first item, and goes with it.
             lone = !array && pointer.contains("/character/");
             changed = lone ? agent::documents::assign(text, pointer, std::format("[{}]", inserted)) : mlibs::ts::source::insert(text, pointer, index, inserted);
-            said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), copy ? copy->json : inserted);
+            said = std::format(R"({{"file":{},"pointer":{},"value":{}{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), copy ? copy->json : inserted, note);
         } else if (op == "document.remove") {
             changed = mlibs::ts::source::remove(text, pointer);
             said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);

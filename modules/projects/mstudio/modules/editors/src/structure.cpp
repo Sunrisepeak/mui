@@ -176,7 +176,7 @@ Studio::Reply placed(Studio& studio, const std::string& subject, Kinds kinds, Pl
         return reply;
     };
     std::vector<Followed> results;
-    Studio::Reply last{.done = true};
+    Studio::Reply last{.done = true}, values;  // `values`: the answer of a copy put in as its values
     for (std::size_t number = 0; number < placing.sources.size(); ++number) {
         Tree tree{.studio = studio, .subject = subject, .kinds = kinds};
         const Followed source = placing.sources[number];
@@ -204,6 +204,7 @@ Studio::Reply placed(Studio& studio, const std::string& subject, Kinds kinds, Pl
         if (request.empty() || (!placing.copy && !same && !request.contains("\"$parent\""))) return give_up(refused(placing.copy ? "not_copied" : "stays"));
         last = studio.ask(filled(request, {.value = {}, .parent = into, .address = at, .index = static_cast<std::int64_t>(index)}));
         if (!last.done && !last.later) return give_up(last);
+        if (last.data.contains("\"copied_as_values\"")) values = last;
         // Where it is now: the ways of all that are followed, as the change leaves them.
         const std::size_t place = !placing.copy && same && index > source.way.back() ? index - 1 : index;
         if (!placing.copy) taken(parent.way, source.way);
@@ -236,6 +237,7 @@ Studio::Reply placed(Studio& studio, const std::string& subject, Kinds kinds, Pl
     for (const Followed& one : results)
         if (const std::string at = address_of(tree, one); !at.empty()) chosen += std::format("{}{}", chosen.empty() ? "" : ",", json(at));
     (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(subject), chosen));
+    if (values.done) studio.tell(told_of(values));
     return last;
 }
 
@@ -327,8 +329,22 @@ Studio::Reply restructure(Studio& studio, Structure what) {
     const Structural can = structure_of(studio);
     if (what == Structure::remove) {
         if (can.remove.empty()) return refused(selection.empty() ? "nothing" : "stays");
+        const std::uint64_t before = studio.changes_seen();
         const Studio::Reply reply = together(studio, can.remove);
-        if (reply.done) (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(subject)));
+        if (!reply.done) return reply;
+        (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(subject)));
+        // What stood on what was taken out went with it, as the change told: said, so that nothing goes unseen.
+        std::vector<std::string> others;
+        if (const auto& changes = studio.workbench().governance().changes)
+            for (const meng::agent::Delta& change : changes->read({.since = before, .subject = subject, .at = {}, .limit = 1000}))
+                if (change.kind == "remove" && change.property.empty() && !std::ranges::contains(selection, change.address)) others.push_back(change.address);
+        if (!others.empty()) {
+            constexpr std::size_t named = 8;
+            std::string which;
+            for (const std::string& each : others | std::views::take(named)) which += (which.empty() ? "" : "\n") + each;
+            if (others.size() > named) which += "\n…";
+            studio.tell({.text = words("structure.also_gone", omui::Value{}.set("count", static_cast<double>(others.size()))), .more = std::move(which), .refused = false});
+        }
         return reply;
     }
     const std::string& request = what == Structure::insert ? can.insert : what == Structure::up ? can.up : can.down;

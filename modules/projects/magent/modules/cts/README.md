@@ -83,7 +83,8 @@ mcpp test -p meng.agent.cts
 | `design.tree.pages` | structure | A page at a time by the cursor: the same nodes in the same order |
 | `design.tree.filter` | structure | Filtered by kind: those nodes, all of them |
 | `design.props.types` | structure, properties | Every property's type is the protocol's and its value is of it |
-| `design.props.writes` | structure, properties, operations | Every write (and every kind's insert, remove, move) is an operation of its catalog that changes something, with one place for the value |
+| `design.props.writes` | structure, properties, operations | Every write (and every kind's insert, remove, move, duplicate) is an operation of its catalog that changes something, with one place for the value |
+| `design.structure.changes` | structure, operations | A kind's insert, duplicate, remove and move done on a node: told by the new or old address, undone to the sources byte for byte. A `remove` may take what stands on the node too: the node asked is told first, every node gone from its holder is told `remove`, none told that did not go |
 | `design.write.path` | properties, operations | The probe's write, filled and sent: done, the property has the value, on record as its operation |
 | `design.write.inverse` | properties, operations, sources | The write and the value before written back: its sources byte for byte as they were |
 | `design.changes.follow` | properties, operations, sources | The write is a change at its address and property; two readers from one cursor read the same changes; from its cursor nothing is read twice; another participant has nothing to take back; the writer's `undo` restores the sources byte for byte |

@@ -749,7 +749,7 @@ static UTest cases{"ui.base.more", [] {
         expect(h.save_png(scratch_dir("ui-base-tree") / "drag-line.png").has_value());
         at(PointerKind::move, in(4, 0.5f));
         expect(h.save_png(scratch_dir("ui-base-tree") / "drag-into.png").has_value());
-        h.runtime().set_theme(Theme::dark());
+        h.runtime().set_theme(Theme::dark_theme());
         h.settle();
         expect(h.save_png(scratch_dir("ui-base-tree") / "drag-into-dark.png").has_value());
         at(PointerKind::move, in(2, 0.8f));

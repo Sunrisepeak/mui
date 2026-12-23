@@ -49,6 +49,11 @@ struct Located {
 // where they can be (`{ name: "idle", at: [40, 80] }`).
 [[nodiscard]] std::string inline_text(const mlibs::json::Node& value, bool module = false);
 
+// What a copy's answer says where its source as written does not give its value where it lands, and it went in as the
+// values it gave: members of the answer's data, each after a comma — `copied_as_values`, a phrase, and `unknown`, the name
+// not known there, where `why` (the evaluation's refusal) names one.
+[[nodiscard]] std::string as_values(std::string_view why);
+
 // What changes replaced or took out, as its text was — its line breaks, its spacing, a module's own way of writing it —,
 // so that an undo gives the bytes back and a value put elsewhere in its file is still its writer's.
 class Replaced {

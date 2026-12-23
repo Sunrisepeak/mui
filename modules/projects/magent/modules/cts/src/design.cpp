@@ -335,6 +335,7 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                      const std::string name(subject->name());
                      struct One {
                          std::string address, kind, label;
+                         bool operator==(const One&) const = default;
                      };
                      const auto inside = [&](std::string_view at) {
                          std::vector<One> out;
@@ -351,7 +352,7 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                          const std::uint64_t since = changes->last();
                          const Reply reply = ask(session, request);
                          if (!reply.done) return check.that(!reply.text.empty(), std::format("{}: refused, saying why", what)), false;
-                         then(changes->read({.since = since, .subject = name, .at = {}, .limit = 64}));
+                         then(changes->read({.since = since, .subject = name, .at = {}, .limit = 1000}));
                          const Reply back = ask(session, R"({"op":"undo"})");
                          check.that(back.done, std::format("{}: taken back: {}", what, back.text));
                          check.that(texts_of(*subject) == texts, std::format("{}: taken back, its sources are as they were", what));
@@ -403,12 +404,25 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                          if (!kind.remove.empty()) {
                              const std::vector<One> before = inside(holder);
                              const auto request = fill(kind.remove, {.value = {}, .parent = {}, .address = at, .index = {}});
-                             if (check.that(request.has_value(), std::format("`{}`'s remove needs an address alone", kind.kind)))
-                                 worked += done(*request, std::format("`{}` ({}) taken out", at, kind.kind), [&](std::span<const Delta> told) {
-                                     check.equal(inside(holder).size() + 1, before.size(), std::format("one less is inside `{}`", holder));
+                             // A kind may hold what stands on other things, and takes it with what it stands on: the node asked is
+                             // told first, by its address; inside its holder there are as many fewer as were told removed there, so no
+                             // node goes untold and none is told that did not go; every address told was there; and the one undo puts
+                             // all of them back. Where nothing stands on another, that is one less.
+                             if (check.that(request.has_value(), std::format("`{}`'s remove needs an address alone", kind.kind)) &&
+                                 done(*request, std::format("`{}` ({}) taken out", at, kind.kind), [&](std::span<const Delta> told) {
                                      check.that(!told.empty() && told.front().kind == "remove" && told.front().address == at,
                                                 std::format("it is told as `remove` of `{}`: {} of `{}`", at, told.empty() ? "nothing" : told.front().kind, told.empty() ? "" : told.front().address));
-                                 });
+                                     std::size_t there = 0;
+                                     for (const Delta& one : told) {
+                                         if (one.kind != "remove") continue;
+                                         check.that(std::ranges::contains(all.addresses, one.address), std::format("`{}`, told as removed, was there", one.address));
+                                         if (has(before, one.address)) ++there;
+                                     }
+                                     check.equal(inside(holder).size() + there, before.size(), std::format("as many fewer are inside `{}` as were told removed there", holder));
+                                 })) {
+                                 ++worked;
+                                 check.that(inside(holder) == before, std::format("the one undo puts back all that was inside `{}`", holder));
+                             }
                          }
                          if (kind.move.empty()) continue;
                          // The first of those beside it, put before the third: second then.

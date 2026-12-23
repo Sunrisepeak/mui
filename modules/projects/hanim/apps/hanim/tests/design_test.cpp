@@ -62,6 +62,41 @@ export const three = animation(row(1, [
     return directory;
 }
 
+// Two shots made in code: a dot of the first is as big as a name of its module says.
+std::filesystem::path two_shots() {
+    static int made = 0;
+    const auto directory = temp_dir() / std::format("shots-{}", ++made);
+    std::error_code error;
+    std::filesystem::remove_all(directory, error);
+    std::filesystem::create_directories(directory / "src");
+    std::ofstream(directory / "mcpp.toml", std::ios::binary) << "[package]\nnamespace = \"demo\"\nname = \"shots\"\nversion = \"0.1.0\"\n\n"
+                                                                "[package.metadata.openmui.entries]\none = \"src/one.ts#one\"\ntwo = \"src/two.ts#two\"\n";
+    std::ofstream(directory / "src" / "one.ts", std::ios::binary) << R"(import { animation } from "hanim";
+
+const R = 12;
+
+export const one = animation({
+  size: [200, 100],
+  objects: [
+    { id: "dot", shape: { circle: R }, fill: "#c0c8e0", at: [40, 50] },
+    { id: "plain", shape: { circle: 8 }, fill: "#ff8a3d", at: [100, 50] },
+  ],
+  program: { do: "wait", duration: 1 },
+});
+)";
+    std::ofstream(directory / "src" / "two.ts", std::ios::binary) << R"(import { animation } from "hanim";
+
+export const two = animation({
+  size: [200, 100],
+  objects: [
+    { id: "plain", shape: { circle: 12 }, fill: "#3dd28a", at: [160, 50] },
+  ],
+  program: { do: "wait", duration: 1 },
+});
+)";
+    return directory;
+}
+
 std::string read_text(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
 std::vector<std::string> asked(agent::Session& session, std::string_view line) {
@@ -297,6 +332,43 @@ static UTest cases{"studio.design", [] {
         expect(eq(found->path, std::string("two.animation.xdef.json")));
         expect(found->line == 4 && found->column == 5) << found->line << ":" << found->column;
         expect(!documents.source_of("two/objects/c").has_value());
+    };
+
+    "a copy into another document: its source as written, under a name of its own; where a name of it is not known there, its values"_test = [] {
+        // Between two data documents.
+        const auto data = fresh("bounce");
+        const std::string other = R"({"version": 1, "size": [64, 32], "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}], "program": {"do": "wait", "duration": 1}})";
+        std::ofstream(data / "two.animation.xdef.json", std::ios::binary) << other;
+        {
+            studio::Documents documents(data);
+            agent::SubjectSession session({&documents});
+            const auto copied = asked(session, R"({"op":"document.insert","node":"two/objects","from":"bounce/objects/ball"})");
+            expect(fatal(copied.back().contains("\"exitCode\":0"))) << copied.front();
+            const std::string two = read_text(data / "two.animation.xdef.json");
+            expect(two.contains("\"ball\"") && two.contains("\"disc\"")) << two;
+            expect(!copied.front().contains("copied_as_values")) << copied.front();
+            expect(asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0"));
+            expect(eq(read_text(data / "two.animation.xdef.json"), other)) << "taken back to the byte";
+        }
+        // Between two shots made in code.
+        const auto shots = two_shots();
+        const auto two = shots / "src" / "two.ts";
+        const std::string before = read_text(two);
+        studio::Documents documents(shots);
+        agent::SubjectSession session({&documents});
+        const auto plain = asked(session, R"({"op":"document.insert","node":"src/two.ts#two/objects","from":"src/one.ts#one/objects/plain"})");
+        expect(fatal(plain.back().contains("\"exitCode\":0"))) << plain.front();
+        expect(read_text(two).contains(R"({ id: "plain-2", shape: { circle: 8 }, fill: "#ff8a3d", at: [100, 50] })")) << read_text(two);
+        expect(!plain.front().contains("copied_as_values")) << plain.front();
+        expect(asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0"));
+        expect(eq(read_text(two), before)) << "taken back to the byte";
+        const auto dot = asked(session, R"({"op":"document.insert","node":"src/two.ts#two/objects","from":"src/one.ts#one/objects/dot"})");
+        expect(fatal(dot.back().contains("\"exitCode\":0"))) << dot.front();
+        expect(dot.front().contains(R"("unknown":"R")") && dot.front().contains("copied_as_values")) << dot.front();
+        const std::string after = read_text(two);
+        expect(after.contains("circle: 12 }, fill: \"#c0c8e0\"") && !after.contains("circle: R")) << after;
+        expect(asked(session, R"({"op":"undo"})").back().contains("\"exitCode\":0"));
+        expect(eq(read_text(two), before)) << "taken back to the byte";
     };
 
     "a picture asked right after a change is sharp, and whole once the document has stood"_test = [] {

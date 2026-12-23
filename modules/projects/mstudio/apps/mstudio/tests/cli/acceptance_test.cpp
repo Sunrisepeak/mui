@@ -45,6 +45,34 @@ std::filesystem::path fresh() {
     return directory;
 }
 
+// Two shots made in code: the first's dot is drawn with a name of its own module.
+std::filesystem::path two_shots() {
+    const auto directory = fresh();
+    std::filesystem::remove(directory / "bounce.animation.xdef.json");
+    std::filesystem::create_directories(directory / "src");
+    std::ofstream(directory / "mcpp.toml", std::ios::binary) << "[package]\nnamespace = \"demo\"\nname = \"shots\"\nversion = \"0.1.0\"\n\n"
+                                                                "[package.metadata.openmui.entries]\none = \"src/one.ts#one\"\ntwo = \"src/two.ts#two\"\n";
+    std::ofstream(directory / "src" / "one.ts", std::ios::binary) << R"(import { animation } from "hanim";
+
+const R = 12;
+
+export const one = animation({
+  size: [200, 100],
+  objects: [{ id: "dot", shape: { circle: R }, fill: "#c0c8e0", at: [40, 50] }],
+  program: { do: "wait", duration: 1 },
+});
+)";
+    std::ofstream(directory / "src" / "two.ts", std::ios::binary) << R"(import { animation } from "hanim";
+
+export const two = animation({
+  size: [200, 100],
+  objects: [{ id: "plain", shape: { circle: 8 }, fill: "#3dd28a", at: [160, 50] }],
+  program: { do: "wait", duration: 1 },
+});
+)";
+    return directory;
+}
+
 std::string text_of(const std::filesystem::path& directory) { return mcpplibs::os::fs::read(directory / "bounce.animation.xdef.json").value_or(""); }
 
 // hanim's documents as their domain plugin, the one plugin enabled.
@@ -88,7 +116,7 @@ Said say(agent::Session& session, std::string_view line) {
 
 // The workbench over the project, its editors in a window, and the books every participant shares.
 struct Desk {
-    std::filesystem::path project = fresh();
+    std::filesystem::path project;
     mstudio::PluginHost plugins;
     std::unique_ptr<mstudio::Workbench> workbench;
     std::unique_ptr<editors::Studio> studio;
@@ -103,8 +131,8 @@ struct Desk {
     omui::Headless headless;
     // Served to agents over an endpoint (`editors::attach`: the application's own books and governance), or governed
     // by the books above with the agents' sessions in the process.
-    explicit Desk(const std::filesystem::path& endpoints = {})
-        : headless([&] {
+    explicit Desk(const std::filesystem::path& endpoints = {}, std::filesystem::path over = {})
+        : project(over.empty() ? fresh() : std::move(over)), headless([&] {
               omui::HeadlessOptions options;
               options.size = {960, 560};
               if (!endpoints.empty()) {
@@ -211,6 +239,46 @@ static UTest cases{"mstudio.acceptance", [] {
         for (const mstudio::Area* each : mstudio::areas_of(desk.workbench->layout()))
             if (each->id == "preview") moved = each->state.contains("\"time\":1");
         expect(moved) << "the preview's moment is the timeline's";
+    };
+
+    test("a node copied in one document and pasted into another, in the window; where a name is not known there, its values, said on the bar") = [] {
+        const omui::Modifiers ctrl{omui::Modifier::ctrl};
+        const auto copy_paste = [&](Desk& desk, std::string_view from, std::string_view onto) {
+            const auto select = [&](std::string_view address) {
+                expect(desk.studio->ask(std::format(R"({{"op":"select","subject":"document","at":["{}"]}})", address)).done);
+                desk.headless.settle();
+            };
+            select(from);
+            desk.headless.key(omui::Key::c, ctrl);
+            select(onto);
+            desk.headless.key(omui::Key::v, ctrl);
+            desk.headless.settle();
+        };
+        const auto undo = [&](Desk& desk) {
+            desk.headless.key(omui::Key::z, ctrl);
+            desk.headless.settle();
+        };
+        {
+            const std::filesystem::path project = fresh();
+            const std::string other = R"({"version": 1, "size": [64, 32], "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}], "program": {"do": "wait", "duration": 1}})";
+            std::ofstream(project / "two.animation.xdef.json", std::ios::binary) << other;
+            Desk desk({}, project);
+            copy_paste(desk, "bounce/objects/ball", "two/objects/disc");
+            const auto two = [&] { return mcpplibs::os::fs::read(project / "two.animation.xdef.json").value_or(""); };
+            expect(two().contains("\"ball\"")) << two() << desk.headless.text("workbench.told");
+            expect(desk.studio->selection.peek() == std::vector<std::string>{"two/objects/ball"}) << "the copy is chosen";
+            undo(desk);
+            expect(eq(two(), other)) << "taken back to the byte";
+        }
+        const std::filesystem::path project = two_shots();
+        const auto two = [&] { return mcpplibs::os::fs::read(project / "src" / "two.ts").value_or(""); };
+        const std::string before = two();
+        Desk desk({}, project);
+        copy_paste(desk, "src/one.ts#one/objects/dot", "src/two.ts#two/objects/plain");
+        expect(two().contains("circle: 12")) << two() << desk.headless.text("workbench.told");
+        expect(desk.headless.text("workbench.told") == "Copied as values: `R` is not known there") << desk.headless.text("workbench.told");
+        undo(desk);
+        expect(eq(two(), before)) << "taken back to the byte";
     };
 
     test("item 3: a person and two agents at once — parallel properties, a held property refused with retry_after, each undo one's own") = [] {

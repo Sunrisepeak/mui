@@ -35,6 +35,7 @@ namespace meng::agent::documents {
   [[nodiscard]] std::vector<std::string> addresses_in(Design& design, std::string_view address);
   [[nodiscard]] std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value);
   [[nodiscard]] std::string inline_text(const mlibs::json::Node& value, bool module = false);
+  [[nodiscard]] std::string as_values(std::string_view why);
   class Replaced {
     void keep(std::string_view file, std::string value, std::string text);
     [[nodiscard]] std::optional<std::string> text(std::string_view file, std::string_view value) const;

@@ -579,4 +579,6 @@ enum class Where : std::uint8_t { before, into, after };
 // (`NodeKind::move`), in a transaction where they are several; what moved is chosen then. `onto` "": the subject's top.
 // Refused (into itself, a place its kind or its subject does not take): why.
 Studio::Reply move_to(Studio& studio, std::string_view subject, std::span<const std::string> addresses, std::string_view onto, Where where);
+// What a change's answer has to say beside its doing (`also`, `copied_as_values`): empty, nothing.
+[[nodiscard]] Studio::Told told_of(const Studio::Reply& reply);
 }  // namespace mstudio::editors

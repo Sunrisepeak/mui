@@ -264,12 +264,6 @@ omui::Element outline(Studio& studio, const Area& area) {
                          addresses += std::format("{}{}", addresses.empty() ? "" : ",", json(one->address));
                  (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(at ? at->subject : studio.domain()), addresses));
              },
-         // The row under the pointer is where the person points, for the others to see.
-         .on_hovered =
-             [&studio, nodes](std::string key) {
-                 const Nodes::One* const one = nodes.peek().of(key);
-                 (void)studio.ask(!one || one->address.empty() ? std::string(R"({"op":"point"})") : std::format(R"({{"op":"point","subject":{},"at":{}}})", json(one->subject), json(one->address)));
-             },
          // Dragged: the node, and with a chosen one the others chosen, put where the line or the outline showed.
          .on_dropped =
              [&studio, held, nodes](std::string key, std::string onto, std::string where) {
@@ -288,6 +282,12 @@ omui::Element outline(Studio& studio, const Area& area) {
                  const Where place = where == "before" ? Where::before : where == "after" ? Where::after : Where::into;
                  if (const Studio::Reply reply = move_to(studio, std::string(from->subject), addresses, to ? std::string(to->address) : std::string(), place); !reply.done && !reply.later)
                      studio.say(reply.text);
+             },
+         // The row under the pointer is where the person points, for the others to see.
+         .on_hovered =
+             [&studio, nodes](std::string key) {
+                 const Nodes::One* const one = nodes.peek().of(key);
+                 (void)studio.ask(!one || one->address.empty() ? std::string(R"({"op":"point"})") : std::format(R"({{"op":"point","subject":{},"at":{}}})", json(one->subject), json(one->address)));
              },
          .on_toggled =
              [nodes, keep](std::string key, bool open) {

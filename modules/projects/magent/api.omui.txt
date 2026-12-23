@@ -925,6 +925,9 @@ namespace meng::agent {
     std::string re;
     std::string answer;
     openas::Actor actor{…};
+    std::string through;
+    std::uint64_t approved = 0;
+    [[nodiscard]] bool persons_own() const noexcept;
     std::shared_ptr<const mlibs::json::Document> document;
     std::function<bool(openas::Effect effect, std::string_view what, Answer& answer)> may_run;
     std::function<std::shared_ptr<Session>(const Acting& as)> delegate;

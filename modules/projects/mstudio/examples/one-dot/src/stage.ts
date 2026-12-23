@@ -10,7 +10,7 @@ export const BEAT = 60 / 103.5;
 export const BAR = 4 * BEAT;
 /** How long each shot is, in bars: what `film.ts` cuts by. */
 export const BARS = {
-  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.6, light: 2.6, gone: 1.7, home: 3.2,
+  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.2, light: 2.6, gone: 1.7, home: 3.2,
 };
 
 // ── the word: stones ten times a person's height, the ı without its dot ──
@@ -106,7 +106,7 @@ export const hand = (amount: number, rate: number, seconds = 0.5): Step => ({ do
 // ── a shot ──
 const NIGHT_SKY: [string, string] = ["#0b1430", "#02040a"];
 /** A sky the stones stand black against. */
-export const BEFORE_DAWN: [string, string] = ["#22357a", "#050a22"];
+export const BEFORE_DAWN: [string, string] = ["#2d469a", "#060c28"];
 /** The night the light goes up into: the stones still stand out from it. */
 export const DEEP_NIGHT: [string, string] = ["#101c48", "#03061a"];
 export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON, sky: [string, string] = NIGHT_SKY): Animation => ({

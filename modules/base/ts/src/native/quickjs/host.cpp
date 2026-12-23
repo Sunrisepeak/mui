@@ -359,10 +359,13 @@ void Settle::operator()(std::expected<std::string, std::string> outcome) const {
     if (!held || held->dead || !held->runtime) return;
     Host::Impl& impl = *held;
     Host::Impl::Inside inside(held);
+    const auto found = impl.refs.find(static_cast<std::uint32_t>(outcome ? resolve : reject));
+    if (found == impl.refs.end()) return;  // settled already
     const std::string& text = outcome ? *outcome : outcome.error();
     JSValue argument = JS_NewStringLen(impl.context, text.data(), text.size());
-    const auto which = static_cast<std::uint32_t>(outcome ? resolve : reject);
-    JSValue answered = JS_Call(impl.context, impl.refs.at(which), JS_UNDEFINED, 1, &argument);
+    JSValue settling = JS_DupValue(impl.context, found->second);
+    JSValue answered = JS_Call(impl.context, settling, JS_UNDEFINED, 1, &argument);
+    JS_FreeValue(impl.context, settling);
     JS_FreeValue(impl.context, answered);
     JS_FreeValue(impl.context, argument);
     impl.drop(resolve);
@@ -485,7 +488,9 @@ std::expected<std::string, ScriptError> Host::call(Ref function, std::string_vie
     JSContext* const context = impl.context;
     const std::string held(argument);
     JSValue given = json ? JS_ParseJSON(context, held.data(), held.size(), "<event>") : JS_NewStringLen(context, held.data(), held.size());
-    JSValue answered = JS_Call(context, found->second, JS_UNDEFINED, 1, &given);
+    JSValue called = JS_DupValue(context, found->second);  // held for the call: it may release itself
+    JSValue answered = JS_Call(context, called, JS_UNDEFINED, 1, &given);
+    JS_FreeValue(context, called);
     JS_FreeValue(context, given);
     std::expected<std::string, ScriptError> out;
     if (JS_IsException(answered)) {

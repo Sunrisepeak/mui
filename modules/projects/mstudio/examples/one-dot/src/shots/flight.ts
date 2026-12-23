@@ -1,17 +1,15 @@
 // Up beside the stone, to where it hangs, nearly out.
 import { animation } from "hanim";
-import { BAR, BARS, DEEP_NIGHT, DOT, STEM, colour, hand, move, sea, sequence, shot, spark, through, wait, water, word } from "../stage";
+import { BAR, BARS, DEEP_NIGHT, DOT, STEM, camera, colour, move, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const seconds = BARS.flight * BAR;
-// The camera is the light's: it goes up after it, a little late, and hangs where it hangs.
-const under = (right: number, up: number, away: number) => ({ node: "dot", plus: [right, up, away] as [number, number, number], lag: 0.22 });
-const above = (up: number, away = 0) => ({ node: "dot", plus: [0, up, away] as [number, number, number], lag: 0.12 });
+// The camera waits at the top of the stem, where something is missing: the light comes up from below, hangs over the
+// empty place, and all but goes out.
 export const flight = animation(
-  shot(seconds, { at: under(0.5, -0.6, 4.2), look: above(1.3, -2), fov: 50, hand: { amount: 0.02, rate: 0.7 } },
-    [sea("sea", { count: 120000, light: 0.1, z: [-60, 14] }), water, ...word(), spark([STEM.x - 0.2, 8.4, STEM.front + 1.4], 4, 9, 0.1)],
+  shot(seconds, { at: [STEM.x + 1.5, STEM.top + 0.6, STEM.front + 5.6], look: { node: "dot", plus: [0, 0.5, 0], lag: 0.25 }, fov: 54, hand: { amount: 0.012, rate: 0.7 } },
+    [sea("sea", { count: 120000, light: 0.1, z: [-60, 14] }), water, ...word(), { ...spark([STEM.x - 0.2, 7.2, STEM.front + 1.3], 4.5, 9, 0.1), scale: 1.5 }],
     [
-      sequence(move("dot", [STEM.x, 15.4, STEM.front - 0.6], 2.3, "out_cubic"), wait(0.45), move("dot", DOT, seconds - 2.75, "in_quad")),
-      colour("dot", "#6a3015", 2.6),
-      through({ at: under(1, 0.2, 5), look: above(-0.5), for: 1.8 }, { at: under(1.3, 1, 5.4), look: above(-0.8), for: seconds - 1.8 }),
-      sequence(wait(2.3), hand(0.05, 1.1, 0.6)),
+      sequence(move("dot", [STEM.x, 14.6, STEM.front - 1.6], 1.4, "out_cubic"), wait(0.2), move("dot", DOT, seconds - 1.6, "in_quad")),
+      sequence(wait(0.7), colour("dot", "#6a3015", 1.7)),
+      camera([STEM.x + 1.3, STEM.top + 2, STEM.front + 4.2], [STEM.x, STEM.top + 2.1, STEM.front - 2.4], 1.7),
     ], { toward: [-0.55, -0.6, 0.35], color: "#8fb0ff", strength: 1.5 }, DEEP_NIGHT));  // the moon beside the camera: nothing shines but the light

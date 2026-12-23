@@ -8,5 +8,5 @@ export const reveal = animation(
     [sea("sea", { count: 170000, z: [-60, 14] }), water, ...word(),
       figure(here, 140, { plays: [{ clip: "Idle_Lantern_Loop" }] }), grains(0.2), held(6, 17, 0.08)],
     // One rise: it leaves the wall slowly and does not stop again until the word is whole.
-    [through({ at: [-4.6, 1.6, -18.6], look: [-1.2, 2.4, -27], for: 1.4 }, { at: [-3.4, 7.5, 8], look: [0, 6.6, -30], fov: 46, for: seconds - 1.4 })],
-    { ...MOON, strength: 2.6 }, BEFORE_DAWN));  // the stones stand black against it, their edges lit
+    [through({ at: [-4.6, 1.6, -18.6], look: [-1.2, 2.4, -27], for: 1.4 }, { at: [-1.2, 8.2, 13], look: [-0.6, 6.2, -30], fov: 50, for: seconds - 1.4 })],
+    { ...MOON, toward: [0.8, -0.5, 0.45], strength: 2.2 }, BEFORE_DAWN));  // the stones stand black against it, their edges lit; the moon's pool on the water out of the frame

@@ -70,14 +70,19 @@ public:
             }
             if (!shot.frames) {
                 auto opened = shot.coming.valid() ? shot.coming.get() : opened_at(which);
-                if (!opened) return std::unexpected(std::format("{}: {}", film_.cut[which].animation, opened.error()));
+                if (!opened) return std::unexpected(std::format("{}: {}", name_of(which), opened.error()));
                 shot.frames = std::move(*opened);
             }
             // The next shot is opened, and its first frames drawn, while the last of this one are asked for.
             if (which + 1 < placed_.size() && index >= shot.last - lead)
-                if (Placed& next = placed_[which + 1]; !next.frames && !next.coming.valid()) next.coming = std::async(std::launch::async, [this, which] { return opened_at(which + 1); });
+                if (Placed& next = placed_[which + 1]; !next.frames && !next.coming.valid())
+                    next.coming = std::async(std::launch::async, [this, which, first = next.skipped] {
+                        auto opened = opened_at(which + 1);
+                        if (opened) (*opened)->begin(first);
+                        return opened;
+                    });
             const auto drawn = shot.frames->frame(shot.skipped + index - shot.first);
-            if (!drawn) return std::unexpected(std::format("{}: {}", film_.cut[which].animation, drawn.error()));
+            if (!drawn) return std::unexpected(std::format("{}: {}", name_of(which), drawn.error()));
             if (!shown || index >= shot.whole) {
                 shown = *drawn;
                 continue;
@@ -97,15 +102,14 @@ private:
         std::unique_ptr<FrameSource> frames;
         std::future<Opened>          coming;
     };
-    // A shot's own frames, those before its first already on their way.
+    [[nodiscard]] std::string name_of(std::size_t which) const { return std::format("shot {}, {}", which + 1, source_name("animation", film_.cut[which].animation)); }
+    // A shot's own frames.
     [[nodiscard]] Opened opened_at(std::size_t which) const {
         const Placed& shot = placed_[which];
         Description alone = film_;
         alone.cut.clear(), alone.from = FramesFrom::animation, alone.source = film_.cut[which].animation;
         alone.seconds = 0, alone.frames = shot.skipped + shot.last - shot.first;
-        auto opened = open_(alone);
-        if (opened) (*opened)->begin(shot.skipped);
-        return opened;
+        return open_(alone);
     }
     // The light of the two together, as a film's double exposure has it.
     mlibs::image::View mixed(const mlibs::image::View& before, const mlibs::image::View& after, float share) {

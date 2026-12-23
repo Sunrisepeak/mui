@@ -2,6 +2,7 @@
 // way, passed without stopping, its end moving —, how long it takes, and the trail behind it.
 import std;
 import hanim.core;
+import mlibs.testing;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -110,11 +111,11 @@ static UTest cases{"hanim.travel", [] {
 
     "the same bits on every compiler"_test = [] {
         const Travel travel = Travel::standing({3, 7}).onward(seconds(0.5), {811, 293}).onward(seconds(0.7), {40, 500});
-        std::uint64_t hash = 14695981039346656037ull;
+        mlibs::testing::Hash hash;
         for (int step = 0; step <= 64; ++step) {
             const Vec2 at = travel.at(seconds(0.7 + step * 0.01));
-            for (const double value : {at.x, at.y}) hash = (hash ^ std::bit_cast<std::uint64_t>(value)) * 1099511628211ull;
+            hash.f64(at.x), hash.f64(at.y);
         }
-        expect(eq(std::format("{:016x}", hash), std::string("e06041945322f2b6")));
+        expect(eq(hash.hex(), std::string("e06041945322f2b6")));
     };
 }};

@@ -17,9 +17,12 @@ using hanim::Vec2;
 
 // Seconds: how far behind what is seen may fall, what an act takes when nothing presses, how long the pointer stays at one,
 // how long a piece fades, a pointer comes or goes, an operation runs before it is shown running, a new thing may take to
-// be laid out, and the places of one act answer after one another.
-constexpr double most_behind = 1.0, usual = 0.55, stays = 0.16, fades = 0.16, comes = 0.18, unanswered = 0.25, laid_out = 0.25, apart = 0.03, most_apart = 0.3;
-constexpr std::size_t most_begun = 64, most_waiting = 256, trail_points = 18, most_places = 64;
+// be laid out, the places of one act answer after one another, a press takes to its deepest, and a pointer whose place is
+// there no more lingers.
+constexpr double most_behind = 1.0, usual = 0.55, stays = 0.16, fades = 0.16, comes = 0.18, unanswered = 0.25, laid_out = 0.25, apart = 0.03, most_apart = 0.3, presses = 0.1, lingers = 1.2;
+// So many times as fast as when nothing presses an act can still be followed.
+constexpr double fastest = 3.5;
+constexpr std::size_t most_begun = 64, most_waiting = 256, most_together = 24, trail_points = 18, most_places = 64;
 
 Vec2 middle(const Rect& box) { return {box.x + box.width / 2.0, box.y + box.height / 2.0}; }
 Vec2 inside(const Rect& box, Vec2 grip) { return {box.x + box.width * grip.x, box.y + box.height * grip.y}; }
@@ -125,7 +128,7 @@ std::optional<ActsLevel> parse_acts_level(std::string_view name) noexcept {
     return std::nullopt;
 }
 
-void ActsShown::tell(const Act& act, const Act* undone, double known, const MarkPlace& place) {
+void ActsShown::tell(const Act& act, const Act* undone, double known, const MarkPlace& place, std::span<const Rect> foreseen) {
     const auto places = [&](const std::vector<Target>& targets) {
         std::vector<Rect> out;
         for (const Target& target : targets) out.push_back(place(target, out.empty() && act.place.count ? &act.place : nullptr).value_or(none_there));
@@ -162,6 +165,7 @@ void ActsShown::tell(const Act& act, const Act* undone, double known, const Mark
     }
     if (stop.before.size() != stop.act.targets.size()) stop.before = places(stop.act.targets);
     stop.boxes = stop.before;
+    if (stop.due > known && foreseen.size() == stop.act.targets.size()) stop.foreseen.assign(foreseen.begin(), foreseen.end());
     if (stops_.size() > planned_ && !stop.reversed && !stops_.back().reversed && !stops_.back().follows && same_again(stops_.back().act, stop.act)) {
         // Its first value to its last, in the place of the one that waits.
         Act& waits = stops_.back().act;
@@ -180,9 +184,9 @@ void ActsShown::point(const std::optional<meng::agent::Pointed>& where, double s
         return;
     }
     if (went_) {
-        // Back again: from where it was if it had hardly gone, else it comes anew.
-        if (since - *went_ > comes) came_.reset(), ways_.clear();
-        went_.reset();
+        // Back again: from where it was, or, gone, anew.
+        if (gone_) came_.reset(), ways_.clear();
+        went_.reset(), gone_ = false;
     }
     if (pointed_ && pointed_->target == where->target && pointed_->place == where->place) return;
     pointed_ = where;
@@ -205,7 +209,7 @@ const ActsShown::Stop* ActsShown::stop_of(std::uint64_t number) const noexcept {
 Vec2 ActsShown::end_of(const Way& way) const noexcept {
     if (const Stop* stop = stop_of(way.stop)) {
         const std::vector<Rect>& boxes = way.was ? stop->before : stop->boxes;
-        if (way.box < boxes.size() && !nowhere(boxes[way.box])) return inside(boxes[way.box], way.grip);
+        if (!boxes.empty() && !nowhere(boxes.front())) return inside(boxes.front(), way.grip);
     }
     return way.travel.to();
 }
@@ -218,20 +222,28 @@ Vec2 ActsShown::pointer_at(double time) const noexcept {
     return on->travel.at(hanim::seconds(time), end_of(*on));
 }
 
-void ActsShown::go(Stop& stop, std::size_t box, bool was, Vec2 grip, double when, const Manner& manner, double least) {
-    const Rect& there = was ? stop.before[box] : stop.boxes[box];
+namespace {
+
+hanim::TravelRules rules_to(const Rect& there, double pace, double least, const TravelStyle& style) {
+    return {.bend = style.bend, .size = sizeless(there) ? 16.0 : std::clamp<double>(std::min(there.width, there.height), 10, 160),
+            .least = hanim::seconds(std::max<double>(style.least, least)), .most = hanim::seconds(std::max<double>(style.most, least)), .pace = pace};
+}
+// Drawing out or carrying takes its time however short the way.
+constexpr double by_hand_least = 0.2;
+
+}  // namespace
+
+void ActsShown::go(Stop& stop, bool was, Vec2 grip, double when, const Manner& manner, double least) {
+    const Rect& there = was ? stop.before.front() : stop.boxes.front();
     const Vec2 to = inside(there, grip);
     if (ways_.empty() || manner.level == ActsLevel::marks) {
         // The first time it is seen it is there; so it is wherever nothing moves.
         if (!came_) came_ = when;
-        ways_.push_back({hanim::Travel::standing(to).onward(hanim::seconds(when), to), stop.act.number, box, was, grip});
+        ways_.push_back({hanim::Travel::standing(to).onward(hanim::seconds(when), to), stop.act.number, was, grip});
         return;
     }
-    const TravelStyle& style = manner.theme->travel;
-    const hanim::TravelRules rules{.bend = style.bend, .size = sizeless(there) ? 16.0 : std::clamp<double>(std::min(there.width, there.height), 10, 160),
-                                   .least = hanim::seconds(std::max<double>(style.least, least)), .most = hanim::seconds(std::max<double>(style.most, least)), .pace = stop.pace};
     const hanim::Travel from = ways_.back().travel.ending(end_of(ways_.back()));
-    ways_.push_back({from.onward(hanim::seconds(when), to, rules), stop.act.number, box, was, grip});
+    ways_.push_back({from.onward(hanim::seconds(when), to, rules_to(there, stop.pace, least, manner.theme->travel)), stop.act.number, was, grip});
 }
 
 // The pieces of an act's motion, each with when it plays.
@@ -240,40 +252,55 @@ void ActsShown::play(Stop& stop) {
     stop.over = stop.leaves;
     // Its other places answer after the first, one after another.
     const double after = std::min(most_apart, apart * static_cast<double>(stop.boxes.size() - 1)) / stop.pace;
-    const bool by_hand = stop.motion.hand == "drag" || stop.motion.hand == "carry";
     for (const ActPiece& piece : stop.motion.pieces) {
         Playing one;
-        // With no recipe it goes along with the hand that draws or carries it; the others begin when the hand is done.
-        const bool along = piece.play.empty() && by_hand;
-        one.from = (along || !by_hand ? stop.there : stop.done_with_hand) + (along ? 0 : piece.at / stop.pace);
+        // With no recipe it goes along with the hand that draws or carries it; the others begin as the act is done, or,
+        // backwards, end with it.
+        const bool along = piece.play.empty() && (stop.drags || stop.carries);
+        one.from = along ? stop.there : (stop.reversed && stop.drags ? stop.there : stop.done) + piece.at / stop.pace;
         if (!piece.play.empty())
             if (const auto made = hanim::Recipe::named(piece.play, piece.amount, hanim::seconds(piece.lasts / stop.pace))) one.recipe = *made;
         const double lasts = piece.lasts > 0 ? piece.lasts / stop.pace : one.recipe.duration().count() / (piece.play.empty() ? 1 : stop.pace);
-        one.until = along ? stop.done_with_hand + 0.08 / stop.pace : one.from + lasts + piece.stays / stop.pace;
+        one.until = along ? stop.done_with_hand + (stop.reversed ? 0 : 0.08 / stop.pace) : one.from + lasts + piece.stays / stop.pace;
         if (one.recipe.loops()) one.until = stop.open ? std::numeric_limits<double>::infinity() : std::max(one.until, stop.leaves);
-        if (piece.draw == "words" && stop.words.empty()) stop.words = filled(piece.text, stop.act, stop.reversed);
-        const bool goes = stop.reversed && piece.draw != "words" ? one.recipe.comes() : one.recipe.goes();
-        stop.over = std::max(stop.over, one.until + (goes ? 0 : fades) + after);
+        if (piece.draw == "words" && stop.words.empty()) {
+            stop.words = filled(piece.text, stop.act, stop.reversed);
+            if (stop.others > 0 && !stop.words.empty()) stop.words += std::format("  +{}", stop.others);
+        }
+        stop.over = std::max(stop.over, one.until + (goes(stop, piece, one) ? 0 : fades) + after);
         stop.pieces.push_back(std::move(one));
     }
 }
 
-void ActsShown::set_out(Stop& stop, double when, double pace, bool more, const Manner& manner) {
-    stop.sets_out = stop.there = stop.done_with_hand = stop.leaves = stop.over = when;
-    stop.pace = pace;
-    if (!stop.follows) {
-        using meng::agent::act_kind_name;
-        const Theme& theme = *manner.theme;
-        if (stop.act.kind == ActKind::undo) {
-            // Backwards, as the act it takes back; a table that says something else of an undo has it so.
-            const ActMotion& own = theme.act("undo", stop.act.operation, manner.participant, manner.role);
-            if (!own.reversed) stop.kind = ActKind::undo, stop.reversed = false;
-            stop.motion = own.reversed && stop.reversed ? theme.act(act_kind_name(stop.kind), {}, manner.participant, manner.role) : own;
-        } else {
-            stop.motion = theme.act(act_kind_name(stop.kind), stop.act.operation, manner.participant, manner.role);
-        }
-    } else {
+// Whether a piece takes itself away at its end, or is let fade. Backwards what comes in goes out, and what was drawn out
+// by the hand is drawn in again.
+bool ActsShown::goes(const Stop& stop, const ActPiece& piece, const Playing& playing) noexcept {
+    if (stop.reversed && piece.draw != "words") return piece.play.empty() || playing.recipe.comes();
+    return playing.recipe.goes();
+}
+
+void ActsShown::placed(Stop& stop, double time, const MarkPlace& place) {
+    const bool ahead = time < stop.due;
+    for (std::size_t each = 0; each < stop.act.targets.size(); ++each) {
+        const std::optional<Rect> now = place(stop.act.targets[each], each == 0 && stop.act.place.count ? &stop.act.place : nullptr);
+        if (ahead && now) stop.before[each] = *now;
+        // Before it is done: what is not there yet, and what is carried, goes to where it will be.
+        const bool will_be = ahead && each < stop.foreseen.size() && !nowhere(stop.foreseen[each]) && (!now || stop.kind == ActKind::move);
+        if (will_be) stop.boxes[each] = stop.foreseen[each];
+        else if (now) stop.boxes[each] = *now;
+    }
+}
+
+void ActsShown::decide(Stop& stop, const Manner& manner) {
+    if (stop.follows) {
         stop.motion.hand.clear();
+    } else if (const Theme& theme = *manner.theme; stop.act.kind == ActKind::undo) {
+        // Backwards, as the act it takes back; a table that says something else of an undo has it so.
+        const ActMotion& own = theme.act("undo", stop.act.operation, manner.participant, manner.role);
+        if (!own.reversed) stop.kind = ActKind::undo, stop.reversed = false;
+        stop.motion = own.reversed && stop.reversed ? theme.act(meng::agent::act_kind_name(stop.kind), {}, manner.participant, manner.role) : own;
+    } else {
+        stop.motion = theme.act(meng::agent::act_kind_name(stop.kind), stop.act.operation, manner.participant, manner.role);
     }
     stop.seen = !stop.boxes.empty() && (!nowhere(stop.boxes.front()) || !nowhere(stop.before.front()));
     if (stop.motion.hidden || !stop.seen) return;
@@ -282,50 +309,113 @@ void ActsShown::set_out(Stop& stop, double when, double pace, bool more, const M
         if (nowhere(stop.boxes[index])) stop.boxes[index] = stop.before[index];
         else if (nowhere(stop.before[index])) stop.before[index] = stop.boxes[index];
     if (manner.level != ActsLevel::full) stop.motion.hand.clear(), stop.motion.pieces.clear();
-
     const Rect &was = stop.before.front(), &is = stop.boxes.front();
-    const bool drags = stop.motion.hand == "drag" && !sizeless(is), carries = stop.motion.hand == "carry" && !sizeless(was) && !(was == is);
-    if (stop.motion.hand == "drag" || stop.motion.hand == "carry")
-        if (!drags && !carries) stop.motion.hand = "press";
-    const Vec2 from = ways_.empty() ? middle(is) : pointer_at(when);
-    const Vec2 first = drags ? (stop.reversed ? Vec2{1, 1} : Vec2{0, 0}) : carries ? Vec2{0.5, 0.5} : grip_in(is, from);
-    go(stop, 0, carries, first, when, manner);
+    stop.drags = stop.motion.hand == "drag" && !sizeless(is);
+    stop.carries = stop.motion.hand == "carry" && !sizeless(was) && !(was == is);
+    if (!stop.drags && !stop.carries && (stop.motion.hand == "drag" || stop.motion.hand == "carry")) stop.motion.hand = "press";
+}
+
+namespace {
+
+// Where in its place a hand takes hold, and where it lets go.
+Vec2 takes_hold(bool drags, bool carries, bool reversed, const Rect& is, Vec2 from) { return drags ? (reversed ? Vec2{1, 1} : Vec2{0, 0}) : carries ? Vec2{0.5, 0.5} : grip_in(is, from); }
+Vec2 lets_go(bool drags, bool reversed) { return drags ? (reversed ? Vec2{0, 0} : Vec2{1, 1}) : Vec2{0.5, 0.5}; }
+double between(Vec2 a, Vec2 b) { return std::hypot(b.x - a.x, b.y - a.y); }
+
+}  // namespace
+
+double ActsShown::takes(const Stop& stop, Vec2 from, const Manner& manner) const {
+    if (ways_.empty() || manner.level == ActsLevel::marks) return 0;
+    const TravelStyle& style = manner.theme->travel;
+    const Rect &held = stop.carries ? stop.before.front() : stop.boxes.front(), &is = stop.boxes.front();
+    const Vec2 first = inside(held, takes_hold(stop.drags, stop.carries, stop.reversed, is, from));
+    const double comes_there = hanim::travel_time(between(from, first), rules_to(held, 1, 0, style)).count();
+    if (stop.drags || stop.carries)
+        return comes_there + hanim::travel_time(between(first, inside(is, lets_go(stop.drags, stop.reversed))), rules_to(is, 1, by_hand_least, style)).count();
+    return comes_there + (stop.motion.hand == "press" ? presses : 0);
+}
+
+void ActsShown::set_out(Stop& stop, double when, double pace, bool more, const Manner& manner) {
+    stop.sets_out = stop.there = stop.done_with_hand = stop.done = stop.leaves = stop.over = when;
+    stop.pace = pace;
+    if (stop.motion.hidden || !stop.seen) return;
+    const Vec2 from = ways_.empty() ? middle(stop.boxes.front()) : pointer_at(when);
+    stop.stands = takes_hold(stop.drags, stop.carries, stop.reversed, stop.boxes.front(), from);
+    go(stop, stop.carries, stop.stands, when, manner);
     stop.there = stop.done_with_hand = std::max(when, ways_.back().travel.arrives().count());
-    if (drags || carries) {
-        go(stop, 0, false, drags ? (stop.reversed ? Vec2{0, 0} : Vec2{1, 1}) : Vec2{0.5, 0.5}, stop.there, manner, 0.2);
+    if (stop.drags || stop.carries) {
+        stop.stands = lets_go(stop.drags, stop.reversed);
+        go(stop, false, stop.stands, stop.there, manner, by_hand_least);
         stop.done_with_hand = ways_.back().travel.arrives().count();
     }
+    // Seen done as its hand is done; not before it is.
+    stop.done = std::max(stop.done_with_hand, stop.due);
+    stop.behind = std::max(stop.behind, stop.done - stop.due);
     stop.hand = hand_of(stop.motion.hand, pace);
     // It stays long enough to be seen there; with nothing else waiting, until what its hand does is done.
-    const double hand_done = stop.hand ? stop.there + hand_lasts(*stop.hand) * (more ? 0.6 : 1) : stop.done_with_hand;
-    stop.leaves = manner.level == ActsLevel::marks ? when : std::max(stop.done_with_hand + (stop.follows ? 0 : stays / pace), hand_done);
+    const double hand_done = stop.hand ? stop.there + hand_lasts(*stop.hand) * (more ? 0.6 : 1) : stop.done;
+    stop.leaves = manner.level == ActsLevel::marks ? when : std::max(stop.done + (stop.follows ? 0 : stays / pace), hand_done);
+    play(stop);
+}
+
+// One seen while the pointer goes to another: at its own place, by its pieces alone.
+void ActsShown::answer(Stop& stop, double when, double pace, const Manner& manner) {
+    stop.sets_out = stop.there = stop.done_with_hand = stop.done = stop.leaves = stop.over = when;
+    stop.pace = pace, stop.aside = true;
+    if (stop.motion.hidden || !stop.seen || manner.level != ActsLevel::full) return;
+    stop.motion.hand.clear(), stop.drags = stop.carries = false;
+    std::erase_if(stop.motion.pieces, [](const ActPiece& piece) { return piece.draw == "words" || piece.draw == "ring"; });
     play(stop);
 }
 
 void ActsShown::plan(double time, const Manner& manner, const MarkPlace& place) {
     while (planned_ < stops_.size()) {
-        Stop& next = stops_[planned_];
         // Its own way does not hold the pointer: it is left for whatever comes.
         const Stop* const last = planned_ > 0 ? &stops_[planned_ - 1] : nullptr;
-        const double free = std::max(!last ? -std::numeric_limits<double>::infinity() : last->follows ? last->sets_out : last->leaves, next.known);
+        const double free = std::max(!last ? -std::numeric_limits<double>::infinity() : last->follows ? last->sets_out : last->leaves, stops_[planned_].known);
         if (free > time) return;
-        std::size_t waiting = 1;
-        while (planned_ + waiting < stops_.size() && stops_[planned_ + waiting].known <= free) ++waiting;
-        const double pace = manner.pace * std::max(1.0, usual * static_cast<double>(waiting) / most_behind);
-        for (std::size_t index = 0; index < next.act.targets.size(); ++index)
-            if (const auto at = place(next.act.targets[index], index == 0 && next.act.place.count ? &next.act.place : nullptr)) next.boxes[index] = *at;
+        // So fast that each that waits is seen within `most_behind` of its being done; what is faster than anyone follows is
+        // made up by seeing several together.
+        double pace = 1;
+        std::size_t waiting = 0;
+        for (; planned_ + waiting < stops_.size() && stops_[planned_ + waiting].known <= free; ++waiting)
+            pace = std::max(pace, usual * static_cast<double>(waiting + 1) / std::max(0.1, stops_[planned_ + waiting].due + most_behind - free));
+        std::size_t together = std::clamp<std::size_t>(static_cast<std::size_t>(pace / fastest), 1, waiting);
+        pace = std::min(pace, fastest);
+        for (std::size_t each = 0; each < together; ++each) placed(stops_[planned_ + each], time, place);
+        // The pointer goes to the last of them that is shown here.
+        std::size_t at = together - 1;
+        while (at > 0 && (stops_[planned_ + at].boxes.empty() || nowhere(stops_[planned_ + at].boxes.front()))) --at;
+        together = at + 1;
+        Stop& next = stops_[planned_ + at];
         // What was just put in is not laid out in the same moment.
-        if (next.kind == ActKind::insert && !next.reversed && !next.boxes.empty() && nowhere(next.boxes.front()) && time - next.known < laid_out) return;
+        if (next.kind == ActKind::insert && !next.reversed && !next.boxes.empty() && nowhere(next.boxes.front()) && time - next.due < laid_out) {
+            next.known = std::max(next.known, time);
+            return;
+        }
+        decide(next, manner);
         double sets_out = free;
-        if (next.due > free && !ways_.empty() && !next.boxes.empty() && !nowhere(next.boxes.front())) {
-            // Known before it is due (a film's): there as it is done.
-            const Vec2 from = pointer_at(free), to = middle(next.boxes.front());
-            const hanim::TravelRules rules{.size = 40, .least = hanim::seconds(manner.theme->travel.least), .most = hanim::seconds(manner.theme->travel.most), .pace = pace};
-            sets_out = std::max(free, next.due - hanim::travel_time(std::hypot(to.x - from.x, to.y - from.y), rules).count());
+        if (next.due > free && next.seen && !next.motion.hidden) {
+            // Known before it is done (a film's): done as its hand is.
+            const double needs = takes(next, ways_.empty() ? Vec2{} : pointer_at(free), manner);
+            pace = std::clamp(needs / ((next.due - free) * manner.pace), pace, fastest);
+            sets_out = std::max(free, next.due - needs / (pace * manner.pace));
             if (sets_out > time) return;
         }
-        set_out(next, sets_out, pace, waiting > 1, manner);
-        ++planned_;
+        pace *= manner.pace;
+        next.others = together - 1;
+        for (std::size_t each = 0; each + 1 < together; ++each) next.behind = std::max(next.behind, free - stops_[planned_ + each].due);
+        set_out(next, sets_out, pace, waiting > together, manner);
+        // The others answer in the order they were done, as the pointer goes by.
+        const std::size_t skipped = together - 1 > most_together ? together - 1 - most_together : 0;
+        for (std::size_t each = 0; each + 1 < together; ++each) {
+            Stop& other = stops_[planned_ + each];
+            decide(other, manner);
+            if (each < skipped) other.motion.hidden = true;
+            const double along = static_cast<double>(each + 1 - std::min(each + 1, skipped)) / static_cast<double>(together - skipped);
+            answer(other, std::max(std::lerp(sets_out, next.there, along), other.due), pace, manner);
+        }
+        planned_ += together;
     }
 }
 
@@ -340,7 +430,11 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
     // What has not been answered for a while runs: shown so until it is.
     if (manner.level == ActsLevel::full)
         for (const Begun& one : begun_) {
-            if (time - one.act.at < unanswered || one.act.targets.empty() || stop_of(one.act.number)) continue;
+            if (one.act.targets.empty() || stop_of(one.act.number)) continue;
+            if (time - one.act.at < unanswered) {
+                seen_.next = std::min(seen_.next, one.act.at + unanswered);
+                continue;
+            }
             Stop stop;
             stop.act = one.act, stop.kind = ActKind::run, stop.open = true, stop.known = stop.due = one.act.at + unanswered;
             stop.before = stop.boxes = one.boxes;
@@ -356,13 +450,9 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
     while (planned_ > 1 && stops_.front().over <= time && !stops_.front().open &&
            std::ranges::none_of(ways_, [&](const Way& way) { return way.stop == stops_.front().act.number; }))
         stops_.pop_front(), --planned_;
-    // Where the places still looked at are now.
-    for (std::size_t index = 0; index < planned_; ++index) {
-        Stop& stop = stops_[index];
-        if (!stop.seen) continue;
-        for (std::size_t each = 0; each < stop.act.targets.size(); ++each)
-            if (const auto at = place(stop.act.targets[each], each == 0 && stop.act.place.count ? &stop.act.place : nullptr)) stop.boxes[each] = *at;
-    }
+    // Where the places still looked at are now (one that answers aside is over too soon to follow).
+    for (std::size_t index = 0; index < planned_; ++index)
+        if (stops_[index].seen && !stops_[index].aside) placed(stops_[index], time, place);
 
     seen_.moving = planned_ < stops_.size();
     if (ways_.empty()) return seen_;
@@ -372,10 +462,19 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
     seen_.since = there;
     seen_.moving = seen_.moving || seen_.under_way;
     double shown = came_ ? std::clamp((time - *came_) / comes, 0.0, 1.0) : 1.0;
-    if (went_) shown = std::min(shown, 1 - std::clamp((time - *went_) / comes, 0.0, 1.0));
+    if (went_) {
+        // Its place is there no more (what stood there is gone, or they are): it goes once what it does is done.
+        double leaves = *went_;
+        for (std::size_t index = 0; index < planned_; ++index)
+            if (const Stop& stop = stops_[index]; stop.seen && !stop.follows && !stop.aside) leaves = std::max(leaves, stop.leaves + lingers);
+        if (planned_ == stops_.size()) shown = std::min(shown, 1 - std::clamp((time - leaves) / comes, 0.0, 1.0));
+        if (shown <= 0) gone_ = true;
+        else if (time < leaves) seen_.next = std::min(seen_.next, leaves);
+        else seen_.moving = true;
+    }
     if (manner.level == ActsLevel::marks) shown = went_ ? 0 : 1;
     seen_.there = static_cast<float>(shown);
-    seen_.moving = seen_.moving || (shown > 0 && shown < 1);
+    seen_.moving = seen_.moving || (!went_ && shown < 1);
     if (shown > 0) seen_.pointer = Point{static_cast<float>(at.x), static_cast<float>(at.y)};
     if (trails && shown > 0) {
         trail_.resize(trail_points);
@@ -387,8 +486,16 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
     for (std::size_t index = 0; index < planned_; ++index) {
         const Stop& stop = stops_[index];
         if (!stop.seen || time < stop.sets_out) continue;
-        if (!stop.follows) seen_.act = &stop.act, seen_.behind = std::max(0.0, stop.there - stop.due);
+        if (!stop.follows && !stop.aside) seen_.act = &stop.act, seen_.behind = stop.behind;
+        if (!stop.aside) seen_.at = nullptr;
         if (time < stop.there) continue;
+        if (!stop.aside) seen_.at = &stop.act.targets.front();
+        // Its words stand where it was done, and go as the pointer sets out for the next.
+        double left = std::numeric_limits<double>::infinity();
+        if (!stop.words.empty())
+            for (std::size_t later = index + 1; later < planned_ && !std::isfinite(left); ++later)
+                if (stops_[later].seen && !stops_[later].aside) left = stops_[later].sets_out;
+        const Vec2 stood = inside(stop.boxes.front(), stop.stands);
         // What the hand does, and what it draws or carries with it, pressed in all the way.
         if (stop.hand && time < stop.there + hand_lasts(*stop.hand)) seen_.hand = stop.hand->at(hanim::seconds(time - stop.there)).pose, seen_.moving = true;
         else if (time < stop.done_with_hand) seen_.hand.scale = {0.88, 0.88};
@@ -396,8 +503,7 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
             const Playing& playing = stop.pieces[each];
             const ActPiece& piece = stop.motion.pieces[each];
             const bool backwards = stop.reversed && piece.draw != "words";
-            const bool goes = backwards ? playing.recipe.comes() : playing.recipe.goes();
-            const double end = playing.until + (goes ? 0 : fades);
+            const double end = std::min(playing.until + (goes(stop, piece, playing) ? 0 : fades), piece.draw == "words" ? left + fades : std::numeric_limits<double>::infinity());
             const std::size_t places = piece.draw == "ring" || piece.draw == "words" ? 1 : std::min(stop.boxes.size(), most_places);
             for (std::size_t box = 0; box < places; ++box) {
                 const double then = time - std::min(most_apart, apart * static_cast<double>(box)) / stop.pace;
@@ -408,15 +514,16 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
                 const double elapsed = then - playing.from;
                 hanim::RecipePose look = playing.recipe.at(hanim::seconds(backwards ? playing.recipe.duration().count() - elapsed : elapsed));
                 if (then > playing.until) look.opacity *= 1 - (then - playing.until) / fades;
+                if (piece.draw == "words" && then > left) look.opacity *= 1 - (then - left) / fades;
                 Rect drawn = stop.boxes[box];
                 if (piece.draw == "ring" || piece.draw == "words") {
-                    drawn = {static_cast<float>(at.x), static_cast<float>(at.y), 0, 0};
+                    drawn = {static_cast<float>(stood.x), static_cast<float>(stood.y), 0, 0};
                 } else if (piece.play.empty() && time < stop.done_with_hand && box == 0) {
                     // Drawn out to where the hand is, or carried by it.
-                    if (stop.motion.hand == "drag") {
+                    if (stop.drags) {
                         const Rect& whole = stop.boxes[box];
                         drawn = {whole.x, whole.y, std::clamp(static_cast<float>(at.x) - whole.x, 0.0f, whole.width), std::clamp(static_cast<float>(at.y) - whole.y, 0.0f, whole.height)};
-                    } else if (stop.motion.hand == "carry") {
+                    } else if (stop.carries) {
                         const double gone = std::clamp((time - stop.there) / std::max(1e-6, stop.done_with_hand - stop.there), 0.0, 1.0);
                         const float width = std::lerp(stop.before[box].width, stop.boxes[box].width, static_cast<float>(gone));
                         const float height = std::lerp(stop.before[box].height, stop.boxes[box].height, static_cast<float>(gone));

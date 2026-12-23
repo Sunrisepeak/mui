@@ -16,8 +16,8 @@ export default defineContract({
     doc: "Who else is at work here — where each points, types, has selected and holds, the steps before, what it waits for the person to answer: shown over the page, answering nothing.",
     props: {
       actors: { type: "string", default: "", doc: "Whom it shows: participants (never this window's own person) whose names begin with this; empty: all." },
-      trail: { type: "i64", default: 3, doc: "The steps before the current one it tells (0: none), and joins by a dotted line where nothing moves (`motion` marks)." },
-      motion: {
+      trail: { type: "i64", default: 3, doc: "The steps before the current one it tells (0: none), and joins by a dotted line where nothing moves (`acts` marks)." },
+      acts: {
         type: "enum",
         values: ["full", "pointer", "marks", "off"],
         default: "full",

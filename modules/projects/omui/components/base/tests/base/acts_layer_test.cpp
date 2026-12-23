@@ -1,8 +1,9 @@
 // The layer participants' acts are drawn on (D-433, D-437): how much of it is shown changes nothing under it. The same
 // work done with every motion and with none, side by side, frame by frame: the same tree, the same answers of where each
-// participant is, and — the layer itself made clear — the same picture at every frame of the way, not only once all is
-// still. What is done is in the picture at the frame it was in without the layer.
+// participant is, and the same drawing under the layer at every frame of the way, not only once all is still; turned off,
+// the picture is the one without the layer. What is done is in the picture at the frame it was in without it.
 import std;
+import mrender.vector;
 import mlibs.text.harfbuzz;
 import omui.ui.base;
 import omui.host.headless;
@@ -41,8 +42,9 @@ struct Page {
     Signal<bool> extra{false};
     std::uint64_t acts = 0, batches = 0;
 
-    explicit Page(std::string motion, bool clear = false) : h(HeadlessOptions{.size = {520, 320}, .fonts = &fonts()}) {
-        h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+    // `acts`: how much is shown; "": no such layer at all.
+    explicit Page(std::string acts_shown) : h(HeadlessOptions{.size = {520, 320}, .fonts = &fonts()}) {
+        if (!acts_shown.empty()) h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
         h.mount("main", column({.id = "page", .padding = 24, .gap = 18, .background = "surface"},
                                {row({.id = "actions", .gap = 12}, {button({.id = "save", .text = "Save"}), button({.id = "share", .text = "Share"})}),
                                 slider({.id = "volume", .label = "Volume", .value = volume, .width = 200}),
@@ -52,11 +54,26 @@ struct Page {
                                     return out;
                                 })}));
         (void)h.settle();
-        Runtime& rt = h.runtime();
-        const NodeId layer = rt.find(agent_presence_slot);
-        rt.set(layer, "motion", Value(motion));
-        if (clear) rt.set(layer, "opacity", Value(0.0));
+        if (!acts_shown.empty()) h.runtime().set(h.runtime().find(agent_presence_slot), "acts", Value(acts_shown));
         (void)h.settle();
+    }
+
+    // The frame's drawing in two: what lies under the layer, and the layer's own. The same list is the same picture.
+    struct Drawn {
+        std::uint64_t under = 0, layer = 0;
+    };
+    [[nodiscard]] Drawn drawn() {
+        Runtime& rt = h.runtime();
+        const NodeId node = rt.find(agent_presence_slot);
+        mrender::DisplayList under, layer;
+        int inside = 0;
+        for (const mrender::Command& command : rt.display_list().commands()) {
+            const auto* begin = std::get_if<mrender::BeginNode>(&command);
+            if (inside > 0 ? begin != nullptr : begin && rt.node_at_index(begin->node) == node) ++inside;
+            (inside > 0 ? layer : under).append_command(command);
+            if (inside > 0 && std::holds_alternative<mrender::EndNode>(command)) --inside;
+        }
+        return {under.hash(), layer.hash()};
     }
 
     void act(std::string actor, ActKind kind, std::string path, const std::function<void()>& does) {
@@ -105,20 +122,25 @@ static UTest cases{"ui.base.acts_layer", [] {
     register_base_components();
 
     "shown in full or not at all, the work is the same: the tree, the answers and every pixel under the layer, at every frame"_test = [] {
-        Page full("full", true), off("off");
-        int moving = 0;
+        Page full("full"), off("off"), without("");
+        int moving = 0, changes = 0;
+        Page::Drawn last;
         for (int frame = 0; frame < 150; ++frame) {
-            full.work(frame), off.work(frame);
+            full.work(frame), off.work(frame), without.work(frame);
             (void)full.h.step();
             (void)off.h.step();
+            (void)without.h.step();
             expect(full.h.now() == off.h.now());
             expect(eq(full.where(), off.where())) << frame;
             expect(full.tree() == off.tree()) << std::format("the tree differs at frame {}", frame);
-            expect(hash_of(full.h.pixels()) == hash_of(off.h.pixels())) << std::format("the picture under the layer differs at frame {}", frame);
-            const auto layer = full.h.tree().node(agent_presence_slot);
-            moving += layer && layer->states.has(spec::State::animating) ? 1 : 0;
+            const Page::Drawn shown = full.drawn(), hidden = off.drawn();
+            expect(shown.under == hidden.under) << std::format("what lies under the layer differs at frame {}", frame);
+            expect(hash_of(off.h.pixels()) == hash_of(without.h.pixels())) << std::format("turned off, it is still seen at frame {}", frame);
+            moving += frame > 0 && shown.layer != last.layer ? 1 : 0, changes += frame > 0 && shown.under != last.under ? 1 : 0;
+            last = shown;
         }
-        expect(moving > 40) << std::format("the layer was moving in {} frames", moving);
+        expect(moving > 90) << std::format("the layer was moving in {} frames", moving);
+        expect(changes >= 3) << std::format("what lies under it changed {} times", changes);
     };
 
     "shown, it is there: the picture differs while an act is shown and is another once it is over"_test = [] {

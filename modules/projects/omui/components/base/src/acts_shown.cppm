@@ -4,9 +4,11 @@
 // presence, a film of the work) asks for the moment it wants.
 //
 //   told      as an act begins, where its places are; as it has ended, what it was (meng.agent:acts)
-//   planned   one after another: the pointer sets out when the act is known, or so that it is there as the act is due;
-//             the more wait, the faster, so that what is seen is never more than a second behind what was done; the same
-//             thing changed again meanwhile is one act, its first value to its last
+//   planned   one after another: the pointer sets out when the act is known, or — of work played again, whose next act is
+//             on record — so that it has come and its hand has done what it does there as the act is done; the more wait,
+//             the faster, so that each is seen within a second of its being done; the same thing changed again meanwhile is
+//             one act, its first value to its last; where even that is too fast to follow, several are seen together, each
+//             answering at its own place while the pointer goes to the last of them
 //   seen      the pointer goes on from where it is with the speed it has; where a place moves (it scrolls), its end moves
 //
 // What was done is done: nothing waits for any of this.
@@ -33,7 +35,7 @@ struct PieceSeen {
     meng::agent::ActKind kind = meng::agent::ActKind::look;
     std::uint64_t        act = 0;   // the act it is of, and which of its motion's pieces: what tells it from the others
     std::size_t          index = 0;
-    Rect                 box;       // where it is drawn (a ring's and the words': the pointer's place, no size)
+    Rect                 box;       // where it is drawn (a ring's and the words': where the pointer stood, no size)
     hanim::RecipePose    look;      // … as its recipe has it, about the box's middle
     std::string_view     words;     // of `words`: filled in
 };
@@ -43,6 +45,7 @@ struct ActsSeen {
     hanim::PresencePose                hand;             // … and how it is held: pressed in, shaking
     float                              there = 1;        // how much it is there: it comes and goes
     bool                               under_way = false;  // it is on its way
+    const meng::agent::Target*         at = nullptr;     // the thing it stands at (none on its way, or nowhere)
     double                             since = 0;        // when it came to where it is (on its way: when it will)
     std::span<const hanim::TrailPoint> trail;            // where it was, now first (none at rest)
     std::span<const PieceSeen>         pieces;
@@ -50,6 +53,7 @@ struct ActsSeen {
     double                             behind = 0;       // seconds between that act and its being seen
     bool                               moving = false;   // something of it goes on after this moment
     bool                               goes_on = false;  // … until something else ends it (an operation running)
+    double                             next = std::numeric_limits<double>::infinity();  // when something of it begins by itself
 };
 
 class ActsShown {
@@ -62,9 +66,10 @@ public:
         double           pace = 1;
     };
 
-    // An act as its book tells it (`undone`: of an `undo`, the act it took back, where that is known). An act told before
-    // it is due — `at` later than `known` — is seen as it is due: a film's, whose next act is on record.
-    void tell(const meng::agent::Act& act, const meng::agent::Act* undone, double known, const MarkPlace& place);
+    // An act as its book tells it (`undone`: of an `undo`, the act it took back, where that is known). One told before it
+    // is done — `at` later than `known`: a film's, whose next act is on record — is seen as it is done; `foreseen`: where
+    // its places will be then, as a first run of the same work saw them (what is not there yet has no place to go to).
+    void tell(const meng::agent::Act& act, const meng::agent::Act* undone, double known, const MarkPlace& place, std::span<const Rect> foreseen = {});
     // Where the presence book has their pointer: what no act led to (their own device moved) it follows as it comes.
     void point(const std::optional<meng::agent::Pointed>& where, double since);
 
@@ -88,11 +93,17 @@ private:
         bool                 reversed = false;
         bool                 follows = false;   // no act's: the pointer's own way
         bool                 open = false;      // not answered yet: until it is
-        std::vector<Rect>    before, boxes;     // where its places were, and are; empty where not shown
+        std::vector<Rect>    before, boxes;     // where its places were, and are; `nowhere` where not shown
+        std::vector<Rect>    foreseen;          // … and will be, of one not done yet
         double               known = 0, due = 0;
         // Planned:
-        double               sets_out = 0, there = 0, done_with_hand = 0, leaves = 0, over = 0;
+        double               sets_out = 0, there = 0, done_with_hand = 0, done = 0, leaves = 0, over = 0;
+        double               behind = 0;        // the most that it, or one seen with it, is seen after it was done
         double               pace = 1;
+        bool                 drags = false, carries = false;  // its hand draws it out, or carries it from where it was
+        hanim::Vec2          stands;            // where in its place the hand is once it is done
+        bool                 aside = false;     // answers at its place while the pointer goes to another
+        std::size_t          others = 0;        // so many are seen with it
         ActMotion            motion;
         std::optional<hanim::Recipe> hand;
         std::vector<Playing> pieces;
@@ -101,16 +112,21 @@ private:
     };
     struct Way {
         hanim::Travel travel;
-        std::uint64_t stop = 0;         // whose
-        std::size_t   box = 0;          // which of its places it ends at …
+        std::uint64_t stop = 0;         // whose: it ends at its first place …
         bool          was = false;      // … as that was before the act
         hanim::Vec2   grip;             // where in it, 0 … 1 of its size
     };
 
     void plan(double time, const Manner& manner, const MarkPlace& place);
+    // Where a stop's places are at `time`; how it is shown; how long, at its own pace, from setting out until it is done.
+    static void placed(Stop& stop, double time, const MarkPlace& place);
+    static void decide(Stop& stop, const Manner& manner);
+    [[nodiscard]] double takes(const Stop& stop, hanim::Vec2 from, const Manner& manner) const;
     void set_out(Stop& stop, double when, double pace, bool more, const Manner& manner);
-    void play(Stop& stop);
-    void go(Stop& stop, std::size_t box, bool was, hanim::Vec2 grip, double when, const Manner& manner, double least = 0);
+    void answer(Stop& stop, double when, double pace, const Manner& manner);
+    static void play(Stop& stop);
+    [[nodiscard]] static bool goes(const Stop& stop, const ActPiece& piece, const Playing& playing) noexcept;
+    void go(Stop& stop, bool was, hanim::Vec2 grip, double when, const Manner& manner, double least = 0);
     [[nodiscard]] const Stop* stop_of(std::uint64_t number) const noexcept;
     [[nodiscard]] hanim::Vec2 end_of(const Way& way) const noexcept;
     [[nodiscard]] hanim::Vec2 pointer_at(double time) const noexcept;
@@ -124,7 +140,8 @@ private:
     std::size_t                     planned_ = 0;
     std::uint64_t                   next_way_ = 0;  // numbers for the pointer's own ways, from the top
     std::vector<Way>                ways_;     // the last few, as far back as the trail
-    std::optional<double>           came_, went_;
+    std::optional<double>           came_, went_;     // it comes to be seen, and is to go once what it does is done
+    bool                            gone_ = false;    // it has gone
     std::optional<meng::agent::Pointed> pointed_;  // as the book had it last
     std::vector<hanim::TrailPoint>  trail_;
     std::vector<PieceSeen>          seen_pieces_;

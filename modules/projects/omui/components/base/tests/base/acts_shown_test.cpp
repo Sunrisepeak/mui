@@ -123,26 +123,37 @@ static UTest cases{"ui.base.acts_shown", [] {
         }
         expect(eq(visited, (std::vector<std::string>{"a", "b", "c", "d"}))) << "each in turn";
         expect(farthest < 190) << std::format("{} px in a frame of 120", farthest);
-        expect(behind < 1.6) << std::format("{:.2f} s behind", behind);
-        expect(desk.shown.idle(5.9));
+        expect(behind < 1.4) << std::format("{:.2f} s behind", behind);
+        expect(desk.shown.idle(5.2)) << "all of it seen two seconds after the last";
     };
 
-    "a hundred acts a second: a second behind at the most, and soon done"_test = [] {
+    "a hundred acts a second: several seen together, each at its own place; little more than a second behind, and soon done"_test = [] {
         Desk desk;
         const std::array<std::string, 5> names{"a", "b", "c", "d", "e"};
         desk.act(0, ActKind::point, "c");
         (void)desk.at(0.5);
         int made = 0;
         double behind = 0, still = 0;
+        std::size_t most = 0;
+        std::set<std::string> answered;
+        std::string said;
         for (int step = 0; step <= 720; ++step) {
             const double time = 1 + step * frame;
             for (; made < 300 && 1 + made * 0.01 <= time; ++made) desk.act(1 + made * 0.01, ActKind::set, names[made % 5], {}, std::format("p{}", made % 3), "1", "2");
             const ActsSeen& seen = desk.at(time);
-            behind = std::max(behind, seen.behind);
+            behind = std::max(behind, seen.behind), most = std::max(most, seen.pieces.size());
             if (seen.moving) still = time;
+            for (const PieceSeen& one : seen.pieces) {
+                if (one.piece->draw == "words" && time > 2.5 && said.empty()) said = std::string(one.words);
+                for (const auto& [name, box] : desk.board.boxes)
+                    if (one.piece->draw == "frame" && one.box == box) answered.insert(name);
+            }
         }
-        expect(behind < 1.3) << std::format("{:.2f} s behind", behind);
-        expect(still < 4 + 2.2) << std::format("the last seen {:.2f} s after it was done", still - 4);
+        expect(behind < 1.4) << std::format("{:.2f} s behind", behind);
+        expect(still < 4 + 1.8) << std::format("the last seen {:.2f} s after it was done", still - 4);
+        expect(eq(answered.size(), std::size_t{5})) << "every place has answered";
+        expect(said.contains("  +")) << "how many more were seen with it: " << said;
+        expect(most < 120) << std::format("{} pieces at once", most);
     };
 
     "put in: drawn out from a corner of it to the other; taken back, the same backwards; taken out: where it was, gone"_test = [] {
@@ -222,10 +233,43 @@ static UTest cases{"ui.base.acts_shown", [] {
                 .intent = {}, .code = {}, .text = {}, .at = 3, .ended = 3};
         desk.shown.tell(due, nullptr, 1.5, desk.board.place());
         expect(within(*desk.at(2).pointer, desk.board.boxes["a"])) << "a second before, it has not set out";
-        expect(desk.at(2.9).under_way);
-        const ActsSeen& now = desk.at(3.001);
+        expect(desk.at(2.8).under_way);
+        expect(piece(desk.at(2.99), "words") == nullptr) << "nothing is said of it before it is done";
+        const ActsSeen& now = desk.at(3.0);
         expect(!now.under_way && within(*now.pointer, desk.board.boxes["e"])) << "there as it is done";
-        expect(std::abs(now.since - 3) < 0.1) << std::format("there at {:.3f}", now.since);
+        expect(now.hand.scale.x < 0.85) << std::format("… pressed in to {:.2f}", now.hand.scale.x);
+        expect(now.behind == 0.0);
+        expect(piece(desk.at(3.1), "words") != nullptr);
+    };
+
+    "put in or moved, known before: drawn out before the thing is there, which then is in its frame; carried, and let go as it is there"_test = [] {
+        Desk desk;
+        desk.act(0, ActKind::point, "a");
+        (void)desk.at(1);
+        const Rect whole{500, 100, 200, 120};
+        Act put{.number = 90, .actor = "agent:ada", .kind = ActKind::insert, .operation = "board.do", .targets = {{"board", "new"}}, .place = {}, .time = {}, .property = {}, .before = {}, .after = {},
+                .intent = {}, .code = {}, .text = {}, .at = 3, .ended = 3};
+        desk.shown.tell(put, nullptr, 1.5, desk.board.place(), std::array{whole});
+        float before = 0, just_before = 0;
+        for (double time = 1.6; time < 3; time += frame)
+            if (const PieceSeen* drawn = piece(desk.at(time), "frame")) before = before == 0 ? drawn->box.width : before, just_before = drawn->box.width;
+        expect(before < 60 && just_before > 180) << std::format("from {} to {} px wide as it is due", before, just_before);
+        desk.board.boxes["new"] = whole;
+        const PieceSeen* framed = piece(desk.at(3.0), "frame");
+        expect(fatal(framed != nullptr));
+        expect(std::abs(framed->box.width - whole.width) < 1) << "as it comes to be there its frame is whole";
+
+        const Rect old_place = desk.board.boxes["a"], new_place{600, 400, 90, 60};
+        Act moved{.number = 91, .actor = "agent:ada", .kind = ActKind::move, .operation = "board.do", .targets = {{"board", "a"}}, .place = {}, .time = {}, .property = {}, .before = {}, .after = {},
+                  .intent = {}, .code = {}, .text = {}, .at = 6, .ended = 6};
+        desk.shown.tell(moved, nullptr, 4.5, desk.board.place(), std::array{new_place});
+        std::optional<Rect> first, last;
+        for (double time = 4.6; time < 6; time += frame)
+            if (const PieceSeen* carried = piece(desk.at(time), "ghost")) first = first ? first : std::optional(carried->box), last = carried->box;
+        expect(fatal(first && last));
+        expect(apart(first->center(), old_place.center()) < 20) << "taken hold of where it is";
+        desk.board.boxes["a"] = new_place;
+        expect(apart(*desk.at(6.0).pointer, new_place.center()) < 1 && apart(last->center(), new_place.center()) < 20) << "let go where it then is";
     };
 
     "less of it: the pointer alone, still marks, nothing; and a kind the theme does not show"_test = [] {

@@ -79,6 +79,7 @@ struct ParticipantMark {
     std::string doing;        // what they are doing there (a claim's intent), as its label says it
     double      rested = 0;   // seconds since it last moved
     bool        named = true;  // its name beside it: a drawer names each participant once
+    bool        framed = false;  // a pointer at a whole thing one of its own frames is round: no corners round it again
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;  // defaulted in actors.cpp: GCC 16.1
 };
 // A mark in words: "ada points here · drag", "helper holds fill · a warmer roof", "ada has this selected".
@@ -154,7 +155,7 @@ public:
     // What it says now: "guide activate …/save", "guide asks you", or nothing.
     [[nodiscard]] std::string said() const;
 
-    // How much of what is done is shown now: as `motion` says, less where the person wants less motion.
+    // How much of what is done is shown now: as `acts` says, less where the person wants less motion.
     [[nodiscard]] ActsLevel level() const;
 
 private:
@@ -162,10 +163,24 @@ private:
     // that have gone since.
     struct Shown {
         ActsShown                    acts;
-        hanim::Travel                name;
+        hanim::Travel                name;       // its name's place, from the pointer
         bool                         named = false;
         std::vector<ParticipantMark> frames, leaving;
         double                       left = 0;
+        // Of an act's words: where they stand, from where the pointer stood, found once; and their text, its colours apart.
+        struct Words {
+            std::uint64_t               act = 0;
+            Point                       stands;
+            std::string                 of;
+            struct Part {
+                std::optional<Color> colour;
+                parts::Label         label;
+                float                width = 0;
+            };
+            std::vector<Part>           parts;
+            Size                        size;
+        };
+        std::vector<Words>           words;
     };
     [[nodiscard]] std::string phrase(std::string_view key) const;
     [[nodiscard]] std::string said_of(const AgentPresenceState& now) const;
@@ -176,12 +191,13 @@ private:
     [[nodiscard]] std::vector<ParticipantMark> uncovered(const AgentPresenceState& now, const Theme& theme) const;
     void paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::span<const Rect> words) const;
     void paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, std::span<const Rect> words) const;
-    void paint_piece(PaintContext& ctx, const AgentPresenceState& now, const PieceSeen& piece, std::vector<Rect>& taken) const;
+    void paint_piece(PaintContext& ctx, const AgentPresenceState& now, const PieceSeen& piece) const;
+    void paint_words(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken, std::span<const Rect> words) const;
     void paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others) const;
     // Drawn again at a time when nothing but time asks for it: a pointer that has rested long enough, an operation running.
     void again_at(double when) const;
 
-    mutable parts::Label                 tag_, card_, says_;
+    mutable parts::Label                 tag_, card_;
     mutable std::uint64_t                again_ = 0;  // the timer
     mutable std::map<std::string, Shown> shown_;      // by participant
     mutable meng::agent::Acts*           book_ = nullptr;

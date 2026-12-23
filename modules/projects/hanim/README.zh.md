@@ -12,7 +12,8 @@
 | **UI、视频、游戏共用一个引擎**：可寻址的程序与可打断的交互通道共用一套仲裁 | 稳定 | [drive_test](tests/engine/drive_test.cpp) |
 | **跨表示形变**：属性、轮廓、显示列表、字形，都是时间的函数；匹配的部件绕两端相似变换的不动点沿弧线转动 | 稳定 | [path_morph_test](modules/visual/tests/path_morph_test.cpp)、[turn_test](modules/visual/tests/visual/turn_test.cpp) |
 | **Agent 原生**：Agent 不开 GUI 就能规划、播放、寻址并审查任意一帧 | 预览 | [stage_test](apps/hanim/tests/stage_test.cpp) |
-| **四十一个配方**，每个都按全程采样验证 | 稳定 | [docs/recipes.md](docs/recipes.md) |
+| **四十一个配方**，每个都按全程采样验证；自己作画的程序也能按名字取用入场、出场与提示（`Recipe::named("write_in")`：某一时刻的姿态） | 稳定 | [docs/recipes.md](docs/recipes.md)、[cue_test](tests/core/cue_test.cpp) |
+| **指针像手一样走**：`Travel` 是加加速度最小的路径，带弧度，时长按 Fitts 定律；中途改去别处时位置与速度都连续，终点可以移动；`trail` 由同一条路径在稍早的时刻求出，不存历史 | 预览 | [travel_test](tests/core/travel_test.cpp) |
 | **状态机是输入时间线的函数**：状态播放 hanim 能播放的东西，以嵌套交叉淡化交接；任意时刻再次寻址到相同的位，打断的淡化在值与变化率上都连续；属性可双向绑定到它的输入 | 预览 | [machine_test](tests/machine/machine_test.cpp)、[docs/machine.md](docs/machine.md) |
 | **页面里的画面与工作室渲染的一致**：一个 npm 包在画布上播放动画文档、Lottie 文件与状态机，每个时刻与原生画面逐像素相同；页面上的 Agent 用同一组操作 | 预览 | [player_test](apps/player/tests/player_test.cpp)、[package_test](apps/player/tests/native/package_test.cpp) |
 | **公式逐项变化**：公式的各部分都是对象；两个公式之间只有不同的项在动，并按结构对齐 | 实验 | [formula_test](modules/math/tests/formula_test.cpp) |

@@ -25,7 +25,7 @@ mrender.vector = { git = "https://github.com/meng-engine/mrender", rev = "…" }
 | 分组 | 包 |
 |---|---|
 | 2D | [display](display)、[raster](raster)、[vector](vector)、[text](text)、[effect](effect) |
-| 帧 | [graph](graph)、[frame](frame) |
+| 帧 | [graph](graph)、[frame](frame)、[film](film)（由光组成的画面：逐个时刻曝光，再显影） |
 | 终端、3D | [cells](cells)；[scene](scene)、[mesh](mesh)、[particle](particle)、[asset](asset)（glTF 2.0） |
 | 设备 | [rhi](rhi)（SDL_GPU、WebGPU、WebGL2）、[cts](cts)（渲染契约的套件） |
 | 程序与工具 | [tool](tool)（命令 `mrender`）、[tools](tools)（`mrender-devtools`） |

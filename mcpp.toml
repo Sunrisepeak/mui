@@ -72,6 +72,7 @@ members = [
     "modules/projects/mrender/cells",
     "modules/projects/mrender/display",
     "modules/projects/mrender/vector",
+    "modules/projects/mrender/film",
     "modules/projects/mrender/frame",
     "modules/projects/mrender/scene",
     "modules/projects/mrender/mesh",

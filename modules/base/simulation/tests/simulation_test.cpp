@@ -113,8 +113,21 @@ UTest cases{"simulation", [] {
             expect(history.world().held == seen[static_cast<std::size_t>(frame)]) << frame;
         }
         expect(eq(history.latest(), std::int64_t{4}) && !history.seek(5)) << "what came after is another branch's";
-        history.queue(-1);
+        // A step that is refused is as if it never was: what it had taken before the refused one is not in the world, and
+        // nothing of it is recorded, so the frames after it are reached again.
+        history.queue(5), history.queue(-1);
         expect(!history.step().has_value());
         expect(eq(history.frame(), std::int64_t{4}) && history.queued().empty());
+        expect(history.world().held == seen[4]) << "the world as it was before the step";
+        std::vector<std::vector<std::int64_t>> after{history.world().held};
+        for (std::int64_t frame = 4; frame < 9; ++frame) {
+            history.queue(300 + frame);
+            expect(history.step().has_value());
+            after.push_back(history.world().held);
+        }
+        for (const std::int64_t frame : {8, 5, 4}) {
+            expect(history.seek(frame)) << frame;
+            expect(history.world().held == after[static_cast<std::size_t>(frame - 4)]) << frame;
+        }
     };
 }};

@@ -62,7 +62,8 @@ using Opens = std::function<Opening(const std::filesystem::path& copy)>;
 struct Done {
     meng::agent::Act        act;        // `at`, `ended`: the work's time
     std::size_t             asked = 0;  // by which request
-    std::vector<omui::Rect> places;     // where each of its places was once it was done, in the window (NaN: not shown)
+    // Where each of its places was, in the window: as it began, and once it was done (NaN: not shown).
+    std::vector<omui::Rect> before, places;
 };
 struct Seen {
     std::vector<Done> acts;

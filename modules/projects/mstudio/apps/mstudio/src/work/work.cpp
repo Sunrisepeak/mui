@@ -208,6 +208,8 @@ private:
               options.size = look.window;
               options.scale = static_cast<float>(look.scale);
               options.app = "dev.meng.studio";
+              static const auto fonts = omui::headless_fonts();  // read once for the runs of one process
+              options.fonts = fonts.get();
               return options;
           }()),
           work_(work) {}
@@ -290,8 +292,23 @@ std::expected<Seen, std::string> seen(const Work& work, const Look& look, const 
     omui::Runtime& runtime = stage.window.runtime();
     const std::vector<agent::Requested>& requests = work.record.requests;
     Seen out{.acts = {}, .length = requests.empty() ? 0 : requests.back().at};
+    const auto places_of = [&](const agent::Act& act) {
+        std::vector<Rect> places;
+        for (std::size_t each = 0; each < act.targets.size(); ++each)
+            places.push_back(omui::place_shown(runtime, act.targets[each], each == 0 && act.place.count ? &act.place : nullptr).value_or(nowhere));
+        return places;
+    };
+    std::map<std::uint64_t, std::vector<Rect>> began_at;  // of those under way
     const auto told = runtime.kernel_books().acts->on_act([&](const agent::Act& act) {
-        if (act.ended >= 0) out.acts.push_back({.act = act, .asked = stage.asking, .places = {}});
+        if (act.ended < 0) {
+            began_at[act.number] = places_of(act);
+            return;
+        }
+        std::vector<Rect> before = began_at[act.number];
+        began_at.erase(act.number);
+        // (One that names its places only once it is done: as they still are in the last frame.)
+        if (before.size() != act.targets.size()) before = places_of(act);
+        out.acts.push_back({.act = act, .asked = stage.asking, .before = std::move(before), .places = {}});
     });
     // The window's clock is the work's: what is due at one moment, then a frame to lay out what came of it: where its
     // places are now.
@@ -307,8 +324,7 @@ std::expected<Seen, std::string> seen(const Work& work, const Look& look, const 
         (void)stage.window.step();
         for (; placed < out.acts.size(); ++placed) {
             Done& done = out.acts[placed];
-            for (std::size_t each = 0; each < done.act.targets.size(); ++each)
-                done.places.push_back(omui::place_shown(runtime, done.act.targets[each], each == 0 && done.act.place.count ? &done.act.place : nullptr).value_or(nowhere));
+            done.places = places_of(done.act);
             const double lasted = std::max(0.0, done.act.ended - done.act.at);
             done.act.at = requests[done.asked].at, done.act.ended = done.act.at + lasted;
         }

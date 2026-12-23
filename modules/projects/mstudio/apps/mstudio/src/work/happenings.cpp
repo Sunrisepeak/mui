@@ -55,9 +55,15 @@ std::vector<Happening> happenings(const Seen& seen, const omui::Theme& theme, co
         const Act& act = done.act;
         const omui::ActMotion& motion = motion_of(act, seen, theme);
         if (motion.hidden || act.at <= 0) continue;  // what set the window up is before the film
+        // Where it was done; and where it was, of what moved or went.
         std::vector<Region> regions;
-        for (const omui::Rect& place : done.places)
+        const auto region = [&](const omui::Rect& place) {
             if (std::isfinite(place.x)) regions.push_back({place.x, place.y, place.width, place.height, std::max(1.0, static_cast<double>(place.width) * place.height)});
+        };
+        for (std::size_t each = 0; each < done.places.size(); ++each) {
+            region(done.places[each]);
+            if (act.kind == ActKind::move || !std::isfinite(done.places[each].x)) region(done.before[each]);
+        }
         const std::string_view subject = act.targets.empty() ? std::string_view() : std::string_view(act.targets.front().subject);
         const auto found = last.find(act.actor);
         bool joins = false;

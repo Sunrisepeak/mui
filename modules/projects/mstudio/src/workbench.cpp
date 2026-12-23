@@ -752,7 +752,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.result();
         impl.changed(operation);
     };
-    // How an area is looked at — its state, the tab in front, one over its window, where the canvas looks — is no change
+    // How an area is looked at — its state, its document, the tab in front, one over its window, where the canvas looks — is no change
     // of the design: in no book of changes and in nobody's undo (the record of work has the request). It is answered
     // with the request that takes it back all the same.
     const auto looked = [&](std::string members, const std::string& undo) {
@@ -945,6 +945,9 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         }
         const std::string editor = request["editor"].text().value_or("");
         if (!known_editor(editor)) return;
+        // The same editor at another document is another look; another editor is another arrangement.
+        const bool same_editor = area->editor == editor;
+        const std::string back = std::format(R"({{"op":"workbench.area.switch","area":{},"editor":{},"of":{},"subject":{}}})", json_text(id), json_text(editor), json_text(area->of), json_text(area->subject));
         area->editor = editor;
         area->state.clear();
         // Another thing shown is in the subject said with it; none said, in the first that has it. An editor that
@@ -952,6 +955,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (const auto of = request["of"].text()) area->of = *of, area->subject.clear();
         else if (std::ranges::any_of(impl.editors(), [&](const EditorType& type) { return type.id == editor && type.follows; })) area->of.clear(), area->subject.clear();
         if (const auto subject = request["subject"].text()) area->subject = *subject;
+        if (same_editor) return looked(std::format("\"area\":{}", json_text(id)), back);
         return laid(std::format("\"area\":{}", json_text(id)), {id}, "set");
     }
     if (operation == "workbench.canvas.place") {

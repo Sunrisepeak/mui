@@ -155,7 +155,8 @@ static UTest cases{"mstudio.workbench", [] {
             return said;
         };
         expect(ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"more"})").contains(R"("exitCode":0)"));
-        const std::array<std::string_view, 5> looks{R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})",
+        const std::array<std::string_view, 6> looks{R"({"op":"workbench.area.switch","area":"preview","editor":"preview","of":"another"})",
+                                                     R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})",
                                                      R"({"op":"workbench.area.state","area":"outline","state":{"expanded":["sky"]}})",
                                                      R"({"op":"workbench.area.show","area":"source"})",
                                                      R"({"op":"workbench.area.maximize","area":"preview"})",
@@ -164,7 +165,7 @@ static UTest cases{"mstudio.workbench", [] {
             const std::string said = ask(look);
             expect(said.contains(R"("exitCode":0)") && said.contains(R"("undo":)")) << look << " → " << said;
         }
-        for (const std::string_view operation : {"workbench.area.state", "workbench.area.show", "workbench.area.maximize", "workbench.canvas.view"})
+        for (const std::string_view operation : {"workbench.area.switch", "workbench.area.state", "workbench.area.show", "workbench.area.maximize", "workbench.canvas.view"})
             expect(std::ranges::contains(recorded, operation)) << operation << ": the record of work has it";
         const std::string changes = ask(R"({"op":"changes","since":0})");
         expect(changes.contains("areas/more") && !changes.contains("areas/outline") && !changes.contains("areas/source") && !changes.contains("canvas")) << changes;
@@ -173,7 +174,7 @@ static UTest cases{"mstudio.workbench", [] {
         expect(undone.contains(R"("exitCode":0)")) << undone;
         mstudio::Layout now = bench.workbench->layout();
         expect(!mstudio::find_area(now, "more")) << bench.layout();
-        expect(mstudio::find_area(now, "preview")->state == R"({"time":0.5})" && now.canvas.zoom == 2) << bench.layout();
+        expect(mstudio::find_area(now, "preview")->state == R"({"time":0.5})" && mstudio::find_area(now, "preview")->of == "another" && now.canvas.zoom == 2) << bench.layout();
     };
 
     "two participants' areas do not block one another: each takes back its own areas, the others left as they are"_test = [] {

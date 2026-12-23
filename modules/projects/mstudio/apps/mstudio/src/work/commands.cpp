@@ -284,6 +284,13 @@ int failed(std::ostream& err, std::string_view command, const Wrong& wrong) {
     return wrong.code;
 }
 
+// The answer's `left_out`: what of the work its runs did not do (none: no member).
+std::string left_out_of(const work::Work& work) {
+    std::string said;
+    for (const std::string& one : *work.left_out) said += std::format("{}{}", said.empty() ? "" : ",", mlibs::quote::json(one));
+    return said.empty() ? said : std::format(R"(,"left_out":[{}])", said);
+}
+
 // What opening the project had to say, once.
 void tell(const Given& of, std::ostream& err, std::string_view command) {
     for (const std::string& what : std::exchange(*of.told, {})) err << std::format("mstudio work {}: {}\n", command, what);
@@ -675,8 +682,8 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto written = os::fs::write_atomic(file, hanim::timeline::write_timeline(of->cut)); !written) return failed(err, "cut", {std::format("`{}` is not written: {}", utf8(file), written.error().message())});
-    out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}}})", mlibs::quote::json(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),
-                       track == of->cut.tracks.end() ? 0 : track->clips.size())
+    out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}{}}})", mlibs::quote::json(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),
+                       track == of->cut.tracks.end() ? 0 : track->clips.size(), left_out_of(of->work))
         << '\n';
     return 0;
 }
@@ -706,8 +713,8 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto saved = mlibs::image::save_png(file, view_of(**picture)); !saved) return failed(err, "still", {saved.error()});
-    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}],"drawn_on":{}}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height(),
-                       mlibs::quote::json(played->of.drawing->on()))
+    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}],"drawn_on":{}{}}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height(),
+                       mlibs::quote::json(played->of.drawing->on()), left_out_of(played->of.work))
         << '\n';
     return 0;
 }
@@ -744,9 +751,9 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
         for (const work::ActSound& one : heard.acts) acts += std::format(R"({}{{"sample":{},"sound":{}}})", acts.empty() ? "" : ",", std::llround(one.at * 48000), mlibs::quote::json(one.sound));
         sounded = std::format(R"({{"lufs":{},"peak":{:.3f},"acts":[{}]}})", std::isfinite(heard.loudness) ? std::format("{:.1f}", heard.loudness) : std::string("null"), heard.peak, acts);
     }
-    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{},"drawn_on":{},"sound":{}}})", said, bytes, (*film)->count(), fps,
+    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{},"drawn_on":{},"sound":{}{}}})", said, bytes, (*film)->count(), fps,
                        mlibs::time::to_seconds(of->cut.duration()), of->look.window.width, of->look.window.height, of->look.scale, of->look.shown, of->seen.acts.size(), of->work.record.requests.size(),
-                       mlibs::quote::json(of->drawing->on()), sounded)
+                       mlibs::quote::json(of->drawing->on()), sounded, left_out_of(of->work))
         << '\n';
     return 0;
 }

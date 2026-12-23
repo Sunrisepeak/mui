@@ -144,7 +144,6 @@ public:
         const auto opened = [&] {
             Opening opening = opens(stage->copy_);
             opening.directory = stage->copy_, opening.record = false, opening.watches = false;
-            stage->say_ = opening.told;
             for (const agent::Requested& one : work.record.requests)
                 if (!one.by_others() && one.by.kind == openas::Kind::person) opening.person = one.by;
             return Project::open(std::move(opening));
@@ -303,11 +302,11 @@ private:
         return {};
     }
 
-    // Left out, and said.
+    // Left out, and said in the answer.
     std::expected<void, std::string> refuse(const agent::Requested& asked_of, std::string_view why) {
         refused_ = true;
-        if (say_) say_(std::format("/requests/{} ({}, {}) is left out of this film, which reads and changes only its own copy of the project: {}", asking,
-                                     openas::format(asked_of.by), asked_of.op, why));
+        work_.left_out->insert(std::format("/requests/{} ({}, {}) is left out of this film, which reads and changes only its own copy of the project: {}", asking,
+                                           openas::format(asked_of.by), asked_of.op, why));
         return {};
     }
 
@@ -347,7 +346,6 @@ private:
     double work_time_ = 0, clock_ = 0;  // the moment of the work it is at, and the window's clock then
     Scratch scratch_;
     fs::path copy_;
-    std::function<void(std::string_view)> say_;  // (what opening it says: the command's)
     bool refused_ = false;
     std::unique_ptr<Project> project_;
     std::map<std::string, std::unique_ptr<agent::SubjectSession>> agents_;

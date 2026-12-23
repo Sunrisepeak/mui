@@ -112,6 +112,9 @@ static UTest cases{"meng.agent.delegated", [] {
         expect(code_of(ana, R"({"op":"cells.set","cell":"a","value":"1"})") == "");
         expect(code_of(ana, R"({"op":"gate.run","send":[{"op":"cells.shred","answer":"yes"},{"op":"undo"},{"op":"approve","approval":1,"answer":"yes"},{"op":"cells.set","cell":"a","value":"2","actor":"person:bob"},{"op":"subjects"}]})") == "");
         expect(place.cells.said == R"(["refused","refused","refused","refused",""])") << place.cells.said;
+        // Showing is theirs to have done for them (what they select, where they point); a transaction is not.
+        expect(code_of(ana, R"({"op":"gate.run","send":[{"op":"select","subject":"cells","at":["a"]},{"op":"begin"}]})") == "");
+        expect(place.cells.said == R"(["","refused"])") << place.cells.said;
         expect(place.cells.cells["a"] == "\"1\"");
     };
 

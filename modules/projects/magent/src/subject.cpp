@@ -506,9 +506,13 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // While a trace is taken, each request a span named by its operation: where a session's time goes.
     const mlibs::trace::Span span(mlibs::trace::enabled() ? mlibs::trace::intern(request.op) : "request", "agent.request");
 
-    // Sent for another: the session's own requests that only tell, and the subjects' operations.
-    constexpr std::array<std::string_view, 12> telling{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "approvals", "annotations", "presence", "acts"};
-    if (!options_.acting.by.empty() && session_request(request.op) && !design_request(request.op) && !std::ranges::contains(telling, request.op))
+    // Sent for another: the session's own requests that only tell or show (where one points, what one selects, a
+    // placement, each of whose writes is decided as its own), a note where the one asking may change something, and the
+    // subjects' operations. Never what decides or takes back for them (`approve`, `begin`, `claim`, `undo`, …).
+    constexpr std::array<std::string_view, 15> asked_for{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "approvals", "annotations", "presence", "acts",
+                                                         "point", "select", "place"};
+    const bool noted = (request.op == "annotate" || request.op == "resolve") && options_.acting.most >= openas::Effect::reversible;
+    if (!options_.acting.by.empty() && session_request(request.op) && !design_request(request.op) && !noted && !std::ranges::contains(asked_for, request.op))
         return answer.fail(openas::error_code::refused,
                            std::format("`{}` is `{}`'s own to ask: `{}` does not ask it for them", request.op, openas::short_form(options_.actor), options_.acting.by),
                            openas::exit_code::failed, ways({way_out("what may be asked: the subjects and their operations", who_is_here)}));

@@ -28,16 +28,18 @@ kind = "bin"
 main = "src/main.cpp"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+# src/design/: the subject `film` (module meng.video.tool.design).
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/design/*.cppm", "src/design/*.cpp"]
 
 [dependencies]
-meng.agent      = { path = "../../../../magent", features = ["host"] }
+meng.agent      = { path = "../../../../magent", features = ["host", "code"] }
 mlibs.image      = { path = "../../../../../base/image" }
 mlibs.xdef.tool  = { path = "../../../../../base/xdef/tool" }
 openlifa.openas  = "0.2.8"
 meng.video    = { path = ".." }
 "meng.video.webm" = { path = "../webm" }
-meng.audio    = { path = "../../audio" }
+meng.audio    = { path = "../../audio", features = ["design"] }  # film.listen: what it and sound.render answer alike
+mlibs.signal  = { path = "../../../../../base/signal" }  # film.listen: loudness and true peak
 mlibs.utils      = { path = "../../../../../base/utils" }  # the nearest name of a kind or a `with` misspelt
 mlibs.json       = { path = "../../../../../base/json" }
 mcpplibs.os      = "0.4.22"
@@ -45,3 +47,5 @@ nlohmann.json    = "3.12.0"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
+# tests/film_design_test.cpp: the subject `film` through the design contract.
+meng.agent.cts = { path = "../../../../magent/modules/cts" }

@@ -66,6 +66,12 @@ export import mstudio.project;
 namespace mstudio {
   [[nodiscard]] Domain behaviors();
 }
+== mstudio.project.content
+export import mstudio.project;
+export import meng.video.tool;
+namespace mstudio {
+  [[nodiscard]] Domain content(meng::video::tool::Sources films = {…}, std::vector<mlibs::ts::NamedModule> modules = {…});
+}
 == mstudio.project.designers
 namespace mstudio {
   [[nodiscard]] std::expected<std::filesystem::path, std::string> designers(const std::filesystem::path& cache);

@@ -25,23 +25,30 @@ constexpr std::array editor_icons = std::to_array<Pair>({
 // Kinds of nodes whose word is not an icon's, by the icon they are drawn with. Any other is drawn with the style's icon
 // of its own word, where it has one.
 constexpr std::array kind_icons = std::to_array<Pair>({
-    {"act", "command"},       {"assets", "folder"},      {"attachment", "picture"}, {"axes", "formula"}, {"binding", "sliders"}, {"bindings", "sliders"}, {"bones", "person"},
-    {"card", "plane"},        {"circle", "sphere"},      {"clip", "animation"}, {"clips", "animation"},   {"directory", "folder"}, {"document", "file"},
-    {"drawing", "shape"},     {"entities", "group"},     {"entity", "shape"},   {"font", "text"},         {"function", "formula"}, {"image", "picture"},
-    {"input", "sliders"},     {"inputs", "sliders"},     {"joint", "person"},   {"joints", "person"},     {"layer", "plane"},      {"look", "material"},
-    {"looks", "material"},    {"machine", "state"},      {"music", "sound"},    {"node", "shape"},        {"object", "shape"},     {"objects", "group"},
-    {"part", "box"},          {"participant", "person"}, {"path", "curve"},     {"paths", "curve"},       {"pattern", "sequence"}, {"play", "animation"},
-    {"plays", "animation"},   {"plugin", "plug"},        {"record", "history"}, {"rect", "plane"},        {"rig", "person"},       {"row", "list"},
-    {"rule", "formula"},      {"scene", "film"},
-    {"set", "group"},         {"shot", "film"},          {"skin", "person"},    {"skins", "person"},      {"states", "state"},     {"steps", "sequence"},
-    {"table", "list"},        {"term", "formula"},       {"tile", "plane"},     {"track", "timeline"},    {"transforms", "sliders"}, {"transition", "curve"},
-    {"transitions", "curve"}, {"video", "film"},         {"world", "box"},
+    {"act", "command"}, {"assets", "folder"}, {"attachment", "picture"}, {"axes", "formula"},
+    {"bank", "folder"}, {"binding", "sliders"}, {"bindings", "sliders"}, {"bones", "person"},
+    {"card", "plane"}, {"circle", "sphere"}, {"clip", "animation"}, {"clips", "animation"},
+    {"cue", "sound"}, {"cues", "sound"}, {"cut", "film"}, {"directory", "folder"},
+    {"document", "file"}, {"drawing", "shape"}, {"effect", "sliders"}, {"effects", "sliders"},
+    {"entities", "group"}, {"entity", "shape"}, {"envelope", "curve"}, {"export", "box"},
+    {"filter", "curve"}, {"font", "text"}, {"function", "formula"}, {"image", "picture"},
+    {"input", "sliders"}, {"inputs", "sliders"}, {"joint", "person"}, {"joints", "person"},
+    {"layer", "plane"}, {"look", "material"}, {"looks", "material"}, {"machine", "state"},
+    {"module", "code"}, {"music", "sound"}, {"node", "shape"}, {"object", "shape"},
+    {"objects", "group"}, {"part", "box"}, {"participant", "person"}, {"path", "curve"},
+    {"paths", "curve"}, {"pattern", "sequence"}, {"piece", "sound"}, {"pieces", "sound"},
+    {"play", "animation"}, {"plays", "animation"}, {"plugin", "plug"}, {"record", "history"},
+    {"rect", "plane"}, {"rig", "person"}, {"row", "list"}, {"rule", "formula"}, {"scene", "film"},
+    {"set", "group"}, {"shot", "film"}, {"skin", "person"}, {"skins", "person"},
+    {"states", "state"}, {"steps", "sequence"}, {"table", "list"}, {"term", "formula"},
+    {"tile", "plane"}, {"track", "timeline"}, {"transforms", "sliders"}, {"transition", "curve"},
+    {"transitions", "curve"}, {"video", "film"}, {"world", "box"},
 });
 
 // What the designed subjects built in hold: the icon each is known by.
 constexpr std::array subject_icons = std::to_array<Pair>({
-    {"asset", "folder"}, {"behavior", "state"}, {"document", "animation"}, {"machine", "state"}, {"part", "box"}, {"replay", "history"},
-    {"rig", "person"},   {"timeline", "film"},  {"work", "history"},       {"world", "group"},
+    {"asset", "folder"}, {"behavior", "state"}, {"code", "code"}, {"document", "animation"}, {"film", "film"}, {"machine", "state"}, {"part", "box"}, {"replay", "history"},
+    {"rig", "person"},   {"sound", "sound"}, {"timeline", "film"},  {"work", "history"},       {"world", "group"},
 });
 
 std::string_view found_in(std::span<const Pair> table, std::string_view word) {

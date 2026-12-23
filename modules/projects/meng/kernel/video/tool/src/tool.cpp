@@ -295,6 +295,84 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
     return std::move(*f);
 }
 
+// A film's frames for one who asks any moment, as a hand on a timeline does. What draws them draws in order, so the same
+// frame asked again is the picture it gave, and one that is not the next is drawn by the film opened anew at it.
+class AnyFrame final : public vid::FrameSource {
+public:
+    using Open = std::function<std::expected<std::unique_ptr<vid::FrameSource>, std::string>(std::int64_t first)>;
+    AnyFrame(Open open, std::unique_ptr<vid::FrameSource> frames, std::int64_t first) : open_(std::move(open)), frames_(std::move(frames)), next_(first) {}
+    std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
+        if (index == given_at_) return given_;  // (its pixels are borrowed until another frame is drawn)
+        given_at_ = -1;
+        if (!frames_ || index != next_) {
+            frames_.reset();
+            auto opened = open_(index);
+            if (!opened) return std::unexpected(opened.error());
+            frames_ = std::move(*opened);
+        }
+        auto view = frames_->frame(index);
+        if (!view) {
+            frames_.reset();
+            return view;
+        }
+        given_ = *view;
+        given_at_ = index;
+        next_ = index + 1;
+        return view;
+    }
+
+private:
+    Open open_;
+    std::unique_ptr<vid::FrameSource> frames_;
+    std::int64_t next_, given_at_ = -1;
+    mlibs::image::View given_{};
+};
+
+}  // namespace
+
+std::expected<vid::Description, std::string> film_description(std::string_view text, std::string_view name, const std::filesystem::path& base, const Sources& sources) {
+    Loaded l;
+    l.file = base / mcpplibs::os::fs::from_utf8(name);
+    l.base = base;
+    l.name = std::string(name);
+    l.text = std::string(text);
+    auto d = vid::read_description(l.text, l.name);
+    if (!d) return std::unexpected(d.error().front().text());
+    auto written = vid::with_timeline(std::move(*d), l.base, reader(sources));
+    if (!written) return std::unexpected(written.error().front().text());
+    l.d = std::move(*written);
+    Record report;
+    std::ostringstream out;
+    if (const auto read = read_sources(l, report, out, sources); !read) {
+        const Json said = Json::parse(out.str(), nullptr, false);
+        return std::unexpected(said.is_object() && said.contains("error") ? said["error"].get<std::string>() : out.str());
+    }
+    if (l.d.seconds > 0) l.d.frames = vid::Timing{l.d.fps, l.d.rate}.frames_in(l.d.seconds);
+    else if (l.d.frames <= 0 && l.d.from == vid::FramesFrom::cut) l.d.frames = vid::cut_frames(l.d);
+    return std::move(l.d);
+}
+
+std::expected<std::vector<float>, std::string> film_sound(const vid::Description& film, const std::filesystem::path& base, const Sources& sources) {
+    auto track = vid::soundtrack(film, base, reader(sources), vid::read_sound);
+    if (!track) return std::unexpected(track.error().front().text());
+    return std::move(*track);
+}
+
+std::expected<std::unique_ptr<vid::FrameSource>, std::string> film_frames(const vid::Description& film, const std::filesystem::path& base, const Sources& sources, std::string_view device,
+                                                                          std::int64_t first) {
+    AnyFrame::Open open = [film, base, &sources, device = std::string(device)](std::int64_t from) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
+        Loaded l;
+        l.d = film;
+        l.base = base;
+        return frames_of(l, sources, device, from);
+    };
+    auto opened = open(first);
+    if (!opened) return std::unexpected(opened.error());
+    return std::make_unique<AnyFrame>(std::move(open), std::move(*opened), first);
+}
+
+namespace {
+
 Record describe(const vid::Description& d) {
     const vid::Format f = d.format();
     Record v;

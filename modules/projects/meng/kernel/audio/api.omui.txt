@@ -5,6 +5,60 @@ namespace meng::audio {
   [[nodiscard]] std::string_view typescript() noexcept;
   [[nodiscard]] std::string_view typescript_types() noexcept;
 }
+== meng.audio.design
+export import :catalog;
+export import meng.agent;
+export import meng.agent.documents.code;
+namespace meng::audio::design {
+  void reads(meng::agent::documents::code::Project& project);
+  [[nodiscard]] std::string measured(std::span<const float> samples, std::int32_t rate);
+  [[nodiscard]] std::string level_json(double level);
+  struct Unwritten {
+    std::string_view code;
+    std::string why;
+  };
+  [[nodiscard]] std::expected<std::string, Unwritten> wav_below(const std::filesystem::path& directory, std::string_view out, std::span<const float> samples, std::int32_t rate);
+  class Sounds final : public meng::agent::Carded<meng::agent::DesignSubject>, public meng::agent::Sources {
+    explicit Sounds(std::shared_ptr<meng::agent::documents::code::Project> project, bool keeps = true);
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    [[nodiscard]] Design* design() noexcept override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Design::Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::optional<std::vector<Reached>> places_of(const meng::agent::Request& request) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}
+== meng.audio.design:catalog
+namespace meng::audio::design::catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_sound_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_sound_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_sound_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_sound_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_sound_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_sound_render{…};
+  inline constexpr std::array<std::string_view, 1> examples_sound_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_sound_insert{…};
+  inline constexpr std::array<std::string_view, 1> examples_sound_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_sound_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_sound_edit{…};
+  inline constexpr std::array<std::string_view, 2> examples_sound_render{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_sound_set{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{…};
+  inline constexpr std::array<std::string_view, 1> steps_shape_a_sound{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::audio::design::catalog {
+  inline constexpr std::string_view listing{…};
+}
 == meng.audio.matter
 export import meng.audio;
 export import meng.matter;

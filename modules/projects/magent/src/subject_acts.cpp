@@ -79,7 +79,7 @@ void SubjectSession::Doing::took(Subject& subject, const Answer::Noted& noted, s
     // (An undo's places are those of the batch it takes back, a redo's those of what it does again, told as it begins: its
     // way back may name whole files.)
     if (act.kind != ActKind::undo && !placed)
-        for (const Answer::Noted::Change& change : noted.changes) aim(subject.name(), change.address);
+        for (const Answer::Noted::Change& change : noted.changes) aim(change.subject.empty() ? subject.name() : std::string_view(change.subject), change.address);
     if (!noted.changes.empty()) changed(&subject, noted.changes.front().address, noted.changes.front().property, noted.changes.front().kind);
     // One value set: from what to what, the way back saying what it was.
     if (act.targets.size() <= 1 && noted.changes.size() == 1 && noted.changes.front().kind == "set") {

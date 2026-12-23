@@ -57,6 +57,17 @@ struct Sources {
 int run(std::string_view operation, const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err,
         const Sources& sources = {});
 
+// A film's description as it is drawn: `text` read (a problem at its place), its timeline's sound written out, each
+// source asked its length, the frames counted; the files it names are found from `base`.
+[[nodiscard]] std::expected<Description, std::string> film_description(std::string_view text, std::string_view name, const std::filesystem::path& base, const Sources& sources);
+// Its sound as `render` takes it (what it names read by those sources): stereo, interleaved, at the film's rate; empty
+// where it states none.
+[[nodiscard]] std::expected<std::vector<float>, std::string> film_sound(const Description& film, const std::filesystem::path& base, const Sources& sources);
+// Its frames by those sources, from `first`, in any order (the same frame again is the picture it gave; one that is not
+// the next is drawn by the film opened anew at it), drawn on `device` ("auto", "gpu", "cpu"). `sources` outlive them.
+[[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::string> film_frames(const Description& film, const std::filesystem::path& base, const Sources& sources, std::string_view device,
+                                                                                 std::int64_t first = 0);
+
 class Video final : public meng::agent::Subject {
 public:
     explicit Video(Sources sources = {}) : sources_(std::move(sources)) {}

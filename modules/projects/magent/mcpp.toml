@@ -41,6 +41,9 @@ remote = { sources = ["src/remote/*.cppm", "src/remote/*.cpp"] }
 # texts, and set, insert, remove and move spliced into them (JSON, or a data module's TypeScript). A feature: it takes
 # the TypeScript reader.
 documents = { sources = ["src/documents/*.cppm", "src/documents/*.cpp"] }
+# A project's content made in code, with one owner for the subjects on it, and the subject `code` (src/code/, module
+# meng.agent.documents.code): it takes the data tool.
+code = { sources = ["src/code/*.cppm", "src/code/*.cpp"], implies = ["documents"] }
 
 # The command tree, its help and an agent's sheets (D-324): one command-line implementation.
 [feature-deps.host]
@@ -51,6 +54,9 @@ nlohmann.json = "3.12.0"
 
 [feature-deps.documents]
 mlibs.ts = { path = "../../base/ts" }
+
+[feature-deps.code]
+mlibs.xdef.tool = { path = "../../base/xdef/tool" }
 
 # A session with a workspace's authority over the network (meng.agent.remote): a WebSocket whose
 # messages are a Noise XX channel keyed by Ed25519 identities; invitations, signed requests, revocation
@@ -69,7 +75,7 @@ openlifa.openas = "0.2.8"
 mcpplibs.os   = "0.4.22"
 
 [test]
-features = ["host", "session", "remote", "documents"]  # tests/host_test.cpp, session_test.cpp, remote_test.cpp, documents_test.cpp
+features = ["host", "session", "remote", "documents", "code"]  # tests/host_test.cpp, session_test.cpp, remote_test.cpp, documents_test.cpp, code_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

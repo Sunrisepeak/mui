@@ -26,6 +26,7 @@ operations and defines the project's roles. While a window is attached, a declar
 | `mstudio.project.assets` (`assets`) | `project_assets()` | `asset` |
 | `mstudio.project.vector` (`vector`) | `vector_operations()` | `vector` |
 | `mstudio.project.works` (`works`) | `works(processes)` | `work` |
+| `mstudio.project.content` (`content`) | `content(film_sources)` | `code`, `film`, `sound` |
 
 **The work on record** ([operations](work.ops.xdef.ts)). The subject `work` reads the project's records
 (`.mstudio/work/*.requests.jsonl`) and lists (`*.requests.xdef.ts`): the record, its participants, their acts in order,

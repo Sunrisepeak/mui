@@ -258,6 +258,18 @@ public:
         (void)request;
         return std::nullopt;
     }
+    // A place in a subject's design: "" the one asked.
+    struct Reached {
+        std::string subject;
+        Place place;
+    };
+    // Every place an operation writes, for one its catalog says tells them (`places`): a request whose places only the
+    // subject knows — a passage of code, whatever it changes. None: it cannot tell (it refuses the request itself).
+    // Asked in place of `place_of`, never beside it.
+    [[nodiscard]] virtual std::optional<std::vector<Reached>> places_of(const Request& request) {
+        (void)request;
+        return std::nullopt;
+    }
     // The nodes directly inside `address` ("": those at the top), in order. Error: no node is there.
     [[nodiscard]] virtual std::expected<std::vector<DesignNode>, std::string> children(std::string_view address);
     // Its kinds of node and the requests that change the structure with them.

@@ -16,6 +16,8 @@ import mstudio.project.films;
 import mstudio.project.parts;
 import mstudio.project.vector;
 import mstudio.project.designers;
+import mstudio.project.content;
+import meng.cli;
 import omui;
 import mstudio.plugin.cts;
 import mlibs.quote;
@@ -79,7 +81,7 @@ std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on, work:
     // A cut of recorded work is drawn by who plays the work.
     std::function<TimelinePictures(const std::filesystem::path&)> cuts;
     if (played) cuts = [played](const std::filesystem::path& project) -> TimelinePictures { return work::pictures(project, played); };
-    return {animation(std::move(draws_on), std::move(cuts)), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played))};
+    return {animation(std::move(draws_on), std::move(cuts)), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played)), content(meng::cli::video_sources())};
 }
 
 std::vector<plugin::cts::Provided> project_plugins() {

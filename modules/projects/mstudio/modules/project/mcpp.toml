@@ -32,6 +32,7 @@ designers = { sources = ["src/designers/*.cppm", "src/designers/*.cpp"], descrip
 vector    = { sources = ["src/vector/*.cppm", "src/vector/*.cpp"], description = "the vector operations the vector tools compute with" }
 parts     = { sources = ["src/parts/*.cppm", "src/parts/*.cpp"], description = "a project's parts (part@1), the subject `part`" }
 works     = { sources = ["src/works/*.cppm", "src/works/*.cpp"], description = "the work done in a project, on record: read, cut and filmed, the subject `work`" }
+content   = { sources = ["src/content/*.cppm", "src/content/*.cpp"], description = "a project's code, films, banks and music: the subjects `code`, `film` and `sound`" }
 
 [feature-deps.worlds]
 meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
@@ -61,6 +62,13 @@ mlibs.image = { path = "../../../../base/image" }  # the picture a process drew,
 sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
 omui.ui.base = { path = "../../../omui/components/base" }  # how long an act takes to be seen
 
+[feature-deps.content]
+meng.agent      = { path = "../../../magent", features = ["code"] }
+meng.audio      = { path = "../../../meng/kernel/audio", features = ["design"] }
+"meng.video.tool" = { path = "../../../meng/kernel/video/tool" }
+sunrisepeak.hanim.document = { path = "../../../hanim/modules/document" }
+mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }
+
 [feature-deps.designers]
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's directory named by its files
 
@@ -68,7 +76,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's dir
 mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
 
 [test]
-features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works"]
+features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works", "content"]
 
 [dependencies]
 mstudio         = { path = "../.." }
@@ -87,6 +95,8 @@ mcpplibs.os     = "0.4.22"
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 omui.host.headless = { path = "../../../omui/host/headless" }
+# tests/content_test.cpp: One Dot's film drawn by the films' own sources, its cues mixed.
+meng.cli       = { path = "../../../meng/tools/cli" }
 mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a window's pixels hashed
 mlibs.i18n     = { path = "../../../../content/i18n" }  # the person's language set
 "mlibs.i18n.cldr" = { path = "../../../../content/i18n/cldr" }  # each language's counts, as an application carries them

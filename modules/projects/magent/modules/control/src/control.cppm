@@ -356,6 +356,8 @@ struct CatalogEntry {
     // It holds a terminal or a window while it runs (a development session, a server): a person's command line runs
     // it; an agent's entries list it not, and a session that is not a command line refuses it, with the command to type.
     bool terminal = false;
+    // Where it writes is not in its parameters: its subject tells every place (`Design::places_of`), for claims.
+    bool places = false;
 };
 // A task to begin with: what it gets done, and the requests that do it, in order, each as it is sent; `doc`, when
 // to do it and how to tell it worked — the practice a skill states, attached to the steps that carry it out.

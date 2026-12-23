@@ -37,11 +37,26 @@ struct DrawnPicture {
 // A picture as a surface. Error: why there is none.
 [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> surface_of(const meng::agent::Picture& picture, std::string_view subject, std::string_view of);
 
+// Pictures kept between two openings, one a view, in a directory: a window opened again shows what it showed, at once, while
+// the picture is drawn anew. Only one of the same subject, document, moment and state is given.
+class KeptPictures {
+public:
+    explicit KeptPictures(std::filesystem::path directory) : directory_(std::move(directory)) {}
+    [[nodiscard]] std::optional<DrawnPicture> find(const PictureAsk& ask) const;
+    void keep(const DrawnPicture& picture) const;
+
+private:
+    [[nodiscard]] std::filesystem::path file_of(std::string_view view) const;
+    std::filesystem::path directory_;
+};
+
 // The thread, started by the first picture asked. Of the views that wait, the one drawn for the longest ago is next. Going, it
 // lets go of the picture under way.
 class PictureThread {
 public:
-    explicit PictureThread(std::function<std::unique_ptr<PictureSource>()> make);
+    // `kept`: where the whole pictures that take long are kept, the last of each view, once none is asked for a moment and as
+    // it ends (none: nowhere).
+    explicit PictureThread(std::function<std::unique_ptr<PictureSource>()> make, std::optional<KeptPictures> kept = std::nullopt);
     ~PictureThread();
     PictureThread(const PictureThread&) = delete;
     PictureThread& operator=(const PictureThread&) = delete;
@@ -58,6 +73,7 @@ private:
     void run(std::stop_token stop);
 
     std::function<std::unique_ptr<PictureSource>()> make_;
+    std::optional<KeptPictures> kept_;
     std::mutex mutex_;
     std::condition_variable_any wake_;
     std::map<std::string, PictureAsk, std::less<>> waiting_;

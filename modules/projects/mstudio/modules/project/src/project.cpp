@@ -534,7 +534,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     if (opening.pictures) {
         std::vector<std::string> pictured;
         for (const Domain& domain : opening.domains) std::ranges::copy(domain.pictured, std::back_inserter(pictured));
-        impl.studio->draws_apart(std::move(pictured), [dir, make = std::move(opening.pictures)] { return std::make_unique<Pictured>(dir, make()); });
+        impl.studio->draws_apart(std::move(pictured), [dir, make = std::move(opening.pictures)] { return std::make_unique<Pictured>(dir, make()); }, dir / ".mstudio" / "pictures");
     }
     impl.domains = std::move(opening.domains);
     return out;

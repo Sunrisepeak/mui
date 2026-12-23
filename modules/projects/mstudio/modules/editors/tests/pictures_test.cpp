@@ -8,6 +8,7 @@ import omui.core;
 import omui.host.headless;
 import hanim;
 import meng.agent;
+import mlibs.testing;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -87,7 +88,7 @@ struct Desk {
     }()};
     double longest = 0;  // the longest frame, in seconds
 
-    explicit Desk(int parts, int shutter = 1, bool live = true) {
+    explicit Desk(int parts, int shutter = 1, bool live = true, const std::filesystem::path& kept = {}) {
         sheet.parts = parts, sheet.shutter = shutter;
         editors::add_editors(workbench);
         studio = std::make_unique<editors::Studio>(workbench, std::vector<agent::Subject*>{&sheet});
@@ -96,7 +97,7 @@ struct Desk {
             auto source = std::make_unique<Source>();
             source->sheet.log = log, source->sheet.version = version, source->sheet.parts = parts, source->sheet.shutter = shutter;
             return source;
-        });
+        }, kept);
         if (live) headless.runtime().clock() = hanim::Clock::interactive();
         editors::attach(*studio, headless.runtime());
     }
@@ -216,6 +217,35 @@ static UTest cases{"mstudio.editors", [] {
             return Clock::now();
         }();
         expect(since(began) < 1) << std::format("{:.2f} s", since(began));
+    };
+
+    test("opened again, a window shows at once what it showed, and draws it anew; of another moment or another state it shows nothing") = [] {
+        const auto kept = mlibs::testing::scratch_dir("mstudio-pictures");
+        {
+            Desk desk(5);
+            desk.studio->draws_apart({}, {});  // (nothing is kept where no directory is given)
+        }
+        expect(std::filesystem::is_empty(kept));
+        {
+            Desk desk(5, 1, true, kept);
+            expect(desk.until([&] { return desk.studio->shown("a", "page", 2, 1, "sheet")->whole; }));
+        }
+        expect(!std::filesystem::is_empty(kept)) << "kept as the window closed";
+        Desk again(5, 1, true, kept);
+        const auto at_once = again.studio->shown("a", "page", 2, 1, "sheet");
+        expect(at_once->surface && !at_once->whole && again.blue(*at_once) == 20) << "there with the first frame";
+        expect(again.sheet.log->all().empty());
+        expect(again.until([&] { return again.studio->shown("a", "page", 2, 1, "sheet")->whole; })) << "and drawn anew";
+        expect(!again.studio->shown("b", "page", 2, 1, "sheet")->surface) << "another view's";
+        for (const bool changed : {false, true}) {
+            Desk other(5, 1, true, kept);
+            if (changed) ++*other.sheet.version;
+            expect(!other.studio->shown("a", "page", changed ? 2 : 3, 1, "sheet")->surface) << (changed ? "changed since" : "another moment");
+        }
+        // A file that is not what was kept is no picture.
+        for (const auto& file : std::filesystem::directory_iterator(kept)) std::filesystem::resize_file(file.path(), std::filesystem::file_size(file.path()) - 4);
+        Desk torn(5, 1, true, kept);
+        expect(!torn.studio->shown("a", "page", 2, 1, "sheet")->surface);
     };
 
     test("where every frame is a function of what is asked, a picture is drawn there and is whole") = [] {

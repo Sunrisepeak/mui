@@ -204,8 +204,9 @@ public:
     [[nodiscard]] std::vector<meng::agent::DesignBox> boxes(std::string_view view, std::string_view of, double time, std::string_view subject = {});
     // The subjects whose pictures a live window has drawn on a thread of their own, by what `make` gives, called there once.
     // Where every frame is a function of what is asked — a film, a picture of the window, a test — they are drawn where
-    // they are asked.
-    void draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make);
+    // they are asked. `kept`: a directory the last picture of each view is kept in, shown at once when the window is opened
+    // again on the same thing (empty: none is).
+    void draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make, std::filesystem::path kept = {});
     // Whether a subject's are, here and now.
     [[nodiscard]] bool apart(std::string_view subject = {}) const;
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture

@@ -1076,4 +1076,47 @@ UTest cases{"hanim.studio", [] {
                         [&](std::string_view record) { answer += record; });
         expect(answer.contains(R"("ok":true)") && answer.contains("written as its first colour")) << answer;
     };
+
+    "a sharp picture is the shutter's one look at its middle: a still scene's but for edges, a moving disc where its blur's middle is"_test = [] {
+        const auto opened = [](std::string_view program) {
+            auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [200, 80], "background": "#ffffff", "look": {{"shutter": {{"angle": 180}}, "rate": 30}},
+                "objects": [{{"id": "disc", "shape": {{"circle": 16}}, "fill": "#000000", "at": [40, 40]}}], "program": {}}})json", program), studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            auto studio = studio::Studio::open(*document);
+            expect(fatal(studio.has_value())) << (studio ? "" : hanim::document::to_text(studio.error()));
+            return std::move(*studio);
+        };
+        const auto drawn = [](studio::Studio& studio, double time, bool sharp) {
+            mrender::raster::Surface surface(200, 80);
+            expect(studio.render(hanim::seconds(time), surface, {.sharp = sharp}).has_value());
+            return surface;
+        };
+        auto still = opened(R"({"do": "wait", "duration": 1})");
+        const auto whole = drawn(still, 0.5, false), quick = drawn(still, 0.5, true);
+        double worst_inside = 0, worst_edge = 0;
+        for (int y = 0; y < 80; ++y)
+            for (int x = 0; x < 200; ++x) {
+                const double edge = std::abs(std::hypot(x + 0.5 - 40, y + 0.5 - 40) - 16), apart = std::abs(int(whole.at(x, y).r) - int(quick.at(x, y).r));
+                (edge > 1.5 ? worst_inside : worst_edge) = std::max(edge > 1.5 ? worst_inside : worst_edge, apart);
+            }
+        std::println("    a still disc, sharp against whole: {} levels away from its edge, {} on it", worst_inside, worst_edge);
+        expect(worst_inside <= 1) << "colour and light are the whole picture's";
+        // 1200 units a second: a shutter of half a frame at 30 a second sees 20 of them go by.
+        auto moving = opened(R"({"do": "move_by", "object": "disc", "by": [120, 0], "duration": 0.1, "ease": "linear"})");
+        const auto blurred = drawn(moving, 0.04, false), sharp = drawn(moving, 0.04, true);
+        const auto measured = [](const mrender::raster::Surface& picture) {
+            double mass = 0, weighted = 0;
+            int partial = 0;
+            for (int x = 0; x < 200; ++x) {
+                const int dark = 255 - picture.at(x, 40).r;
+                mass += dark, weighted += dark * (x + 0.5), partial += dark > 8 && dark < 247;
+            }
+            return std::pair{weighted / mass, partial};
+        };
+        const auto [blur_middle, smeared] = measured(blurred);
+        const auto [sharp_middle, edges] = measured(sharp);
+        std::println("    a moving disc: its middle at {:.2f} blurred ({} columns between), {:.2f} sharp ({})", blur_middle, smeared, sharp_middle, edges);
+        expect(std::abs(blur_middle - sharp_middle) < 1) << "the same place";
+        expect(edges <= 4 && smeared > 2 * edges) << "one is blurred, the other not";
+    };
 }};

@@ -1,5 +1,5 @@
 // The video toolkit's operations (convergence plan RC3.3, D-204): what an Agent does with films without a GUI,
-// through the `video` command — the subject `video` behind the tool kernel's entries (`video render card.video.xdef.ts
+// through the `video` command — the subject `video` behind the tool kernel's entries (`video render src/film.ts
 // --out card.webm`, `video mcp`; records out, exit 0 done, 1 failed with why, 2 a request that is not one). Frames
 // come from the built-in sync card or PNG files; a view's frames are omui's, given by a composition (meng) that
 // adds omui's view source — the same operations there take a view document. ops-gen makes the catalog
@@ -18,7 +18,7 @@ export default defineOps({
       effect: "reversible",
       summary: "A video rendered to files on exact frame and sample counts: WebM (VP9 and Opus), its sound alone (WebM with Opus: .weba), Y4M (and a WAV beside it), a PNG sequence, or a WAV",
       params: [
-        { name: "file", type: "path", doc: "a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itself" },
+        { name: "file", type: "path", doc: "a film: a module (src/film.ts, src/film.ts#teaser) or its JSON (*.video.xdef.json); through meng, a view document (*.view.xdef.json) or an animation (a module's, or *.animation.xdef.json) itself" },
         { name: "out", type: "path", doc: "x.webm, x.weba (the sound alone), x.y4m, x.wav, shots/{:05}.png or shots/" },
         { name: "size", type: "string", doc: "WxH (a view's default: 1280x720)", optional: true },
         { name: "fps", type: "string", doc: "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", optional: true },
@@ -42,7 +42,7 @@ export default defineOps({
       effect: "reversible",
       summary: "One frame of a video as a PNG",
       params: [
-        { name: "file", type: "path", doc: "a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itself" },
+        { name: "file", type: "path", doc: "a film: a module (src/film.ts, src/film.ts#teaser) or its JSON (*.video.xdef.json); through meng, a view document (*.view.xdef.json) or an animation (a module's, or *.animation.xdef.json) itself" },
         { name: "out", type: "path", doc: "the PNG" },
         { name: "frame", type: "integer", doc: "the frame", optional: true },
         { name: "at", type: "number", doc: "the frame shown at a time, seconds", optional: true },
@@ -56,7 +56,7 @@ export default defineOps({
       undo: "delete the PNG",
     },
     { name: "video.check", effect: "read", summary: "Whether a video description reads: its problems, or its size, rate, frames and samples", params: [
-        { name: "file", type: "path", doc: "a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itself" },
+        { name: "file", type: "path", doc: "a film: a module (src/film.ts, src/film.ts#teaser) or its JSON (*.video.xdef.json); through meng, a view document (*.view.xdef.json) or an animation (a module's, or *.animation.xdef.json) itself" },
         { name: "size", type: "string", doc: "WxH (a view's default: 1280x720)", optional: true },
         { name: "fps", type: "string", doc: "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", optional: true },
         { name: "seconds", type: "number", doc: "how long (a view's default: 3)", optional: true },
@@ -88,7 +88,7 @@ export default defineOps({
     {
       name: "check-a-description",
       summary: "Read what a description will make, or every problem at its line",
-      doc: "The description is `<name>.video.xdef.ts` (`defineVideo`): size, rate, length, where the frames come from (the sync card, PNG files by pattern, a view, an animation) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame).",
+      doc: "A film is made in code, `film({ … })` of \"meng/video\": size, rate, length, where the frames come from (the sync card, PNG files by pattern, a view, an animation) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame).",
       steps: [
         { op: "video.check", file: "site/design/main.show.video.xdef.json" },
       ],

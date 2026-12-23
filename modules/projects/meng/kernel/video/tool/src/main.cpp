@@ -8,7 +8,7 @@
 //   video timing --fps R [--rate HZ] [--frames N]
 //   video mcp    the same operations to an MCP client, on stdio
 //
-// FILE is a video description (`*.video.xdef.ts` or its JSON): the sync card or PNG files, with its sound track.
+// FILE is a film: a module (`src/film.ts`) or its JSON: the sync card or PNG files, with its sound track.
 // A view's frames are omui's: `meng video.render x.view.xdef.json …` adds omui's view source.
 // Records out, one a line; exit 0 done, 1 failed (why, and the ways out), 2 arguments that make no request.
 import std;

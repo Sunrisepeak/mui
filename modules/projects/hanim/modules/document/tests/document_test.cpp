@@ -35,7 +35,7 @@ std::string at(document::Player& player, double time) {
 std::optional<document::Player> opened(std::string_view text);
 // A host with the geometry that combines outlines, and no other extension.
 const document::Extensions& geometry() {
-    static const document::Extensions made{.formula_reads = {}, .function_reads = {}, .surface_reads = {}, .text = {}, .character = {}, .formula = {}, .graph = {},
+    static const document::Extensions made{.formula_reads = {}, .function_reads = {}, .surface_reads = {}, .text = {}, .formula = {}, .graph = {},
                                            .formulas = {}, .world = {}, .links = document::links()};
     return made;
 }
@@ -113,12 +113,18 @@ UTest cases{"hanim.document", [] {
         expect(!formula && says(formula.error(), "/objects/0/shape/formula/latex", "draw it as a path")) << (formula ? "read" : document::to_text(formula.error()));
         const auto graph = document::read(R"json({"version": 1, "objects": [{"id": "g", "shape": {"graph": {"functions": [{"y": "x^2"}]}}}]})json", {});
         expect(!graph && says(graph.error(), "/objects/0/shape/graph/functions/0/y", "draw it as paths")) << (graph ? "read" : document::to_text(graph.error()));
-        const auto character = document::read(R"json({"version": 1, "objects": [], "world": {"nodes": [{"id": "n", "mesh": {"gltf": "fox.glb"}, "character": {"plays": [{"clip": "Walk"}]}}]}, "program": {"do": "wait", "duration": 1}})json", {});
-        expect(!character && says(character.error(), "/world/nodes/0/character", "a host with a 3D scene")) << (character ? "read" : document::to_text(character.error()));
-        const auto world = document::read(R"json({"version": 1, "objects": [], "world": {"nodes": [{"id": "n", "mesh": {"box": [1, 1, 1]}}]}, "program": {"do": "wait", "duration": 1}})json", {});
-        expect(fatal(world.has_value())) << (world ? "" : document::to_text(world.error()));
+        // A world is read by a host with a 3D scene alone: a page refuses the document, its steps too.
+        const std::string_view stood = R"json({"version": 1, "objects": [], "world": {"nodes": [{"id": "n", "mesh": {"box": [1, 1, 1]}}]}, "program": {"do": "wait", "duration": 1}})json";
+        const auto world = document::read(stood, {});
+        expect(!world && says(world.error(), "/world", "a host with a 3D scene") && world.error().size() == 1) << (world ? "read" : document::to_text(world.error()));
+        const auto camera = document::read(R"json({"version": 1, "objects": [], "world": {"camera": {"at": [0, 0, 4]}, "nodes": []}, "program": {"do": "camera_to", "at": [1, 0, 4]}})json", {});
+        expect(!camera && says(camera.error(), "/world", "a host with a 3D scene") && says(camera.error(), "/program", "a host's with a 3D scene")) << (camera ? "read" : document::to_text(camera.error()));
+        // Read by a host that shows none (the reader alone), it is refused when it is made.
+        const document::Extensions reads{.reads_world = document::world_reader};
+        const auto read = document::read(stood, reads);
+        expect(fatal(read.has_value())) << (read ? "" : document::to_text(read.error()));
         auto engine = hanim::Engine::make();
-        const auto built = document::build(*engine, *world, {});
+        const auto built = document::build(*engine, *read, reads);
         expect(!built && says(built.error(), "/world", "a host with a 3D scene")) << (built ? "made" : document::to_text(built.error()));
     };
 
@@ -319,9 +325,10 @@ UTest cases{"hanim.document", [] {
     };
 
     "a ring, too few, a name that is not there or has no outline: each refused where it is, with the way out"_test = [] {
-        const auto refused = [](std::string_view objects, std::string_view program = R"({"do": "wait", "duration": 1})", std::string_view more = "") {
+        const auto refused = [](std::string_view objects, std::string_view program = R"({"do": "wait", "duration": 1})", std::string_view more = "",
+                                const document::Extensions& host = geometry()) {
             const auto read = document::read(std::format(R"json({{"version": 1, "objects": [{{"id": "a", "shape": {{"circle": 9}}, "fill": "#fff"}},
-                {{"id": "b", "shape": {{"circle": 9}}, "fill": "#fff"}}, {}], {}"program": {}}})json", objects, more, program), geometry());
+                {{"id": "b", "shape": {{"circle": 9}}, "fill": "#fff"}}, {}], {}"program": {}}})json", objects, more, program), host);
             expect(!read.has_value());
             return read ? document::Problems{} : read.error();
         };
@@ -344,7 +351,9 @@ UTest cases{"hanim.document", [] {
         expect(says(morphed, "/objects/2/shape/combine", "a (morphs into) → c → a")) << document::to_text(morphed);
         const auto emitter = refused(made("c", R"(["a", "dust"])"), R"({"do": "wait", "duration": 1})", R"("emitters": [{"id": "dust", "at": [10, 10]}], )");
         expect(says(emitter, "/objects/2/shape/combine/of/1", "`dust` is an emitter")) << document::to_text(emitter);
-        const auto node = refused(made("c", R"(["a", "ball"])"), R"({"do": "wait", "duration": 1})", R"("world": {"nodes": [{"id": "ball", "mesh": {"sphere": 1}}]}, )");
+        document::Extensions shows = geometry();  // (a node is known where a world is read)
+        shows.reads_world = document::world_reader;
+        const auto node = refused(made("c", R"(["a", "ball"])"), R"({"do": "wait", "duration": 1})", R"("world": {"nodes": [{"id": "ball", "mesh": {"sphere": 1}}]}, )", shows);
         expect(says(node, "/objects/2/shape/combine/of/1", "a node of the world")) << document::to_text(node);
         document::Extensions functions = geometry();
         functions.function_reads = [](std::string_view) { return std::optional<std::string>(); };

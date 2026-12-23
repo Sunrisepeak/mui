@@ -68,6 +68,31 @@ UTest cases{"mlibs.xdef.tool", [] {
         expect(!xdef::snapshot(root / "a" / "other.note.xdef.ts", *registry)) << "log has no define module";
     };
 
+    "content made in code: a module's export by its address, the modules owners offer by name, its project's files"_test = [] {
+        const auto root = workspace("content", "[package.metadata.typescript.contributes]\nmodule = { name = \"demo/tune\", file = \"typescript/tune.js\" }\n");
+        write(root / "b" / "typescript" / "tune.js", "export const tune = (value) => ({ kind: \"tune\", format: \"tune@1\", value });\n");
+        const auto registry = xdef::Registry::read(root);
+        expect(registry && registry->problems.empty() && registry->offered.size() == 1 && registry->offered[0].name == "demo/tune");
+        write(root / "a" / "src" / "keys.ts", "export const low: number[] = [1, 2];\n");
+        write(root / "a" / "src" / "songs" / "all.ts", "import { tune } from \"demo/tune\";\nimport { low } from \"../keys\";\n"
+                                                      "export const verse = tune({ notes: low });\nexport const chorus = tune({ notes: [...low, 3] });\nexport default chorus;\n");
+        const auto at = [&](std::string_view address) { return xdef::content(std::format("{}/a/src/songs/{}", root.generic_string(), address)); };
+        const auto whole = at("all.ts"), verse = at("all.ts#verse"), none = at("all.ts#bridge");
+        expect(whole && whole->text() == "{\"$format\":\"tune@1\",\"tune\":{\"notes\":[1,2,3]}}\n") << (whole ? whole->text() : whole.error());
+        expect(verse && verse->data.kind == "tune" && verse->data.json == "{\"notes\":[1,2]}");
+        expect(verse && verse->base == root / "a") << "the paths in it are from its project";
+        expect(!none && none.error().contains("no `bridge`") && none.error().contains("chorus, default, verse")) << (none ? "" : none.error());
+        // A program's own module comes before the one a workspace offers.
+        const std::array own{mlibs::ts::NamedModule{"demo/tune", "export const tune = () => ({ kind: \"own\", format: \"own@1\", value: 1 });\n"}};
+        const auto built_in = xdef::content(std::format("{}/a/src/songs/all.ts", root.generic_string()), own);
+        expect(built_in && built_in->data.kind == "own");
+        write(root / "a" / "plain.json", "{\"a\":1}");
+        const auto plain = xdef::content(std::format("{}/a/plain.json", root.generic_string()));
+        expect(plain && plain->text() == "{\"a\":1}" && plain->data.kind.empty() && plain->base == root / "a") << "any other file as it is";
+        const auto twice = xdef::Registry::read(workspace("content-twice", "[package.metadata.typescript.contributes]\nmodule = [{ name = \"x\", file = \"x.js\" }, { name = \"y\" }]\n"));
+        expect(twice && twice->problems.size() == 2) << "one that is not there, one that says no file";
+    };
+
     "the checker: an unregistered kind, a stale snapshot"_test = [] {
         const auto root = workspace("check");
         const auto registry = xdef::Registry::read(root);
@@ -80,8 +105,11 @@ UTest cases{"mlibs.xdef.tool", [] {
         write(root / "target" / "y.stray.xdef.json", "{}\n");
         write(root / "a" / std::format("z.note.{}.json", xdef::earlier_container), "{}\n");
         write(root / "a" / "bare.note.xdef.json", "{\"note\":{}}\n");
+        write(root / "a" / "made.log.xdef.ts", "export default {};\n");
         const auto problems = xdef::check(root, *registry);
-        expect(problems.size() == 4);
+        expect(problems.size() == 5);
+        expect(std::ranges::any_of(problems, [](const auto& problem) { return problem.file == "a/made.log.xdef.ts" && problem.text.contains("not declared data"); }))
+            << "a kind with no define module is made in code, not declared";
         expect(std::ranges::any_of(problems, [](const auto& problem) { return problem.file == "a/bare.note.xdef.json" && problem.text.contains("no \"$format\""); }))
             << "a snapshot names its format";
         expect(std::ranges::any_of(problems, [](const auto& problem) { return problem.text.contains("xdef migrate"); })) << "the earlier suffix";

@@ -26,6 +26,7 @@ std::vector<edge> plan_embed(const embed_options& opt) {
         one.id = std::format("embed:{}:{}", opt.tag, stem);
         one.description = std::format("{} {} → {}.cppm ({})", opt.tag, utf8(file.filename()), name, opt.module);
         one.command = {xdef, "embed", utf8(file), "--module", opt.module, "--namespace", ns, "--name", name, "--out", out};
+        if (opt.evaluated) one.command.push_back("--evaluated");
         one.inputs = {utf8(file), xdef};
         one.outputs = {out + "/" + name + ".cppm"};
         one.provides = {opt.module + ":" + name};
@@ -42,9 +43,9 @@ std::vector<edge> plan_embed(const embed_options& opt) {
         index.imports = {"std"};
         for (const edge& one : edges) {
             const std::string part = one.provides.front().substr(opt.module.size() + 1);
-            // A data module is carried as its snapshot, and found by that name.
+            // What is evaluated is carried as its snapshot, and found by that name.
             std::string file = utf8(std::filesystem::path(one.inputs.front()).filename());
-            if (file.ends_with(".xdef.ts")) file = file.substr(0, file.size() - 3) + ".json";
+            if (opt.evaluated || file.ends_with(".xdef.ts")) file = file.substr(0, file.size() - 3) + ".json";
             index.command.push_back(file + "=" + part);
             index.inputs.push_back(one.inputs.front());
             index.imports.push_back(one.provides.front());
@@ -58,7 +59,7 @@ std::vector<edge> plan_embed(const embed_options& opt) {
 
 bool embed(embed_options opt) {
     mcpp::rerun_if_changed_glob((opt.dir + "/**").c_str());
-    if (opt.suffix.ends_with(".xdef.ts")) {
+    if (opt.suffix.ends_with(".xdef.ts") && !opt.evaluated) {
         std::println(std::cerr, "mlibs.build.embed: {} files are data modules: their owner's build plugin carries them, evaluated with its kinds", opt.suffix);
         return false;
     }

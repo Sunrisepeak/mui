@@ -232,11 +232,16 @@ struct Builder {
         case StepKind::scale3_to: return timed(anim::to(part(*world, step.node), ch::node_scale = step.point), step);
         case StepKind::color3_to: return timed(anim::to(part(*world, step.node), ch::base_colour = linear_of(step.color.value_or(Rgba{1, 1, 1, 1}))), step);
         case StepKind::turn_through: return anim::turn_through(part(*world, step.node), step.turns, step.duration.value_or(seconds(1)));
+        // Held where it is, then where its way ends: the way between is the studio's.
+        case StepKind::place_through:
+            return anim::to(part(*world, step.node), ch::node_translation = step.moves->keys.back().at->plus).duration(step.duration.value_or(seconds(0))).easing(Ease::stepped(1));
         // The camera's course is the studio's (Studio::camera): the program holds its time.
         case StepKind::camera_orbit: return wait(step.duration.value_or(seconds(4)));
+        case StepKind::camera_through: return wait(step.duration.value_or(seconds(0)));
+        case StepKind::camera_hand: return wait(step.duration.value_or(seconds(0.5)));
         case StepKind::camera_to:
         case StepKind::camera_dolly:
-        case StepKind::camera_look:
+        case StepKind::focus_to:
         // … as are a cloud's points; the plane's view and time turned back are the stage's (`Stage`).
         case StepKind::flow_to:
         case StepKind::burst:

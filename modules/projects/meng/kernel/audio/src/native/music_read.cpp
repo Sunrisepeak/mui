@@ -1,4 +1,4 @@
-// Reading and writing music: the JSON a `*.music.xdef.ts` evaluates to
+// Reading and writing music: the JSON `music({…})` gives
 // (D-139), and the built-in patches (written in the same format). Every
 // problem at its JSON pointer and its line and column: an unknown key with
 // the nearest right one, a number out of its range, a name that is not there
@@ -605,7 +605,7 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
     auto doc = mlibs::json::Document::parse(source, std::string(file));
     if (!doc) return std::unexpected(std::vector<Problem>{detail::problem_of(doc.error())});
     Reader r{*doc, Text{doc->text()}, {}};
-    constexpr std::string_view shape = "{ \"$format\": \"music@1\", \"music\": { name, tempo, meter, patches, instruments, … } }, as defineMusic({ … }) evaluates";
+    constexpr std::string_view shape = "{ \"$format\": \"music@1\", \"music\": { name, tempo, meter, patches, instruments, … } }, as music({ … }) evaluates";
     // A reader's first check (D-209): the snapshot names its format.
     if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "music", 1)) {
         r.error(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));

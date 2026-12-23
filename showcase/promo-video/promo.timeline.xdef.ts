@@ -185,10 +185,10 @@ time. Every cut and every marked hit lies on a beat of the music.`,
       kind: "audio",
 
       clips: [
-        { name: "score", source: "music/promo.music.xdef.ts", at: "0f", length: "50s" },
+        { name: "score", source: "music/promo.ts", at: "0f", length: "50s" },
         {
           name: "score again",
-          source: "music/promo.music.xdef.ts",
+          source: "music/promo.ts",
           at: "51s",
           length: "9s",
           in: "46s",

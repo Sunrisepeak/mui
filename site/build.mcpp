@@ -36,7 +36,7 @@ int main() {
             for (const std::string& arg : {video, std::string("render"), here + "/design/main.show.video.xdef.json", std::string("--out"), sound,
                                            std::string("--format"), std::string("weba")})
                 a.arg(arg.c_str());
-            for (const char* file : {"main.show.video.xdef.json", "main.show.timeline.xdef.json", "main.music.xdef.ts", "main.sound.xdef.ts"})
+            for (const char* file : {"main.show.video.xdef.json", "main.show.timeline.xdef.json", "score.ts", "sounds.ts"})
                 a.input((here + "/design/" + file).c_str());
             a.input(video.c_str());
             a.output(sound.c_str());

@@ -14,6 +14,16 @@ export default defineOps({
   generated: "src/catalog",
   tasks: [
     {
+      name: "make-a-film",
+      summary: "A film made in code: a project begun, read, rendered",
+      doc: "`mstudio new hello` writes a film's project: `src/film.ts` is the cut, `src/shots/` a module a shot (`animation({ … })` of \"hanim\"), `src/sounds.ts` what is heard (`sounds({ … })` of \"meng/audio\"). Change the code; `mstudio check` reads every entry and says each problem at its place; `mstudio render` makes `out/film.webm`. Look at it: `meng video still src/film.ts --at 1.2 --out still.png`.",
+      steps: [
+        { op: "mstudio.new", name: "hello" },
+        { op: "mstudio.check", dir: "hello" },
+        { op: "mstudio.render", dir: "hello" },
+      ],
+    },
+    {
       name: "keep-the-design",
       summary: "A design's history kept beside its code: carried into git, then made a film",
       doc: "Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film.",
@@ -36,6 +46,49 @@ export default defineOps({
     },
   ],
   operations: [
+    {
+      name: "mstudio.new",
+      effect: "reversible",
+      summary: "A new project in the standard layout: code in src/, material in assets/, what is made in out/. A film: two shots, their sounds and the cut, which render as they are; an app; a plugin",
+      keywords: "project create start begin template film animation video",
+      params: [
+        { name: "name", type: "string", doc: "its name: lowercase words of letters and digits, `-` between (one-dot)" },
+        { name: "kind", type: "string", doc: "what it is of: a film; an app (omui's template, as `omui new`); a plugin of the workbench (as `mstudio plugin new`); film when absent", optional: true, values: ["film", "app", "plugin"] },
+        { name: "dir", type: "path", doc: "where it goes, a directory of its own (default: ./<name>)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "none as a request: delete the directory it wrote (it writes only into one that is empty or not there)",
+      examples: [{ op: "mstudio.new", name: "one-dot" }],
+    },
+    {
+      name: "mstudio.check",
+      effect: "read",
+      summary: "A project read whole: the layout and the rules it keeps, its modules' types (by tsc, where it is installed), and each of its entries — what its module gives, and every problem at its place. A record a finding, a record an entry",
+      keywords: "validate lint verify problems errors project entries",
+      params: [{ name: "dir", type: "path", doc: "the project's directory, or one in it (here when absent)", optional: true }],
+      result: "json",
+      cost: "bounded",
+      examples: [{ op: "mstudio.check", dir: "one-dot" }],
+    },
+    {
+      name: "mstudio.render",
+      effect: "reversible",
+      summary: "An entry of a project made into what it is: a film or an animation, as a file with its hash; the same code gives the same bytes",
+      keywords: "export film video animation make output webm",
+      params: [
+        { name: "entry", type: "string", doc: "which: a name of the project's `entries` (film), or a module and its export (src/film.ts#teaser); its only entry when absent", optional: true },
+        { name: "dir", type: "path", doc: "the project's directory, or one in it (here when absent)", optional: true },
+        { name: "out", type: "path", doc: "x.webm, x.weba (the sound alone), x.y4m, x.wav or shots/{:05}.png (out/<entry>.webm in the project when absent)", optional: true },
+        { name: "size", type: "string", doc: "WxH: smaller for a look, at the film's shape", optional: true },
+        { name: "seconds", type: "number", doc: "only this much of it from its start", optional: true },
+        { name: "quality", type: "integer", doc: "VP9 at constant quality, 0 (best) … 63 (default 24)", optional: true },
+      ],
+      result: "json",
+      cost: "heavy",
+      undo: "delete the files written",
+      examples: [{ op: "mstudio.render", entry: "film", dir: "one-dot" }],
+    },
     {
       name: "mstudio.open",
       effect: "reversible",

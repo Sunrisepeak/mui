@@ -94,6 +94,34 @@ std::string package_name(const toml::table& manifest) {
     return space ? std::format("{}.{}", *space, name) : name;
 }
 
+// The modules an owner offers scripts by name (D-426): `[package.metadata.typescript.contributes] module = { name, file }`,
+// or a list of them.
+void offered_by(const toml::table& manifest, const std::filesystem::path& directory, const std::string& owner, Registry& registry) {
+    const auto offer = [&](const toml::node& entry) {
+        const auto* table = entry.as_table();
+        const auto name = table ? (*table)["name"].value<std::string>() : std::nullopt, file = table ? (*table)["file"].value<std::string>() : std::nullopt;
+        if (!name || !file) {
+            registry.problems.push_back(std::format("{}: a module it contributes says its `name` and `file`", owner));
+            return;
+        }
+        if (std::ranges::contains(registry.offered, *name, &mlibs::ts::NamedModule::name)) {
+            registry.problems.push_back(std::format("{}: the module {} is another owner's already (one name, one owner)", owner, *name));
+            return;
+        }
+        std::ifstream in(directory / mcpplibs::os::fs::from_utf8(*file), std::ios::binary);
+        if (!in) {
+            registry.problems.push_back(std::format("{}: the module {} it contributes is not at {}", owner, *name, *file));
+            return;
+        }
+        registry.offered.push_back({*name, {std::istreambuf_iterator<char>(in), {}}});
+    };
+    const auto modules = manifest.at_path("package.metadata.typescript.contributes.module");
+    if (const auto* several = modules.as_array())
+        for (const auto& entry : *several) offer(entry);
+    else if (modules)
+        offer(*modules.node());
+}
+
 }  // namespace
 
 std::string beside_directory(std::string_view address) {
@@ -138,9 +166,10 @@ std::expected<Registry, std::string> Registry::read(const std::filesystem::path&
         if (!manifest) continue;  // a member that is not TOML is the lint's (toml)
         for (auto& reached : path_dependencies(workspace, member, *manifest))
             if (std::error_code error; seen.insert(reached).second && std::filesystem::exists(reached / "mcpp.toml", error)) packages.push_back(std::move(reached));
+        const std::string owner = package_name(*manifest);
+        offered_by(*manifest, member, owner, registry);
         const auto* entry = manifest->at_path("package.metadata.openmui.xdef").as_table();
         if (!entry) continue;
-        const std::string owner = package_name(*manifest);
         const auto* kinds = (*entry)["kinds"].as_table();
         if (!kinds) {
             registry.problems.push_back(std::format("{}: [package.metadata.openmui.xdef] has `kinds = {{ <kind> = <major> }}`", owner));

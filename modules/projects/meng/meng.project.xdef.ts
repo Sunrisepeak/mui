@@ -27,6 +27,7 @@ export default defineProject({
     ],
     // What the lint keeps of its paths (design 2026-12-17 §5.1).
     lint: {
+        scripts: [{ pattern: "modules/kernel/*/typescript/*.js", kind: "script-module", why: "the modules \"meng/audio\" and \"meng/video\": what music, sounds and films made in code import" }],
         // The kernels below the interface each at their own layer (D-82): the solved simulation and the carriers of
         // matter in base, what puts them on screen in gfx, the media kernels in media; the game layer above the interface.
         layers: {

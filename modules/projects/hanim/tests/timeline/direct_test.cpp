@@ -102,11 +102,11 @@ UTest cases{"timeline.direct", [] {
 
     "its sound, when the rules give one: a score under the whole show, a cue on each visible beat's first frame"_test = [] {
         tl::Direction rules;
-        rules.score = "main.music.xdef.ts";
+        rules.score = "score.ts";
         rules.cue = "step";
         const tl::Timeline show = tl::direct(history(), 1280, 800, rules);
         const auto& music = track(show, "music");
-        expect(music.kind == tl::Kind::audio && music.clips.size() == 1 && music.clips[0].source == "main.music.xdef.ts" && music.clips[0].at == 0 &&
+        expect(music.kind == tl::Kind::audio && music.clips.size() == 1 && music.clips[0].source == "score.ts" && music.clips[0].at == 0 &&
                music.clips[0].length == show.duration()) << "the score, start to end";
         const auto& states = track(show, "states").clips;
         const auto& cues = track(show, "sfx").clips;
@@ -118,8 +118,8 @@ UTest cases{"timeline.direct", [] {
         expect(eq(show.tracks[0].name, std::string("states"))) << "the picture's tracks first, as before";
         expect(std::ranges::none_of(tl::direct(history(), 1280, 800).tracks, [](const tl::Track& t) { return t.kind == tl::Kind::audio || t.name == "sfx"; }))
             << "no sound unless the rules give one";
-        const auto read = tl::read_direction(R"({"$format":"direction@1","direction":{"score":"main.music.xdef.ts","cue":"step"}})", "main.direction.xdef.json");
-        expect(read.has_value() && read->score == "main.music.xdef.ts" && read->cue == "step") << "read from the rules";
+        const auto read = tl::read_direction(R"({"$format":"direction@1","direction":{"score":"score.ts","cue":"step"}})", "main.direction.xdef.json");
+        expect(read.has_value() && read->score == "score.ts" && read->cue == "step") << "read from the rules";
     };
 
     "a pure function: the same beats and rules, the same timeline to the bit — written, read back and written again"_test = [] {

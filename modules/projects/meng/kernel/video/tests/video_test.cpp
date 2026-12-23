@@ -238,7 +238,7 @@ UTest cases{"meng.video", [] {
   "doc": "A test.",
   "width": 320, "height": 180, "fps": "30000/1001", "seconds": 3,
   "from": {"png": "shots/{:05}.png"},
-  "audio": {"music": "theme.music.xdef.ts", "intensity": [{"at": 0, "value": 0.3}, {"at": 2, "value": 1}], "sounds": "ui.sound.xdef.ts", "recordings": {"voice": "voice.wav"}, "cues": [
+  "audio": {"music": "theme.ts", "intensity": [{"at": 0, "value": 0.3}, {"at": 2, "value": 1}], "sounds": "ui.ts", "recordings": {"voice": "voice.wav"}, "cues": [
     {"sound": "click", "frame": 30},
     {"sound": "whoosh", "at": 1.25, "gain": 0.8, "pan": -0.5}
   ], "beeps": true}
@@ -390,6 +390,26 @@ UTest cases{"meng.video", [] {
         expect(!film->frame(26).has_value());
         const auto wrong = video::read_description(R"({"$format": "video@1", "video": {"from": {"cut": [{"animation": "a", "dissolve": 1}, {"seconds": 1}]}}})", "wrong");
         expect(!wrong && wrong.error().size() == 2);
+    };
+
+    "a film that holds its shots, its piece and its bank: read, written back as itself, heard as from their files"_test = [] {
+        const auto dir = scratch_dir("video-held");
+        constexpr std::string_view bank = R"({"tick":{"layers":[{"wave":"sine","length":0.05,"pitch":880,"gain":0.5}]}})";
+        std::ofstream(dir / "bank.sound.xdef.json") << video::content_snapshot("sound", bank);
+        const auto film = [&](std::string_view sounds) {
+            return std::format(R"({{"$format": "video@1", "video": {{"fps": 24, "seconds": 1, "from": {{"cut": [{{"animation": {{"size":[64,36],"program":{{"do":"wait","duration":1}}}}, "seconds": 1}}]}}, "audio": {{"sounds": {}, "cues": [{{"sound": "tick", "at": 0.1}}]}}}}}})", sounds);
+        };
+        const auto held = video::read_description(film(bank), "film"), named = video::read_description(film(R"("bank.sound.xdef.json")"), "film");
+        expect(fatal(held.has_value() && named.has_value())) << (held ? "" : held.error().front().message);
+        expect(video::is_content(held->sounds) && !video::is_content(named->sounds) && video::is_content(held->cut.front().animation));
+        const auto again = video::read_description(video::write_description(*held), "again");
+        expect(again && *again == *held);
+        const auto one = video::soundtrack(*held, dir), other = video::soundtrack(*named, dir);
+        expect(fatal(one.has_value() && other.has_value())) << (one ? "" : one.error().front().message);
+        expect(*one == *other && std::ranges::any_of(*one, [](float sample) { return sample != 0; })) << "the same sound, to the bit";
+        const auto wrong = video::read_description(film(R"({"tick":{"layers":[{"wave":"cube"}]}})"), "film");
+        const auto refused = video::soundtrack(*wrong, dir);
+        expect(!refused && refused.error().front().file == "the film's sound") << (refused ? "" : refused.error().front().file);
     };
 
     "what a film's sounds are heard through: a room answers after the sound has ended, and is written back as it was read"_test = [] {

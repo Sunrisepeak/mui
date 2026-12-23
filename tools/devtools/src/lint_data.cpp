@@ -1014,10 +1014,11 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     //   competitor-runtime  a competitor's own runtime in a comparison, pinned and driven by C++
     //   client-sdk          a client library for another language, and its worked examples
     //   reference           an independent reference implementation, deliberately in another language than the code it checks
+    //   script-module       what an owner's module gives the scripts that import it ("hanim", D-426), named in its manifest
     //   application         application code in omui's own languages (TS/JS, D-138): not a tool
     {
         constexpr std::array suffixes{".py", ".sh", ".bash", ".mjs", ".cjs", ".js", ".ps1", ".rb", ".pl", ".lua"};
-        constexpr std::array kinds{"platform-glue", "competitor-runtime", "client-sdk", "reference", "application"};
+        constexpr std::array kinds{"platform-glue", "competitor-runtime", "client-sdk", "reference", "script-module", "application"};
         struct Entry {
             const RepositoryData* repository;
             const RepositoryData::Script* script;
@@ -1028,7 +1029,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             for (const auto& script : data->scripts) {
                 if (script.until.empty() && (!std::ranges::contains(kinds, std::string_view(script.kind)) || script.why.empty()))
                     add("scripts", data->identity,
-                        std::format("{}: an entry names one of the kinds (platform-glue, competitor-runtime, client-sdk, reference, application) "
+                        std::format("{}: an entry names one of the kinds (platform-glue, competitor-runtime, client-sdk, reference, script-module, application) "
                                     "and says why, or the checkpoint that moves it into C++ (`until`)",
                                     script.pattern));
                 entries.push_back({data, &script});

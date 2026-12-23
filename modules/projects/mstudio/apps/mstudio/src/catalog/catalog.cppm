@@ -7,106 +7,131 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::cli::ops::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "6249\0" "" R"words(the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has onethe document the preview opens when the project has no layout (default: the first)a directory of script plugins (each a directory with its <name>.plugin.xdef.ts): found and enabled; an area of a type one contributes draws its view (the timeline designer: modules/plugins)a replay of the design (replay@1, as design.history.export writes it): the subject `replay` beside the documents, its steps edited in the window and filmed by the development player as the page plays itdraw the window once, headless, into this PNG and enddraw on the GPU (true) or the CPU (false); absent: the program's choicetake no input from the system's devices: a window under test, whose pointer only the test moveswhere the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)the name agents reach the window by (`omui agent … NAME`); absent: the application's idthe directory its endpoint is in; absent: this machine's defaultend after this many frames (a measured run)write the run's frame profile here when it endsshare the workbench with other machines: the window is the workspace's authority, listening at HOST:PORT (0.0.0.0:7700 for other machines; port 0 the system's choice); its address and key said as it starts, invitations from the participants panelwho the person at the window is to the others when it is shared (`person:ana`; person:owner when absent)open another's project instead: an invitation's file, as `authority.invite` answered it; this window follows that project, each change made here decided by its authority; `dir` is then where this participant's copy is kept (default: this user's own, a directory each project)the invitation's one-time code, with `join`a file holding the participant's seed as hex, with `join` (none: the keyring's)share over TLS, so that a page served over https joins (`wss://`): a PEM file holding the certificate's chain and its key, or `self-signed`, which each browser's person is asked to trustwhere participants reach it, as its invitations say (HOST:PORT; none: where it listens), behind a translation or a relaythe plugin's name: words of lowercase letters and digits, a '.' between (notes, animation.keys)what it is: a view (an editor of its own), a domain (a design the generic editors read) or a service (no face); view when absenthow it runs: script (the template's); builtin and service are said why notwhere it goes, a directory of its own (default: ./<name>)who writes it, as openas writes an actor (agent:helper): its operations do no more than its author maythe plugin's directory (here when absent)the plugin's directory (here when absent)end after this long (absent: when it is stopped)the endpoint's name (absent: mstudio.plugin.<name>)the directory its endpoint is in; absent: this machine's defaultthe application's directory (here when absent)the film (design.webm)whose commitsframes a second (30)each step's time on screen (1.5)a replay (replay@1, as design.history.export writes it and the subject `replay` edits it) filmed instead, as the page plays it; its frames go beside it (<name>.film)a plugin's directory, or a project's with assets (here when absent)the bundle (<name>-<version>.bundle)a file holding the publisher's key, its seed as 64 hexadecimal digits (absent: the keyring's, made there on first use)the bundle; with `from`, a plugin's name in that cataloguea catalogue (plugins@1, or the directory it is in): the plugin's bundle is read beside it and must be the bytes and the publisher the catalogue saysthe project (here when absent)the key it must be signed by, as hex (absent: any, said in the answer)put it in place of one installed, or of a description that differsthe directory of bundles (here when absent)the catalogue (catalogue.plugins.xdef.json in it)the catalogue, or the directory it is in (here when absent)words they must have (none: every plugin)the clientthe project the client works in (here when absent)the project's configuration, or the user's for every project (Codex: the user's alone; Claude Code: the project's here, `claude mcp add --scope user` for the user's)the server's name in the configuration (mstudio)the configuration to write instead of where the client reads it (a client started with another home)take the server out instead, the other servers as they arethe invitation, as the authority signed itits one-time code, for an invitation to whoever holds ita file holding this participant's key, its seed as 64 hexadecimal digits (absent: the keyring's)one request instead of the input's linesthe head of the authority's book kept from before: checked, then the head now written therewhere it listens, HOST:PORT (127.0.0.1:0)the authority it carries to, HOST:PORTend after this long (absent: when its input ends)the application a call names none of (default: the one running)who acts (default: the client's name, agent:claude-code)semantic (default); a11y-tree or screenshot (D-142)lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turnan application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for morewhere the running applications' endpoints are (default: the per-user directory)Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film.`mstudio plugin new notes --role view` writes a script plugin that passes the suite as it is: its manifest, its catalog, its code, an editor's view (every node with an explicit id) and its cases. `mstudio plugin check notes` runs Meng Studio's suite (mstudio.plugin.cts) on it, a record a case. `mstudio plugin dev notes` serves it to agents while it is written: each change of its files reloads it, its state kept.`mstudio connect claude-code` writes `mstudio mcp` into the project's .mcp.json beside the servers it has; Claude Code asks its person once to approve it. Cursor and Codex the same (`mstudio connect cursor`, `mstudio connect codex`). The answer's `undo` takes the server out.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "7385\0" "" R"words(its name: lowercase words of letters and digits, `-` between (one-dot)what it is of: a film; an app (omui's template, as `omui new`); a plugin of the workbench (as `mstudio plugin new`); film when absentwhere it goes, a directory of its own (default: ./<name>)the project's directory, or one in it (here when absent)which: a name of the project's `entries` (film), or a module and its export (src/film.ts#teaser); its only entry when absentthe project's directory, or one in it (here when absent)x.webm, x.weba (the sound alone), x.y4m, x.wav or shots/{:05}.png (out/<entry>.webm in the project when absent)WxH: smaller for a look, at the film's shapeonly this much of it from its startVP9 at constant quality, 0 (best) … 63 (default 24)the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has onethe document the preview opens when the project has no layout (default: the first)a directory of script plugins (each a directory with its <name>.plugin.xdef.ts): found and enabled; an area of a type one contributes draws its view (the timeline designer: modules/plugins)a replay of the design (replay@1, as design.history.export writes it): the subject `replay` beside the documents, its steps edited in the window and filmed by the development player as the page plays itdraw the window once, headless, into this PNG and enddraw on the GPU (true) or the CPU (false); absent: the program's choicetake no input from the system's devices: a window under test, whose pointer only the test moveswhere the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)the name agents reach the window by (`omui agent … NAME`); absent: the application's idthe directory its endpoint is in; absent: this machine's defaultend after this many frames (a measured run)write the run's frame profile here when it endsshare the workbench with other machines: the window is the workspace's authority, listening at HOST:PORT (0.0.0.0:7700 for other machines; port 0 the system's choice); its address and key said as it starts, invitations from the participants panelwho the person at the window is to the others when it is shared (`person:ana`; person:owner when absent)open another's project instead: an invitation's file, as `authority.invite` answered it; this window follows that project, each change made here decided by its authority; `dir` is then where this participant's copy is kept (default: this user's own, a directory each project)the invitation's one-time code, with `join`a file holding the participant's seed as hex, with `join` (none: the keyring's)share over TLS, so that a page served over https joins (`wss://`): a PEM file holding the certificate's chain and its key, or `self-signed`, which each browser's person is asked to trustwhere participants reach it, as its invitations say (HOST:PORT; none: where it listens), behind a translation or a relaythe plugin's name: words of lowercase letters and digits, a '.' between (notes, animation.keys)what it is: a view (an editor of its own), a domain (a design the generic editors read) or a service (no face); view when absenthow it runs: script (the template's); builtin and service are said why notwhere it goes, a directory of its own (default: ./<name>)who writes it, as openas writes an actor (agent:helper): its operations do no more than its author maythe plugin's directory (here when absent)the plugin's directory (here when absent)end after this long (absent: when it is stopped)the endpoint's name (absent: mstudio.plugin.<name>)the directory its endpoint is in; absent: this machine's defaultthe application's directory (here when absent)the film (design.webm)whose commitsframes a second (30)each step's time on screen (1.5)a replay (replay@1, as design.history.export writes it and the subject `replay` edits it) filmed instead, as the page plays it; its frames go beside it (<name>.film)a plugin's directory, or a project's with assets (here when absent)the bundle (<name>-<version>.bundle)a file holding the publisher's key, its seed as 64 hexadecimal digits (absent: the keyring's, made there on first use)the bundle; with `from`, a plugin's name in that cataloguea catalogue (plugins@1, or the directory it is in): the plugin's bundle is read beside it and must be the bytes and the publisher the catalogue saysthe project (here when absent)the key it must be signed by, as hex (absent: any, said in the answer)put it in place of one installed, or of a description that differsthe directory of bundles (here when absent)the catalogue (catalogue.plugins.xdef.json in it)the catalogue, or the directory it is in (here when absent)words they must have (none: every plugin)the clientthe project the client works in (here when absent)the project's configuration, or the user's for every project (Codex: the user's alone; Claude Code: the project's here, `claude mcp add --scope user` for the user's)the server's name in the configuration (mstudio)the configuration to write instead of where the client reads it (a client started with another home)take the server out instead, the other servers as they arethe invitation, as the authority signed itits one-time code, for an invitation to whoever holds ita file holding this participant's key, its seed as 64 hexadecimal digits (absent: the keyring's)one request instead of the input's linesthe head of the authority's book kept from before: checked, then the head now written therewhere it listens, HOST:PORT (127.0.0.1:0)the authority it carries to, HOST:PORTend after this long (absent: when its input ends)the application a call names none of (default: the one running)who acts (default: the client's name, agent:claude-code)semantic (default); a11y-tree or screenshot (D-142)lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turnan application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for morewhere the running applications' endpoints are (default: the per-user directory)`mstudio new hello` writes a film's project: `src/film.ts` is the cut, `src/shots/` a module a shot (`animation({ … })` of "hanim"), `src/sounds.ts` what is heard (`sounds({ … })` of "meng/audio"). Change the code; `mstudio check` reads every entry and says each problem at its place; `mstudio render` makes `out/film.webm`. Look at it: `meng video still src/film.ts --at 1.2 --out still.png`.Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film.`mstudio plugin new notes --role view` writes a script plugin that passes the suite as it is: its manifest, its catalog, its code, an editor's view (every node with an explicit id) and its cases. `mstudio plugin check notes` runs Meng Studio's suite (mstudio.plugin.cts) on it, a record a case. `mstudio plugin dev notes` serves it to agents while it is written: each change of its files reloads it, its state kept.`mstudio connect claude-code` writes `mstudio mcp` into the project's .mcp.json beside the servers it has; Claude Code asks its person once to approve it. Cursor and Codex the same (`mstudio connect cursor`, `mstudio connect codex`). The answer's `undo` takes the server out.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace mstudio::cli::ops::carried
 
 export namespace mstudio::cli::ops {
 
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_new{{
+    {"name", "string", std::string_view{carried::words + 0, 70}, false},
+    {"kind", "string", std::string_view{carried::words + 70, 133}, true, "film app plugin"},
+    {"dir", "path", std::string_view{carried::words + 203, 57}, true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_check{{
+    {"dir", "path", std::string_view{carried::words + 260, 56}, true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_render{{
+    {"entry", "string", std::string_view{carried::words + 316, 124}, true},
+    {"dir", "path", std::string_view{carried::words + 440, 56}, true},
+    {"out", "path", std::string_view{carried::words + 496, 111}, true},
+    {"size", "string", std::string_view{carried::words + 607, 44}, true},
+    {"seconds", "number", std::string_view{carried::words + 651, 35}, true},
+    {"quality", "integer", std::string_view{carried::words + 686, 53}, true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 19> parameters_mstudio_open{{
-    {"dir", "path", std::string_view{carried::words + 0, 118}, true},
-    {"document", "string", std::string_view{carried::words + 118, 82}, true},
-    {"plugins", "path", std::string_view{carried::words + 200, 189}, true},
-    {"replay", "path", std::string_view{carried::words + 389, 202}, true},
-    {"png", "path", std::string_view{carried::words + 591, 53}, true},
-    {"gpu", "bool", std::string_view{carried::words + 644, 71}, true},
-    {"no_devices", "bool", std::string_view{carried::words + 715, 95}, true},
-    {"position", "string", std::string_view{carried::words + 810, 96}, true},
-    {"agent_name", "string", std::string_view{carried::words + 906, 89}, true},
-    {"agent_dir", "path", std::string_view{carried::words + 995, 64}, true},
-    {"frames", "integer", std::string_view{carried::words + 1059, 43}, true},
-    {"profile", "path", std::string_view{carried::words + 1102, 47}, true},
-    {"share", "string", std::string_view{carried::words + 1149, 246}, true},
-    {"as", "string", std::string_view{carried::words + 1395, 104}, true},
-    {"join", "path", std::string_view{carried::words + 1499, 275}, true},
-    {"code", "string", std::string_view{carried::words + 1774, 43}, true},
-    {"key", "path", std::string_view{carried::words + 1817, 79}, true},
-    {"tls", "string", std::string_view{carried::words + 1896, 186}, true},
-    {"address", "string", std::string_view{carried::words + 2082, 120}, true},
+    {"dir", "path", std::string_view{carried::words + 739, 118}, true},
+    {"document", "string", std::string_view{carried::words + 857, 82}, true},
+    {"plugins", "path", std::string_view{carried::words + 939, 189}, true},
+    {"replay", "path", std::string_view{carried::words + 1128, 202}, true},
+    {"png", "path", std::string_view{carried::words + 1330, 53}, true},
+    {"gpu", "bool", std::string_view{carried::words + 1383, 71}, true},
+    {"no_devices", "bool", std::string_view{carried::words + 1454, 95}, true},
+    {"position", "string", std::string_view{carried::words + 1549, 96}, true},
+    {"agent_name", "string", std::string_view{carried::words + 1645, 89}, true},
+    {"agent_dir", "path", std::string_view{carried::words + 1734, 64}, true},
+    {"frames", "integer", std::string_view{carried::words + 1798, 43}, true},
+    {"profile", "path", std::string_view{carried::words + 1841, 47}, true},
+    {"share", "string", std::string_view{carried::words + 1888, 246}, true},
+    {"as", "string", std::string_view{carried::words + 2134, 104}, true},
+    {"join", "path", std::string_view{carried::words + 2238, 275}, true},
+    {"code", "string", std::string_view{carried::words + 2513, 43}, true},
+    {"key", "path", std::string_view{carried::words + 2556, 79}, true},
+    {"tls", "string", std::string_view{carried::words + 2635, 186}, true},
+    {"address", "string", std::string_view{carried::words + 2821, 120}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_plugin_new{{
-    {"name", "string", std::string_view{carried::words + 2202, 95}, false},
-    {"role", "string", std::string_view{carried::words + 2297, 128}, true, "view domain service"},
-    {"tier", "string", std::string_view{carried::words + 2425, 74}, true, "script builtin service"},
-    {"dir", "path", std::string_view{carried::words + 2499, 57}, true},
-    {"author", "string", std::string_view{carried::words + 2556, 102}, true},
+    {"name", "string", std::string_view{carried::words + 2941, 95}, false},
+    {"role", "string", std::string_view{carried::words + 3036, 128}, true, "view domain service"},
+    {"tier", "string", std::string_view{carried::words + 3164, 74}, true, "script builtin service"},
+    {"dir", "path", std::string_view{carried::words + 3238, 57}, true},
+    {"author", "string", std::string_view{carried::words + 3295, 102}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_plugin_check{{
-    {"dir", "path", std::string_view{carried::words + 2658, 41}, true},
+    {"dir", "path", std::string_view{carried::words + 3397, 41}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_plugin_dev{{
-    {"dir", "path", std::string_view{carried::words + 2699, 41}, true},
-    {"seconds", "number", std::string_view{carried::words + 2740, 48}, true},
-    {"agent_name", "string", std::string_view{carried::words + 2788, 51}, true},
-    {"agent_dir", "path", std::string_view{carried::words + 2839, 64}, true},
+    {"dir", "path", std::string_view{carried::words + 3438, 41}, true},
+    {"seconds", "number", std::string_view{carried::words + 3479, 48}, true},
+    {"agent_name", "string", std::string_view{carried::words + 3527, 51}, true},
+    {"agent_dir", "path", std::string_view{carried::words + 3578, 64}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_design_sync{{
-    {"dir", "path", std::string_view{carried::words + 2903, 46}, true},
+    {"dir", "path", std::string_view{carried::words + 3642, 46}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_design_film{{
-    {"out", "path", std::string_view{carried::words + 2949, 22}, true},
-    {"branch", "string", std::string_view{carried::words + 2971, 13}, true},
-    {"fps", "integer", std::string_view{carried::words + 2984, 20}, true},
-    {"seconds", "number", std::string_view{carried::words + 3004, 32}, true},
-    {"replay", "path", std::string_view{carried::words + 3036, 165}, true},
+    {"out", "path", std::string_view{carried::words + 3688, 22}, true},
+    {"branch", "string", std::string_view{carried::words + 3710, 13}, true},
+    {"fps", "integer", std::string_view{carried::words + 3723, 20}, true},
+    {"seconds", "number", std::string_view{carried::words + 3743, 32}, true},
+    {"replay", "path", std::string_view{carried::words + 3775, 165}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_pack{{
-    {"dir", "path", std::string_view{carried::words + 3201, 67}, true},
-    {"out", "path", std::string_view{carried::words + 3268, 36}, true},
-    {"key", "path", std::string_view{carried::words + 3304, 118}, true},
+    {"dir", "path", std::string_view{carried::words + 3940, 67}, true},
+    {"out", "path", std::string_view{carried::words + 4007, 36}, true},
+    {"key", "path", std::string_view{carried::words + 4043, 118}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_install{{
-    {"file", "path", std::string_view{carried::words + 3422, 58}, false},
-    {"from", "path", std::string_view{carried::words + 3480, 148}, true},
-    {"dir", "path", std::string_view{carried::words + 3628, 30}, true},
-    {"publisher", "string", std::string_view{carried::words + 3658, 70}, true},
-    {"replace", "bool", std::string_view{carried::words + 3728, 66}, true},
+    {"file", "path", std::string_view{carried::words + 4161, 58}, false},
+    {"from", "path", std::string_view{carried::words + 4219, 148}, true},
+    {"dir", "path", std::string_view{carried::words + 4367, 30}, true},
+    {"publisher", "string", std::string_view{carried::words + 4397, 70}, true},
+    {"replace", "bool", std::string_view{carried::words + 4467, 66}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_mstudio_plugin_index{{
-    {"dir", "path", std::string_view{carried::words + 3794, 43}, true},
-    {"out", "path", std::string_view{carried::words + 3837, 49}, true},
+    {"dir", "path", std::string_view{carried::words + 4533, 43}, true},
+    {"out", "path", std::string_view{carried::words + 4576, 49}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_mstudio_plugin_list{{
-    {"from", "path", std::string_view{carried::words + 3886, 59}, true},
-    {"q", "string", std::string_view{carried::words + 3945, 41}, true},
+    {"from", "path", std::string_view{carried::words + 4625, 59}, true},
+    {"q", "string", std::string_view{carried::words + 4684, 41}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_connect{{
-    {"client", "string", std::string_view{carried::words + 3986, 10}, false, "claude-code codex cursor"},
-    {"dir", "path", std::string_view{carried::words + 3996, 50}, true},
-    {"scope", "string", std::string_view{carried::words + 4046, 165}, true, "project user"},
-    {"name", "string", std::string_view{carried::words + 4211, 48}, true},
-    {"file", "path", std::string_view{carried::words + 4259, 100}, true},
-    {"remove", "bool", std::string_view{carried::words + 4359, 58}, true},
+    {"client", "string", std::string_view{carried::words + 4725, 10}, false, "claude-code codex cursor"},
+    {"dir", "path", std::string_view{carried::words + 4735, 50}, true},
+    {"scope", "string", std::string_view{carried::words + 4785, 165}, true, "project user"},
+    {"name", "string", std::string_view{carried::words + 4950, 48}, true},
+    {"file", "path", std::string_view{carried::words + 4998, 100}, true},
+    {"remove", "bool", std::string_view{carried::words + 5098, 58}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_join{{
-    {"invitation", "path", std::string_view{carried::words + 4417, 42}, false},
-    {"code", "string", std::string_view{carried::words + 4459, 56}, true},
-    {"key", "path", std::string_view{carried::words + 4515, 96}, true},
-    {"request", "string", std::string_view{carried::words + 4611, 40}, true},
-    {"head", "path", std::string_view{carried::words + 4651, 91}, true},
+    {"invitation", "path", std::string_view{carried::words + 5156, 42}, false},
+    {"code", "string", std::string_view{carried::words + 5198, 56}, true},
+    {"key", "path", std::string_view{carried::words + 5254, 96}, true},
+    {"request", "string", std::string_view{carried::words + 5350, 40}, true},
+    {"head", "path", std::string_view{carried::words + 5390, 91}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_relay{{
-    {"listen", "string", std::string_view{carried::words + 4742, 41}, true},
-    {"to", "string", std::string_view{carried::words + 4783, 38}, false},
-    {"seconds", "number", std::string_view{carried::words + 4821, 49}, true},
+    {"listen", "string", std::string_view{carried::words + 5481, 41}, true},
+    {"to", "string", std::string_view{carried::words + 5522, 38}, false},
+    {"seconds", "number", std::string_view{carried::words + 5560, 49}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_mcp{{
-    {"app", "string", std::string_view{carried::words + 4870, 63}, true},
-    {"actor", "string", std::string_view{carried::words + 4933, 56}, true},
-    {"way", "string", std::string_view{carried::words + 4989, 51}, true, "semantic a11y-tree screenshot"},
-    {"tools", "string", std::string_view{carried::words + 5040, 112}, true},
-    {"ops", "json", std::string_view{carried::words + 5152, 100}, true},
-    {"dir", "path", std::string_view{carried::words + 5252, 79}, true},
+    {"app", "string", std::string_view{carried::words + 5609, 63}, true},
+    {"actor", "string", std::string_view{carried::words + 5672, 56}, true},
+    {"way", "string", std::string_view{carried::words + 5728, 51}, true, "semantic a11y-tree screenshot"},
+    {"tools", "string", std::string_view{carried::words + 5779, 112}, true},
+    {"ops", "json", std::string_view{carried::words + 5891, 100}, true},
+    {"dir", "path", std::string_view{carried::words + 5991, 79}, true},
+}};
+inline constexpr std::array<std::string_view, 1> examples_mstudio_new{{
+    "{\"op\":\"mstudio.new\",\"name\":\"one-dot\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_mstudio_check{{
+    "{\"op\":\"mstudio.check\",\"dir\":\"one-dot\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_mstudio_render{{
+    "{\"op\":\"mstudio.render\",\"entry\":\"film\",\"dir\":\"one-dot\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_mstudio_open{{
     "{\"op\":\"mstudio.open\",\"dir\":\"examples/animations\"}",
@@ -145,7 +170,10 @@ inline constexpr std::array<std::string_view, 2> examples_mstudio_connect{{
 }};
 
 // Meng Studio's commands for Live Design: the design's history carried into git or made a film, the designer's verbs to a running application and over MCP, and the workbench's plugins made, checked and served (`mstudio plugin new|check|dev`). To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts "<text>"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 14> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 17> catalog{{
+    {{"mstudio.new", openas::Effect::reversible, false}, "A new project in the standard layout: code in src/, material in assets/, what is made in out/. A film: two shots, their sounds and the cut, which render as they are; an app; a plugin", parameters_mstudio_new, "json", meng::agent::control::Cost::bounded, "none as a request: delete the directory it wrote (it writes only into one that is empty or not there)", false, false, false, examples_mstudio_new},
+    {{"mstudio.check", openas::Effect::read, false}, "A project read whole: the layout and the rules it keeps, its modules' types (by tsc, where it is installed), and each of its entries — what its module gives, and every problem at its place. A record a finding, a record an entry", parameters_mstudio_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_mstudio_check},
+    {{"mstudio.render", openas::Effect::reversible, false}, "An entry of a project made into what it is: a film or an animation, as a file with its hash; the same code gives the same bytes", parameters_mstudio_render, "json", meng::agent::control::Cost::heavy, "delete the files written", false, false, false, examples_mstudio_render},
     {{"mstudio.open", openas::Effect::reversible, false}, "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview; its assets (images, fonts) in the asset browser —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens", parameters_mstudio_open, "json", meng::agent::control::Cost::heavy, "none: it opens a window; each change made in it answers its own `undo`", false, false, false, examples_mstudio_open, "", {}, true},
     {{"mstudio.plugin.new", openas::Effect::reversible, false}, "A new plugin of the workbench, as a template that passes the suite: its manifest (<name>.plugin.xdef.ts), its catalog (<name>.ops.xdef.ts), its code (main.ts: an operation that writes and says how it is taken back, one that reads, its state kept), an editor's view with explicit node ids (a view or a domain plugin), a domain's design, and its cases (<name>.cases.xdef.ts). It answers a record per file written, then where to go on", parameters_mstudio_plugin_new, "json", meng::agent::control::Cost::bounded, "none as a request: delete the directory it wrote (it writes only files that were not there)", false, false, false, examples_mstudio_plugin_new},
     {{"mstudio.plugin.check", openas::Effect::read, false}, "Meng Studio's plugin suite (mstudio.plugin.cts) on a plugin's directory, held headless beside a workbench: its manifest, its operations decided, its commands without a window, an undo that gives its state back byte for byte, its views' explicit ids, its budget, its state across a reload, nothing beyond its author's level, its own cases, and a domain's design. A record per case — passed, failed (where and why) or unsupported (what it lacks) — then the totals; it fails when a case failed", parameters_mstudio_plugin_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_mstudio_plugin_check},
@@ -162,6 +190,11 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 14> catalog{{
     {{"mstudio.mcp", openas::Effect::reversible, false}, "An MCP server on standard input and output: omui's (the ui_* tools, the project's commands) with Live Design's verbs as design_* tools", parameters_mstudio_mcp, "json", meng::agent::control::Cost::heavy, "none needed: it ends when its input does", false, false, false, {}, "", {}, true},
 }};
 
+inline constexpr std::array<std::string_view, 3> steps_make_a_film{{
+    "{\"op\":\"mstudio.new\",\"name\":\"hello\"}",
+    "{\"op\":\"mstudio.check\",\"dir\":\"hello\"}",
+    "{\"op\":\"mstudio.render\",\"dir\":\"hello\"}",
+}};
 inline constexpr std::array<std::string_view, 2> steps_keep_the_design{{
     "{\"op\":\"mstudio.design.sync\"}",
     "{\"op\":\"mstudio.design.film\"}",
@@ -173,10 +206,11 @@ inline constexpr std::array<std::string_view, 2> steps_make_a_plugin{{
 inline constexpr std::array<std::string_view, 1> steps_connect_a_client{{
     "{\"op\":\"mstudio.connect\",\"client\":\"claude-code\"}",
 }};
-inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"keep-the-design", "A design's history kept beside its code: carried into git, then made a film", steps_keep_the_design, std::string_view{carried::words + 5331, 228}},
-    {"make-a-plugin", "A plugin of the workbench made, held to the suite, and served while it is written", steps_make_a_plugin, std::string_view{carried::words + 5559, 415}},
-    {"connect-a-client", "An agent client connected to Meng Studio in a project, and taken out again", steps_connect_a_client, std::string_view{carried::words + 5974, 275}},
+inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
+    {"make-a-film", "A film made in code: a project begun, read, rendered", steps_make_a_film, std::string_view{carried::words + 6070, 397}},
+    {"keep-the-design", "A design's history kept beside its code: carried into git, then made a film", steps_keep_the_design, std::string_view{carried::words + 6467, 228}},
+    {"make-a-plugin", "A plugin of the workbench made, held to the suite, and served while it is written", steps_make_a_plugin, std::string_view{carried::words + 6695, 415}},
+    {"connect-a-client", "An agent client connected to Meng Studio in a project, and taken out again", steps_connect_a_client, std::string_view{carried::words + 7110, 275}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Meng Studio's commands for Live Design: the design's history carried into git or made a film, the designer's verbs to a running application and over MCP, and the workbench's plugins made, checked and served (`mstudio plugin new|check|dev`). To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.", guide_tasks};
 }  // namespace mstudio::cli::ops
@@ -184,12 +218,21 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's commands for L
 // The listing (mstudio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21686\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25366\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "mstudio",
   "doc": "Meng Studio's commands for Live Design: the design's history carried into git or made a film, the designer's verbs to a running application and over MCP, and the workbench's plugins made, checked and served (`mstudio plugin new|check|dev`). To design a running application, start it with Meng Studio in the project (`omui dev`), then drive the designer's verbs (`mstudio agent design.sources <app>`, `mstudio agent design.edit <app> app.ts \"<text>\"`) or connect an MCP client to `mstudio mcp` (the `design_*` tools beside omui's `ui_*`); the procedure is the designer's catalog, design.ops.xdef.ts. `mstudio describe` and `mstudio find WORDS` reach this catalog.",
   "tools": [
+    {"name": "mstudio.new", "description": "A new project in the standard layout: code in src/, material in assets/, what is made in out/. A film: two shots, their sounds and the cut, which render as they are; an app; a plugin", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none as a request: delete the directory it wrote (it writes only into one that is empty or not there)", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"mstudio.new","name":"one-dot"}],
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "its name: lowercase words of letters and digits, `-` between (one-dot)"}, "kind": {"type": "string", "enum": ["film", "app", "plugin"], "description": "what it is of: a film; an app (omui's template, as `omui new`); a plugin of the workbench (as `mstudio plugin new`); film when absent"}, "dir": {"type": "string", "description": "a file or directory path: where it goes, a directory of its own (default: ./<name>)"}}, "required": ["name"]}},
+    {"name": "mstudio.check", "description": "A project read whole: the layout and the rules it keeps, its modules' types (by tsc, where it is installed), and each of its entries — what its module gives, and every problem at its place. A record a finding, a record an entry", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"mstudio.check","dir":"one-dot"}],
+     "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: the project's directory, or one in it (here when absent)"}}, "required": []}},
+    {"name": "mstudio.render", "description": "An entry of a project made into what it is: a film or an animation, as a file with its hash; the same code gives the same bytes", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the files written", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"mstudio.render","entry":"film","dir":"one-dot"}],
+     "inputSchema": {"type": "object", "properties": {"entry": {"type": "string", "description": "which: a name of the project's `entries` (film), or a module and its export (src/film.ts#teaser); its only entry when absent"}, "dir": {"type": "string", "description": "a file or directory path: the project's directory, or one in it (here when absent)"}, "out": {"type": "string", "description": "a file or directory path: x.webm, x.weba (the sound alone), x.y4m, x.wav or shots/{:05}.png (out/<entry>.webm in the project when absent)"}, "size": {"type": "string", "description": "WxH: smaller for a look, at the film's shape"}, "seconds": {"type": "number", "description": "only this much of it from its start"}, "quality": {"type": "integer", "description": "VP9 at constant quality, 0 (best) … 63 (default 24)"}}, "required": []}},
     {"name": "mstudio.open", "description": "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview; its assets (images, fonts) in the asset browser —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: it opens a window; each change made in it answers its own `undo`", "undoable": false, "cancellable": false, "result": "json", "terminal": true,
      "examples": [{"op":"mstudio.open","dir":"examples/animations"}],
      "inputSchema": {"type": "object", "properties": {"dir": {"type": "string", "description": "a file or directory path: the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one"}, "document": {"type": "string", "description": "the document the preview opens when the project has no layout (default: the first)"}, "plugins": {"type": "string", "description": "a file or directory path: a directory of script plugins (each a directory with its <name>.plugin.xdef.ts): found and enabled; an area of a type one contributes draws its view (the timeline designer: modules/plugins)"}, "replay": {"type": "string", "description": "a file or directory path: a replay of the design (replay@1, as design.history.export writes it): the subject `replay` beside the documents, its steps edited in the window and filmed by the development player as the page plays it"}, "png": {"type": "string", "description": "a file or directory path: draw the window once, headless, into this PNG and end"}, "gpu": {"type": "boolean", "description": "draw on the GPU (true) or the CPU (false); absent: the program's choice"}, "no_devices": {"type": "boolean", "description": "take no input from the system's devices: a window under test, whose pointer only the test moves"}, "position": {"type": "string", "description": "where the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)"}, "agent_name": {"type": "string", "description": "the name agents reach the window by (`omui agent … NAME`); absent: the application's id"}, "agent_dir": {"type": "string", "description": "a file or directory path: the directory its endpoint is in; absent: this machine's default"}, "frames": {"type": "integer", "description": "end after this many frames (a measured run)"}, "profile": {"type": "string", "description": "a file or directory path: write the run's frame profile here when it ends"}, "share": {"type": "string", "description": "share the workbench with other machines: the window is the workspace's authority, listening at HOST:PORT (0.0.0.0:7700 for other machines; port 0 the system's choice); its address and key said as it starts, invitations from the participants panel"}, "as": {"type": "string", "description": "who the person at the window is to the others when it is shared (`person:ana`; person:owner when absent)"}, "join": {"type": "string", "description": "a file or directory path: open another's project instead: an invitation's file, as `authority.invite` answered it; this window follows that project, each change made here decided by its authority; `dir` is then where this participant's copy is kept (default: this user's own, a directory each project)"}, "code": {"type": "string", "description": "the invitation's one-time code, with `join`"}, "key": {"type": "string", "description": "a file or directory path: a file holding the participant's seed as hex, with `join` (none: the keyring's)"}, "tls": {"type": "string", "description": "share over TLS, so that a page served over https joins (`wss://`): a PEM file holding the certificate's chain and its key, or `self-signed`, which each browser's person is asked to trust"}, "address": {"type": "string", "description": "where participants reach it, as its invitations say (HOST:PORT; none: where it listens), behind a translation or a relay"}}, "required": []}},
@@ -232,6 +275,11 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21686\0" "" R"li
   ],
   "tiers": [],
   "tasks": [
+    {"name": "make-a-film", "summary": "A film made in code: a project begun, read, rendered", "doc": "`mstudio new hello` writes a film's project: `src/film.ts` is the cut, `src/shots/` a module a shot (`animation({ … })` of \"hanim\"), `src/sounds.ts` what is heard (`sounds({ … })` of \"meng/audio\"). Change the code; `mstudio check` reads every entry and says each problem at its place; `mstudio render` makes `out/film.webm`. Look at it: `meng video still src/film.ts --at 1.2 --out still.png`.", "steps": [
+      {"op":"mstudio.new","name":"hello"},
+      {"op":"mstudio.check","dir":"hello"},
+      {"op":"mstudio.render","dir":"hello"}
+    ]},
     {"name": "keep-the-design", "summary": "A design's history kept beside its code: carried into git, then made a film", "doc": "Keep the design beside the code: `mstudio design sync` carries the history into git as `design/<branch>`, the work tree untouched. Show how it was made: `mstudio design film --out design.webm` makes the history a captioned film.", "steps": [
       {"op":"mstudio.design.sync"},
       {"op":"mstudio.design.film"}
@@ -249,5 +297,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "21686\0" "" R"li
 }  // namespace mstudio::cli::ops::carried
 
 export namespace mstudio::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 21686};
+inline constexpr std::string_view listing{carried::listing + 23, 25366};
 }  // namespace mstudio::cli::ops

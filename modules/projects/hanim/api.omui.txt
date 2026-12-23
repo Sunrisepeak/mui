@@ -321,6 +321,7 @@ namespace hanim {
     [[nodiscard]] std::span<const Rotation> keys() const noexcept;
     [[nodiscard]] std::array<Rotation, 2> controls(std::size_t segment) const noexcept;
   };
+  [[nodiscard]] double smooth_through(std::span<const double> times, std::span<const double> values, double time) noexcept;
   struct SpringParams {
     double stiffness = 170.0;
     double damping = 26.0;

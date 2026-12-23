@@ -646,8 +646,7 @@ int run(AppSpec given, const RunOptions& o) {
         auto prepared = prepare(rt, app, access);
         // Other actors at work, over the application (D-160): where agents can reach it at all (its agent surface).
         if (app.agent_presence && prepared.jobs) {
-            Element presence = agent_presence({.id = "presence", .actors = "agent:"});
-            presence.prop("pointer_events", Prop<std::string>(std::string("none")));
+            Element presence = agent_presence({.id = "presence"});
             rt.set_slot_presented(agent_presence_slot, false);  // who is at work, never the design: its own motion
             rt.mount(agent_presence_slot, std::move(presence));
         }

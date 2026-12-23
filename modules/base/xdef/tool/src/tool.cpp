@@ -20,11 +20,11 @@ const Kind* Registry::find(std::string_view kind) const {
     return found == kinds.end() ? nullptr : &*found;
 }
 
-std::vector<mlibs::ts::NamedModule> Registry::define_modules() const {
+std::vector<mlibs::ts::NamedModule> Registry::modules() const {
     std::map<std::string, std::vector<mlibs::ts::DefinedKind>> by_module;
     for (const auto& kind : kinds)
         if (!kind.module.empty()) by_module[kind.module].push_back({kind.name, kind.major});
-    std::vector<mlibs::ts::NamedModule> out;
+    std::vector<mlibs::ts::NamedModule> out = offered;
     for (const auto& [module, names] : by_module)
         out.push_back({module, std::format("// {}: its owner's kinds (mlibs.xdef registry).\n", module) + mlibs::ts::define_module(names)});
     return out;
@@ -46,9 +46,43 @@ std::optional<std::filesystem::path> workspace_of(const std::filesystem::path& p
 }
 
 std::expected<std::string, mlibs::ts::TsFailure> snapshot(const std::filesystem::path& file, const Registry& registry) {
-    auto data = mlibs::ts::evaluate(file, {.modules = registry.define_modules()});
+    auto data = mlibs::ts::evaluate(file, {.modules = registry.modules()});
     if (!data) return std::unexpected(std::move(data.error()));
     return data->snapshot();
+}
+
+std::filesystem::path project_of(const std::filesystem::path& file) {
+    std::error_code error;
+    const auto own = std::filesystem::absolute(file, error).lexically_normal().parent_path();
+    for (auto here = own; !here.empty(); here = here.parent_path()) {
+        if (std::filesystem::is_regular_file(here / "mcpp.toml", error)) return here;
+        if (here == here.parent_path()) break;
+    }
+    return own;
+}
+
+std::expected<Content, std::string> content(std::string_view written, std::span<const mlibs::ts::NamedModule> built_in) {
+    const mlibs::ts::Address address = mlibs::ts::address_of(written);
+    const std::string name = mcpplibs::os::fs::utf8(address.file.filename());
+    if (!name.ends_with(".ts")) {
+        auto text = mcpplibs::os::fs::read(address.file);
+        if (!text) return std::unexpected(std::format("{}: {}", written, text.error().message()));
+        return Content{{.kind = {}, .json = std::move(*text), .format = {}}, address.file.parent_path()};
+    }
+    std::vector<mlibs::ts::NamedModule> modules(built_in.begin(), built_in.end());
+    auto workspace = workspace_of(address.file);
+    if (!workspace) workspace = workspace_of(std::filesystem::current_path());
+    if (workspace) {
+        auto registry = Registry::read(*workspace);
+        if (!registry) return std::unexpected(registry.error());
+        for (auto& module : registry->modules())
+            if (!std::ranges::contains(modules, module.name, &mlibs::ts::NamedModule::name)) modules.push_back(std::move(module));
+    }
+    // A data module's paths are from its own directory, as its snapshot's beside it are.
+    const auto base = parse_name(name) ? address.file.parent_path() : project_of(address.file);
+    auto data = mlibs::ts::evaluate(address.file, {.root = project_of(address.file), .modules = std::move(modules), .exported = address.exported});
+    if (!data) return std::unexpected(data.error().text());
+    return Content{std::move(*data), base};
 }
 
 std::vector<Problem> check(const std::filesystem::path& root, const Registry& registry) {
@@ -81,6 +115,11 @@ std::vector<Problem> check(const std::filesystem::path& root, const Registry& re
         if (!kind) {
             problems.push_back({relative, std::format("a {} file, and no package registers the kind {} ([[package.metadata.openmui.xdef]] kinds)",
                                                       name.kind, name.kind)});
+            continue;
+        }
+        // Declared data has a define module; what has none is made in code (`src/<name>.ts`) or written by tools (D-421).
+        if (name.extension == "ts" && kind->module.empty()) {
+            problems.push_back({relative, std::format("a {} is not declared data: {}'s module makes it in code, in a file of its own name (`{}.ts`)", name.kind, kind->owner, name.name)});
             continue;
         }
         if (name.extension == "json") {

@@ -315,7 +315,7 @@ std::expected<Direction, std::vector<Problem>> read_direction(std::string_view t
         if (!name || name->empty()) said(node, std::format("`{}` is a recipe's registered name", key), "settle_in, fade_out, morph …");
         else *into = *name;
     }
-    for (const auto& [key, into, what] : {std::tuple<std::string_view, std::string*, std::string_view>{"score", &rules.score, "a music file (\"main.music.xdef.ts\")"},
+    for (const auto& [key, into, what] : {std::tuple<std::string_view, std::string*, std::string_view>{"score", &rules.score, "a music file (\"score.ts\")"},
                                           {"cue", &rules.cue, "a sound's name in the bank (\"step\")"}}) {
         const Node node = rules_node[key];
         if (!node) continue;

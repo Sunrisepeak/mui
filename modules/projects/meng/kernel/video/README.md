@@ -34,22 +34,23 @@ auto done = video::encode(format, card, track, encoders, out);   // each file's 
 
 ## Descriptions
 
-A video as data, `*.video.xdef.ts`: a TypeScript data module (D-139), read as the JSON it evaluates to with every problem at its JSON pointer, line and column (the nearest right word as a hint), and written back as itself (`write_description`, JSON).
+A film is made in code, by `film({ … })` of the module `"meng/video"` (D-421), and read as the data it gives, with every problem at its JSON pointer, line and column (the nearest right word as a hint), and written back as itself (`write_description`, JSON).
 
 ```ts
-import { defineVideo } from "omui/define";
+import { film } from "meng/video";
+import { theme } from "./theme";      // music({ … }) of "meng/audio"
+import { ui } from "./ui";            // sounds({ … })
 
-export default defineVideo({
+export default film({
   doc: "Three seconds of the sync card, with its beeps and a click on frame 30.",
-  width: 1280,
-  height: 720,
+  size: [1280, 720],
   fps: 30,                     // or "30000/1001"
   seconds: 3,                  // or frames: 90
   from: { card: "sync" },      // or { png: "shots/{:05}.png" }, or { view: "intro.view.xdef.json" }
   audio: {                     // none: no sound track
-    music: "theme.music.xdef.ts",
+    music: theme,
     intensity: [{ at: 0, value: 0.3 }, { at: 2, value: 1 }],
-    sounds: "ui.sound.xdef.ts",
+    sounds: ui,
     recordings: { voice: "voice.wav" },   // what the sounds' recording layers play
     cues: [{ sound: "click", frame: 30 }, { sound: "whoosh", at: 1.25, gain: 0.8, pan: -0.5 }],
     beeps: true,
@@ -57,11 +58,11 @@ export default defineVideo({
 });
 ```
 
-A film of several shots says so: `from: { cut: [{ animation: "01-fall.animation.xdef.json", seconds: 4.6 }, { animation: "02-wake.animation.xdef.json", dissolve: 0.5 }] }` — each shot an animation document of its own, from `start`, as long as it says or to its end; through `dissolve` seconds the light of two is mixed. A shot is opened when it is come to and let go after it. Music made elsewhere is laid under it: `audio: { laid: [{ file: "theme.weba", at: 0, from: 4.64, to: 35.4, gain: 1, fade_out: 0.5 }] }`, a WAV or a WebM's Opus at the film's rate, each part on its sample, the whole held under the mix's ceiling without a cut-off peak.
+A film of several shots says so: `cut: [{ animation: fall, seconds: 4.6 }, { animation: wake, dissolve: 0.5 }, home]` — each shot an animation other modules made (`animation({ … })` of `"hanim"`), or a document's file, from `start`, as long as it says or to its end; through `dissolve` seconds the light of two is mixed. A shot is opened when it is come to and let go after it. Music made elsewhere is laid under it: `audio: { laid: [{ file: "theme.weba", at: 0, from: 4.64, to: 35.4, gain: 1, fade_out: 0.5 }] }`, a WAV or a WebM's Opus at the film's rate, each part on its sample, the whole held under the mix's ceiling without a cut-off peak.
 
-The music and sounds it names are read as their JSON: a `.xdef.ts` module through the caller's `DataReader` (the video toolkit evaluates it with its workspace's kinds), anything else as it is.
+The film holds what those modules made: one document, whole. Where it names a file instead, a module (`src/theme.ts`, `src/theme.ts#chorus`) is evaluated by the caller's `DataReader` (the video toolkit's), anything else is read as it is; files are found from the project's directory (from its own, for a description written as JSON).
 
-A sound can be what a timeline states instead (`audio: { timeline: "main.show.timeline.xdef.json", sounds: "main.sound.xdef.ts" }`, a show's as hanim's director wrote it): its audio track's music, and each of its `sound:<name>` clips a cue of `sounds` at the clip's start, the files it names read from where it is. `with_timeline` writes them out as `music` and `cues`; a description that gives no `seconds` or `frames` is as long as the timeline. The same sound as written out by hand, to the sample (`video_test`). Music placed in clips (a later start, a point in the piece, a level, a fade) is refused for now: one piece from 0.
+A sound can be what a timeline states instead (`audio: { timeline: "main.show.timeline.xdef.json", sounds: "sounds.ts" }`, a show's as hanim's director wrote it): its audio track's music, and each of its `sound:<name>` clips a cue of `sounds` at the clip's start, the files it names read from where it is. `with_timeline` writes them out as `music` and `cues`; a description that gives no `seconds` or `frames` is as long as the timeline. The same sound as written out by hand, to the sample (`video_test`). Music placed in clips (a later start, a point in the piece, a level, a fade) is refused for now: one piece from 0.
 
 `soundtrack` renders it offline through `meng.audio`'s mixer and limiter — the music with its intensity cued, each cue's sound from its exact sample (a cue on a frame from that frame's first sample) — then adds the card's beeps. `frame_source` gives the card or the PNG files.
 

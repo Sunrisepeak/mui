@@ -1,0 +1,13 @@
+# {{name}} — a film made in code (src/): its shots, its sounds, its cut. `mstudio render` makes it; `mstudio check` reads
+# everything and says what is wrong.
+[package]
+name        = "{{name}}"
+version     = "0.1.0"
+description = "A film made in code"
+
+[package.metadata.openmui]
+domains = ["hanim", "meng.video", "meng.audio"]
+
+# What it starts from, by name: `mstudio render film`.
+[package.metadata.openmui.entries]
+film = "src/film.ts"

@@ -20,3 +20,6 @@ mcpp.lock
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# a project's workbench state and what is made of it (D-422)
+.mstudio/

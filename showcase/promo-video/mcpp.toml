@@ -61,6 +61,7 @@ mcpplibs.os                         = "0.4.21"
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }
+mlibs.build = { path = "../../modules/base/build", host-module = true }  # its sounds and music: modules, carried as what they give
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

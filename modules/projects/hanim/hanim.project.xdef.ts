@@ -29,6 +29,7 @@ export default defineProject({
         // Every package says how an agent reaches what it holds (D-174): the core, its modules, the command, the tool.
         agentSurface: ["."],
         scripts: [
+            { pattern: "modules/document/typescript/*.js", kind: "script-module", why: "the module \"hanim\": what an animation made in code imports" },
             { pattern: "apps/player/js/*.js", kind: "platform-glue", why: "the page's player: what a page imports, its canvas and its frames, in the browser's own language" },
             { pattern: "apps/player/src/catalog/*.js", kind: "platform-glue", why: "its operations as methods, generated from the catalog by ops-gen" },
             {

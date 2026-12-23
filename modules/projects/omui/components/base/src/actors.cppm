@@ -56,40 +56,6 @@ private:
     bool                                  pointing_ = false;
 };
 
-// Another actor at work here, as a model (the site plan §9.5): who, what it
-// acts on now (its node's box in window coordinates), the steps before it
-// (oldest first) and whether it waits for the person's answer. Every skin
-// draws this — the framework's reticle (AgentPresence), the site's Mui — and
-// tests and agents read the same.
-struct PresenceStep {
-    std::string path, action;
-    Rect        bounds;  // window coordinates; empty: the node is not there now
-    double      at = 0;
-};
-struct AgentPresenceState {
-    std::string                 actor;  // empty: no one of these actors has acted
-    std::optional<PresenceStep> now;
-    std::vector<PresenceStep>   trail;
-    bool                        asking = false;  // its last request waits for the person's answer
-    bool                        taken_over = false;  // the person has taken over from every agent (S-14)
-    std::optional<AgentNote>    note;  // what it says it is about to do, or hands back with (openas §4.4, §5.3)
-    std::vector<meng::agent::Claim> claims;  // the parts it holds while it designs them (D-160)
-    std::size_t                 hue = 0;  // its colour: the order it came in (0: the theme's `agent`)
-};
-// From the journal: the actors whose names begin with `actors`, the newest
-// action theirs and up to `trail` before it on other nodes; what was done
-// inside `except` (the presence's own subtree, a log's records) left out.
-[[nodiscard]] AgentPresenceState agent_presence_state(const Services& services, std::string_view actors, std::size_t trail = 3,
-                                                      std::string_view except = {});
-// Every actor at work here at once (D-160: several agents designing together), each with its
-// own steps, note and claims, in the order they came in (each one's `hue` that order, kept as
-// others come and go); at most `limit`, the latest at work.
-[[nodiscard]] std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors, std::size_t trail = 3,
-                                                                    std::string_view except = {}, std::size_t limit = 6);
-// Where a window's host mounts the presence over the application (omui's AppSpec::agent_presence, D-160): what
-// else shows an agent at work (a replay) leaves its own out when one is there.
-inline constexpr std::string_view agent_presence_slot = "omui.presence";
-
 // An actor's colour: the theme's `agent` for the first, then hues apart from it, each readable on light and dark.
 [[nodiscard]] Color agent_ink(const Theme& theme, std::size_t hue);
 
@@ -104,20 +70,23 @@ struct ParticipantMark {
     std::string participant;  // "agent:ada"
     std::string role;         // as the application gave it ("": none)
     std::size_t hue = 0;      // its colour (agent_ink): the order it came in
-    Rect        box;          // a frame's; a pointer's hot spot is at its origin, at its middle when it has no size
+    Rect        box;          // a frame's; a pointer's: without a size the point it points at, with one the thing it is at
     std::string address;      // where, in its subject
     std::string property;     // held: one property of it ("" all of it)
     bool        subtree = false;  // held: the address and everything inside it
     std::string doing;        // what they are doing there (a claim's intent), as its label says it
     double      rested = 0;   // seconds since it last moved
+    bool        named = true;  // its name beside it (a focus where the same one's pointer is: not twice)
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;  // defaulted in actors.cpp: GCC 16.1
 };
 // A mark in words: "ada points here · drag", "helper holds fill · a warmer roof", "ada has this selected".
 [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
 // The theme's part for a mark's kind: "pointer", "selection", "claim", "focus".
 [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
-// Draws one mark (nothing where its part is hidden), its name by it and clear of the pointer's hot spot.
-void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label);
+// Draws one mark (nothing where its part is hidden): a pointer's figure at its point — a dot once it has rested —, or
+// corners round the thing it is at; a frame round what is selected, held or typed into; its name clear of the place,
+// within what is painted on (`ctx.size`) and of the names in `taken`, where it is then added.
+void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr);
 // The marks of one address beside what shows it: a dot a participant in its ink, filled where it holds the place, a
 // ring where it only has it selected, the first one's words after them, "+N" for the rest; its label says every mark
 // (what agents and screen readers read). No marks: an empty element.
@@ -125,12 +94,51 @@ void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& la
 // Where a drawer shows a target, in its own coordinates; none: not shown there.
 using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
 // Everyone else's than `self`'s: each one's pointer, selection and focus from the presence book at `now` (its clock),
-// and what they hold from the claims, each where `place` shows it. Colours go by the order participants came.
-[[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, const meng::agent::Claims* claims, std::string_view self, double now,
-                                                             const MarkPlace& place);
+// and what they hold, each where `place` shows it. Colours go by the order participants came, kept in `came` by whoever
+// draws over time (a colour stays as others go).
+[[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, std::span<const meng::agent::Claim> claims, std::string_view self, double now,
+                                                             const MarkPlace& place, std::vector<std::string>* came = nullptr);
+
+// ── Who is at work here, drawn over the application (D-160, D-419) ──
+// One participant, as a model every skin draws — the framework's (AgentPresence), another's (skin "none") — and tests
+// and agents read the same: where they are (the presence book's pointer; a note's node while they have pointed at
+// nothing; the node of their newest action where the book has nothing of them), the steps before it (the journal,
+// oldest first), what they ask or say, and their marks in window coordinates.
+struct PresenceStep {
+    std::string path, action;
+    Rect        bounds;  // window coordinates; empty: the node is not there now
+    double      at = 0;
+};
+struct AgentPresenceState {
+    std::string                  actor;  // empty: none of these actors is here
+    std::optional<PresenceStep>  now;
+    std::vector<PresenceStep>    trail;
+    bool                         asking = false;  // its last request waits for the person's answer
+    bool                         taken_over = false;  // the person has taken over from every agent (S-14)
+    std::optional<AgentNote>     note;  // what it says it is about to do, or hands back with (openas §4.4, §5.3)
+    std::vector<meng::agent::Claim> claims;  // the parts it holds while it designs them (D-160)
+    std::vector<ParticipantMark> marks;  // what it holds, has selected, types into and points at
+    std::size_t                  hue = 0;  // its colour: the order it came in (0: the theme's `agent`)
+};
+// The one that acted last (with no action, the last at work) of the participants whose names begin with `actors` (never the person at this window), up to
+// `trail` steps before where it is; what is inside `except` (the presence's own subtree, a log's records) left out.
+[[nodiscard]] AgentPresenceState agent_presence_state(const Services& services, std::string_view actors = {}, std::size_t trail = 3,
+                                                      std::string_view except = {});
+// Every one of them (D-160: several agents designing together), in the order they came in; at most `limit`, the latest
+// at work.
+[[nodiscard]] std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors = {}, std::size_t trail = 3,
+                                                                    std::string_view except = {}, std::size_t limit = 6);
+// Where a window's host mounts the presence over the application (omui's AppSpec::agent_presence, D-160): what
+// else shows an agent at work (a replay) leaves its own out when one is there.
+inline constexpr std::string_view agent_presence_slot = "omui.presence";
 
 class AgentPresence : public AgentPresenceContract<AgentPresence> {
 public:
+    // The window's own, over its content and every dialog, menu and drag, whenever they come.
+    static constexpr bool overlay = true;
+    [[nodiscard]] Placement placement() const { return {.side = Placement::Side::center, .offset = 0, .light_dismiss = false, .window = true}; }
+
+    ~AgentPresence();
     void mounted();
     void prop_changed(AgentPresenceProp p);
     Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
@@ -146,8 +154,11 @@ public:
 private:
     [[nodiscard]] std::string phrase(std::string_view key) const;
     [[nodiscard]] std::string said_of(const AgentPresenceState& now) const;
-    void paint_one(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& placed) const;
-    mutable parts::Label tag_, card_;
+    void paint_one(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken) const;
+    // Drawn again when a resting pointer is due to become a dot.
+    void rest_at(double when) const;
+    mutable parts::Label   tag_, card_;
+    mutable std::uint64_t  resting_ = 0;  // the timer
 };
 
 }  // namespace omui

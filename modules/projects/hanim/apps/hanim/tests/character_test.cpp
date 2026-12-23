@@ -219,7 +219,7 @@ UTest cases{"hanim.studio.character", [] {
         const Project project("held");
         std::string text = read_text(examples / "character-walk.animation.xdef.json");
         const std::string_view floor = R"({ "id": "floor", )";
-        text.replace(text.find(floor), 0, R"({ "id": "lantern", "mesh": { "sphere": 0.05 }, "glow": 4, "reach": 3, "color": "#ffb060", "at": { "node": "figure", "joint": "hand_r", "plus": [0, 0.08, 0] } },
+        text.replace(text.find(floor), 0, R"({ "id": "lantern", "mesh": { "sphere": 0.05 }, "glow": 4, "reach": 3, "color": "#ffb060", "at": { "node": "figure", "joint": "hand_r", "plus": [0, 0.08, 0], "turned": true } },
       )");
         const std::string_view plays = R"("plays": [)";
         const std::string reaching = R"("reaches": [ { "name": "hold", "joint": "hand_l", "to": "lantern", "mix": 1 } ], )";
@@ -249,6 +249,69 @@ UTest cases{"hanim.studio.character", [] {
         const auto refused = studio::Studio::open(*read);
         expect(fatal(!refused.has_value()));
         expect(refused.error().front().text.contains("holds")) << refused.error().front().text;
+    };
+    "a light thrown from one hand is caught by the other and set down where it is let go, the same sought backward"_test = [] {
+        const Project project("thrown");
+        const std::string text = read_text(examples / "throw-and-catch.animation.xdef.json");
+        const auto opened = [&](const std::string& written) {
+            auto document = hanim::document::read(written, studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            document->directory = project.directory;
+            auto stage = studio::Studio::open(*document);
+            expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+            return std::move(*stage);
+        };
+        studio::Studio stage = opened(text);
+        const auto light = [&](double time) {
+            const auto nodes = stage.world_nodes(seconds(time));
+            return std::ranges::find(*nodes, std::string("light"), &studio::Studio::NodePlace::node)->world.translation;
+        };
+        // Where a hand has it: a little above the hand, in the hand's own axes.
+        const auto in_hand = [&](std::string_view hand, double time) {
+            const auto states = stage.characters(seconds(time));
+            const auto at = joint(states->front(), hand).world;
+            return at.translation + rotate(at.rotation, mlibs::math::Vec3{0, 0.06f, 0});
+        };
+        const auto near = [](const mlibs::math::Vec3& one, const mlibs::math::Vec3& other) { return mlibs::math::length(one - other) < 1e-4f; };
+        for (const double time : {0.2, 1.0, 1.5}) expect(near(light(time), in_hand("hand_r", time))) << "in the right hand at " << time;
+        expect(near(light(2.05), {0.0f, 2.0f, 0.45f})) << "at the top of its way";
+        for (const double time : {2.6, 3.5, 4.5}) expect(near(light(time), in_hand("hand_l", time))) << "in the left hand at " << time;
+        // Set down: from where the hand had it as it let go.
+        const mlibs::math::Vec3 left = in_hand("hand_l", 4.5), rest{0.55f, 0.95f, 0.35f};
+        expect(near(light(4.725), (left + rest) * 0.5f)) << "half way from where it was let go";
+        expect(near(light(5.6), rest) && mlibs::math::length(in_hand("hand_l", 5.6) - rest) > 0.01f) << "where it was set down, not in the hand";
+        // Any moment in any order, the same bits.
+        const std::array<double, 7> times{0.4, 1.7, 2.3, 3.0, 4.6, 4.9, 5.8};
+        std::array<mlibs::math::Vec3, 7> forward;
+        for (std::size_t index = 0; index < times.size(); ++index) forward[index] = light(times[index]);
+        studio::Studio again = opened(text);
+        std::swap(stage, again);
+        for (std::size_t index = times.size(); index-- > 0;) {
+            const mlibs::math::Vec3 back = light(times[index]);
+            expect(back.x == forward[index].x && back.y == forward[index].y && back.z == forward[index].z) << "sought backward at " << times[index];
+        }
+        // What cannot be, refused with why.
+        const auto refused = [&](std::string_view from, std::string_view to, std::string_view saying) {
+            std::string written = text;
+            expect(fatal(written.find(from) != std::string::npos)) << from;
+            written.replace(written.find(from), from.size(), to);
+            auto document = hanim::document::read(written, studio::extensions());
+            std::string said;
+            if (!document) said = hanim::document::to_text(document.error());
+            else {
+                document->directory = project.directory;
+                const auto made = studio::Studio::open(*document);
+                expect(!made.has_value()) << to;
+                if (!made) said = hanim::document::to_text(made.error());
+            }
+            expect(said.contains(saying)) << to << ": " << said;
+        };
+        refused(R"("plus": [0, 0.06, 0], "turned": true } },)", R"("plus": [0, 0.06, 0], "lag": 0.2 } },)", "`lag` is the camera's");
+        refused(R"("joint": "hand_r", "plus": [0, 0.06, 0])", R"("joint": "tail", "plus": [0, 0.06, 0])", "no joint `tail`");
+        refused(R"("node": "figure", "joint": "hand_r",)", R"("node": "stand", "joint": "hand_r",)", "only a figure has joints");
+        refused(R"("name": "catch", "joint": "hand_l", "to": [0.35, 1.2, 0.45])", R"("name": "catch", "joint": "hand_l", "to": "light")", "holds");
+        refused(R"({ "do": "wait", "duration": 1.2 })", R"({ "do": "place_to", "node": "stand", "to": { "node": "light" } }, { "do": "place_to", "node": "light", "to": { "node": "stand" } })", "held by what it holds");
+        refused(R"("duration": 0.45, "ease": "in_out_cubic" })", R"("spring": {} })", "not a spring");
     };
     "one that goes breathes where it stands, unless told not to; a hand with no fingers is refused"_test = [] {
         const Project project("breathes");

@@ -15,6 +15,8 @@ import omui.ui.markdown;
 import meng.video;
 import meng.video.tool;
 import omui.lang.ts;
+import hanim.document;
+import mlibs.ts;
 
 namespace meng::cli {
 
@@ -75,6 +77,17 @@ private:
 
 }  // namespace
 
+namespace {
+
+// What a film's modules import by name outside any workspace: hanim's, and omui's data kinds.
+std::vector<mlibs::ts::NamedModule> script_modules() {
+    std::vector<mlibs::ts::NamedModule> out = omui::lang::ts::data_options().modules;
+    out.push_back({"hanim", std::string(hanim::document::typescript())});
+    return out;
+}
+
+}  // namespace
+
 meng::video::tool::Sources video_sources() {
     return {.view = [](const vid::Description& description, const std::filesystem::path& file) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
                 auto frames = std::make_unique<ViewFrames>(description);
@@ -82,7 +95,7 @@ meng::video::tool::Sources video_sources() {
                 return frames;
             },
             .animation = animation_source(),
-            .data = [](const std::filesystem::path& file) { return omui::lang::ts::data_text(file); }};
+            .modules = script_modules()};
 }
 
 std::unique_ptr<meng::agent::Subject> films() { return std::make_unique<meng::video::tool::Video>(video_sources()); }

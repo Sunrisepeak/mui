@@ -204,6 +204,7 @@ struct MarkStyle {
 // How the acts of participants are shown (D-435): the pointer goes to where an act was done, does something there, and
 // pieces are drawn at the place, each playing one of hanim's courses by its name. Data, the framework's own as an
 // application's or a plugin's: a kind of act or an operation → its motion (Theme::acts).
+class Theme;
 struct ActPiece {
     std::string draw = "frame";  // frame, corners, wash, underline, ring, words, ghost; or SVG path data, the place's box 0 … 1
     std::string play;            // an entrance, an exit or a cue ("write_in", "settle_out", "flash"); "": there at once
@@ -236,6 +237,18 @@ struct TravelStyle {
 };
 // The framework's, a kind of act each (meng.agent's `act_kind_names`).
 [[nodiscard]] std::map<std::string, ActMotion, std::less<>> default_acts();
+// How acts are shown as data — what a style, a plugin, a project and a person's settings write alike —, put over a
+// theme's own: an entry whole, `travel` field by field.
+//
+//     { travel: { trail: "both", lasts: 0.4 },
+//       set: { hand: "press", pieces: [{ draw: "frame", play: "flash" }, { draw: "words", text: "{after}", play: "rise_in", stays: 1 }] },
+//       "align.*": { pieces: [{ draw: "M0 .5 H1", play: "write_in" }] }, "set@reviewer": "none" }
+//
+// What is wrong, each at its pointer in the table, and nothing is put.
+struct ActsProblem {
+    std::string pointer, message, hint;
+};
+[[nodiscard]] std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table);
 
 class Theme {
 public:

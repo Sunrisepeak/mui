@@ -358,6 +358,8 @@ public:
     // The page's time stands still (a time tool paused it): what animates on
     // its own waits for retimed() rather than asking for frames.
     [[nodiscard]] virtual bool time_paused() const { return false; }
+    // The person here, or the host, wants less motion: what a component draws over time by itself stands still.
+    [[nodiscard]] virtual bool less_motion() const { return false; }
     [[nodiscard]] virtual Rect bounds(NodeId node) const = 0;        // window coordinates
     // Where it is drawn now (window coordinates): its box under its own
     // transform — a translate, a scale, a spring moving it — this frame.

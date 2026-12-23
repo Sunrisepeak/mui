@@ -497,6 +497,7 @@ public:
     [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
     [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
     [[nodiscard]] meng::agent::Acts* acts() const noexcept override;
+    [[nodiscard]] bool less_motion() const override;
     [[nodiscard]] std::string_view window_person() const noexcept override;
     void follow_presence(NodeId node, bool follow) override;
     // What was refused of or taken from `participant`'s input since this was last asked (D-419).

@@ -54,7 +54,7 @@ namespace omui::player {
     virtual void wait_scripts() = 0;
     [[nodiscard]] virtual std::expected<std::vector<std::uint8_t>, ViewFailure> png() = 0;
     [[nodiscard]] virtual const mrender::raster::Surface& pixels() = 0;
-    [[nodiscard]] virtual std::expected<std::vector<std::uint8_t>, ViewFailure> framed_png(Rect frame, std::string_view fixed) = 0;
+    [[nodiscard]] virtual std::expected<const mrender::raster::Surface*, ViewFailure> framed(Rect frame, std::string_view fixed) = 0;
   };
   using TwinFn = std::function<std::expected<std::unique_ptr<Twin>, Failure>(bool design)>;
   class Designer {
@@ -63,7 +63,7 @@ namespace omui::player {
   using DesignerFactory = std::unique_ptr<Designer> (*)(Player& player);
   void provide_designer(DesignerFactory factory) noexcept;
   [[nodiscard]] bool designer_linked() noexcept;
-  using FrameSink = std::function<std::expected<void, std::string>(std::size_t frame, std::span<const std::uint8_t> png)>;
+  using FrameSink = std::function<std::expected<void, std::string>(std::size_t frame, const mrender::raster::Surface& picture)>;
   using ReplayFilmer = std::expected<std::size_t, std::string> (*)(Twin& page, std::string_view replay, int fps, const FrameSink& frame);
   void provide_replay_filmer(ReplayFilmer filmer) noexcept;
   [[nodiscard]] ReplayFilmer replay_filmer() noexcept;

@@ -15,6 +15,7 @@
 | **四十一个配方**，每个都按全程采样验证；自己作画的程序也能按名字取用入场、出场与提示（`Recipe::named("write_in")`：某一时刻的姿态） | 稳定 | [docs/recipes.md](docs/recipes.md)、[cue_test](tests/core/cue_test.cpp) |
 | **指针像手一样走**：`Travel` 是加加速度最小的路径，带弧度，时长按 Fitts 定律；中途改去别处时位置与速度都连续，终点可以移动；`trail` 由同一条路径在稍早的时刻求出，不存历史 | 预览 | [travel_test](tests/core/travel_test.cpp) |
 | **状态机是输入时间线的函数**：状态播放 hanim 能播放的东西，以嵌套交叉淡化交接；任意时刻再次寻址到相同的位，打断的淡化在值与变化率上都连续；属性可双向绑定到它的输入 | 预览 | [machine_test](tests/machine/machine_test.cpp)、[docs/machine.md](docs/machine.md) |
+| **由做过的事得到粗剪**：一次工作的记录成为一条时间线——长的等待压短，每件事停留到看得清、读得完，镜头对着改动处——并能在影片时间与记录时间之间双向换算；同样的记录得到同样的字节 | 预览 | [direct_test](tests/timeline/direct_test.cpp) |
 | **页面里的画面与工作室渲染的一致**：一个 npm 包在画布上播放动画文档、Lottie 文件与状态机，每个时刻与原生画面逐像素相同；页面上的 Agent 用同一组操作 | 预览 | [player_test](apps/player/tests/player_test.cpp)、[package_test](apps/player/tests/native/package_test.cpp) |
 | **公式逐项变化**：公式的各部分都是对象；两个公式之间只有不同的项在动，并按结构对齐 | 实验 | [formula_test](modules/math/tests/formula_test.cpp) |
 | **三维在同一条时间线上**：节点变换、材质与变形权重都是通道；同一时刻无论怎样到达都画出相同的字节，像素能追到放下它的部件 | 实验 | [scene_test](modules/scene/tests/scene_test.cpp) |

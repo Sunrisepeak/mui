@@ -1,6 +1,6 @@
 // The director (FE4; the presentation design's §4.2): a show's timeline from what each beat of a history changed —
 // how long a beat lasts, the words read, where the camera looks, the transition into each step — as a pure function
-// whose rules are data.
+// whose rules are data. And the first cut of a record of work (P7; the participants' motion design's §7).
 import std;
 import hanim.timeline;
 import mlibs.testing;
@@ -28,6 +28,21 @@ const tl::Track& track(const tl::Timeline& show, std::string_view name) {
 }
 
 std::int64_t frames(const tl::Timeline& show, mlibs::time::Flicks length) { return length / show.rate.frame_length(); }
+
+mlibs::time::Flicks moment(double seconds) { return mlibs::time::from_seconds(seconds); }
+
+// Twenty seconds of work on a 1280 × 800 frame: a title changed by three requests on top of one another, a long run
+// that shows the whole frame, and an answer elsewhere just after it.
+std::vector<tl::Happening> record() {
+    const tl::Region title{100, 100, 80, 40}, answer{900, 600, 80, 40}, page{0, 0, 1280, 800};
+    return {
+        {.at = 2.0, .words = "Make the title blue", .who = "agent:ada", .regions = {title}},
+        {.at = 2.0, .who = "agent:ada", .regions = {title}},
+        {.at = 2.2, .who = "person:ana", .regions = {{110, 110, 40, 20}}},
+        {.at = 7.0, .lasts = 5.0, .words = "Build the page", .who = "agent:bo", .regions = {page}},
+        {.at = 12.05, .words = "Yes", .who = "person:ana", .regions = {answer}},
+    };
+}
 
 }  // namespace
 
@@ -132,7 +147,12 @@ UTest cases{"timeline.direct", [] {
         mlibs::testing::Hash hash;
         hash.text(first);
         std::println("    timeline.direct {:016x}", hash.value());
-        expect(eq(hash.value(), std::uint64_t{0x64d6274d4172a078})) << "the same on every platform (GCC, LLVM and wasm)";
+        expect(eq(hash.value(), std::uint64_t{0xdde37ac81c80a308})) << "the same on every platform (GCC, LLVM and wasm)";
+        tl::Direction abrupt;
+        abrupt.fade = 0;
+        mlibs::testing::Hash unfaded;
+        unfaded.text(tl::write_timeline(tl::direct(beats, 1280, 800, abrupt)));
+        expect(eq(unfaded.value(), std::uint64_t{0x64d6274d4172a078})) << "the fade is all the captions' coming and going adds";
         expect(tl::direct({}, 1280, 800).duration() == 0) << "no beats, no show";
     };
 
@@ -149,5 +169,143 @@ UTest cases{"timeline.direct", [] {
         expect(!backwards.has_value()) << "the longest shorter than the shortest";
         const auto other = tl::read_direction(R"({"$format": "timeline@1", "direction": {}})", "show.direction.xdef.json");
         expect(!other.has_value()) << "another kind's file";
+    };
+}};
+
+UTest first_cuts{"timeline.first_cut", [] {
+    "a shot a happening or several on top of one another; long stretches pressed; the film holds where the work went fast"_test = [] {
+        const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
+        expect(cut.width == 1280 && cut.height == 800 && cut.rate.num == 60 && cut.name == "cut");
+        expect(tl::check(cut).empty()) << "a timeline that holds together";
+        const auto& work = track(cut, "work");
+        std::vector<std::string> names;
+        std::vector<std::int64_t> lengths;
+        std::vector<mlibs::time::Flicks> ins;
+        for (const auto& clip : work.clips) names.push_back(clip.name), lengths.push_back(frames(cut, clip.length)), ins.push_back(clip.in);
+        expect(names == std::vector<std::string>{"idle", "agent:ada, person:ana", "idle", "agent:bo", "agent:bo", "person:ana", "idle"}) << std::format("{}", names);
+        // 2 s before the first: pressed to 0.3 s. The first shot: its changes at the record's pace (0.2 s), then held
+        // until its 19 characters are read (63 frames in all). 3.95 s of nothing: pressed. A run of 5 s with nothing
+        // to see: pressed; its end held 0.8 s over the 0.05 s of record before the next. 7.15 s at the end: pressed.
+        expect(lengths == std::vector<std::int64_t>{18, 63, 18, 18, 48, 48, 18}) << std::format("{}", lengths);
+        expect(ins == std::vector<mlibs::time::Flicks>{0, moment(2), moment(3.05), moment(7), moment(12), moment(12.05), moment(12.85)}) << std::format("{}", ins);
+        if (work.clips.size() != 7) return;
+        expect(work.clips[1].speed == 1.0 && work.clips[5].speed == 1.0) << "at the record's pace";
+        expect(work.clips[0].speed > 6.6 && work.clips[4].speed < 0.07) << "pressed, and slower than the work";
+        expect(cut.duration() == cut.rate.frame_time(231));
+    };
+
+    "its camera, captions and markers are the director's: by shot"_test = [] {
+        const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
+        const auto& captions = track(cut, "captions").clips;
+        expect(eq(captions.size(), std::size_t{3}) && eq(cut.markers.size(), std::size_t{3}));
+        if (captions.size() != 3 || cut.markers.size() != 3) return;
+        expect(eq(captions[0].name, std::string("Make the title blue")) && eq(captions[0].at, cut.rate.frame_time(18)) && frames(cut, captions[0].length) == 63);
+        expect(eq(captions[1].name, std::string("Build the page")) && eq(captions[1].at, cut.rate.frame_time(99)) && frames(cut, captions[1].length) == 66);
+        expect(eq(captions[2].name, std::string("Yes")) && eq(cut.markers[2].name, std::string("beat 3")) && eq(cut.markers[2].at, cut.rate.frame_time(165)));
+        const auto& camera = track(cut, "camera").clips;
+        if (camera.size() != 1) return;
+        const auto at = [&](std::int64_t frame, std::string_view property) { return camera.front().value(property, cut.rate.frame_time(frame)); };
+        expect(eq(at(0, "zoom"), 3.0) && std::abs(at(0, "x") - 1280.0 / 6) < 1e-9) << "on the first place from the start";
+        expect(eq(at(164, "zoom"), 1.0)) << "back to the whole frame for the run";
+        expect(eq(at(230, "zoom"), 3.0)) << "and in on the last";
+    };
+
+    "the two ways through the work: the record's time of a film moment, and back"_test = [] {
+        const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
+        const auto& work = track(cut, "work").clips;
+        expect(eq(tl::film_time(cut, moment(2)).value_or(-1), cut.rate.frame_time(18))) << "the first change, as its shot starts";
+        expect(eq(tl::film_time(cut, moment(7)).value_or(-1), cut.rate.frame_time(99)));
+        expect(eq(tl::film_time(cut, moment(12)).value_or(-1), cut.rate.frame_time(117))) << "the run's end";
+        expect(eq(tl::film_time(cut, moment(12.05)).value_or(-1), cut.rate.frame_time(165)));
+        expect(eq(tl::record_time(cut, cut.rate.frame_time(48)).value_or(-1), moment(2.5))) << "at pace";
+        mlibs::time::Flicks before = -1;
+        std::size_t wrong = 0;
+        for (const auto& clip : work)
+            for (mlibs::time::Flicks film = clip.at; film < clip.end(); film += cut.rate.frame_length() / 7) {
+                const auto there = tl::record_time(cut, film);
+                if (!there || *there < before) { ++wrong; continue; }
+                before = *there;
+                const auto back = tl::film_time(cut, *there);
+                // Film to record and back: the moment itself where the film is not slower than the record.
+                if (!back || (clip.speed >= 1 ? *back != film : tl::record_time(cut, *back) != there)) ++wrong;
+            }
+        expect(eq(wrong, std::size_t{0}));
+        // Record to film and back: the moment itself where the film is not faster than the record (the slowed clip).
+        for (const mlibs::time::Flicks record_moment : {moment(12), moment(12) + 1, moment(12.02), moment(12.05) - 1}) {
+            const auto film = tl::film_time(cut, record_moment);
+            expect(film && tl::record_time(cut, *film) == std::optional(record_moment)) << record_moment;
+        }
+        expect(!tl::record_time(cut, cut.duration()) && !tl::record_time(cut, -1)) << "outside the film";
+        expect(!tl::film_time(cut, moment(20)) && !tl::film_time(cut, -1)) << "outside the record";
+        tl::Timeline edited = cut;
+        auto& clips = std::ranges::find(edited.tracks, std::string("work"), &tl::Track::name)->clips;
+        clips.erase(clips.begin() + 2);  // the pause between the first two shots
+        expect(!tl::film_time(edited, moment(5)) && !tl::record_time(edited, cut.rate.frame_time(90))) << "a stretch cut out, and its place in the film";
+        expect(tl::film_time(edited, moment(2)) == tl::film_time(cut, moment(2)));
+    };
+
+    "a happening that takes long to be seen holds the film as long as it says"_test = [] {
+        auto happenings = record();
+        happenings[2].seen = 2.0;  // the first shot's last
+        happenings[4].seen = 0.2;  // less than the rules': the rules hold
+        const tl::Timeline cut = tl::first_cut(happenings, 20, 1280, 800);
+        const auto& work = track(cut, "work").clips;
+        // The first shot: 12 frames of its changes at pace, then 120 held; the last as before.
+        expect(eq(work.size(), std::size_t{7}) && frames(cut, work[1].length) == 132 && frames(cut, work[5].length) == 48)
+            << std::format("{}", frames(cut, work[1].length));
+    };
+
+    "a moment of a cut, in any order: the record, the camera, the words and how much they are there, who"_test = [] {
+        const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
+        const auto at = [&](std::int64_t frame) { return tl::moment_at(cut, cut.rate.frame_time(frame)); };
+        const tl::Moment shown = at(48);
+        expect(shown.record == std::optional(moment(2.5)) && shown.speed == 1 && shown.who == "agent:ada, person:ana" && !shown.source);
+        expect(shown.words == "Make the title blue" && shown.words_level == 1);
+        expect(eq(shown.zoom, 3.0) && std::abs(shown.x - 1280.0 / 6) < 1e-9 && std::abs(shown.y - 800.0 / 6) < 1e-9);
+        expect(at(18).words_level == 0 && at(23).words_level > 0 && at(23).words_level < 1 && at(80).words_level < 1) << "they come and go in 0.16 s";
+        const tl::Moment idle = at(0);
+        expect(idle.who.empty() && idle.words.empty() && idle.words_level == 0 && idle.speed > 6 && idle.record == std::optional(moment(0)));
+        for (const tl::Moment& outside : {tl::moment_at(cut, -1), tl::moment_at(cut, cut.duration())})
+            expect(!outside.record && outside.words.empty() && outside.x == 640 && outside.y == 400 && outside.zoom == 1);
+        expect(at(48).record == shown.record && at(48).zoom == shown.zoom) << "asked again, after others";
+        const tl::Region near = tl::framed(shown, 1280, 800);
+        expect(near.x == 0 && near.y == 0 && std::abs(near.width - 1280.0 / 3) < 1e-9 && std::abs(near.height - 800.0 / 3) < 1e-9) << "kept inside the frame";
+        const tl::Region whole = tl::framed(tl::moment_at(cut, -1), 1280, 800);
+        expect(whole.x == 0 && whole.y == 0 && whole.width == 1280 && whole.height == 800);
+    };
+
+    "a design's show names what each moment shows"_test = [] {
+        const tl::Timeline show = tl::direct(history(), 1280, 800);
+        const tl::Moment first = tl::moment_at(show, 0);
+        expect(first.source == std::optional<std::string_view>("design:site#1") && !first.record && first.who.empty() && first.words == "A page begins");
+    };
+
+    "with nothing done, the record with its long stretches pressed; with no record, nothing"_test = [] {
+        const tl::Timeline nothing = tl::first_cut({}, 10, 1280, 800);
+        expect(tl::check(nothing).empty() && nothing.duration() == nothing.rate.frame_time(18));
+        expect(tl::first_cut({}, 0.5, 1280, 800).duration() == nothing.rate.frame_time(30));
+        expect(tl::first_cut({}, 0, 1280, 800).duration() == 0);
+        tl::Direction rules;
+        rules.idle = 30;
+        expect(tl::first_cut({}, 10, 1280, 800, rules).duration() == nothing.rate.frame_time(600)) << "nothing is long under a longer `idle`";
+        const auto read = tl::read_direction(R"({"$format":"direction@1","direction":{"idle":2,"pause":0.5}})", "cut.direction.xdef.json");
+        expect(read && read->idle == 2 && read->pause == 0.5);
+        const auto still = tl::read_direction(R"({"$format":"direction@1","direction":{"fade":0}})", "cut.direction.xdef.json");
+        expect(still && tl::first_cut(record(), 20, 1280, 800, *still).tracks[2].clips[0].fade.in == 0) << "no fade: the words there at once";
+    };
+
+    "a pure function: the same happenings and rules, the same cut to the bit — written, read back and written again"_test = [] {
+        const std::string first = tl::write_timeline(tl::first_cut(record(), 20, 1280, 800));
+        expect(eq(first, tl::write_timeline(tl::first_cut(record(), 20, 1280, 800))));
+        auto shuffled = record();
+        std::ranges::rotate(shuffled, shuffled.begin() + 3);
+        expect(eq(first, tl::write_timeline(tl::first_cut(shuffled, 20, 1280, 800)))) << "by their times, not the list's order";
+        const auto read = tl::read_timeline(first, "cut.timeline.xdef.json");
+        expect(read.has_value()) << (read ? std::string() : read.error().front().text());
+        if (read) expect(eq(tl::write_timeline(*read), first)) << "the file is the cut";
+        mlibs::testing::Hash hash;
+        hash.text(first);
+        std::println("    timeline.first_cut {:016x}", hash.value());
+        expect(eq(hash.value(), std::uint64_t{0x0d1bc90736b7d618})) << "the same on every platform (GCC, LLVM and wasm)";
     };
 }};

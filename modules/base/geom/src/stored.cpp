@@ -12,7 +12,9 @@ enum Kind : std::uint32_t {
     positions = 1, normals = 2, tangents = 3, uvs = 4, indices = 5, clusters = 6, second_uvs = 7, colours = 8, joints = 9, weights = 10,
     // The morph targets: what each moves (a mask a target: 1 positions, 2 normals, 4 tangents), then each kind's
     // moves, a target after another (only the targets that move that kind).
-    target_kinds = 11, target_positions = 12, target_normals = 13, target_tangents = 14
+    target_kinds = 11, target_positions = 12, target_normals = 13, target_tangents = 14,
+    // Which part each cluster is of (`Cluster::part`), where any is of one other than the first.
+    parts = 15
 };
 constexpr std::size_t header_bytes = 16, entry_bytes = 24, cluster_bytes = 52;
 
@@ -68,6 +70,7 @@ std::string_view name_of(std::uint32_t kind) noexcept {
         case weights: return "weights";
         case indices: return "indices";
         case clusters: return "clusters";
+        case parts: return "parts";
     }
     return "";
 }
@@ -87,6 +90,7 @@ std::uint32_t element_of(std::uint32_t kind) noexcept {
         case second_uvs: return 8;
         case indices: return 4;
         case clusters: return cluster_bytes;
+        case parts: return 4;
     }
     return 0;
 }
@@ -113,6 +117,7 @@ std::vector<std::uint8_t> stored(const ClusteredMesh& mesh) {
     add(target_kinds, mesh.mesh.targets.size()), add(target_positions, moves(&MorphTarget::positions)), add(target_normals, moves(&MorphTarget::normals));
     add(target_tangents, moves(&MorphTarget::tangents));
     add(indices, mesh.mesh.indices.size()), add(clusters, mesh.clusters.size());
+    if (std::ranges::any_of(mesh.clusters, [](const Cluster& cluster) { return cluster.part != 0; })) add(parts, mesh.clusters.size());
     Writer out;
     out.bytes.insert(out.bytes.end(), stored_magic.begin(), stored_magic.end());
     out.u32(ClusteredMesh::version), out.u32(static_cast<std::uint32_t>(sections.size())), out.u32(0);
@@ -172,6 +177,9 @@ std::vector<std::uint8_t> stored(const ClusteredMesh& mesh) {
                     out.vec3(cluster.cone_axis), out.f32(cluster.cone_cutoff), out.f32(cluster.error), out.f32(cluster.parent_error), out.u32(cluster.level);
                 }
                 break;
+            case parts:
+                for (const Cluster& cluster : mesh.clusters) out.u32(cluster.part);
+                break;
         }
     return std::move(out.bytes);
 }
@@ -188,6 +196,7 @@ std::expected<ClusteredMesh, std::string> read_stored(std::span<const std::uint8
     std::uint32_t seen = 0;
     std::vector<std::uint32_t> kinds;                     // a target's mask
     std::array<std::vector<Vec3>, 3> moved;               // each kind's moves, the targets' one after another
+    std::vector<std::uint32_t> part_of_each;              // a cluster's
     for (std::uint32_t section = 0; section < count; ++section) {
         const std::uint32_t kind = header.u32(), element = header.u32();
         const std::uint64_t place = header.u64(), elements = header.u64();
@@ -257,7 +266,16 @@ std::expected<ClusteredMesh, std::string> read_stored(std::span<const std::uint8
                     cluster.cone_axis = in.vec3(), cluster.cone_cutoff = in.f32(), cluster.error = in.f32(), cluster.parent_error = in.f32(), cluster.level = in.u32();
                 }
                 break;
+            case parts:
+                part_of_each.resize(many);
+                for (std::uint32_t& value : part_of_each) value = in.u32();
+                break;
         }
+    }
+    if (seen >> parts & 1) {
+        if (part_of_each.size() != out.clusters.size())
+            return std::unexpected(mlibs::message::format("the section `parts` names {} clusters' parts, and there are {}", part_of_each.size(), out.clusters.size()));
+        for (std::size_t index = 0; index < out.clusters.size(); ++index) out.clusters[index].part = part_of_each[index];
     }
     // The targets: each kind's moves dealt out to the targets that move it, a position's worth each.
     const std::size_t corners = out.mesh.positions.size();

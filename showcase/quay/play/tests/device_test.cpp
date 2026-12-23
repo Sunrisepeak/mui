@@ -85,6 +85,7 @@ UTest cases{"quay.picture.device", [] {
             const auto submitted = gpu.submit(list);
             expect(fatal(submitted.has_value()));
             expect(gpu.wait(*submitted).has_value());
+            on_device->submitted();
             const auto pixels = gpu.read(on_device->colour(), rhi::Region{0, 0, width, height});
             expect(fatal(pixels.has_value()));
             keep(*pixels, std::format("quay-{}-device", name));

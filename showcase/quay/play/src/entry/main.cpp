@@ -96,6 +96,7 @@ int shot(const cmd::ParsedArgs& parsed) {
                 if (!on_device->record(list, *drawn)) return fail(std::format("frame {} could not be recorded", state.frame));
                 const auto submitted = device->submit(list);
                 if (!submitted || !device->wait(*submitted)) return fail(std::format("frame {} failed on the device", state.frame));
+                on_device->submitted();
                 const auto pixels = device->read(on_device->colour(), rhi::Region{0, 0, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height)});
                 if (!pixels) return fail(std::format("frame {} could not be read back: {}", state.frame, pixels.error().message));
                 if (!written(file, reinterpret_cast<const std::uint8_t*>(pixels->data()), width, height)) return fail(std::format("{} could not be written", mcpplibs::os::fs::generic_utf8(file)));

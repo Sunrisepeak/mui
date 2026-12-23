@@ -12,7 +12,10 @@
 // every particle of every batch is put in the reference's order first (the farthest first) and drawn in runs of one batch.
 // A pixel does what the reference's does: the shape where the eye's way through it meets the particle's square, faded by how
 // near it is along that way to the surface behind (`record_surface`'s distance); `add` adds its light, `over` lays it on by
-// how much it hides (premultiplied). A batch's picture (`Batch::sprite`) is put on the device the first time it is seen
+// how much it hides (premultiplied). What is given to the device goes on the caller's list: once that is submitted,
+// say so (`submitted`), and it is not given again — particles of a batch whose source (where they are, and its `id`) and
+// `version` are those it was given under. A list that is dropped, or not said, is given again.
+// A batch's picture (`Batch::sprite`) is put on the device the first time it is seen
 // (`mrender.mesh.gpu`'s `picture_on`, on the frame's list) and read at the size the reference reads it — each particle's
 // texels a pixel, the same mix between two sizes.
 export module mrender.particle.gpu;
@@ -49,6 +52,8 @@ public:
     [[nodiscard]] mlibs::rhi::Result<void> record(mlibs::rhi::CommandList& list, std::span<const Batch> batches, const scene::View& view, mlibs::rhi::Texture light,
                                                   mlibs::rhi::Texture surface, std::uint32_t width, std::uint32_t height, const std::optional<Moment>& moment = {});
     [[nodiscard]] const Stats& last() const noexcept { return last_; }
+    // The list `record` last wrote on was submitted: what it gave is on the device, and is not given again.
+    void submitted() noexcept;
     // A picture is kept on the device by its address; one changed in place (or gone) is let go here and put there
     // again the next time it is seen.
     void forget(const mesh::Texture* sprite) noexcept;
@@ -60,12 +65,21 @@ private:
         std::uint32_t batch = 0, count = 0;
         std::array<std::uint32_t, 3> at{};  // where the device's buffer has them, in particles: in the middle of their stretch, where it begins, where it ends
     };
+    // What a batch's particles on the device are of: their source — where they are read from, and whose they are — and
+    // its number for them.
     struct Kept {
-        std::uint64_t version = 0;
-        std::uint32_t count = 0;
-        bool          goes = false;
-        bool operator==(const Kept& other) const noexcept { return version == other.version && count == other.count && goes == other.goes; }
+        const Particle* particles = nullptr;
+        const Particle* first = nullptr;
+        const Particle* last = nullptr;
+        scene::Id       id = 0;
+        std::uint64_t   version = 0;
+        std::uint32_t   count = 0;
+        bool            goes = false;
+        bool operator==(const Kept& other) const noexcept {
+            return particles == other.particles && first == other.first && last == other.last && id == other.id && version == other.version && count == other.count && goes == other.goes;
+        }
     };
+    [[nodiscard]] static Kept kept_of(const Batch& batch) noexcept;
     struct Placed {
         float         distance = 0;
         std::uint32_t batch = 0, index = 0;
@@ -78,6 +92,8 @@ private:
     mlibs::rhi::Buffer           particles_;
     std::uint32_t                room_ = 0;  // particles the buffer holds
     std::vector<Kept>            held_;      // the batches the buffer has, as they were given
+    std::vector<Kept>            giving_;    // … will have, once the list `record` last wrote on is submitted
+    std::vector<const mesh::Texture*> picturing_;  // … and the pictures that list puts there
     std::vector<Particle>        ordered_;
     std::vector<Run>             runs_;
     std::vector<Placed>          placed_;
@@ -85,6 +101,7 @@ private:
     struct Sprite {
         mlibs::rhi::Texture texture;
         mlibs::rhi::Sampler sampler;
+        bool                there = false;  // its list was submitted
     };
     std::map<const mesh::Texture*, Sprite> sprites_;
     Stats                        last_;

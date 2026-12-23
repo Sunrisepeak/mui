@@ -315,6 +315,18 @@ UTest cases{"ui.viewport", [] {
         expect(eq(v.text(), original));
     };
 
+    "orbited for long, the picture's world lists what the last frame did to it and no more"_test = [] {
+        Viewer v;
+        const std::uint64_t drawn = v.view().pictures_drawn();
+        for (int turn = 0; turn < 40; ++turn) {
+            expect(v.act("orbit", Value{}.set("yaw", 3.0).set("pitch", 0.0)));
+            v.h.step();
+        }
+        expect(fatal(v.view().pictures_drawn() >= drawn + 40u));
+        // The yard is three objects: of each at most that it is another, and that it is elsewhere.
+        expect(le(v.view().world_changes(), std::size_t{6})) << v.view().world_changes();
+    };
+
     "the camera: orbited, panned and dollied by the pointer and the wheel; its actions taken back to the very numbers"_test = [] {
         Viewer v;
         const double yaw = v.view().props.yaw, pitch = v.view().props.pitch, distance = v.view().props.distance;

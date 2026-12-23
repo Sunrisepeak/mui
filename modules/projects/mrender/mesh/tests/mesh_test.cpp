@@ -9,6 +9,7 @@ import mlibs.hash;
 import mlibs.image;
 import mlibs.math;
 import mcpplibs.mtest;
+import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
 namespace mesh = mrender::mesh;
@@ -2851,6 +2852,51 @@ static UTest cases{"mrender.mesh", [] {
         expect(eq(none, 0.0f) && eq(rough, 0.0f) && still.reflection_rays == 0 && refused.reflection_rays == 0);
         expect(shown > 1 && middle > 52) << shown << middle << "to the right, as the wall is";
         expect(sent.reflected > 0 && sent.reflected < sent.reflection_rays && soft > 1) << soft;
+    };
+
+    "what reaches a surface of the light from everywhere is asked by itself: with no shadows and no reflections it is counted all the same"_test = [] {
+        scene::Scene world;
+        put(world, 1, floor_mesh, matt_grey, math::translation({0, -1, 0}));
+        put(world, 11, ball, matt_blue, math::translation({0, 0.2f, 0}));
+        const Camera camera{.eye = {0, 2, 6}};
+        mesh::Options open{.background = {0, 0, 0}, .ambient = {0.6f, 0.6f, 0.6f}, .shadows = false};
+        const Frame flat = drawn(world, camera, 64, 64, open, true);
+        open.occlusion_rays = 16;
+        const Frame counted = drawn(world, camera, 64, 64, open, true);
+        // Reflections asked of surfaces none of which is smooth enough to show any: nothing else is another.
+        open.reflection_rays = 4, open.reflection_rough = -1;
+        const Frame beside = drawn(world, camera, 64, 64, open, true);
+        expect(gt(counted.stats.occlusion_rays, std::uint64_t{0})) << "rays were sent";
+        expect(counted.targets.colour != flat.targets.colour) << "and the floor under the ball is darker";
+        expect(counted.targets.colour == beside.targets.colour) << "asking for reflections changes none of it";
+    };
+
+    "work is shared among the threads that share now: one that shared once and lives on takes no part of the machine"_test = [] {
+        const unsigned machine = std::max(1u, std::thread::hardware_concurrency());
+        if (mcpplibs::os::is_emscripten || machine < 4) return;  // a page has one thread
+        std::latch shared_once{3}, leave{1};
+        std::vector<std::jthread> others;
+        for (int other = 0; other < 3; ++other)
+            others.emplace_back([&] {
+                mesh::in_parallel(2, 0, [](std::size_t) {});
+                shared_once.count_down();
+                leave.wait();
+            });
+        shared_once.wait();
+        // As many pieces as the machine has threads, each held until more than a quarter of them are being worked on.
+        std::mutex              mutex;
+        std::condition_variable came;
+        unsigned                inside = 0, most = 0;
+        const auto              until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        mesh::in_parallel(machine, 0, [&](std::size_t) {
+            std::unique_lock lock(mutex);
+            most = std::max(most, ++inside);
+            came.notify_all();
+            came.wait_until(lock, until, [&] { return most > machine / 4; });
+            --inside;
+        });
+        leave.count_down();
+        expect(gt(most, machine / 4)) << most << " of " << machine;
     };
 
     "a lamp no surface shows lights them as before and leaves no highlight"_test = [] {

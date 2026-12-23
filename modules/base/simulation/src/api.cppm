@@ -177,6 +177,7 @@ struct SavedByItself {
     using World = W;
     using Input = In;
     using Image = std::vector<std::uint8_t>;
+    static constexpr bool never_refuses = true;  // `advance` has no failure: nothing need be kept against one
     [[nodiscard]] std::int64_t frame(const World& world) const { return static_cast<std::int64_t>(world.steps()); }
     [[nodiscard]] Image save(const World& world) const { return world.save(); }
     bool restore(World& world, const Image& image) const { return static_cast<bool>(world.restore(image)); }
@@ -215,17 +216,25 @@ public:
         given_.push_back(std::move(input));
     }
 
-    // One frame on, the queued inputs given first. They stay recorded at this frame when the step fails: they were
-    // given to the world.
+    // One frame on, the queued inputs given first. A step that fails with inputs queued is as if it never was: the world
+    // is as it was before it and nothing of them is recorded — a replay gives a frame its record, and what was refused
+    // once would be refused again. (A `How` with `never_refuses` says its `advance` has no failure.)
     std::expected<void, std::string> step() {
         const std::int64_t from = frame();
+        std::optional<typename G::Image> before;
+        if constexpr (!requires { requires G::never_refuses; })
+            if (!queued_.empty()) before = how_.save(world_);
         auto stepped = how_.advance(world_, std::span<const Input>(queued_));
+        if (!stepped) {
+            if (before) (void)how_.restore(world_, *before);
+            queued_.clear();
+            return stepped;
+        }
         for (Input& input : queued_) {
             at_.push_back(from);
             given_.push_back(std::move(input));
         }
         queued_.clear();
-        if (!stepped) return stepped;
         const std::int64_t now = frame();
         if (now % every_ == 0) images_.insert_or_assign(now, how_.save(world_));
         // What is older than the history kept goes, but the image a frame within it is reached from stays.

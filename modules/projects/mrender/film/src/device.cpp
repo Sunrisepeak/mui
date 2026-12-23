@@ -73,14 +73,19 @@ public:
     ~OnDevice() override { static_cast<void>(device_.wait_idle()); }
 
     Done begin(int width, int height) override {
-        last_ = {}, kept_ = false, shown_ = {};
+        last_ = {}, shown_ = {};
+        // What was recorded and never reached the device (an instant that failed) is not on it.
+        if (!list_.empty()) forget();
         list_.clear();
-        if (width == width_ && height == height_ && light_) return {};
+        sparks_listed_ = false;
+        if (width == width_ && height == height_) return {};
         width_ = width, height_ = height;
         for (Target* target : {&light_, &depth_, &surface_, &over_, &sum_, &one_, &other_, &colour_}) *target = {};
-        return target(light_, rhi::Format::rgba16_float, "mrender.film.light").and_then([&] { return target(depth_, rhi::Format::d32_float, "mrender.film.depth"); }).and_then([&] {
-            return target(colour_, rhi::Format::rgba8_unorm, "mrender.film.colour");
-        });
+        const Done made = target(light_, rhi::Format::rgba16_float, "mrender.film.light")
+                              .and_then([&] { return target(depth_, rhi::Format::d32_float, "mrender.film.depth"); })
+                              .and_then([&] { return target(colour_, rhi::Format::rgba8_unorm, "mrender.film.colour"); });
+        if (!made) width_ = height_ = 0;  // a size is kept once all of it is there
+        return made;
     }
 
     Done world(const Instant& instant) override {
@@ -113,6 +118,7 @@ public:
         // How far each surface is: what the points before it are seen over, and those behind it are not.
         pass_->record_surface(list_, world.scene ? *world.scene : nothing, seen_, world.view, *surface_, *depth_, across(), down(), instant.options);
         if (auto drawn = points_->record(list_, instant.points, world.view, *light_, *surface_, across(), down(), instant.moment); !drawn) return failed("points", drawn.error());
+        sparks_listed_ = true;
         return {};
     }
 
@@ -152,21 +158,20 @@ public:
         return submit();  // the next plane is drawn where this one was
     }
 
-    Done keep(float weight) override {
+    Done keep(float weight, bool first) override {
         if (auto ready = target(sum_, rhi::Format::rgba16_float, "mrender.film.sum"); !ready) return ready;
-        over(*sum_, kept_ ? rhi::LoadOp::load : rhi::LoadOp::clear, *added_, [&] {
+        over(*sum_, first ? rhi::LoadOp::clear : rhi::LoadOp::load, *added_, [&] {
             list_.push_uniforms(rhi::Stage::fragment, 0, Row{weight, 1.0f / static_cast<float>(width_), 1.0f / static_cast<float>(height_)});
             list_.bind_texture(rhi::Stage::fragment, 0, *light_, *nearest_);
             list_.draw(3);
         });
-        kept_ = true;
         return submit();  // the device begins on it while the next instant is made ready
     }
 
-    Done develop(const Develop& how, rhi::Texture onto) override {
+    Done develop(const Develop& how, bool summed, rhi::Texture onto) override {
         if (auto ready = target(one_, rhi::Format::rgba16_float, "mrender.film.spread").and_then([&] { return target(other_, rhi::Format::rgba16_float, "mrender.film.spread.other"); }); !ready) return ready;
         shown_ = onto ? onto : *colour_;
-        glow_->record(list_, kept_ ? *sum_ : *light_, *one_, *other_, shown_, across(), down(), how);
+        glow_->record(list_, summed ? *sum_ : *light_, *one_, *other_, shown_, across(), down(), how);
         return submit();
     }
 
@@ -204,15 +209,27 @@ private:
     Done submit() {
         const auto given = device_.submit(list_);
         list_.clear();
-        if (!given) return failed("an instant", given.error());
+        if (!given) {
+            forget();
+            return failed("an instant", given.error());
+        }
+        if (std::exchange(sparks_listed_, false)) points_->submitted();
         return {};
+    }
+    // Every mesh and picture of the world is given again: what was to be given is not there.
+    void forget() noexcept {
+        places_.forget();
+        pictures_unsure_ = true;
     }
 
     // The world's meshes, pictures and trees as the device holds them: only what is another since the last instant is given.
     Done hold(const World& world, bool casts) {
-        if (!std::ranges::equal(world.textures, textures_)) {
+        if (pictures_unsure_ || !std::ranges::equal(world.textures, textures_)) {
+            // Loading lets go of the pictures before: until it has all of these, the device holds none it can be said to.
+            pictures_unsure_ = true;
             if (auto loaded = pass_->load_textures(world.textures); !loaded) return failed("the pictures", loaded.error());
             textures_.assign(world.textures.begin(), world.textures.end());
+            pictures_unsure_ = false;
         }
         const std::span<const Place> places = places_.look(world);
         trees_.follow(places);
@@ -229,11 +246,17 @@ private:
             if (now != Place::same) {
                 // The same triangles moved are written over; any other mesh takes the place.
                 const mlibs::geom::ClusteredMesh& mesh = *world.meshes[which];
-                if (const auto given = now == Place::moved ? pass_->bend(list_, place, mesh) : pass_->load(list_, place, mesh); !given) return failed("a mesh", given.error());
+                if (const auto given = now == Place::moved ? pass_->bend(list_, place, mesh) : pass_->load(list_, place, mesh); !given) {
+                    places_.forget();  // this one and those after it were not given
+                    return failed("a mesh", given.error());
+                }
                 there = {.mesh = true};
             }
             if (which < trees.size() && trees[which] && !there.tree) {
-                if (auto given = pass_->cast(place, *trees[which], *world.meshes[which]); !given) return failed("a mesh's tree", given.error());
+                if (auto given = pass_->cast(place, *trees[which], *world.meshes[which]); !given) {
+                    places_.forget();
+                    return failed("a mesh's tree", given.error());
+                }
                 there.tree = true;
             }
         }
@@ -258,8 +281,7 @@ private:
 
     rhi::Device&                       device_;
     Settings                           settings_;
-    int                                width_ = 0, height_ = 0;
-    bool                               kept_ = false;  // `sum_` holds the instants before
+    int                                width_ = 0, height_ = 0;  // of the targets, once they are all there
     rhi::CommandList                   list_;
     rhi::Texture                       shown_;  // where the picture developed is
     scene::Extracted                   seen_;
@@ -267,6 +289,8 @@ private:
     Trees                              trees_;
     std::vector<Given>                 there_;
     std::vector<const mesh::Texture*>  textures_;
+    bool                               pictures_unsure_ = false;  // the pass may not hold `textures_`
+    bool                               sparks_listed_ = false;    // `list_` holds what `points_` recorded
     std::optional<mesh::gpu::Pass>     pass_;
     std::optional<mesh::gpu::Glow>     glow_;
     std::optional<particle::gpu::Pass> points_;    // made with the first of them

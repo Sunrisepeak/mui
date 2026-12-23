@@ -43,6 +43,7 @@ namespace mlibs::simulation {
     using World = W;
     using Input = In;
     using Image = std::vector<std::uint8_t>;
+    static constexpr bool never_refuses = true;
     [[nodiscard]] std::int64_t frame(const World& world) const;
     [[nodiscard]] Image save(const World& world) const;
     bool restore(World& world, const Image& image) const;

@@ -10,6 +10,7 @@ import mlibs.testing;
 import meng.agent;
 import openas;
 import omui.host.headless;
+import omui.ui.window;
 import mstudio.project;
 
 using namespace mcpplibs::mtest;
@@ -48,13 +49,15 @@ struct Opened {
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         project = std::move(*opened);
         project->attach(window.runtime());
+        // The frame's own words come after the editors', as in a desktop's window: every word is a message somebody has.
+        omui::register_window_components();
         window.mount("main", editors::window(project->studio()));
         window.settle();
-        // Every word is a message somebody has: with the frame's own words beside them, as a desktop's window has.
-        omui::register_window_components();
-        const std::string said = omui::semantic::essence(window.tree());
-        const auto key = said.find("'studio.");
-        expect(key == std::string::npos) << said.substr(key == std::string::npos ? said.size() : key, 80);
+        std::string unsaid;
+        for (const auto& node : window.tree().snapshot().nodes)
+            for (const std::string_view text : {std::string_view(node.name), std::string_view(node.description)})
+                if (text.starts_with("studio.")) unsaid += std::format("{} ", text);
+        expect(unsaid.empty()) << unsaid;
     }
     ~Opened() { project->detach(window.runtime()); }
 

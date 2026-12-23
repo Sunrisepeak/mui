@@ -13,6 +13,7 @@
 //     kind 1 positions (3 × f32)   2 normals (3 × f32)   3 tangents (4 × f32)   4 uvs (2 × f32)   5 indices (u32)
 //          6 clusters (first index u32, triangles u32, bounds centre 3 × f32 and radius f32, cone axis 3 × f32 and
 //            cutoff f32, error f32, parent's error f32, level u32)
+//          15 parts (a u32 a cluster: the part it is of; left out where every one is of part 0)
 //
 // A reader passes over a section of a kind it does not know, so what is added later (a hierarchy's groups, skin
 // weights, a second set of uvs) is a new kind and old readers still read the rest. A file of a later version is

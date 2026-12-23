@@ -149,14 +149,15 @@ omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* grou
     if (!group && !area.of.empty()) head.push_back(quiet_text(base + ".of", area.of));
     head.push_back(omui::spacer());
     // Who else is inside the document it shows (their selections and claims): before the tools, so that nothing a person
-    // reaches for moves as others come and go.
+    // reaches for moves as others come and go; in a place of its own that is always there, so that no path of the tools
+    // after it changes either.
     if (area.editor == "preview" || !area.of.empty())
-        head.push_back(omui::dynamic([&studio, area, base] {
+        head.push_back(omui::row({.id = base + ".present"}, {omui::dynamic([&studio, area, base] {
             (void)studio.presence.get();
             std::vector<omui::Element> out;
             if (auto here = studio.presence_in(area.of, studio.domain(area)); !here.empty()) out.push_back(omui::presence_marks(std::move(here), base + ".here"));
             return out;
-        }));
+        })}));
     head.push_back(tool(base + ".maximize", maximized ? "restore" : "maximize", spoken(maximized ? "area.restore" : "area.maximize"),
                         [&studio, request = area_request("area.maximize", area)] { (void)studio.ask(request); }));
     head.push_back(tool(base + ".more", "more", spoken("area.more"), [more]() mutable { more.set(!more.peek()); }));

@@ -60,6 +60,19 @@ static UTest cases{"geom.stored", [] {
         expect(bytes[0] == 'O' && bytes[1] == 'M' && bytes[2] == 'S' && bytes[3] == 'H' && bytes[4] == 1 && bytes[8] == 6);
         expect(eq(bits(bytes), std::uint64_t{0x05f3f67e6163ddf6})) << std::format("{:016x}", bits(bytes));
     };
+    "which part each cluster is of is kept, and meshes that differ in it alone differ in bytes"_test = [] {
+        const geom::ClusteredMesh plain = *geom::clustered(geom::box({1, 1, 1}), 2);
+        expect(fatal(plain.clusters.size() > 3u));
+        geom::ClusteredMesh parted = plain;
+        for (std::size_t index = 0; index < parted.clusters.size(); ++index) parted.clusters[index].part = static_cast<std::uint32_t>(index % 3 + 7);
+        const std::vector<std::uint8_t> bytes = geom::stored(parted);
+        expect(bytes != geom::stored(plain));
+        const auto back = geom::read_stored(bytes);
+        expect(fatal(back.has_value())) << (back ? "" : back.error());
+        expect(fatal(eq(back->clusters.size(), parted.clusters.size())));
+        for (std::size_t index = 0; index < parted.clusters.size(); ++index) expect(eq(back->clusters[index].part, parted.clusters[index].part)) << index;
+        expect(geom::parts_of(*back) == geom::parts_of(parted));
+    };
     "a section of a kind this does not know is passed over: the rest is read"_test = [] {
         const geom::ClusteredMesh mesh = *geom::clustered(geom::box({1, 1, 1}));
         std::vector<std::uint8_t> bytes = geom::stored(mesh);

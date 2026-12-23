@@ -388,8 +388,10 @@ bool Pass::looks(std::uint32_t width, std::uint32_t height) {
         if (copy) many_kept_ = *copy;
         kept = copy.has_value();
     }
-    many_width_ = width, many_height_ = height;
-    return colour && depth && kept;
+    // A size is kept once all of it is there: what could not be made is made the next time.
+    const bool made = colour && depth && kept;
+    many_width_ = made ? width : 0, many_height_ = made ? height : 0;
+    return made;
 }
 void Pass::release() noexcept {
     if (!device_) return;
@@ -1067,18 +1069,18 @@ rhi::Format format_of(const rhi::Caps& caps, const Texture& picture) noexcept {
     return caps.samples_blocks(format) ? format : rhi::Format::rgba16_float;
 }
 
-rhi::Result<rhi::Texture> picture_on(rhi::Device& device, rhi::CommandList& list, const Texture& picture, std::string_view label) {
+rhi::Result<rhi::Texture> picture_on(rhi::Device& device, rhi::CommandList& list, const Texture& picture, std::string_view label, rhi::Texture into) {
     const std::uint32_t wide = static_cast<std::uint32_t>(picture.width), high = static_cast<std::uint32_t>(picture.height);
     const std::uint32_t sizes = std::min(static_cast<std::uint32_t>(picture.sizes.size()), rhi::levels_of(wide, high));
     if (!sizes) return std::unexpected(rhi::fail(rhi::Errc::invalid, "a picture with no sizes"));
     if (const rhi::Format format = format_of(device.caps(), picture); rhi::is_blocks(format)) {
-        auto made = device.create(rhi::TextureDesc{.format = format, .width = wide, .height = high, .usage = rhi::TextureUsage::sampled, .label = label, .levels = sizes});
+        auto made = into ? rhi::Result<rhi::Texture>(into) : device.create(rhi::TextureDesc{.format = format, .width = wide, .height = high, .usage = rhi::TextureUsage::sampled, .label = label, .levels = sizes});
         if (!made) return std::unexpected(made.error());
         for (std::uint32_t size = 0; size < sizes; ++size)
             list.upload(*made, rhi::Region{0, 0, rhi::level_extent(wide, size), rhi::level_extent(high, size)}, std::as_bytes(std::span<const std::uint8_t>(picture.packed.sizes[size])), 0, size);
         return *made;
     }
-    auto made = device.create(rhi::TextureDesc{.format = rhi::Format::rgba16_float, .width = wide, .height = high, .usage = rhi::TextureUsage::sampled, .label = label, .levels = sizes});
+    auto made = into ? rhi::Result<rhi::Texture>(into) : device.create(rhi::TextureDesc{.format = rhi::Format::rgba16_float, .width = wide, .height = high, .usage = rhi::TextureUsage::sampled, .label = label, .levels = sizes});
     if (!made) return std::unexpected(made.error());
     std::vector<std::uint16_t> texels;
     for (std::uint32_t size = 0; size < sizes; ++size) {

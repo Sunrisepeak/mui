@@ -257,6 +257,7 @@ namespace meng::agent::remote {
   struct Invitation {
     std::string number;
     mlibs::crypto::PublicKey authority;
+    std::string workspace;
     std::string at;
     std::string target = "/agent";
     openas::Grant grant;
@@ -265,6 +266,7 @@ namespace meng::agent::remote {
     mlibs::crypto::Signature signature;
     [[nodiscard]] std::string signed_text() const;
     [[nodiscard]] std::string json() const;
+    [[nodiscard]] std::string copy_name() const;
   };
   [[nodiscard]] std::expected<Invitation, std::string> read_invitation(std::string_view json);
   [[nodiscard]] std::string join_route(const Invitation& invitation, std::string_view code);
@@ -274,6 +276,7 @@ namespace meng::agent::remote {
   };
   [[nodiscard]] std::expected<std::optional<JoinRoute>, std::string> read_join_route(std::string_view route);
   struct Trust {
+    std::string workspace;
     std::map<std::string, mlibs::crypto::PublicKey, std::less<>> bound;
     std::vector<mlibs::crypto::PublicKey> revoked;
     std::vector<std::string> withdrawn;

@@ -53,6 +53,7 @@ struct Participant {
 struct Invitation {
     std::string number;                            // 16 random bytes as hex: what a revocation and a code's binding name
     mlibs::crypto::PublicKey authority;            // what a joiner checks the authority's handshake against
+    std::string workspace;                         // which of the authority's: one key may share several, and this admits to this one
     std::string at;                                // `host:port`, or an address: `wss://studio.example/agent`
     std::string target = "/agent";                 // (with `host:port`)
     openas::Grant grant;
@@ -64,6 +65,9 @@ struct Invitation {
     [[nodiscard]] std::string signed_text() const;
     // `{"$format":"invitation@1","invitation":{…}}`: the same invitation, the same bytes.
     [[nodiscard]] std::string json() const;
+    // A name for a participant's own copy of what it admits to: the same for every invitation to that workspace, another
+    // for each other one, of this authority or of any.
+    [[nodiscard]] std::string copy_name() const;
 };
 // An invitation from its JSON, or what is wrong with it. Its signature is checked where it is used.
 [[nodiscard]] std::expected<Invitation, std::string> read_invitation(std::string_view json);
@@ -79,8 +83,10 @@ struct JoinRoute {
 [[nodiscard]] std::expected<std::optional<JoinRoute>, std::string> read_join_route(std::string_view route);
 
 // What an authority has decided about keys, which its host keeps across runs (`trust@1`): the key each invitation's
-// code was bound to, the keys revoked, the invitations withdrawn.
+// code was bound to, the keys revoked, the invitations withdrawn — and which workspace it is, a number made when it is
+// first shared (none yet: the authority makes it as it starts), which goes with it to another authority.
 struct Trust {
+    std::string workspace;
     std::map<std::string, mlibs::crypto::PublicKey, std::less<>> bound;
     std::vector<mlibs::crypto::PublicKey> revoked;
     std::vector<std::string> withdrawn;

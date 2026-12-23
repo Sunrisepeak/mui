@@ -140,16 +140,18 @@ control::Restrictions narrowed(control::Restrictions restrictions) {
 // --- invitations and trust ---
 
 std::string Invitation::signed_text() const {
-    return std::format("invitation@1\n{}\n{}\n{}\n{}\n{}\n{}\n{}", number, authority.hex(), at, target, openas::format(grant), to ? to->hex() : std::string(), code);
+    return std::format("invitation@1\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", number, authority.hex(), workspace, at, target, openas::format(grant), to ? to->hex() : std::string(), code);
 }
 
 std::string Invitation::json() const {
-    std::string out = std::format(R"({{"$format":"invitation@1","invitation":{{"number":{},"authority":{},"at":{},"target":{},"grant":{})", json_text(number),
-                                  json_text(authority.hex()), json_text(at), json_text(target), json_text(openas::format(grant)));
+    std::string out = std::format(R"({{"$format":"invitation@1","invitation":{{"number":{},"authority":{},"workspace":{},"at":{},"target":{},"grant":{})", json_text(number),
+                                  json_text(authority.hex()), json_text(workspace), json_text(at), json_text(target), json_text(openas::format(grant)));
     if (to) out += std::format(R"(,"to":{})", json_text(to->hex()));
     if (!code.empty()) out += std::format(R"(,"code":{})", json_text(code));
     return out + std::format(R"(,"signature":{}}}}})", json_text(signature.hex()));
 }
+
+std::string Invitation::copy_name() const { return std::format("{}-{}", authority.hex().substr(0, 16), workspace.substr(0, 16)); }
 
 std::expected<Invitation, std::string> read_invitation(std::string_view json) {
     auto parsed = mlibs::json::Document::parse(json, "invitation");
@@ -161,12 +163,17 @@ std::expected<Invitation, std::string> read_invitation(std::string_view json) {
     Invitation invitation;
     auto number = text_member(body, "number");
     auto authority = text_member(body, "authority");
+    auto workspace = text_member(body, "workspace");
     auto at = text_member(body, "at");
     auto grant = text_member(body, "grant");
     auto signature = text_member(body, "signature");
-    for (const auto* field : {&number, &authority, &at, &grant, &signature})
+    for (const auto* field : {&number, &authority, &workspace, &at, &grant, &signature})
         if (!*field) return std::unexpected(field->error());
     invitation.number = *number;
+    // A number, as a number is written: it names a directory (`copy_name`).
+    if (workspace->size() != 32 || workspace->find_first_not_of("0123456789abcdef") != std::string::npos)
+        return std::unexpected(std::format("/invitation/workspace: `{}` is not 16 bytes in hex", *workspace));
+    invitation.workspace = *workspace;
     invitation.at = *at;
     invitation.target = body["target"].text().value_or("/agent");
     invitation.code = body["code"].text().value_or("");
@@ -189,7 +196,7 @@ std::expected<Invitation, std::string> read_invitation(std::string_view json) {
 }
 
 std::string Trust::json() const {
-    std::string out = R"({"$format":"trust@1","trust":{"bound":{)";
+    std::string out = std::format(R"({{"$format":"trust@1","trust":{{"workspace":{},"bound":{{)", json_text(workspace));
     bool first = true;
     for (const auto& [number, key] : bound) {
         out += std::format("{}{}:{}", first ? "" : ",", json_text(number), json_text(key.hex()));
@@ -209,6 +216,7 @@ std::expected<Trust, std::string> read_trust(std::string_view json) {
     if (root["$format"].text().value_or("") != "trust@1") return std::unexpected(std::string("/$format: an authority's trust is `trust@1`"));
     const auto body = root["trust"];
     Trust trust;
+    trust.workspace = body["workspace"].text().value_or("");
     for (const auto& [number, key] : body["bound"].members()) {
         auto read = crypto::PublicKey::from_hex(key.text().value_or(""));
         if (!read) return std::unexpected(std::format("{}: {}", key.pointer(), read.error().text()));
@@ -419,6 +427,7 @@ struct Authority::State {
             const bool ours = invitation->authority == options.identity.public_key() || (took_over && invitation->authority == took_over->from);
             if (!ours || !crypto::verify(invitation->authority, invitation->signed_text(), invitation->signature))
                 return std::unexpected(std::format("the invitation is not this authority's: another key signed it, or it was altered after it was signed; {}", way));
+            if (invitation->workspace != trust.workspace) return std::unexpected(std::format("the invitation is to another workspace this key shares, not this one: {}", way));
             if (invitation->grant.until && now() >= *invitation->grant.until)
                 return std::unexpected(std::format("the invitation ended at {}: {}", openas::format_time(*invitation->grant.until), way));
             if (invitation->to && *invitation->to != *identity)
@@ -830,6 +839,7 @@ struct Authority::State {
         Invitation& invitation = invited.invitation;
         invitation.number = new_number();
         invitation.authority = options.identity.public_key();
+        invitation.workspace = trust.workspace;
         invitation.at = address();
         invitation.target = options.target;
         invitation.grant = std::move(grant);
@@ -992,6 +1002,7 @@ std::expected<std::unique_ptr<Authority>, std::string> Authority::start(std::vec
     }
     state->channel = noise::StaticKey::from_identity(state->options.identity);
     state->trust = state->options.trust;
+    if (state->trust.workspace.empty()) state->trust.workspace = new_number();
     state->subject = std::make_unique<AuthoritySubject>(*state);
     state->subjects = std::move(subjects);
     state->subjects.push_back(state->subject.get());

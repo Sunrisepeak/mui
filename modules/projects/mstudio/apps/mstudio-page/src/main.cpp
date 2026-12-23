@@ -68,7 +68,7 @@ struct Page {
         if (!link) return failed(link.error());
         joined = std::move(*link);
         // Each project its own directory and store: this browser's, and a copy of each it follows.
-        const std::string name = joined ? std::format("shared-{}", joined->invitation.authority.hex().substr(0, 16)) : std::string("project");
+        const std::string name = joined ? std::format("shared-{}", joined->invitation.copy_name()) : std::string("project");
         const std::filesystem::path directory = mcpplibs::os::is_emscripten ? std::filesystem::path("/") / name : std::filesystem::current_path() / std::format("mstudio-{}", name);
         auto made = fs::keep(directory, {.store = joined ? std::format("mstudio-{}", name) : std::string("mstudio")});
         if (!made) return failed(std::format("the browser keeps no files here: {}", made.error().message()));

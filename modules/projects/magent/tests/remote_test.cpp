@@ -756,6 +756,15 @@ static UTest cases{"agent.remote", loopback_listening, [] {
         impostor.signature = stranger.sign(impostor.signed_text());
         auto handshake = remote::RemoteSession::join(impostor, bea);
         expect(!handshake && handshake.error().contains("not the authority's expected")) << (handshake ? "joined" : handshake.error());
+        // To another workspace of the same authority's key: read, and altered to say this one.
+        remote::Invitation elsewhere = invited.invitation;
+        elsewhere.workspace = std::string(32, 'a');
+        const auto other = remote::RemoteSession::join(elsewhere, bea);
+        expect(!other && other.error().contains("not this authority's")) << (other ? "joined" : other.error());
+        const auto read = remote::read_invitation(invited.invitation.json());
+        expect(read.has_value() && read->workspace == world.authority->trust().workspace && read->copy_name() == invited.invitation.copy_name()) << invited.invitation.json();
+        elsewhere.workspace = "../..";
+        expect(!remote::read_invitation(elsewhere.json())) << "a name of a directory is a number, never a path";
         // For another key.
         auto misdirected = remote::RemoteSession::join(invited.invitation, world.ada);
         expect(!misdirected && misdirected.error().contains("is for the key")) << (misdirected ? "joined" : misdirected.error());

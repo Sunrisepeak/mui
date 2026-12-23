@@ -385,6 +385,62 @@ UTest cases{"mstudio.project.shared", connections, [] {
         expect(said.contains("refused")) << said;
     };
 
+    "an invitation is to one project: another of the same person's, shared at the same address, does not take it; the copies have names of their own"_test = [] {
+        const fs::path root = temp_dir() / "shared-two";
+        std::error_code error;
+        fs::remove_all(root, error);
+        for (const std::string_view name : {"first", "second"}) {
+            fs::create_directories(root / name);
+            expect(fatal(mcpplibs::os::fs::write_atomic(root / name / "bounce.animation.xdef.json", bounce).has_value()));
+        }
+        // One key, as one person's: it signs for both.
+        const auto key = mlibs::crypto::SigningKey::generate(), ben = mlibs::crypto::SigningKey::generate();
+        const std::uint16_t port = free_port();
+        const auto invited_to = [&](Window& owner) {
+            auto started = owner.project->share({.identity = std::move(*mlibs::crypto::SigningKey::from_seed(key.seed().view())), .at = {net::address::loopback_v4(), port}});
+            expect(fatal(started.has_value())) << (started ? "" : started.error());
+            auto made = (*started)->invite(*openas::parse_grant("person:ben=reversible@*"));
+            expect(fatal(made.has_value()));
+            return std::move(*made);
+        };
+        std::optional<remote::Invited> first, again;
+        {
+            Window owner(root / "first");
+            first = invited_to(owner);
+        }
+        {
+            Window owner(root / "second");
+            const remote::Invited second = invited_to(owner);
+            expect(second.invitation.copy_name() != first->invitation.copy_name());
+            auto joining = remote::Joining::join(first->invitation, ben, first->code);
+            expect(fatal(joining.has_value())) << (joining ? "" : joining.error());
+            std::string said;
+            (void)until({&owner}, [&] {
+                auto made = joining->poll();
+                said = !made ? made.error() : *made ? std::string("admitted") : std::string();
+                return !said.empty();
+            });
+            expect(said.contains("another workspace")) << said;
+        }
+        Window owner(root / "first");  // the first again: the same workspace, so the same copy of it
+        again = invited_to(owner);
+        expect(eq(again->invitation.copy_name(), first->invitation.copy_name()));
+    };
+
+    "a directory that holds a project of one's own is not made a copy of another's: nothing joined, not a byte of it changed"_test = [] {
+        Shared shared("shared-own");
+        expect(fatal(shared.here())) << shared.link().why;
+        const fs::path mine = shared.root / "mine";
+        fs::create_directories(mine);
+        const std::string kept = std::regex_replace(std::string(bounce), std::regex("#ff6600"), "#00aa55");
+        expect(fatal(mcpplibs::os::fs::write_atomic(mine / "mine.animation.xdef.json", kept).has_value()));
+        Window own(mine, shared.options());
+        expect(until({shared.owner.get(), &own}, [&] { return own.project->following()->link().state == editors::Following::State::refused; })) << own.said();
+        expect(own.project->following()->link().why.contains("a project of its own")) << own.project->following()->link().why;
+        expect(mcpplibs::os::fs::read(mine / "mine.animation.xdef.json").value_or("") == kept);
+        expect(!fs::exists(mine / "bounce.animation.xdef.json") && !own.texts().contains("document/bounce.animation.xdef.json"));
+    };
+
     "how long a change takes to be the other's: over a link of 40 ms there and back, from the answer here to the text there"_test = [] {
         Shared shared("shared-time");
         expect(fatal(shared.here())) << shared.link().why;

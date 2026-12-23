@@ -106,7 +106,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         }
         follows = std::move(*asked);
         if (!arguments.value("dir"))
-            dir = mcpplibs::os::dirs::data().value_or(std::filesystem::temp_directory_path()) / "mstudio" / "shared" / follows->invitation.authority.hex().substr(0, 16);
+            dir = mcpplibs::os::dirs::data().value_or(std::filesystem::temp_directory_path()) / "mstudio" / "shared" / follows->invitation.copy_name();
         std::error_code made;
         std::filesystem::create_directories(dir, made);
     }

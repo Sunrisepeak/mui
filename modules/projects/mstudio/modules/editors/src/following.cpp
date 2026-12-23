@@ -318,6 +318,10 @@ struct Following::Impl {
     void come_back(Texts now) {
         const Texts mine = here();
         facts = rule().facts ? rule().facts->last() : 0;  // what was asked until now is in `mine`
+        // Texts of a project of its own here, in no way this one's copy: putting the authority's in their place would lose
+        // them, so nothing is.
+        if (!met && !mine.empty() && mine != now)
+            return refused(std::format("{} holds a project of its own: join in an empty directory (or none: one is made for it)", mcpplibs::os::fs::utf8(project.directory())));
         if (!met || mine == shown || mine == now) {
             agree(std::move(now));
             if (here() != agreed) show();
@@ -504,7 +508,7 @@ struct Following::Impl {
         for (const auto& [path, text] : shown) whole.emplace(path, text);
         std::error_code error;
         std::filesystem::create_directories(options.kept.parent_path(), error);
-        if (mcpplibs::os::fs::write_atomic(options.kept, std::format("{{\"$format\":\"following@1\",\"authority\":{},\"head\":{},\"texts\":{}}}\n", json_text(options.invitation.authority.hex()),
+        if (mcpplibs::os::fs::write_atomic(options.kept, std::format("{{\"$format\":\"following@1\",\"authority\":{},\"workspace\":{},\"head\":{},\"texts\":{}}}\n", json_text(options.invitation.authority.hex()), json_text(options.invitation.workspace),
                                                                      json_text(shown_head), agent::json_of(whole))))
             kept = agreement;
     }
@@ -512,7 +516,9 @@ struct Following::Impl {
         if (options.kept.empty()) return;
         const auto text = mcpplibs::os::fs::read(options.kept);
         const auto read = text ? mlibs::json::Document::parse(*text, "following.json") : std::expected<mlibs::json::Document, mlibs::json::Problem>(std::unexpect);
-        if (!read || read->root()["$format"].text() != "following@1" || read->root()["authority"].text() != options.invitation.authority.hex()) return;
+        if (!read || read->root()["$format"].text() != "following@1" || read->root()["authority"].text() != options.invitation.authority.hex() ||
+            read->root()["workspace"].text() != options.invitation.workspace)
+            return;
         const auto texts = agent::read_source_changes(read->root()["texts"]);
         if (!texts) return;
         shown = agreed = agent::with_changes({}, *texts);

@@ -10,7 +10,10 @@ video probe  intro.webm                                      # what a WebM, Y4M 
 video timing --fps 30000/1001 --frames 5                     # each frame's first sample, length and start
 meng video render hello.view.xdef.json --out shots/          # an omui view's frames, composed in by meng
 meng video render bounce.animation.xdef.json --out bounce.webm # an animation document's, as long as it is, on every core
+meng video render src/film.ts --out film.webm --device cpu    # a film of light on the CPU: the same bytes on every machine
 ```
+
+A film seen through its look (bloom, a shutter, points of light) is drawn on the graphics card where there is one: `--device` is `auto`, `gpu` or `cpu`, and the answer says what drew it (`drawn_on`, and `no_device`: why no card did). What a card draws is held to the CPU's picture by mrender's suites — the same to the eye, not to the byte.
 
 The command is the subject `video` behind the tool kernel's entries (meng.agent:host): records on standard output, a line each, the data first and the result last; exit 0 done, 1 failed (why, and the ways out), 2 arguments that make no request. `video mcp` offers the same operations to an MCP client. A film is what a module exports (`film({…})` of `"meng/video"`: its default, or the one named after `#`; read by `mlibs::xdef::content`) or a description's JSON: the sync card, PNG files, a view or an animation, with the sound track [meng.video](..) renders offline.
 

@@ -664,8 +664,17 @@ UTest cases{"rhi", [] {
             std::optional<ComputePipelineInfo> describe(ComputePipeline p) const noexcept override { return inner.describe(p); }
             Result<void> wait(Submission s) override { In in(*this); return inner.wait(s); }
             Result<void> wait_idle() override { In in(*this); return inner.wait_idle(); }
+            std::atomic<bool> busy = false;  // with what it was given: nothing is finished, nothing read back is there
+            Result<bool> finished(Submission) override { In in(*this); return !busy; }
 
         protected:
+            Result<Reading> begin_fetch(Texture, Region, std::uint32_t) override { In in(*this); return Reading{1}; }
+            Result<bool> end_fetch(Reading, std::span<std::byte> out) override {
+                In in(*this);
+                if (!busy) std::ranges::fill(out, std::byte{7});
+                return !busy;
+            }
+
             Result<Buffer> make(const BufferDesc& d) override { In in(*this); return inner.create(d); }
             Result<Texture> make(const TextureDesc& d) override { In in(*this); return inner.create(d); }
             Result<Sampler> make(const SamplerDesc& d) override { In in(*this); return inner.create(d); }
@@ -699,5 +708,24 @@ UTest cases{"rhi", [] {
         expect(eq(alone.together.load(), 0));
         expect(eq(alone.inner.ran.size(), std::size_t{200}));
         expect(eq(shared.live(), std::size_t{0}));
+        // One that waits — for a submission, for a picture, for all there is — leaves the device to the others meanwhile.
+        const auto picture = shared.create(TextureDesc{Format::rgba8_unorm, 4, 4, TextureUsage::color_target, "shared.picture"});
+        expect(fatal(picture.has_value()));
+        alone.busy = true;
+        std::atomic<int> waited = 0;
+        std::vector<std::byte> read(64);
+        {
+            const std::jthread one([&] { waited += shared.wait(Submission{3}).has_value(); }), other([&] { waited += shared.read(*picture, {0, 0, 4, 4}, read).has_value(); }),
+                third([&] { waited += shared.wait_idle().has_value(); });
+            for (int turn = 0; turn < 50; ++turn) {
+                const auto buffer = shared.create(BufferDesc{64, BufferUsage::vertex, "shared"});
+                expect(buffer.has_value());
+                if (buffer) shared.destroy(*buffer);
+            }
+            expect(eq(waited.load(), 0));
+            alone.busy = false;
+        }
+        expect(eq(waited.load(), 3) && eq(alone.together.load(), 0));
+        expect(std::ranges::all_of(read, [](std::byte one) { return one == std::byte{7}; }));
     };
 }};

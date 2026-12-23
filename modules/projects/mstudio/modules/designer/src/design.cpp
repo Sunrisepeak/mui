@@ -13,9 +13,11 @@ import omui.abi;
 import omui.semantic;
 import omui.agent;
 import omui.player;
+import omui.film;
 import mlibs.image;
 import meng.agent;
 import mrender.raster;
+import hanim.core;
 import hanim.timeline;
 import :views;
 
@@ -34,6 +36,46 @@ using player::Language, player::Player, player::Twin;
 std::expected<void, std::string> write_picture(const std::filesystem::path& file, const mrender::raster::Surface& picture) {
     return mlibs::image::save_png(file, {reinterpret_cast<const std::uint8_t*>(picture.row(0)), picture.width(), picture.height(), picture.width() * 4,
                                          mlibs::image::Alpha::premultiplied});
+}
+
+// Where a film's camera looks: the window's point at the picture's centre, and how near (1: the whole window).
+struct Look {
+    double x = 0, y = 0, zoom = 1;
+};
+
+// The look that shows the whole of `region`: as near as it fits, kept inside the window (hanim.timeline's framed).
+Look look_at(const Rect& region, Size window) {
+    const double zoom = std::max(1.0f, std::min(window.width / std::max(1.0f, region.width), window.height / std::max(1.0f, region.height)));
+    const auto shown = hanim::timeline::framed({.x = region.x + region.width / 2.0, .y = region.y + region.height / 2.0, .zoom = zoom}, window.width, window.height);
+    return {shown.x + shown.width / 2, shown.y + shown.height / 2, zoom};
+}
+
+// A shot of the design's film as a cut of `frames` frames: its step shown (`state`), the camera moving from where the
+// last shot left it to where this one looks over its first 0.6 s, its words coming and going as a show's captions do.
+hanim::timeline::Timeline shot_cut(Size window, int fps, std::int64_t frames, const Look& from, const Look& to, const std::string& state, const std::string& words) {
+    namespace timeline = hanim::timeline;
+    timeline::Timeline cut;
+    cut.name = "shot";
+    cut.rate = {fps, 1};
+    cut.width = static_cast<std::int32_t>(std::lround(window.width));
+    cut.height = static_cast<std::int32_t>(std::lround(window.height));
+    const mlibs::time::Flicks length = cut.rate.frame_time(frames);
+    const hanim::seconds arrive = cut.rate.time_of(std::clamp<std::int64_t>(std::llround(0.6 * fps), 1, std::max<std::int64_t>(1, frames)));
+    const auto moving = [&](std::string name, double first, double last) {
+        timeline::Property property{.name = std::move(name)};
+        property.keys.key(hanim::seconds{0}, first, hanim::ease::standard).key(arrive, last);
+        return property;
+    };
+    const mlibs::time::Flicks fade = std::min(cut.rate.frame_time(std::llround(timeline::Direction{}.fade * fps)), length / 2);
+    cut.tracks.push_back({.name = "states", .kind = timeline::Kind::video, .clips = {{.name = state, .source = state, .length = length}}});
+    cut.tracks.push_back({.name = "camera",
+                          .kind = timeline::Kind::animation,
+                          .clips = {{.name = "camera", .source = "camera", .length = length,
+                                     .properties = {moving("x", from.x, to.x), moving("y", from.y, to.y), moving("zoom", from.zoom, to.zoom)}}}});
+    cut.tracks.push_back({.name = "captions",
+                          .kind = timeline::Kind::events,
+                          .clips = {{.name = words, .source = "caption", .length = length, .fade = {.in = fade, .out = fade}}}});
+    return cut;
 }
 
 void collect(void* user, const char* data, std::size_t size) { static_cast<std::string*>(user)->append(data, size); }
@@ -747,10 +789,9 @@ private:
         Twin& shown = **made;
         const Size window = shown.runtime().size();
         const Rect whole{0, 0, window.width, window.height};
-        Rect camera = whole;  // where the camera was when the last shot ended
+        Look looking = look_at(whole, window);  // where the camera was when the last shot ended
         std::size_t frame = 0, steps_filmed = 0;
         double at = shown.time().count();
-        const auto lerp = [](float from, float to, float amount) { return from + (to - from) * amount; };
         for (std::size_t index = 0; index < shots.size(); ++index) {
             const Shot& shot = shots[index];
             auto texts = history.texts_of(commits[index].id);
@@ -760,7 +801,6 @@ private:
             shown.settle();
             if (!shot.keep) continue;
             ++steps_filmed;
-            shown.runtime().mount("design-caption", caption_view(window, shot.caption));
             // Where the camera goes: the node framed with a margin, a region, or the whole window.
             Rect target = whole;
             if (shot.rect) target = *shot.rect;
@@ -771,25 +811,20 @@ private:
                 constexpr float margin = 16;
                 target = {box.x - margin, box.y - margin, box.width + 2 * margin, box.height + 2 * margin};
             }
-            const auto frames_each = static_cast<std::size_t>(std::lround(shot.seconds * fps));
-            const double move_frames = std::max(1.0, 0.6 * fps);  // the camera's move: the shot's first 0.6 s, eased in and out
-            for (std::size_t step = 0; step < frames_each; ++step, ++frame) {
-                at += 1.0 / fps;
-                shown.step(seconds(at));
-                const float progress = static_cast<float>(std::min(1.0, static_cast<double>(step + 1) / move_frames));
-                const float eased = progress * progress * (3 - 2 * progress);
-                const Rect now{lerp(camera.x, target.x, eased), lerp(camera.y, target.y, eased), lerp(camera.width, target.width, eased),
-                               lerp(camera.height, target.height, eased)};
-                const bool all = std::abs(now.x) < 0.25f && std::abs(now.y) < 0.25f && std::abs(now.width - whole.width) < 0.25f && std::abs(now.height - whole.height) < 0.25f;
-                const mrender::raster::Surface* picture = &shown.pixels();
-                if (!all) {
-                    auto close = shown.framed(now, "design-caption");
-                    if (!close) return std::unexpected(close.error().text());
-                    picture = *close;
-                }
-                if (auto kept = write_picture(out / "frames" / std::format("{:05}.png", frame), *picture); !kept) return std::unexpected(kept.error());
+            const Look next = look_at(target, window);
+            CutFrames pictures(shown, shot_cut(window, fps, std::llround(shot.seconds * fps), looking, next, commits[index].id, shot.caption), fps, "design-caption",
+                               [&](const hanim::timeline::Moment& moment, double) -> std::expected<void, std::string> {
+                                   shown.runtime().mount("design-caption", film_caption(window, std::string(moment.words), moment.words_level));
+                                   at += 1.0 / fps;
+                                   shown.step(seconds(at));
+                                   return {};
+                               });
+            for (std::size_t step = 0; step < pictures.count(); ++step, ++frame) {
+                auto picture = pictures.frame(step);
+                if (!picture) return std::unexpected(picture.error());
+                if (auto kept = write_picture(out / "frames" / std::format("{:05}.png", frame), **picture); !kept) return std::unexpected(kept.error());
             }
-            camera = target;
+            looking = next;
         }
         // The description the video toolkit reads (meng.video): the frames, at their rate.
         const auto description = out / "design.video.xdef.json";

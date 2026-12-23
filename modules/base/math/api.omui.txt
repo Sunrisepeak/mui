@@ -2,6 +2,7 @@
 export import mlibs.math.api;
 == mlibs.math.api
 export import :det;
+export import :integer;
 export import :random;
 export import :noise;
 export import :color;
@@ -61,6 +62,10 @@ namespace mlibs::math::det {
   [[nodiscard]] constexpr double clamp(double x, double lo, double hi) noexcept;
   [[nodiscard]] constexpr double mix(double a, double b, double t) noexcept;
 }
+== mlibs.math.api:integer
+namespace mlibs::math {
+  [[nodiscard]] constexpr std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept;
+}
 == mlibs.math.api:linear
 namespace mlibs::math {
   struct Vec3 {
@@ -91,6 +96,11 @@ namespace mlibs::math {
     friend constexpr Vec3d operator-(Vec3d one, Vec3d other) noexcept;
     friend constexpr Vec3d operator*(Vec3d vector, double scale) noexcept;
   };
+  [[nodiscard]] constexpr double dot(Vec2d one, Vec2d other) noexcept;
+  [[nodiscard]] constexpr double cross(Vec2d one, Vec2d other) noexcept;
+  [[nodiscard]] constexpr Vec2d mix(Vec2d from, Vec2d to, double share) noexcept;
+  [[nodiscard]] constexpr double dot(Vec3d one, Vec3d other) noexcept;
+  [[nodiscard]] constexpr Vec3d cross(Vec3d one, Vec3d other) noexcept;
   [[nodiscard]] constexpr Vec3d widened(Vec3 vector) noexcept;
   [[nodiscard]] constexpr Vec3 narrowed(Vec3d vector) noexcept;
   struct Vec4 {

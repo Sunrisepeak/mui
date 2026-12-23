@@ -36,7 +36,6 @@ Rotation facing(Vec3 eye, Vec3 target, Vec3 up) noexcept {
         const double size = length_of(a);
         return size > 0 ? times(a, 1.0 / size) : Vec3{};
     };
-    const auto cross = [](Vec3 a, Vec3 b) { return Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; };
     const Vec3 ahead = unit(sub(target, eye)), right = unit(cross(ahead, up));
     if (ahead == Vec3{} || right == Vec3{}) return {};
     const Vec3 above = cross(right, ahead);

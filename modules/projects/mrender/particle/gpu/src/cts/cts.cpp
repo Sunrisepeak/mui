@@ -21,28 +21,10 @@ namespace {
 
 thread_local mlibs::cts::Check* current = nullptr;
 
-// A check and what is said of it: `expect(found) << "why"` (as mrender.mesh.gpu.cts's).
-class Said {
-public:
-    Said(bool held, std::source_location at) : held_(held), at_(at) {}
-    Said(const Said&) = delete;
-    Said& operator=(const Said&) = delete;
-    ~Said() {
-        if (current) current->that(held_, why_.empty() ? std::string_view("the check did not hold") : std::string_view(why_), at_);
-    }
-    template <class Value>
-    Said& operator<<(const Value& value) {
-        if (!held_) why_ += std::format("{}", value);
-        return *this;
-    }
-    explicit operator bool() const noexcept { return held_; }
-
-private:
-    bool                 held_;
-    std::source_location at_;
-    std::string          why_;
-};
-Said expect(bool held, std::source_location at = std::source_location::current()) { return {held, at}; }
+// `expect(found) << "why"`: a check of the running case's, said as it is made (mlibs.cts's Said).
+mlibs::cts::Said expect(bool held, std::source_location at = std::source_location::current()) {
+    return {current, held, at};
+}
 
 constexpr std::uint32_t width = 320, height = 180;
 

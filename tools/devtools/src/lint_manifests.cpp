@@ -305,19 +305,6 @@ std::string list_of(const auto& names) {
     return text + "]";
 }
 
-const toml::table* table_at(const toml::table& data, std::string_view key) {
-    const auto* node = data.get(key);
-    return node ? node->as_table() : nullptr;
-}
-
-std::string package_name(const toml::table& data) {
-    const auto* package = table_at(data, "package");
-    if (!package) return {};
-    const std::string name = package->get("name") ? package->get("name")->value_or(std::string{}) : std::string{};
-    const auto* space = package->get("namespace");
-    return space && space->value<std::string>() ? *space->value<std::string>() + "." + name : name;
-}
-
 bool has_skipped_part(const fs::path& root, std::string_view path) {
     fs::path at = root;
     for (auto part : std::views::split(path, '/')) {
@@ -396,7 +383,7 @@ Workspace Workspace::read(const fs::path& root) {
     if (!text) return workspace;
     workspace.root_data = parse(*text, workspace.root_error);
     if (!workspace.root_data) return workspace;
-    const auto* space = table_at(*workspace.root_data, "workspace");
+    const auto* space = deps::table_at(*workspace.root_data, "workspace");
     const auto* listed = space && space->get("members") ? space->get("members")->as_array() : nullptr;
     if (!listed) return workspace;
     for (const auto& entry : *listed) {
@@ -423,7 +410,7 @@ Workspace Workspace::read(const fs::path& root) {
     }
     // A repository whose core is its root package (mpal, magent, hanim: D-327) lists only the others in [workspace];
     // the root package is a member as mcpp builds it, so its rules (closures, layers, surfaces) hold for it too.
-    if (table_at(*workspace.root_data, "package")) {
+    if (deps::table_at(*workspace.root_data, "package")) {
         Member member{.path = ".", .text = *text};
         member.data = parse(member.text, member.error);
         workspace.members.insert(workspace.members.begin(), std::move(member));
@@ -592,20 +579,6 @@ bool says_agent_surface(const Workspace& workspace, std::string_view member) {
            });
 }
 
-std::vector<std::pair<std::string, const toml::node*>> flatten(const toml::table& table, std::string prefix) {
-    std::vector<std::pair<std::string, const toml::node*>> out;
-    for (const auto& [key, value] : table) {
-        const std::string name = prefix + std::string(key.str());
-        const auto* inner = value.as_table();
-        if (inner && !inner->contains("path") && !inner->contains("git") && !inner->contains("version") && !inner->contains("workspace")) {
-            std::ranges::move(flatten(*inner, name + "."), std::back_inserter(out));
-            continue;
-        }
-        out.emplace_back(name, &value);
-    }
-    return out;
-}
-
 std::string resolved(std::string_view member, std::string_view relative) {
     const fs::path joined = (mcpplibs::os::fs::from_utf8(member == "." ? "" : member) / mcpplibs::os::fs::from_utf8(relative)).lexically_normal();
     std::string text = mcpplibs::os::fs::generic_utf8(joined);
@@ -638,26 +611,27 @@ std::vector<Edge> edges_of(const Workspace& workspace, const Member& member) {
     // tree inherits from its own repository's root, which names no path of this tree.
     std::map<std::string, const toml::table*> inherited;
     if (workspace.root_data && !member.path.starts_with("../"))
-        if (const auto* space = table_at(*workspace.root_data, "workspace"))
-            if (const auto* table = table_at(*space, "dependencies"))
-                for (const auto& [name, node] : flatten(*table))
+        if (const auto* space = deps::table_at(*workspace.root_data, "workspace"))
+            if (const auto* table = deps::table_at(*space, "dependencies"))
+                for (const auto& [name, node] : deps::entries(*table))
                     if (const auto* spec = node->as_table()) inherited.emplace(name, spec);
-    std::vector<std::pair<const toml::table*, std::string_view>> tables{{table_at(*member.data, "dependencies"), ""},
-                                                                         {table_at(*member.data, "dev-dependencies"), " for its tests"},
-                                                                         {table_at(*member.data, "build-dependencies"), " to build"}};
-    if (const auto* features = table_at(*member.data, "feature-deps"))
+    std::vector<std::pair<const toml::table*, std::string_view>>
+        tables{{deps::table_at(*member.data, "dependencies"), ""},
+               {deps::table_at(*member.data, "dev-dependencies"), " for its tests"},
+               {deps::table_at(*member.data, "build-dependencies"), " to build"}};
+    if (const auto* features = deps::table_at(*member.data, "feature-deps"))
         for (const auto& [_, one] : *features) tables.emplace_back(one.as_table(), "");
-    if (const auto* targets = table_at(*member.data, "target"))
+    if (const auto* targets = deps::table_at(*member.data, "target"))
         for (const auto& [_, target] : *targets)
             if (const auto* one = target.as_table()) {
-                tables.emplace_back(table_at(*one, "dependencies"), "");
-                tables.emplace_back(table_at(*one, "dev-dependencies"), " for its tests");
-                tables.emplace_back(table_at(*one, "build-dependencies"), " to build");
+                tables.emplace_back(deps::table_at(*one, "dependencies"), "");
+                tables.emplace_back(deps::table_at(*one, "dev-dependencies"), " for its tests");
+                tables.emplace_back(deps::table_at(*one, "build-dependencies"), " to build");
             }
     const auto path_in = [](const toml::table& spec) { return spec.get("path") ? spec.get("path")->value<std::string>() : std::nullopt; };
     for (const auto& [table, what] : tables) {
         if (!table) continue;
-        for (const auto& [name, node] : flatten(*table)) {
+        for (const auto& [name, node] : deps::entries(*table)) {
             const auto* spec = node->as_table();
             if (!spec) continue;
             if (spec->get("path") || spec->get("git")) {
@@ -686,19 +660,14 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
     const auto deterministic = deterministic_members(workspace);
 
     // Every manifest under the tree is a listed member (the templates' are not packages).
-    std::error_code error;
     std::vector<std::string> manifests;
-    for (auto it = fs::recursive_directory_iterator(workspace.root, fs::directory_options::skip_permission_denied, error);
-         it != fs::recursive_directory_iterator(); it.increment(error)) {
-        if (error) break;
-        const std::string name = mcpplibs::os::fs::generic_utf8(it->path().filename());
-        if (it->is_directory(error)) {
-            if (skipped_directory(it->path())) it.disable_recursion_pending();
+    for (const auto& file : every_file(workspace.root)) {
+        if (!file.ends_with("/mcpp.toml"))
             continue;
-        }
-        if (name != "mcpp.toml") continue;
-        const std::string directory = mcpplibs::os::fs::generic_utf8(it->path().parent_path().lexically_relative(workspace.root));
-        if (directory == "." || listed.contains(directory) || directory.starts_with("modules/projects/omui/sdk/templates/") || has_skipped_part(workspace.root, directory))
+        const std::string directory = file.substr(0, file.rfind('/'));
+        if (listed.contains(directory) ||
+            directory.starts_with("modules/projects/omui/sdk/templates/") ||
+            has_skipped_part(workspace.root, directory))
             continue;
         manifests.push_back(directory);
     }
@@ -738,14 +707,15 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
                                                      layer_of(workspace, member.path).value_or("none")));
             continue;
         }
-        std::vector<const toml::table*> tables{table_at(*member.data, "dependencies")};
-        if (const auto* targets = table_at(*member.data, "target"))
+        std::vector<const toml::table*> tables{deps::table_at(*member.data, "dependencies")};
+        if (const auto* targets = deps::table_at(*member.data, "target"))
             for (const auto& [_, target] : *targets)
-                if (const auto* one = target.as_table()) tables.push_back(table_at(*one, "dependencies"));
+                if (const auto* one = target.as_table())
+                    tables.push_back(deps::table_at(*one, "dependencies"));
         const bool any = std::ranges::contains(allowed->may, std::string_view("*"));
         for (const auto* table : tables) {
             if (!table || any) continue;
-            for (const auto& [name, node] : flatten(*table)) {
+            for (const auto& [name, node] : deps::entries(*table)) {
                 const auto* spec = node->as_table();
                 const auto at = spec ? dependency_at(workspace, member.path, name, *spec) : std::nullopt;
                 if (!at || at->empty()) continue;
@@ -759,7 +729,7 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
         }
         if (std::ranges::contains(deterministic, member.path)) {
             std::string flags;
-            if (const auto* build = table_at(*member.data, "build"))
+            if (const auto* build = deps::table_at(*member.data, "build"))
                 if (const auto* list = build->get("cxxflags") ? build->get("cxxflags")->as_array() : nullptr)
                     for (const auto& flag : *list) flags += flag.value_or(std::string{}) + " ";
             if (!flags.contains("-ffp-contract=off")) add("determinism", member.path + "/mcpp.toml", "missing -ffp-contract=off in [build] cxxflags");
@@ -768,9 +738,10 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
     // The root's table names only what a member inherits, or what it overrides for the whole graph (`override = true`).
     std::set<std::string> inherited;
     for (const auto& member : workspace.members) inherited.insert(member.inherited.begin(), member.inherited.end());
-    if (const auto* space = workspace.root_data ? table_at(*workspace.root_data, "workspace") : nullptr)
-        if (const auto* table = table_at(*space, "dependencies"))
-            for (const auto& [name, node] : flatten(*table))
+    if (const auto* space =
+            workspace.root_data ? deps::table_at(*workspace.root_data, "workspace") : nullptr)
+        if (const auto* table = deps::table_at(*space, "dependencies"))
+            for (const auto& [name, node] : deps::entries(*table))
                 if (const auto* spec = node->as_table(); !inherited.contains(name) && !(spec && spec->get("override") && spec->get("override")->value_or(false)))
                     add("manifest", "mcpp.toml", std::format("[workspace.dependencies] names {}, which no member inherits: take it out", name));
     return problems;
@@ -1054,12 +1025,12 @@ std::vector<Problem> check_layout(const Workspace& workspace) {
     std::map<std::string, std::string> names, families;  // each member's package, and the name the packages inside it take
     for (const auto& member : workspace.members)
         if (member.data) {
-            names[member.path] = families[member.path] = package_name(*member.data);
+            names[member.path] = families[member.path] = deps::package_name(*member.data);
             // A package published under another namespace keeps its module's name for its family (sunrisepeak.hanim's
             // module is hanim: hanim.core lies inside it): its primary-module.
-            const toml::table* package = table_at(*member.data, "package");
-            const toml::table* metadata = package ? table_at(*package, "metadata") : nullptr;
-            const toml::table* openmui = metadata ? table_at(*metadata, "openmui") : nullptr;
+            const toml::table* package = deps::table_at(*member.data, "package");
+            const toml::table* metadata = package ? deps::table_at(*package, "metadata") : nullptr;
+            const toml::table* openmui = metadata ? deps::table_at(*metadata, "openmui") : nullptr;
             const std::string module = openmui && openmui->get("primary-module") ? openmui->get("primary-module")->value_or(std::string{}) : std::string{};
             if (!module.empty() && module != "*") families[member.path] = module;
         }
@@ -1080,8 +1051,9 @@ std::vector<Problem> check_layout(const Workspace& workspace) {
         // is hanim (sunrisepeak.hanim.studio).
         const std::string_view above = slash == std::string::npos ? std::string_view{} : std::string_view(member.path).substr(0, slash);
         const bool app = (above == "apps" || above.ends_with("/apps")) && [&] {
-            const toml::table* targets = table_at(*member.data, "targets");
-            if (!targets) return false;
+            const toml::table* targets = deps::table_at(*member.data, "targets");
+            if (!targets)
+                return false;
             for (const auto& [name, node] : *targets)
                 if (const toml::table* target = node.as_table(); target && name.str() == directory && target->get("kind") &&
                                                                   target->get("kind")->value_or(std::string{}) == "bin")

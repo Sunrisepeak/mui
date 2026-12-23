@@ -7,6 +7,7 @@ import mlibs.json;
 import mlibs.project;
 import mlibs.ts;
 import mlibs.xdef;
+import mlibs.ascii;
 
 namespace mlibs::xdef {
 
@@ -615,8 +616,6 @@ namespace {
 constexpr std::array text_extensions{".cpp", ".cppm", ".h", ".ts", ".mts", ".js", ".mjs", ".json", ".jsonl", ".md", ".toml", ".yml", ".yaml",
                                      ".txt", ".html", ".css", ".slang", ".sh", ".ps1", ".py", ".in", ".mcpp", ".svg", ".xml"};
 
-bool identifier(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
-
 // `.xdef.ts`, `.xdef.json`, `.xdef.jsonl` (not followed by more of a word) become `.xdef.…`.
 std::string rewritten(std::string_view text, std::size_t& count) {
     const std::string from = std::format(".{}.", earlier_container), to = std::format(".{}.", container);
@@ -629,7 +628,8 @@ std::string rewritten(std::string_view text, std::size_t& count) {
         const auto rest = text.substr(found + from.size());
         std::size_t length = 0;
         for (const std::string_view extension : {"jsonl", "json", "ts"})
-            if (rest.starts_with(extension) && (rest.size() == extension.size() || !identifier(rest[extension.size()]))) {
+            if (rest.starts_with(extension) &&
+                (rest.size() == extension.size() || !mlibs::ascii::word(rest[extension.size()]))) {
                 length = extension.size();
                 break;
             }

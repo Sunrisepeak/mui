@@ -188,21 +188,15 @@ Profile workspace() {
         for (const auto& member : project.members)
             if (!std::filesystem::exists(project.root / mcpplibs::os::fs::from_utf8(member) / "mcpp.toml", error))
                 out.push_back({"workspace.members", member, "listed and has no mcpp.toml", "give it a manifest or drop it from [workspace] members"});
-        for (auto walker = std::filesystem::recursive_directory_iterator(project.root, std::filesystem::directory_options::skip_permission_denied, error);
-             walker != std::filesystem::recursive_directory_iterator(); walker.increment(error)) {
-            if (error) break;
-            const auto leaf = mcpplibs::os::fs::utf8(walker->path().filename());
-            if (walker->is_directory(error)) {
-                if (leaf.starts_with('.') || leaf == "target" || leaf == "node_modules" || leaf == "fixtures" ||
-                    (walker->path() != project.root && std::filesystem::exists(walker->path() / ".git", error)))
-                    walker.disable_recursion_pending();
-                continue;
-            }
-            if (leaf != "mcpp.toml" || walker->path().parent_path() == project.root) continue;
-            const auto member = mcpplibs::os::fs::generic_utf8(walker->path().parent_path().lexically_relative(project.root));
+        each_file(project.root, [&](const std::filesystem::path& file) {
+            if (mcpplibs::os::fs::utf8(file.filename()) != "mcpp.toml" ||
+                file.parent_path() == project.root)
+                return;
+            const auto member =
+                mcpplibs::os::fs::generic_utf8(file.parent_path().lexically_relative(project.root));
             if (!std::ranges::contains(project.members, member))
                 out.push_back({"workspace.members", member + "/mcpp.toml", "a manifest the workspace does not list", "list it in [workspace] members, or move it out"});
-        }
+        });
     }});
     return profile;
 }
@@ -222,6 +216,33 @@ std::vector<Finding> check(const Project& project, std::span<const Profile> prof
             for (const auto& rule : profile.rules) rule.check(project, package, out);
         }
     return out;
+}
+
+}  // namespace mlibs::project
+
+namespace mlibs::project {
+
+void each_file(const std::filesystem::path& root,
+               const std::function<void(const std::filesystem::path&)>& visit) {
+    std::error_code error;
+    for (auto walker =
+             std::filesystem::recursive_directory_iterator(root,
+                                                           std::filesystem::directory_options::
+                                                               skip_permission_denied,
+                                                           error);
+         walker != std::filesystem::recursive_directory_iterator(); walker.increment(error)) {
+        if (error)
+            break;
+        const auto leaf = mcpplibs::os::fs::utf8(walker->path().filename());
+        if (walker->is_directory(error)) {
+            if (leaf.starts_with('.') || leaf == "target" || leaf == "node_modules" ||
+                leaf == "fixtures" ||
+                (walker->path() != root && std::filesystem::exists(walker->path() / ".git", error)))
+                walker.disable_recursion_pending();
+            continue;
+        }
+        visit(walker->path());
+    }
 }
 
 }  // namespace mlibs::project

@@ -3,6 +3,7 @@
 module mlibs.devtools.lint;
 
 import std;
+import mlibs.devtools.deps;
 import mcpplibs.os;
 import tomlplusplus;
 import mlibs.ops;
@@ -19,20 +20,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-
-const toml::table* table_at(const toml::table* data, std::string_view key) {
-    if (!data || !data->get(key)) return nullptr;
-    return data->get(key)->as_table();
-}
-
-const toml::table* openmui_metadata(const toml::table& data) { return table_at(table_at(table_at(&data, "package"), "metadata"), "openmui"); }
-
-std::string package_name(const toml::table& data) {
-    const auto* package = table_at(&data, "package");
-    if (!package) return {};
-    const std::string name = package->get("name") ? package->get("name")->value_or(std::string{}) : std::string{};
-    const auto space = package->get("namespace") ? package->get("namespace")->value<std::string>() : std::nullopt;
-    return space ? *space + "." + name : name;
+const toml::table* openmui_metadata(const toml::table& data) {
+    return deps::table_at(deps::table_at(deps::table_at(&data, "package"), "metadata"), "openmui");
 }
 
 std::string extension(std::string_view path) {
@@ -60,43 +49,12 @@ std::vector<std::string> all_matches(const std::string& text, const std::regex& 
 // The ordinary string literals of a C++ source with their lines; comments and raw strings skipped.
 std::vector<std::pair<std::size_t, std::string>> string_literals(std::string_view text) {
     std::vector<std::pair<std::size_t, std::string>> out;
-    std::size_t at = 0, line = 1;
-    const std::size_t size = text.size();
-    const auto lines_in = [&](std::size_t from, std::size_t to) { return static_cast<std::size_t>(std::count(text.begin() + from, text.begin() + to, '\n')); };
-    while (at < size) {
-        const char c = text[at];
-        if (text.substr(at).starts_with("//")) {
-            const auto end = text.find('\n', at);
-            at = end == std::string_view::npos ? size : end;
-        } else if (text.substr(at).starts_with("/*")) {
-            auto end = text.find("*/", at + 2);
-            end = end == std::string_view::npos ? size : end + 2;
-            line += lines_in(at, end);
-            at = end;
-        } else if (c == 'R' && text.substr(at).starts_with("R\"") && (at == 0 || !(std::isalnum(static_cast<unsigned char>(text[at - 1])) || text[at - 1] == '_'))) {
-            const auto open = text.find('(', at + 2);
-            std::size_t end = size;
-            if (open != std::string_view::npos) {
-                const std::string closing = std::format("){}\"", text.substr(at + 2, open - at - 2));
-                const auto close = text.find(closing, open + 1);
-                if (close != std::string_view::npos) end = close + closing.size();
-            }
-            line += lines_in(at, end);
-            at = end;
-        } else if (c == '"') {
-            std::size_t end = at + 1;
-            while (end < size && text[end] != '"' && text[end] != '\n') end += text[end] == '\\' ? 2 : 1;
-            out.emplace_back(line, std::string(text.substr(at + 1, std::min(end, size) - at - 1)));
-            at = end + 1;
-        } else if (c == '\'' && !(at > 0 && std::isalnum(static_cast<unsigned char>(text[at - 1])))) {
-            std::size_t end = at + 1;
-            while (end < size && text[end] != '\'' && text[end] != '\n') end += text[end] == '\\' ? 2 : 1;
-            at = end + 1;
-        } else {
-            line += c == '\n';
-            ++at;
-        }
-    }
+    std::size_t line = 1;
+    cpp_pieces(text, [&](CppPiece kind, std::string_view whole, std::string_view inside) {
+        if (kind == CppPiece::string)
+            out.emplace_back(line, inside);
+        line += static_cast<std::size_t>(std::ranges::count(whole, '\n'));
+    });
     return out;
 }
 
@@ -349,7 +307,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (!member.data || !says_agent_surface(workspace, member.path)) continue;
             projects.push_back(member.path);
             const auto* metadata = openmui_metadata(*member.data);
-            declared[package_name(*member.data)] = {member.path, metadata ? metadata->get("agent") : nullptr};
+            declared[deps::package_name(*member.data)] = {member.path, metadata
+                                                                           ? metadata->get("agent")
+                                                                           : nullptr};
         }
         const auto is_owed = [&](std::string_view path) { return std::ranges::any_of(owed, [&](const auto& row) { return row.first == path; }); };
         std::set<std::string> owed_packages, subjects;
@@ -361,7 +321,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         for (const auto& external : workspace.externals)
             if (const auto* metadata = external.data ? openmui_metadata(*external.data) : nullptr;
                 metadata && metadata->get("agent") && metadata->get("agent")->value<std::string>() == "subject")
-                subjects.insert(package_name(*external.data));
+                subjects.insert(deps::package_name(*external.data));
         for (const auto& [path, _] : owed)
             if (!std::ranges::contains(projects, path)) {
                 const Place at = workspace.place(path);
@@ -370,15 +330,16 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             }
         // Path dependencies of every project member (tests' and features' too), for where a subject's suite may run.
         const auto takes = [&](const Member& member, std::string_view other) {
-            for (const auto* table : {table_at(&*member.data, "dependencies"), table_at(&*member.data, "dev-dependencies")})
+            for (const auto* table : {deps::table_at(&*member.data, "dependencies"),
+                                      deps::table_at(&*member.data, "dev-dependencies")})
                 if (table)
-                    for (const auto& [name, node] : flatten(*table))
+                    for (const auto& [name, node] : deps::entries(*table))
                         if (const auto* spec = node->as_table(); spec && dependency_at(workspace, member.path, name, *spec) == other)
                             return true;
-            if (const auto* features = table_at(&*member.data, "feature-deps"))
+            if (const auto* features = deps::table_at(&*member.data, "feature-deps"))
                 for (const auto& [_, table] : *features)
                     if (const auto* one = table.as_table())
-                        for (const auto& [name, node] : flatten(*one))
+                        for (const auto& [name, node] : deps::entries(*one))
                             if (const auto* spec = node->as_table(); spec && dependency_at(workspace, member.path, name, *spec) == other)
                                 return true;
             return false;
@@ -621,10 +582,13 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             }
             if (!(own.starts_with("modules/") || own.starts_with("tools/") || own.starts_with("src/") || own.starts_with("mcpp/") || own.starts_with("components/")))
                 continue;
-            std::vector<const toml::table*> tables{table_at(&*member.data, "dependencies")};
-            if (const auto* targets = table_at(&*member.data, "target"))
-                for (const auto& [_, target] : *targets) tables.push_back(table_at(target.as_table(), "dependencies"));
-            for (const auto& feature : features_on(*member.data, {}, true)) tables.push_back(table_at(table_at(&*member.data, "feature-deps"), feature));
+            std::vector<const toml::table*> tables{deps::table_at(&*member.data, "dependencies")};
+            if (const auto* targets = deps::table_at(&*member.data, "target"))
+                for (const auto& [_, target] : *targets)
+                    tables.push_back(deps::table_at(target.as_table(), "dependencies"));
+            for (const auto& feature : deps::features_on(*member.data, {}, true))
+                tables.push_back(
+                    deps::table_at(deps::table_at(&*member.data, "feature-deps"), feature));
             std::set<std::string> lower_parts, used;
             if (const auto* metadata = openmui_metadata(*member.data); metadata && metadata->get("lower"))
                 if (const auto* list = metadata->get("lower")->as_array())
@@ -632,7 +596,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                         if (auto one = item.value<std::string>()) lower_parts.insert(*one);
             for (const auto* table : tables) {
                 if (!table) continue;
-                for (const auto& [dependency, node] : flatten(*table)) {
+                for (const auto& [dependency, node] : deps::entries(*table)) {
                     const auto* spec = node->as_table();
                     const auto at = spec ? dependency_at(workspace, member.path, dependency, *spec) : std::nullopt;
                     if (!at) continue;
@@ -640,7 +604,8 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                     const auto theirs = label_of.find(target);
                     if (theirs == label_of.end() || !rank.contains(theirs->second) || rank.at(theirs->second) >= rank.at(label->second)) continue;
                     const Member* other = workspace.find(target);
-                    const std::string name = other && other->data ? package_name(*other->data) : target;
+                    const std::string name =
+                        other && other->data ? deps::package_name(*other->data) : target;
                     if (lower_parts.contains(name)) {
                         used.insert(name);
                         continue;
@@ -677,18 +642,19 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         // The packages beside the tree first (their own repository checks them): the slots they own and what they provide.
         for (const auto& external : workspace.externals) {
             if (!external.data) continue;
-            const auto* compose = table_at(openmui_metadata(*external.data), "compose");
+            const auto* compose = deps::table_at(openmui_metadata(*external.data), "compose");
             for (const std::string& slot : strings_of(compose, "slots")) owner_of.emplace(slot, external.path);
             const std::vector<std::string> own = strings_of(compose, "slots");
             if (std::ranges::any_of(strings_of(compose, "provides"), [&](const std::string& slot) { return !std::ranges::contains(own, slot); }))
                 providers.insert(external.path);
-            if (!strings_of(compose, "provides").empty()) installable.insert(package_name(*external.data));
+            if (!strings_of(compose, "provides").empty())
+                installable.insert(deps::package_name(*external.data));
             if (compose && compose->get("root") && compose->get("root")->value_or(false)) roots.insert(external.path);
         }
         for (const auto& member : workspace.members) {
             if (!member.data) continue;
-            const auto* compose = table_at(openmui_metadata(*member.data), "compose");
-            const std::string name = package_name(*member.data);
+            const auto* compose = deps::table_at(openmui_metadata(*member.data), "compose");
+            const std::string name = deps::package_name(*member.data);
             for (const std::string& slot : strings_of(compose, "slots")) {
                 if (const auto [found, fresh] = owner_of.emplace(slot, member.path); !fresh) {
                     add("compose", member.path + "/mcpp.toml", std::format("declares the slot {}, which {} owns: a slot has one owner", slot, found->second));
@@ -715,16 +681,17 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         for (const auto& member : workspace.members) {
             if (!member.data) continue;
             const auto* metadata = openmui_metadata(*member.data);
-            const auto* compose = table_at(metadata, "compose");
+            const auto* compose = deps::table_at(metadata, "compose");
             for (const std::string& slot : strings_of(compose, "provides"))
                 if (!owner_of.contains(slot))
                     add("compose", member.path + "/mcpp.toml", std::format("provides {}, a slot no package declares (`slots` of its owner's manifest)", slot));
             const std::string separate = metadata && metadata->get("separate") ? metadata->get("separate")->value_or(std::string{}) : std::string{};
             const bool is_root = separate.starts_with("product") || (compose && compose->get("root") && compose->get("root")->value_or(false));
-            std::vector<const toml::table*> tables{table_at(&*member.data, "dependencies")};
-            if (const auto* targets = table_at(&*member.data, "target"))
-                for (const auto& [_, target] : *targets) tables.push_back(table_at(target.as_table(), "dependencies"));
-            if (const auto* by_feature = table_at(&*member.data, "feature-deps"))
+            std::vector<const toml::table*> tables{deps::table_at(&*member.data, "dependencies")};
+            if (const auto* targets = deps::table_at(&*member.data, "target"))
+                for (const auto& [_, target] : *targets)
+                    tables.push_back(deps::table_at(target.as_table(), "dependencies"));
+            if (const auto* by_feature = deps::table_at(&*member.data, "feature-deps"))
                 for (const auto& [_, feature] : *by_feature) tables.push_back(feature.as_table());
             // A library is a member under modules/ (in its repository) that is not a product: a world is an application's
             // to choose, and features merge over the whole graph — a library depending on a root would bring its default
@@ -735,13 +702,14 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             std::set<std::string> depended;  // the packages it depends on outside its tests, by name
             for (const auto* table : tables) {
                 if (!table) continue;
-                for (const auto& [dependency, node] : flatten(*table)) {
+                for (const auto& [dependency, node] : deps::entries(*table)) {
                     const auto* spec = node->as_table();
                     const auto at = spec ? dependency_at(workspace, member.path, dependency, *spec) : std::nullopt;
                     if (!at) continue;
                     const std::string& target = *at;
                     const Member* other = workspace.find(target);
-                    const std::string name = other && other->data ? package_name(*other->data) : target;
+                    const std::string name =
+                        other && other->data ? deps::package_name(*other->data) : target;
                     depended.insert(name);
                     if (providers.contains(target) && !is_root)
                         add("compose", member.path + "/mcpp.toml",
@@ -759,7 +727,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             // imply, however far down, a reduction — a feature that takes away (a third-party library's inner switch,
             // forwarded): it would pass up the chain to the default. `worlds` and `reductions` name features it has.
             if (roots.contains(member.path)) {
-                const auto* features = table_at(&*member.data, "features");
+                const auto* features = deps::table_at(&*member.data, "features");
                 const std::vector<std::string> worlds = strings_of(compose, "worlds"), reductions = strings_of(compose, "reductions");
                 for (const std::string& name : worlds)
                     if (!features || !features->get(name)) add("compose", member.path + "/mcpp.toml", std::format("`worlds` names `{}`, which [features] does not have", name));
@@ -784,14 +752,15 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             }
             // What a root's manifest says it installs (`installs`: a provider's package → its feature and targets; a
             // build's report reads it) is what its build program's rows say, and names features the manifest has.
-            if (const auto* rows = table_at(compose, "installs")) {
+            if (const auto* rows = deps::table_at(compose, "installs")) {
                 const std::string program = mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(member.path) / "build.mcpp").value_or("");
                 for (const auto& [key, row] : *rows) {
                     const std::string name(key.str());
                     const std::string feature = row.as_table() && row.as_table()->get("feature") ? row.as_table()->get("feature")->value_or(std::string{}) : std::string{};
                     if (feature.empty() || !program.contains("\"" + name + "\"") || !program.contains("\"" + feature + "\""))
                         add("compose", member.path + "/mcpp.toml", std::format("`installs` lists {} by feature `{}`, and build.mcpp has no such row", name, feature));
-                    else if (const auto* features = table_at(&*member.data, "features"); !features || !features->get(feature))
+                    else if (const auto* features = deps::table_at(&*member.data, "features");
+                             !features || !features->get(feature))
                         add("compose", member.path + "/mcpp.toml", std::format("`installs` names the feature `{}`, which [features] does not have", feature));
                 }
             }
@@ -803,12 +772,13 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 for (std::sregex_iterator found(program.begin(), program.end(), named), end; found != end; ++found) {
                     const std::string name = (*found)[1].str();
                     const bool provides = installable.contains(name);
-                    if (const auto* rows = table_at(compose, "installs"); !rows || !rows->get(name))
+                    if (const auto* rows = deps::table_at(compose, "installs");
+                        !rows || !rows->get(name))
                         add("compose", member.path + "/build.mcpp",
                             std::format("installs {}, which the manifest's `[package.metadata.openmui.compose.installs]` does not list (a build's "
                                         "report reads it)",
                                         name));
-                    if (!depended.contains(name) && name != package_name(*member.data))
+                    if (!depended.contains(name) && name != deps::package_name(*member.data))
                         add("compose", member.path + "/build.mcpp", std::format("installs {}, which the manifest does not depend on", name));
                     else if (!provides)
                         add("compose", member.path + "/build.mcpp",
@@ -816,12 +786,13 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 }
             }
             bool feature_sources = false, target_exclusion = false;
-            if (const auto* features = table_at(&*member.data, "features"))
+            if (const auto* features = deps::table_at(&*member.data, "features"))
                 for (const auto& [_, feature] : *features)
                     feature_sources = feature_sources || (feature.as_table() && feature.as_table()->get("sources"));
-            if (const auto* targets = table_at(&*member.data, "target"))
+            if (const auto* targets = deps::table_at(&*member.data, "target"))
                 for (const auto& [_, target] : *targets)
-                    for (const std::string& source : strings_of(table_at(target.as_table(), "build"), "sources"))
+                    for (const std::string& source :
+                         strings_of(deps::table_at(target.as_table(), "build"), "sources"))
                         target_exclusion = target_exclusion || source.starts_with("!");
             if (feature_sources && target_exclusion)
                 add("compose", member.path + "/mcpp.toml",
@@ -842,16 +813,20 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         std::map<std::string, std::set<std::string>> used_by;
         for (const auto& member : workspace.members) {
             if (!member.data) continue;
-            std::vector<const toml::table*> tables{table_at(&*member.data, "dependencies"), table_at(&*member.data, "dev-dependencies"),
-                                                   table_at(&*member.data, "build-dependencies")};
-            if (const auto* targets = table_at(&*member.data, "target"))
+            std::vector<const toml::table*> tables{deps::table_at(&*member.data, "dependencies"),
+                                                   deps::table_at(&*member.data,
+                                                                  "dev-dependencies"),
+                                                   deps::table_at(&*member.data,
+                                                                  "build-dependencies")};
+            if (const auto* targets = deps::table_at(&*member.data, "target"))
                 for (const auto& [_, target] : *targets)
-                    for (const auto kind : {"dependencies", "dev-dependencies"}) tables.push_back(table_at(target.as_table(), kind));
-            if (const auto* features = table_at(&*member.data, "feature-deps"))
+                    for (const auto kind : {"dependencies", "dev-dependencies"})
+                        tables.push_back(deps::table_at(target.as_table(), kind));
+            if (const auto* features = deps::table_at(&*member.data, "feature-deps"))
                 for (const auto& [_, feature] : *features) tables.push_back(feature.as_table());
             for (const auto* table : tables) {
                 if (!table) continue;
-                for (const auto& [dependency, node] : flatten(*table)) {
+                for (const auto& [dependency, node] : deps::entries(*table)) {
                     const auto* spec = node->as_table();
                     const auto at = spec ? dependency_at(workspace, member.path, dependency, *spec) : std::nullopt;
                     if (!at) continue;
@@ -891,7 +866,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                            path.starts_with("works/") || path == "bench" || path.starts_with("bench/") || path == "site";
                 };
                 bool program = work(member.path) || (at.repository && work(at.path));
-                if (const auto* targets = table_at(&*member.data, "targets"))
+                if (const auto* targets = deps::table_at(&*member.data, "targets"))
                     for (const auto& [_, target] : *targets)
                         if (const auto* one = target.as_table())
                             if (const auto kind = one->get("kind") ? one->get("kind")->value_or(std::string{}) : std::string{};
@@ -955,9 +930,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                 member.path.starts_with("examples/") || member.path.starts_with("site"))
                 continue;  // only a library or an engine is held (build plugins, kind "rules", are the toolchain)
             for (const std::string_view section : {"dependencies", "dev-dependencies"}) {
-                const auto* table = table_at(&*member.data, section);
+                const auto* table = deps::table_at(&*member.data, section);
                 if (!table) continue;
-                for (const auto& [name, node] : flatten(*table)) {
+                for (const auto& [name, node] : deps::entries(*table)) {
                     const auto* entry = node->as_table();
                     const auto at = entry ? dependency_at(workspace, member.path, name, *entry) : std::nullopt;
                     if (!at) continue;

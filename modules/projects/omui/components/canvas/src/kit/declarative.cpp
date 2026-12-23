@@ -5,12 +5,14 @@
 module omui.ui.canvas.kit;
 
 import std;
+import mcpplibs.os;
 import omui.core;
 import omui.view;
 import mrender.vector;
 import omui.expr;
 import mlibs.xdef;
 import mlibs.statechart;
+import mlibs.ascii;
 import omui.ui.canvas;
 import :parts;
 import :chart;
@@ -119,11 +121,6 @@ std::string did_you_mean(std::string_view name, const Range& options, std::strin
 bool behavior_name(std::string_view s) {
     if (s.empty() || !(s[0] >= 'a' && s[0] <= 'z')) return false;
     return std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'; });
-}
-
-bool identifier(std::string_view s) {
-    if (s.empty() || !(s[0] >= 'a' && s[0] <= 'z')) return false;
-    return std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
 }
 
 std::string_view type_name(Tree::Type t) {
@@ -454,7 +451,9 @@ struct Compiler {
         for (std::size_t i = 0; i < table.keys.size(); ++i) {
             const std::string& name = table.keys[i];
             const Tree* st = this->table(&table.items[i], std::format("state `{}`", name));
-            if (!identifier(name)) error(&table.items[i], std::format("`{}` is not a state name", name), "lower case, digits and _, a letter first");
+            if (!mlibs::ascii::snake_name(name))
+                error(&table.items[i], std::format("`{}` is not a state name", name),
+                      "lower case, digits and _, a letter first");
             if (std::ranges::contains(out, name, &Declared::name)) {
                 error(&table.items[i], std::format("the state `{}` is named twice", name), "a state's name is unique in its behaviour: transitions name it");
                 continue;
@@ -516,7 +515,7 @@ struct Compiler {
             for (std::size_t i = 0; i < declared->keys.size(); ++i) {
                 const std::string& var = declared->keys[i];
                 auto type = text(&declared->items[i], std::format("variable `{}`", var));
-                if (!identifier(var) || var == "args") {
+                if (!mlibs::ascii::snake_name(var) || var == "args") {
                     error(&declared->items[i], std::format("`{}` is not a variable's name", var), var == "args" ? "`vars.args` holds what follows the behaviour's name in `behaviors`" : "lower case, digits and _, a letter first");
                     continue;
                 }
@@ -626,7 +625,9 @@ struct Compiler {
                 only(*a, action_keys, aw);
                 ActionDef d;
                 d.name = actions->keys[i];
-                if (!identifier(d.name)) error(&actions->items[i], std::format("`{}` is not an action name", d.name), "lower case, digits and _, a letter first");
+                if (!mlibs::ascii::snake_name(d.name))
+                    error(&actions->items[i], std::format("`{}` is not an action name", d.name),
+                          "lower case, digits and _, a letter first");
                 if (d.name == "focus") error(&actions->items[i], "`focus` is the canvas's own action on every node", "name it after what it does");
                 if (auto doc = text(a->get("doc"), aw + "'s `doc`")) d.doc = *doc;
                 if (auto eff = text(a->get("effect"), aw + "'s `effect`")) {
@@ -1245,14 +1246,24 @@ private:
                 break;
             }
             case Op::set: {
-                if (a[0].type() != Value::Type::text || !identifier(a[0].as_string())) return std::format("a variable is a name, not {}", expr::text_of(a[0]));
-                if (a[0].as_string() == "args") return std::string("`args` holds what follows the behaviour's name in `behaviors`");
-                // A declared variable is an input of the run too: its conditions read it.
-                if (const auto declared = std::ranges::find(chart_->vars, a[0].as_string(), [](const auto& one) { return std::string_view(one.first); }); declared != chart_->vars.end()) {
-                    const auto value = declared_value(declared->first, declared->second, a[1]);
-                    if (!value) return value.error();
-                    var_writes_.push_back({declared->second, *value});
-                }
+                    if (a[0].type() != Value::Type::text ||
+                        !mlibs::ascii::snake_name(a[0].as_string()))
+                        return std::format("a variable is a name, not {}", expr::text_of(a[0]));
+                    if (a[0].as_string() == "args")
+                        return std::string(
+                            "`args` holds what follows the behaviour's name in `behaviors`");
+                    // A declared variable is an input of the run too: its conditions read it.
+                    if (const auto declared =
+                            std::ranges::find(chart_->vars, a[0].as_string(),
+                                              [](const auto& one) {
+                                                  return std::string_view(one.first);
+                                              });
+                        declared != chart_->vars.end()) {
+                        const auto value = declared_value(declared->first, declared->second, a[1]);
+                        if (!value)
+                            return value.error();
+                        var_writes_.push_back({declared->second, *value});
+                    }
                 vars_.set(a[0].as_string(), std::move(a[1]));
                 break;
             }
@@ -1374,10 +1385,11 @@ std::expected<std::vector<std::string>, BehaviorProblems> check_behaviors(std::s
 }
 
 std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(BehaviorProblems{{.file = utf8(file), .message = "cannot read the file"}});
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    return load_behaviors(text, utf8(file));
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text)
+        return std::unexpected(
+            BehaviorProblems{{.file = utf8(file), .message = "cannot read the file"}});
+    return load_behaviors(*text, utf8(file));
 }
 
 std::span<const BehaviorOperation> behavior_operations() noexcept { return kit::operation_list; }

@@ -4,6 +4,7 @@ module meng.video;
 import std;
 import hanim.core;
 import mlibs.image;
+import mlibs.math;
 
 namespace meng::video {
 
@@ -62,7 +63,8 @@ constexpr std::int32_t text_width(std::size_t chars, std::int32_t scale) { retur
 
 bool card_flash(const Timing& timing, std::int64_t index) noexcept {
     const std::int64_t s0 = timing.sample_of(index), s1 = timing.sample_of(index + 1);
-    const std::int64_t next = -floor_div(-s0, timing.rate) * timing.rate;  // the first second's start at or after s0
+    const std::int64_t next = -mlibs::math::floor_div(-s0, timing.rate) *
+                              timing.rate;  // the first second's start at or after s0
     return next < s1;
 }
 
@@ -89,7 +91,7 @@ void draw_card(mlibs::image::Image& img, const Timing& timing, std::int64_t inde
 
     // Where in its second this frame is.
     const std::int64_t s0 = timing.sample_of(index);
-    const std::int64_t second = floor_div(s0, timing.rate);
+    const std::int64_t second = mlibs::math::floor_div(s0, timing.rate);
     const std::int64_t first = timing.frame_of_sample(second * timing.rate);
     const std::int64_t in_second = index - first;
     const std::int64_t per_second = (timing.fps.num + timing.fps.den - 1) / timing.fps.den;

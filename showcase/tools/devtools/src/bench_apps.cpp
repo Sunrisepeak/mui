@@ -3456,11 +3456,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     std::cout << std::format("conditions: {}\n", context.conditions) << std::flush;
 
     std::vector<std::string> skipped;
-    const auto judged =
-        lead::verdicts(mcpplibs::os::fs::read(root / lead::metrics_path).value_or(""),
-                       mcpplibs::os::fs::read(samples_path).value_or(""),
-                       mcpplibs::os::fs::read(root / lead::ledger_path).value_or(""), context,
-                       skipped);
+    const auto judged = lead::verdicts_of(root, samples_path, context, skipped);
     if (!judged)
         return failed(judged.error());
     std::vector<std::string> records;

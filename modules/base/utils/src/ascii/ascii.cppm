@@ -20,6 +20,20 @@ export namespace mlibs::ascii {
     return one.size() == other.size() && std::ranges::equal(one, other, {}, [](char c) { return lower(c); }, [](char c) { return lower(c); });
 }
 
+// A letter, a digit or `_`.
+[[nodiscard]] constexpr bool word(char c) noexcept {
+    return letter(c) || digit(c) || c == '_';
+}
+// A name as C writes one: words of them, not starting with a digit.
+[[nodiscard]] constexpr bool identifier(std::string_view text) noexcept {
+    return !text.empty() && !digit(text.front()) && std::ranges::all_of(text, word);
+}
+// A lower-case name: a letter first, then lower-case letters, digits and `_`.
+[[nodiscard]] constexpr bool snake_name(std::string_view text) noexcept {
+    return !text.empty() && text.front() >= 'a' && text.front() <= 'z' &&
+           std::ranges::all_of(text, [](char c) { return word(c) && !(c >= 'A' && c <= 'Z'); });
+}
+
 // Without the characters of `blank` at either end; the ones `space` tells when none are named.
 [[nodiscard]] constexpr std::string_view trimmed(std::string_view text, std::string_view blank = " \t\n\v\f\r") noexcept {
     const auto first = text.find_first_not_of(blank);

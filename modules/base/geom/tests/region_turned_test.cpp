@@ -16,10 +16,8 @@ using geom::Edge, geom::Region, math::Vec2d, math::Vec3d;
 namespace {
 
 constexpr double pi = std::numbers::pi;
-double dot(Vec3d one, Vec3d other) { return one.x * other.x + one.y * other.y + one.z * other.z; }
 double length(Vec3d vector) { return std::sqrt(dot(vector, vector)); }
 Vec3d normalized(Vec3d vector) { return vector * (1 / length(vector)); }
-Vec3d cross(Vec3d one, Vec3d other) { return {one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x}; }
 
 struct Looking {
     static constexpr double width = 1200, height = 800;

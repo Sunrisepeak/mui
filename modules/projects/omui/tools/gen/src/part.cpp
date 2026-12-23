@@ -4,6 +4,7 @@ import std;
 import mcpplibs.os;
 import mlibs.size;
 import mlibs.apart;
+import mlibs.version;
 
 namespace omui::gen {
 
@@ -390,24 +391,8 @@ std::span<const std::string_view> emscripten_features() noexcept {
 std::optional<fs::path> binaryen_directory() {
     const auto home = mcpplibs::os::dirs::home();
     if (!home) return std::nullopt;
-    // Version order: runs of digits compared as numbers, the rest as text.
-    const auto parts = [](const std::string& text) {
-        std::vector<std::pair<bool, std::string>> out;
-        for (std::size_t at = 0; at < text.size();) {
-            const bool digits = std::isdigit(static_cast<unsigned char>(text[at])) != 0;
-            std::size_t end = at;
-            while (end < text.size() && (std::isdigit(static_cast<unsigned char>(text[end])) != 0) == digits) ++end;
-            out.emplace_back(digits, text.substr(at, end - at));
-            at = end;
-        }
-        return out;
-    };
-    const auto older = [&](const fs::path& left, const fs::path& right) {
-        const auto a = parts(mcpplibs::os::fs::generic_utf8(left.parent_path().filename())), b = parts(mcpplibs::os::fs::generic_utf8(right.parent_path().filename()));
-        return std::ranges::lexicographical_compare(a, b, [](const auto& x, const auto& y) {
-            if (x.first && y.first && x.second.size() != y.second.size()) return x.second.size() < y.second.size();
-            return x.second < y.second;
-        });
+    const auto version = [](const fs::path& bin) {
+        return mcpplibs::os::fs::generic_utf8(bin.parent_path().filename());
     };
     std::vector<fs::path> found;
     std::error_code error;
@@ -418,7 +403,9 @@ std::optional<fs::path> binaryen_directory() {
             else if (fs::exists(bin / "wasm-split.exe", error) && fs::exists(bin / "wasm-opt.exe", error)) found.push_back(bin);
         }
     if (found.empty()) return std::nullopt;
-    return *std::ranges::max_element(found, older);
+    return *std::ranges::max_element(found, [&](const fs::path& left, const fs::path& right) {
+        return mlibs::version::compare(version(left), version(right)) < 0;
+    });
 }
 
 std::expected<PartReport, std::string> cut_part(const PartCut& cut) {

@@ -71,6 +71,9 @@ using Handler = std::function<Reply(const Arrived&)>;
 // when asked (each file's gzip made once, before the first request: the page's timings measure the
 // page, not this server's deflate).
 [[nodiscard]] Handler pages(std::filesystem::path directory);
+// The directory's file as it is now (a directory's index.html): 404 for what is not there, 400 for
+// a path with `..`, gzip and never cached — what a check serves a program it is testing.
+[[nodiscard]] Reply current_file(const std::filesystem::path& directory, const Arrived& request);
 
 // A server on a free port of 127.0.0.1 (mlibs.http's): each connection on a thread of its own, kept
 // alive between requests, idle ones closed after 30 s.
@@ -125,6 +128,11 @@ public:
     // Runtime.evaluate with awaitPromise and returnByValue: result.result.value (null when it has
     // none).
     [[nodiscard]] std::expected<json, std::string> value(std::string_view expression);
+    // `expression` evaluated until it is truthy, the page's events pumped a tenth of a second
+    // between, at most `tenths` times: nothing, or why not (the page's answer, or that `what` did
+    // not come).
+    [[nodiscard]] std::optional<std::string> wait_for(std::string_view expression, int tenths,
+                                                      std::string_view what);
     void on(Listener listener);
     // Time passing, the events that come delivered (a page script's sleep).
     void pump(std::chrono::milliseconds duration);

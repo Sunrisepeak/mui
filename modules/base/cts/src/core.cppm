@@ -92,6 +92,38 @@ private:
     std::vector<std::pair<std::string, std::string>> evidence_;
 };
 
+// A check and what is said of it, as a suite's `expect(held)` returns it: `expect(found) << "why"`.
+// Recorded on `check` (none: nowhere) when the statement ends; as a condition it is whether the
+// check held
+// (`if (!(expect(made) << why)) return;`).
+class Said {
+public:
+    Said(Check* check, bool held, std::source_location at) : check_(check), held_(held), at_(at) {}
+    Said(const Said&) = delete;
+    Said& operator=(const Said&) = delete;
+    ~Said() {
+        if (check_)
+            check_->that(held_,
+                         why_.empty() ? std::string_view("the check did not hold")
+                                      : std::string_view(why_),
+                         at_);
+    }
+    template <class Value>
+    Said& operator<<(const Value& value) {
+        if (!held_)
+            why_ += std::format("{}", value);
+        return *this;
+    }
+    explicit operator bool() const noexcept {
+        return held_;
+    }
+private:
+    Check* check_;
+    bool held_;
+    std::source_location at_;
+    std::string why_;
+};
+
 // A case: a stable id, the contract and its version it checks, its level,
 // the capabilities it needs of the subject, its body.
 struct Case {

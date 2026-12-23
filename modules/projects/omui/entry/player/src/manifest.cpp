@@ -16,7 +16,7 @@ namespace {
 // the last component only), sorted; a path without `*` as it is.
 std::vector<std::filesystem::path> expand(const std::filesystem::path& base, std::string_view pattern) {
     std::vector<std::filesystem::path> out;
-    const std::filesystem::path p = std::filesystem::path(std::u8string(pattern.begin(), pattern.end()));
+    const std::filesystem::path p = mcpplibs::os::fs::from_utf8(pattern);
     const std::string name = utf8(p.filename());
     const auto star = name.find('*');
     if (star == std::string::npos) return {p};
@@ -62,7 +62,8 @@ std::expected<player::Manifest, std::string> manifest_of(std::string_view json, 
     paths("views", m.views);
     paths("themes", m.themes);
     // effects = "fx": the application's own effects, a directory.
-    if (auto e = t["effects"].text()) m.effects = m.base / std::filesystem::path(std::u8string(e->begin(), e->end()));
+    if (auto e = t["effects"].text())
+        m.effects = m.base / mcpplibs::os::fs::from_utf8(*e);
     // theme = ["dark", "compact"]: the composition to start with.
     for (const mlibs::json::Node& v : t["theme"].items())
         if (auto s = v.text()) m.theme.push_back(*s);
@@ -75,7 +76,7 @@ std::expected<player::Manifest, std::string> manifest_of(std::string_view json, 
             entry = v["entry"].text();
         }
         if (!entry) return std::unexpected(std::format("{}: the script `{}` names its `entry`", utf8(file), name));
-        m.scripts.push_back({lang.value_or(""), std::filesystem::path(std::u8string(entry->begin(), entry->end()))});
+        m.scripts.push_back({lang.value_or(""), mcpplibs::os::fs::from_utf8(*entry)});
     }
     return m;
 }

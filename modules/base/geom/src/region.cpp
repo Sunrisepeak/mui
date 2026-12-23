@@ -12,12 +12,9 @@ namespace {
 namespace det = mlibs::math::det;
 constexpr double turn = det::two_pi;
 
-double dot(Vec2d one, Vec2d other) noexcept { return one.x * other.x + one.y * other.y; }
-double cross(Vec2d one, Vec2d other) noexcept { return one.x * other.y - one.y * other.x; }
 double norm(Vec2d vector) noexcept { return std::sqrt(dot(vector, vector)); }
 double apart(Vec2d one, Vec2d other) noexcept { return norm(other - one); }
 bool finite(Vec2d place) noexcept { return std::isfinite(place.x) && std::isfinite(place.y); }
-Vec2d mixed(Vec2d one, Vec2d other, double share) noexcept { return one + (other - one) * share; }
 
 // An arc by its middle, its radius, the angle it begins at and how far it goes round (above 0 counter-clockwise).
 struct Round {
@@ -60,7 +57,8 @@ struct Bent {
         if (count == 1) return at[0];
         std::array<Vec2d, 4> work = at;
         for (std::size_t level = count - 1; level > 0; --level)
-            for (std::size_t index = 0; index < level; ++index) work[index] = mixed(work[index], work[index + 1], t);
+            for (std::size_t index = 0; index < level; ++index)
+                work[index] = mix(work[index], work[index + 1], t);
         return work[0];
     }
     [[nodiscard]] Bent derivative() const noexcept {
@@ -76,7 +74,8 @@ struct Bent {
         for (std::size_t level = count; level > 0; --level) {
             left.at[count - level] = work[0];
             right.at[level - 1] = work[level - 1];
-            for (std::size_t index = 0; index + 1 < level; ++index) work[index] = mixed(work[index], work[index + 1], t);
+            for (std::size_t index = 0; index + 1 < level; ++index)
+                work[index] = mix(work[index], work[index + 1], t);
         }
         return {left, right};
     }

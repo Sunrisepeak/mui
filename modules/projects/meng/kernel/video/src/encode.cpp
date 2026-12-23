@@ -3,6 +3,7 @@ module meng.video;
 
 import std;
 import mlibs.hash;
+import mcpplibs.os;
 import mlibs.image;
 import meng.audio;
 import mlibs.trace;
@@ -10,8 +11,6 @@ import mlibs.trace;
 namespace meng::video {
 
 namespace {
-
-std::filesystem::path path_of(std::string_view s) { return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size())); }
 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string u = p.generic_u8string();
@@ -110,7 +109,7 @@ const std::filesystem::path& DirectoryOutput::directory() const noexcept { retur
 std::expected<File*, std::string> DirectoryOutput::create(std::string_view name) {
     auto f = std::make_unique<DiskFile>();
     f->name = std::string(name);
-    f->path = impl_->directory / path_of(name);
+    f->path = impl_->directory / mcpplibs::os::fs::from_utf8(name);
     std::error_code ec;
     if (f->path.has_parent_path()) std::filesystem::create_directories(f->path.parent_path(), ec);
     f->stream.open(f->path, std::ios::in | std::ios::out | std::ios::trunc | std::ios::binary);

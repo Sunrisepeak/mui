@@ -690,25 +690,25 @@ std::optional<std::vector<std::string>> needles(std::string_view pattern) {
     return all;
 }
 
-std::string strip_comments(std::string_view text, bool keep_literals) {
-    std::string out;
-    out.reserve(text.size());
+void cpp_pieces(
+    std::string_view text,
+    const std::function<void(CppPiece, std::string_view whole, std::string_view inside)>& take) {
     const std::size_t size = text.size();
-    std::size_t at = 0;
-    const auto newlines = [&](std::size_t from, std::size_t to) {
-        for (std::size_t index = from; index < to; ++index)
-            if (text[index] == '\n') out.push_back('\n');
+    std::size_t at = 0, code = 0;
+    const auto emit = [&](CppPiece kind, std::size_t end, std::string_view inside = {}) {
+        if (code < at)
+            take(CppPiece::code, text.substr(code, at - code), {});
+        take(kind, text.substr(at, end - at), inside);
+        at = code = end;
     };
     while (at < size) {
         const char c = text[at];
         if (text.substr(at).starts_with("//")) {
             const auto end = text.find('\n', at);
-            at = end == std::string_view::npos ? size : end;
+            emit(CppPiece::comment, end == std::string_view::npos ? size : end);
         } else if (text.substr(at).starts_with("/*")) {
-            auto end = text.find("*/", at + 2);
-            end = end == std::string_view::npos ? size : end + 2;
-            newlines(at, end);
-            at = end;
+            const auto end = text.find("*/", at + 2);
+            emit(CppPiece::comment, end == std::string_view::npos ? size : end + 2);
         } else if (c == 'R' && text.substr(at).starts_with("R\"") &&
                    (at == 0 || !(std::isalnum(static_cast<unsigned char>(text[at - 1])) || text[at - 1] == '_'))) {
             // A raw string literal: R"delim( … )delim"
@@ -717,30 +717,43 @@ std::string strip_comments(std::string_view text, bool keep_literals) {
             if (open != std::string_view::npos) {
                 const std::string closing = std::format("){}\"", text.substr(at + 2, open - at - 2));
                 const auto close = text.find(closing, open + 1);
-                end = close == std::string_view::npos ? size : close + closing.size();
+                if (close != std::string_view::npos)
+                    end = close + closing.size();
             }
-            if (keep_literals) out += text.substr(at, std::min(end, size) - at);
-            else {
-                out += "\"\"";
-                newlines(at, end);
-            }
-            at = end;
-        } else if (c == '"') {
+            emit(CppPiece::raw_string, end);
+        } else if (c == '"' ||
+                   (c == '\'' &&
+                    !(at > 0 && std::isalnum(static_cast<unsigned char>(text[at - 1]))))) {
+            // A string or a character literal ('"', '\''); a quote after a digit is a digit
+            // separator (1'000). One that is not closed ends at its line.
             std::size_t end = at + 1;
-            while (end < size && text[end] != '"') end += text[end] == '\\' ? 2 : 1;
-            out += keep_literals ? text.substr(at, std::min(end + 1, size) - at) : std::string_view("\"\"");
-            at = end + 1;
-        } else if (c == '\'' && !(at > 0 && std::isalnum(static_cast<unsigned char>(text[at - 1])))) {
-            // A character literal ('"', '\''); after a digit, a digit separator (1'000).
-            std::size_t end = at + 1;
-            while (end < size && text[end] != '\'' && text[end] != '\n') end += text[end] == '\\' ? 2 : 1;
-            out += keep_literals ? text.substr(at, std::min(end + 1, size) - at) : std::string_view("''");
-            at = end + 1;
+            while (end < size && text[end] != c && text[end] != '\n')
+                end += text[end] == '\\' ? 2 : 1;
+            const std::string_view inside = text.substr(at + 1, std::min(end, size) - at - 1);
+            emit(c == '"' ? CppPiece::string : CppPiece::character,
+                 std::min(end + (end < size && text[end] == c ? 1 : 0), size), inside);
         } else {
-            out.push_back(c);
             ++at;
         }
     }
+    if (code < size)
+        take(CppPiece::code, text.substr(code), {});
+}
+
+std::string strip_comments(std::string_view text, bool keep_literals) {
+    std::string out;
+    out.reserve(text.size());
+    cpp_pieces(text, [&](CppPiece kind, std::string_view whole, std::string_view) {
+        if (kind == CppPiece::code || (keep_literals && kind != CppPiece::comment))
+            out += whole;
+        else {
+            if (kind == CppPiece::string || kind == CppPiece::raw_string)
+                out += "\"\"";
+            if (kind == CppPiece::character)
+                out += "''";
+            out.append(static_cast<std::size_t>(std::ranges::count(whole, '\n')), '\n');
+        }
+    });
     return out;
 }
 

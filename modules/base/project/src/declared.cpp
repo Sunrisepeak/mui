@@ -86,19 +86,10 @@ std::expected<std::vector<Profile>, std::string> profiles_from(std::string_view 
 
 std::expected<std::vector<Profile>, std::string> profiles_in(const std::filesystem::path& root) {
     std::vector<std::filesystem::path> files;
-    std::error_code error;
-    for (auto walker = std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, error);
-         walker != std::filesystem::recursive_directory_iterator(); walker.increment(error)) {
-        if (error) break;
-        const auto leaf = mcpplibs::os::fs::utf8(walker->path().filename());
-        if (walker->is_directory(error)) {
-            if (leaf.starts_with('.') || leaf == "target" || leaf == "node_modules" || leaf == "fixtures" ||
-                (walker->path() != root && std::filesystem::exists(walker->path() / ".git", error)))
-                walker.disable_recursion_pending();
-            continue;
-        }
-        if (leaf.ends_with(".profile.xdef.json")) files.push_back(walker->path());
-    }
+    each_file(root, [&](const std::filesystem::path& file) {
+        if (mcpplibs::os::fs::utf8(file.filename()).ends_with(".profile.xdef.json"))
+            files.push_back(file);
+    });
     std::ranges::sort(files);
     std::vector<Profile> out;
     for (const auto& file : files) {

@@ -2,6 +2,7 @@ module mrender.raster.api;
 
 import std;
 import mlibs.geom;
+import mlibs.math;
 
 namespace mrender::raster {
 
@@ -60,13 +61,6 @@ std::int32_t to_sub(float v) {
     return truncated - (static_cast<double>(truncated) > scaled ? 1 : 0);
 }
 
-// floor(a / b) for b > 0, exact in 64 bits.
-std::int64_t floor_div(std::int64_t a, std::int64_t b) {
-    std::int64_t q = a / b;
-    if ((a % b != 0) && ((a < 0) != (b < 0))) --q;
-    return q;
-}
-
 }  // namespace
 
 // A cell adds into its row's accumulator and marks its column in the row's
@@ -96,7 +90,9 @@ void Rasterizer::scanline(std::int32_t ey, std::int32_t x1, std::int32_t fy1, st
         return;
     }
     std::int64_t dx = static_cast<std::int64_t>(x2) - x1, dy = static_cast<std::int64_t>(fy2) - fy1;
-    auto y_at = [&](std::int64_t x) { return static_cast<std::int32_t>(fy1 + floor_div((x - x1) * dy, dx)); };
+    auto y_at = [&](std::int64_t x) {
+        return static_cast<std::int32_t>(fy1 + mlibs::math::floor_div((x - x1) * dy, dx));
+    };
     if (dx > 0) {
         std::int32_t y = y_at(static_cast<std::int64_t>(ex1 + 1) * one);
         put(ex1, y - fy1, (fx1 + one) * (y - fy1));
@@ -164,12 +160,12 @@ void Rasterizer::line(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::in
     // The step's own quotient, found once an edge crosses two boundaries or more (with one, it would
     // be a division more than it saves).
     const auto steps = [&] {
-        step_quotient = floor_div(step, divisor);
+        step_quotient = mlibs::math::floor_div(step, divisor);
         step_rest = step - step_quotient * divisor;
     };
     const auto start = [&](std::int64_t boundary) {
         const std::int64_t numerator = (dy > 0 ? 1 : -1) * (boundary - y1) * dx;
-        quotient = floor_div(numerator, divisor);
+        quotient = mlibs::math::floor_div(numerator, divisor);
         rest = numerator - quotient * divisor;
         return static_cast<std::int32_t>(x1 + quotient);
     };
@@ -286,7 +282,8 @@ void Rasterizer::band(const Polygons& polygons, std::int32_t first_row, std::int
         std::int64_t px = ax, py = ay;
         for (const std::int64_t side : sides)
             if ((px < side && side < cx) || (cx < side && side < px)) {
-                const std::int64_t y = ay + floor_div((side - ax) * (cy - ay), cx - ax);
+                const std::int64_t y =
+                    ay + mlibs::math::floor_div((side - ax) * (cy - ay), cx - ax);
                 piece(px, py, side, y);
                 px = side, py = y;
             }

@@ -4,6 +4,7 @@
 export module omui.devtools.support;
 
 import std;
+import mcpplibs.os;
 import mlibs.devtools.run;
 
 export namespace omui::devtools::support {
@@ -39,6 +40,58 @@ struct Removed {
         std::error_code error;
         fs::remove_all(path, error);
     }
+};
+
+// A program run in the background, what it says (both streams) written to `log` as it says it;
+// killed and reaped when this ends, unless ended already.
+class Logged {
+public:
+    Logged(const fs::path& program, std::vector<std::string> args, const fs::path& log,
+           decltype(mcpplibs::os::process::spawn_options::env) env = {}) {
+        namespace process = mcpplibs::os::process;
+        process::spawn_options options;
+        options.program = program;
+        options.args = std::move(args);
+        options.env = std::move(env);
+        options.in = process::stdio::null;
+        options.out = process::stdio::pipe;
+        options.err = process::stdio::output;
+        auto started = process::process::spawn(options);
+        if (!started)
+            return;
+        running_ = std::make_unique<process::process>(std::move(*started));
+        logger_ = std::jthread([this, log] {
+            std::ofstream file(log, std::ios::binary);
+            for (;;) {
+                auto chunk = running_->read_output();
+                if (!chunk || chunk->empty())
+                    break;
+                file << *chunk << std::flush;
+            }
+        });
+    }
+    ~Logged() {
+        end(std::chrono::seconds(0));
+    }
+    Logged(const Logged&) = delete;
+    Logged& operator=(const Logged&) = delete;
+    [[nodiscard]] bool started() const {
+        return running_ != nullptr;
+    }
+    // Waited on for `patience` (after a caller's own request that it end), then killed; reaped
+    // either way.
+    void end(std::chrono::seconds patience) {
+        if (!running_ || ended_)
+            return;
+        if (patience.count() == 0 || !running_->wait_for(patience).value_or(std::nullopt))
+            running_->kill();
+        static_cast<void>(running_->wait());
+        ended_ = true;
+    }
+private:
+    std::unique_ptr<mcpplibs::os::process::process> running_;
+    std::jthread logger_;  // after the process it reads: joined before the process goes
+    bool ended_ = false;
 };
 
 // A command line held to what it answers: each call runs one, checks its status, keeps its output for the

@@ -2,12 +2,12 @@ module meng.field;
 
 import std;
 import mlibs.hash;
+import mlibs.math;
 
 namespace meng::field {
 
 namespace {
 
-std::int64_t floor_div(std::int64_t value, std::int64_t by) noexcept { return value >= 0 ? value / by : -((-value + by - 1) / by); }
 std::int64_t floor_to(float value) noexcept { return static_cast<std::int64_t>(std::floor(value)); }
 
 }  // namespace
@@ -26,7 +26,9 @@ std::expected<Field, std::string> Field::make(const matter::Program& program, Fi
 }
 
 std::optional<std::uint32_t> Field::cell_of(std::int64_t x, std::int64_t y, std::int64_t z) const noexcept {
-    const Key key{static_cast<std::int32_t>(floor_div(x, block_side)), static_cast<std::int32_t>(floor_div(y, block_side)), static_cast<std::int32_t>(floor_div(z, block_side))};
+    const Key key{static_cast<std::int32_t>(mlibs::math::floor_div(x, block_side)),
+                  static_cast<std::int32_t>(mlibs::math::floor_div(y, block_side)),
+                  static_cast<std::int32_t>(mlibs::math::floor_div(z, block_side))};
     const auto found = index_.find(key);
     if (found == index_.end()) return std::nullopt;
     const std::int64_t local_x = x - std::int64_t{key[0]} * block_side, local_y = y - std::int64_t{key[1]} * block_side, local_z = z - std::int64_t{key[2]} * block_side;
@@ -91,7 +93,9 @@ void Field::link() {
                 continue;
             }
             // Beside a parked block: the cell and that block's coarse instance.
-            const Key key{static_cast<std::int32_t>(floor_div(beside_x, block_side)), static_cast<std::int32_t>(floor_div(beside_y, block_side)), static_cast<std::int32_t>(floor_div(beside_z, block_side))};
+            const Key key{static_cast<std::int32_t>(mlibs::math::floor_div(beside_x, block_side)),
+                          static_cast<std::int32_t>(mlibs::math::floor_div(beside_y, block_side)),
+                          static_cast<std::int32_t>(mlibs::math::floor_div(beside_z, block_side))};
             if (const auto found = parked_.find(key); found != parked_.end()) links_.push_back({cell, fine + found->second.coarse, 1});
         }
     }

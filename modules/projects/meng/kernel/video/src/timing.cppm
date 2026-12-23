@@ -10,14 +10,9 @@ export module meng.video:timing;
 
 import std;
 import hanim.core;
+import mlibs.math;
 
 export namespace meng::video {
-
-// ⌊a / b⌋ for b > 0 (C++ division truncates toward zero).
-[[nodiscard]] constexpr std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept {
-    const std::int64_t q = a / b;
-    return (a % b != 0 && a < 0) ? q - 1 : q;
-}
 
 struct Timing {
     mlibs::time::Rate fps{30, 1};
@@ -27,14 +22,15 @@ struct Timing {
 
     // The first sample of frame `frame`: ⌊frame · rate · den / num⌋.
     [[nodiscard]] constexpr std::int64_t sample_of(std::int64_t frame) const noexcept {
-        return floor_div(frame * rate * fps.den, fps.num);
+        return mlibs::math::floor_div(frame * rate * fps.den, fps.num);
     }
     // How many samples frame `frame` lasts.
     [[nodiscard]] constexpr std::int64_t samples_in(std::int64_t frame) const noexcept { return sample_of(frame + 1) - sample_of(frame); }
     // The frame a sample plays under: the last one starting at or before it.
     [[nodiscard]] constexpr std::int64_t frame_of_sample(std::int64_t sample) const noexcept {
         // The largest f with f · rate · den ≤ sample · num + (num − 1).
-        return floor_div(sample * fps.num + fps.num - 1, static_cast<std::int64_t>(rate) * fps.den);
+        return mlibs::math::floor_div(sample * fps.num + fps.num - 1,
+                                      static_cast<std::int64_t>(rate) * fps.den);
     }
     // When frame `frame` starts, in units of 1/`per_second` of a second
     // (1'000'000'000: nanoseconds, a WebM timestamp), rounded down; exact
@@ -42,7 +38,10 @@ struct Timing {
     // for any frame a video has).
     [[nodiscard]] constexpr std::int64_t time_of(std::int64_t frame, std::int64_t per_second) const noexcept {
         const std::int64_t a = frame * fps.den;
-        return floor_div(a, fps.num) * per_second + floor_div((a - floor_div(a, fps.num) * fps.num) * per_second, fps.num);
+        return mlibs::math::floor_div(a, fps.num) * per_second +
+               mlibs::math::floor_div((a - mlibs::math::floor_div(a, fps.num) * fps.num) *
+                                          per_second,
+                                      fps.num);
     }
     // The frames in `seconds`: as many as start before it ends (3 s at
     // 30000/1001 is 90 frames, the last starting at 2.97 s).

@@ -78,12 +78,14 @@ Apart apart(const Surface& one, const Surface& other) {
 }
 
 using Exposed = std::vector<std::pair<Instant, float>>;
-std::optional<Surface> pictured(Check& check, Film& film, const Exposed& instants, const Develop& how) {
+std::optional<Surface> pictured(Check& check, Film& film, Exposed instants, const Develop& how, std::uint32_t subpixel_bits = 0) {
     Surface out;
     const auto done = [&]() -> Done {
         if (auto begun = film.begin(width, height); !begun) return begun;
-        for (const auto& [instant, weight] : instants)
+        for (auto& [instant, weight] : instants) {
+            instant.options.subpixel_bits = subpixel_bits;
             if (auto exposed = film.expose(instant, weight); !exposed) return exposed;
+        }
         return film.develop(how).and_then([&] { return film.copy(out); });
     }();
     check.that(done.has_value(), done ? "" : done.error());
@@ -93,14 +95,15 @@ std::optional<Surface> pictured(Check& check, Film& film, const Exposed& instant
 struct Rig {
     rhi::Device& device;
 };
-// The same instants by the device and by the reference, `most` of the pixels more than 6 levels apart at the most, and no
-// block of 8 × 8 more than `block` levels.
+// The same instants by the device and by the reference (its corners kept to the device's fineness: a long edge near a look's
+// place is all on one side of it), `most` of the pixels more than 6 levels apart at the most, and no block of 8 × 8 more
+// than `block` levels.
 void alike(Check& check, Rig& rig, std::string_view what, const Exposed& instants, const Develop& how, double most, double block) {
     auto on = Film::on(rig.device);
     check.that(on.has_value(), on ? "" : on.error());
     if (!on) return;
     Film reference;
-    const auto drawn = pictured(check, *on, instants, how), truth = pictured(check, reference, instants, how);
+    const auto drawn = pictured(check, *on, instants, how), truth = pictured(check, reference, instants, how, rig.device.caps().subpixel_bits);
     if (!drawn || !truth) return;
     const Apart by = apart(*drawn, *truth);
     std::println("{}: {:.0f} levels apart at the most, {:.3f} in the mean, {:.3f} % past 6; a block of 8 x 8 by {:.2f}", what, by.most, by.mean, by.past * 100, by.blocks);

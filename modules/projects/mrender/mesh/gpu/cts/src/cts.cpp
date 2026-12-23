@@ -2737,10 +2737,12 @@ Cases suite_of() {
         layers.layer = target(rhi::Format::rgba16_float, width, height, "mesh.through.layer"), layers.gathered = target(rhi::Format::rgba16_float, width, height, "mesh.through.gathered");
         if (std::ranges::any_of(all_made, [](rhi::Texture made) { return !made; }) || all_made.size() != 14) return;
         bool shadowed = false;
+        mesh::Options asked;
         mesh::gpu::Stats told;
         const auto drawn = [&](const mesh::gpu::Layers* with, bool named) {
             rhi::CommandList list;
-            pass->record(list, yard.world, seen, yard.view(), yard.materials, light, depth, width, height, {.shadows = shadowed}, &shadows, with);
+            asked.shadows = shadowed;
+            pass->record(list, yard.world, seen, yard.view(), yard.materials, light, depth, width, height, asked, &shadows, with);
             told = pass->last();
             glow->record(list, light, one, other, colour, width, height, {});
             if (named) pass->record_who(list, yard.world, seen, yard.view(), who, depth, width, height);
@@ -2847,6 +2849,36 @@ Cases suite_of() {
         expect(eq(told.through, 4u) && eq(told.through_whole, 4u) && eq(told.layers, 0u));
         std::println("with one layer {} of {} pixels behind one pane change, {} of {} behind two, {} of {} behind three, {} of {} behind four; drawn whole {} draws", changed[1], compared_bare[1], changed[2], compared_bare[2], changed[3],
                      compared_bare[3], changed[4], compared_bare[4], told.through_whole);
+        // The layers' pipelines are each made at the first frame that lays a pane: those of the shader that reads the
+        // surroundings' picture, and of the one that walks the trees.
+        std::vector<float> sky(64 * 32 * 3, 0.4f);
+        const auto surroundings = mesh::Surroundings::made(sky, 64, 32);
+        if (!(expect(surroundings.has_value()))) return;
+        if (!(expect(pass->load_surroundings(&*surroundings).has_value()))) return;
+        layers.count = 4;
+        for (const bool rays : {false, true}) {
+            if (rays)
+                for (std::uint32_t which = 0; which < yard.meshes.size(); ++which) expect(pass->cast(which, yard.grown[which], *yard.meshes[which]).has_value());
+            asked = rays ? mesh::Options{} : mesh::Options{.environment = {.on = true, .picture = &*surroundings}};
+            shadowed = rays;
+            mesh::Targets reference;
+            reference.resize(static_cast<int>(width), static_cast<int>(height));
+            mesh::Options by_it = asked;
+            by_it.shadows = shadowed;
+            mesh::Pass on_cpu;
+            on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees, textures}, reference, as_device(by_it));
+            mesh::Glow shown_on_cpu;
+            shown_on_cpu.show(reference.light, static_cast<int>(width), static_cast<int>(height), {}, reference.colour);
+            const std::vector<std::byte> laid = drawn(&layers, false);
+            if (laid.empty()) return;
+            const Apart all = apart(reference, laid, false, 6);
+            keep(laid, rays ? "yard-panes-rays" : "yard-panes-about");
+            std::println("the panes {}: {} draws in {} layers, {} drawn whole; {} of {} pixels further than 6 levels from the reference, mean {:.3f}, worst {}", rays ? "with rays" : "lit by a picture", told.through,
+                         told.layers, told.through_whole, all.off, all.compared, all.mean, all.worst);
+            expect(eq(told.through, 4u) && eq(told.layers, 4u) && eq(told.through_whole, 0u));
+            expect(lt(static_cast<double>(all.off), 0.002 * static_cast<double>(all.compared)));
+            expect(lt(all.mean, 0.2));
+        }
         static_cast<void>(device->wait_idle());
         for (const rhi::Texture made : all_made) device->destroy(made);
     });

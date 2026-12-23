@@ -1,6 +1,7 @@
 module hanim.core;
 
 import std;
+import mlibs.ascii;
 
 namespace hanim {
 
@@ -45,22 +46,16 @@ Rgba from_oklab(const OkLab& lab, float alpha) noexcept {
 
 std::optional<Rgba> Rgba::parse_hex(std::string_view hex) noexcept {
     if (!hex.empty() && hex.front() == '#') hex.remove_prefix(1);
-    auto digit = [](char ch) -> int {
-        if (ch >= '0' && ch <= '9') return ch - '0';
-        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
-        return -1;
-    };
     std::array<int, 4> v{0, 0, 0, 255};
     if (hex.size() == 3 || hex.size() == 4) {
         for (std::size_t i = 0; i < hex.size(); ++i) {
-            int d = digit(hex[i]);
+            int d = mlibs::ascii::hex_value(hex[i]);
             if (d < 0) return std::nullopt;
             v[i] = d * 17;
         }
     } else if (hex.size() == 6 || hex.size() == 8) {
         for (std::size_t i = 0; i < hex.size() / 2; ++i) {
-            int hi = digit(hex[2 * i]), lo = digit(hex[2 * i + 1]);
+            int hi = mlibs::ascii::hex_value(hex[2 * i]), lo = mlibs::ascii::hex_value(hex[2 * i + 1]);
             if (hi < 0 || lo < 0) return std::nullopt;
             v[i] = hi * 16 + lo;
         }

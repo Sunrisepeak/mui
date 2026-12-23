@@ -8,6 +8,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -53,11 +54,11 @@ omui::Element annotations(Studio& studio, const Area& area) {
                                                         .text = words("annotations.add"),
                                                         .variant = omui::ButtonVariant::primary,
                                                         .on_activated = [act, begun, domain, at = selected.front()] {
-                                                            if (act(std::format(R"({{"op":"annotate","subject":{},"at":{},"text":{}}})", mlibs::json::quote(domain),
-                                                                                mlibs::json::quote(at), mlibs::json::quote(begun.peek()))))
+                                                            if (act(std::format(R"({{"op":"annotate","subject":{},"at":{},"text":{}}})", mlibs::quote::json(domain),
+                                                                                mlibs::quote::json(at), mlibs::quote::json(begun.peek()))))
                                                                 begun.set(std::string());
                                                         }})}));
-             const auto reply = studio.ask(of.empty() ? std::string(R"({"op":"annotations"})") : std::format(R"({{"op":"annotations","at":{}}})", mlibs::json::quote(of)));
+             const auto reply = studio.ask(of.empty() ? std::string(R"({"op":"annotations"})") : std::format(R"({{"op":"annotations","at":{}}})", mlibs::quote::json(of)));
              auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "annotations");
              if (!reply.done || !parsed || parsed->root()["annotations"].size() == 0) {
                  out.push_back(said(words("annotations.empty"), base + ".empty"));
@@ -97,7 +98,7 @@ omui::Element annotations(Studio& studio, const Area& area) {
                                                              .variant = omui::ButtonVariant::secondary,
                                                              .on_activated = [act, drafts, id] {
                                                                  const std::string text = drafts->contains(id) ? drafts->at(id) : std::string();
-                                                                 if (act(std::format(R"({{"op":"annotate","id":{},"text":{}}})", id, mlibs::json::quote(text)))) drafts->erase(id);
+                                                                 if (act(std::format(R"({{"op":"annotate","id":{},"text":{}}})", id, mlibs::quote::json(text)))) drafts->erase(id);
                                                              }})}));
                  out.push_back(omui::column({.id = key, .padding = omui::Edges(6), .gap = 2, .background = resolved ? "surface_variant" : "accent_subtle", .radius = 6},
                                             std::move(rows)));

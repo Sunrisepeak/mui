@@ -17,6 +17,7 @@ import mlibs.trace;
 import mlibs.xdef.tool;
 import mcpplibs.os;
 import mlibs.text.math;
+import mlibs.utf8;
 
 namespace hanim::studio {
 
@@ -85,14 +86,7 @@ std::string term_label(const mlibs::text::math::Node& node) {
     if (!node.text.empty() && node.kind != mlibs::text::math::Kind::fenced) {
         out += " ";
         for (const char32_t code : node.text) {
-            // UTF-8 of each character.
-            if (code < 0x80) out += static_cast<char>(code);
-            else if (code < 0x800) out += static_cast<char>(0xC0 | (code >> 6)), out += static_cast<char>(0x80 | (code & 0x3F));
-            else if (code < 0x10000)
-                out += static_cast<char>(0xE0 | (code >> 12)), out += static_cast<char>(0x80 | ((code >> 6) & 0x3F)), out += static_cast<char>(0x80 | (code & 0x3F));
-            else
-                out += static_cast<char>(0xF0 | (code >> 18)), out += static_cast<char>(0x80 | ((code >> 12) & 0x3F)), out += static_cast<char>(0x80 | ((code >> 6) & 0x3F)),
-                    out += static_cast<char>(0x80 | (code & 0x3F));
+            mlibs::utf8::append(out, code);
         }
     }
     return out;

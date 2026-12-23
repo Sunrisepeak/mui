@@ -7,6 +7,7 @@ import mlibs.json;
 import mlibs.xdef;
 import mlibs.names;
 import mcpplibs.os;
+import mlibs.quote;
 
 namespace mstudio {
 
@@ -198,16 +199,6 @@ export default defineCases({{{design_probe}}
 });
 )ts";
 
-// A string's JSON for TypeScript: the same quoting.
-std::string ts_string(std::string_view text) {
-    std::string out = "\"";
-    for (const char letter : text) {
-        if (letter == '"' || letter == '\\') out += '\\';
-        out += letter;
-    }
-    return out + "\"";
-}
-
 }  // namespace
 
 std::expected<std::vector<TemplateFile>, std::string> plugin_template(const PluginTemplate& ask) {
@@ -233,7 +224,7 @@ std::expected<std::vector<TemplateFile>, std::string> plugin_template(const Plug
         {"about", domain ? std::string(", a domain whose design the generic editors read") : face ? std::string(", with an editor of its own") : std::string()},
         {"design", domain ? std::string("\n  design: \"meng.agent.design@1\",") : std::string()},
         {"contributes", face ? std::format("\n  contributes: {{ editors: [{{ id: \"{}\", opens: [\"{}\"], view: \"{}\" }}] }},", id, ask.name, view) : std::string()},
-        {"author", ask.author.empty() ? std::string() : std::format("\n  author: {},", ts_string(ask.author))},
+        {"author", ask.author.empty() ? std::string() : std::format("\n  author: {},", mlibs::quote::json(ask.author))},
         {"designs", domain ? std::string(" and its design") : std::string()},
         {"import", domain ? std::string(", design") : std::string()},
         {"first", domain ? std::string("{ welcome: \"Welcome\" }") : std::string("{}")},

@@ -18,6 +18,7 @@ module mlibs.markdown.api;
 
 import std;
 import mlibs.trace;
+import mlibs.ascii;
 
 namespace mlibs::markdown {
 
@@ -71,16 +72,9 @@ std::size_t indent_of(std::string_view s) {
     return i;
 }
 
-bool iequals_prefix(std::string_view s, std::string_view prefix) {
-    if (s.size() < prefix.size()) return false;
-    for (std::size_t i = 0; i < prefix.size(); ++i)
-        if (std::tolower(static_cast<unsigned char>(s[i])) != prefix[i]) return false;
-    return true;
-}
-
 bool icontains(std::string_view s, std::string_view needle) {
     for (std::size_t i = 0; i + needle.size() <= s.size(); ++i)
-        if (iequals_prefix(s.substr(i), needle)) return true;
+        if (mlibs::ascii::equal_ignoring_case(s.substr(i, needle.size()), needle)) return true;
     return false;
 }
 
@@ -88,7 +82,7 @@ bool icontains(std::string_view s, std::string_view needle) {
 int html_start(std::string_view s) {
     if (!s.starts_with('<')) return 0;
     for (std::string_view tag : {"<script", "<pre", "<style", "<textarea"}) {
-        if (iequals_prefix(s, tag)) {
+        if (mlibs::ascii::equal_ignoring_case(s.substr(0, tag.size()), tag)) {
             const std::string_view after = s.substr(tag.size());
             if (after.empty() || after[0] == ' ' || after[0] == '\t' || after[0] == '>') return 1;
         }

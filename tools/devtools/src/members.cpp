@@ -2,16 +2,11 @@ module mlibs.devtools.members;
 
 import std;
 import mcpplibs.os;
+import mlibs.ascii;
 
 namespace mlibs::devtools::members {
 
 namespace {
-
-std::string_view trim(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r')) text.remove_suffix(1);
-    return text;
-}
 
 // Every double-quoted string on a line, before a comment.
 std::vector<std::string> quoted(std::string_view line) {
@@ -50,7 +45,7 @@ std::vector<std::string> listed(std::string_view root_manifest) {
     std::vector<std::string> paths;
     bool in_workspace = false, in_members = false;
     for (const auto part : std::views::split(root_manifest, '\n')) {
-        const std::string_view line = trim(std::string_view(part.begin(), part.end()));
+        const std::string_view line = mlibs::ascii::trimmed(std::string_view(part.begin(), part.end()), " \t\r");
         if (line.starts_with('[') && !in_members) {
             in_workspace = line == "[workspace]";
             continue;

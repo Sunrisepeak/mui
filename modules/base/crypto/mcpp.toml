@@ -39,6 +39,7 @@ features = ["noise"]
 [dependencies]
 mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["libsodium"] }
 mcpplibs.os = "0.4.21"  # the keyring
+mlibs.utils = { path = "../utils" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

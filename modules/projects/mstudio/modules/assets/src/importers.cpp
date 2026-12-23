@@ -7,6 +7,7 @@ import mlibs.hash;
 import mlibs.image;
 import mlibs.json;
 import mcpplibs.os;
+import mlibs.utf8;
 
 namespace mstudio::assets {
 
@@ -34,13 +35,7 @@ std::string name_text(std::string_view raw, bool wide) {
             const std::uint32_t low = big16(raw, at + 2);
             if (low >= 0xdc00 && low < 0xe000) point = 0x10000 + ((point - 0xd800) << 10) + (low - 0xdc00), at += 2;
         }
-        if (point < 0x80) out += static_cast<char>(point);
-        else if (point < 0x800) out += static_cast<char>(0xc0 | (point >> 6)), out += static_cast<char>(0x80 | (point & 0x3f));
-        else if (point < 0x10000)
-            out += static_cast<char>(0xe0 | (point >> 12)), out += static_cast<char>(0x80 | ((point >> 6) & 0x3f)), out += static_cast<char>(0x80 | (point & 0x3f));
-        else
-            out += static_cast<char>(0xf0 | (point >> 18)), out += static_cast<char>(0x80 | ((point >> 12) & 0x3f)), out += static_cast<char>(0x80 | ((point >> 6) & 0x3f)),
-                out += static_cast<char>(0x80 | (point & 0x3f));
+        mlibs::utf8::append(out, static_cast<char32_t>(point));
     }
     return out;
 }

@@ -6,27 +6,18 @@ module mlibs.svg;
 import std;
 import mlibs.geom;
 import mlibs.base64;
+import mlibs.ascii;
 
 namespace mlibs::svg {
 
 namespace {
-
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' ||
-                             text.front() == '\r'))
-        text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\n' ||
-                             text.back() == '\r'))
-        text.remove_suffix(1);
-    return text;
-}
 
 // The element an `href="#id"` names, or `none`.
 std::size_t target_of(const Document& document, std::size_t at) {
     const auto href = document.elements[at].attribute("href");
     if (!href)
         return none;
-    const std::string_view text = trimmed(*href);
+    const std::string_view text = mlibs::ascii::trimmed(*href, " \t\n\r");
     return text.starts_with('#') ? document.find(text.substr(1)) : none;
 }
 
@@ -52,9 +43,9 @@ bool valid_value(std::string_view name, std::string_view value) {
     if (name.ends_with("Transform"))
         return parse_transform(value).has_value();
     if (name.ends_with("Units"))
-        return trimmed(value) == "userSpaceOnUse" || trimmed(value) == "objectBoundingBox";
+        return mlibs::ascii::trimmed(value, " \t\n\r") == "userSpaceOnUse" || mlibs::ascii::trimmed(value, " \t\n\r") == "objectBoundingBox";
     if (name == "spreadMethod")
-        return trimmed(value) == "pad" || trimmed(value) == "reflect" || trimmed(value) == "repeat";
+        return mlibs::ascii::trimmed(value, " \t\n\r") == "pad" || mlibs::ascii::trimmed(value, " \t\n\r") == "reflect" || mlibs::ascii::trimmed(value, " \t\n\r") == "repeat";
     static constexpr std::array<std::string_view, 14> coordinates{
         "x1", "y1", "x2", "y2", "cx", "cy", "r", "fx", "fy", "fr", "x", "y", "width", "height"};
     if (std::ranges::contains(coordinates, name))
@@ -78,9 +69,9 @@ first_with(const Document& document, const std::vector<std::size_t>& chain, std:
 Units units_from(std::optional<std::pair<std::size_t, std::string_view>> written, Units otherwise) {
     if (!written)
         return otherwise;
-    if (trimmed(written->second) == "userSpaceOnUse")
+    if (mlibs::ascii::trimmed(written->second, " \t\n\r") == "userSpaceOnUse")
         return Units::user_space_on_use;
-    if (trimmed(written->second) == "objectBoundingBox")
+    if (mlibs::ascii::trimmed(written->second, " \t\n\r") == "objectBoundingBox")
         return Units::object_bounding_box;
     return otherwise;
 }
@@ -227,7 +218,7 @@ std::optional<Gradient> Document::gradient(std::string_view id) const {
     if (const auto written = first_with(*this, chain, "gradientTransform"))
         out.transform = parse_transform(written->second).value_or(geom::AffineD{});
     if (const auto written = first_with(*this, chain, "spreadMethod")) {
-        const auto value = trimmed(written->second);
+        const auto value = mlibs::ascii::trimmed(written->second, " \t\n\r");
         out.spread = value == "reflect"  ? Gradient::Spread::reflect
                      : value == "repeat" ? Gradient::Spread::repeat
                                          : Gradient::Spread::pad;
@@ -355,7 +346,7 @@ std::optional<Mask> Document::mask(std::string_view id) const {
     out.width = coordinate(*this, own("width"), out.units, 'x', fallback(1.2, 'x'));
     out.height = coordinate(*this, own("height"), out.units, 'y', fallback(1.2, 'y'));
     const auto type = elements[at].attribute("mask-type");
-    out.luminance = !type || trimmed(*type) != "alpha";
+    out.luminance = !type || mlibs::ascii::trimmed(*type, " \t\n\r") != "alpha";
     return out;
 }
 
@@ -402,7 +393,7 @@ std::optional<Image> Document::image(std::size_t at) const {
     if (elements[at].kind != Kind::image)
         return std::nullopt;
     Image out;
-    out.href = std::string(trimmed(elements[at].attribute("href").value_or("")));
+    out.href = std::string(mlibs::ascii::trimmed(elements[at].attribute("href").value_or(""), " \t\n\r"));
     out.x = length_of(at, "x", 'x'), out.y = length_of(at, "y", 'y');
     out.width = length_of(at, "width", 'x'), out.height = length_of(at, "height", 'y');
     if (const auto written = elements[at].attribute("preserveAspectRatio"))

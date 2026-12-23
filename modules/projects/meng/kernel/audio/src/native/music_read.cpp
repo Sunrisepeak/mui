@@ -10,6 +10,7 @@ import std;
 import mlibs.xdef;
 import mlibs.json;
 import :detail;
+import mlibs.quote;
 
 namespace meng::audio {
 
@@ -394,27 +395,10 @@ std::vector<Patch> make_builtins() {
 
 std::string num(float v) { return std::format("{}", v); }
 
-std::string json_text(std::string_view s) {
-    std::string out = "\"";
-    for (const char c : s) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            case '\r': out += "\\r"; break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned char>(c));
-                else out += c;
-        }
-    }
-    return out + "\"";
-}
-
 // `"key": value` pairs, those that differ from a base, as an object on its line.
 struct Fields {
     std::vector<std::string> items;
-    void put(std::string_view key, std::string value) { items.push_back(std::format("{}: {}", json_text(key), std::move(value))); }
+    void put(std::string_view key, std::string value) { items.push_back(std::format("{}: {}", mlibs::quote::json(key), std::move(value))); }
     void add(std::string_view key, float v, float base) {
         if (v != base) put(key, num(v));
     }
@@ -422,7 +406,7 @@ struct Fields {
         if (v != base) put(key, std::format("{}", v));
     }
     void add(std::string_view key, std::string_view v, std::string_view base) {
-        if (v != base) put(key, json_text(v));
+        if (v != base) put(key, mlibs::quote::json(v));
     }
     void add(std::string_view key, bool v, bool base) {
         if (v != base) put(key, v ? "true" : "false");
@@ -449,8 +433,8 @@ std::string write_patch(const Patch& p) {
         if (const auto it = std::ranges::find(all, p.base, &Patch::name); it != all.end()) b = *it;
     }
     Fields out;
-    if (!p.base.empty()) out.put("base", json_text(p.base));
-    if (p.base.empty() || p.engine != b.engine) out.put("engine", json_text(detail::engines[static_cast<std::size_t>(p.engine)]));
+    if (!p.base.empty()) out.put("base", mlibs::quote::json(p.base));
+    if (p.base.empty() || p.engine != b.engine) out.put("engine", mlibs::quote::json(detail::engines[static_cast<std::size_t>(p.engine)]));
     if (p.engine != b.engine) {
         // Another engine than its base's: its own parts in full against the defaults.
         const Patch d;
@@ -534,7 +518,7 @@ std::string write_patch(const Patch& p) {
 std::string effect_text(const EffectSpec& e) {
     const EffectSpec d{.kind = e.kind};
     Fields f;
-    f.put("kind", json_text(detail::effects[static_cast<std::size_t>(e.kind)]));
+    f.put("kind", mlibs::quote::json(detail::effects[static_cast<std::size_t>(e.kind)]));
     switch (e.kind) {
         case EffectKind::lowpass:
         case EffectKind::highpass:
@@ -568,7 +552,7 @@ std::string effect_text(const EffectSpec& e) {
 
 std::string names_list(std::span<const std::string> v) {
     std::string s = "[";
-    for (std::size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + json_text(v[i]);
+    for (std::size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + mlibs::quote::json(v[i]);
     return s + "]";
 }
 
@@ -576,8 +560,8 @@ std::string names_list(std::span<const std::string> v) {
 template <class T, class Write>
 void named(std::string& s, std::string_view kind, const std::vector<T>& all, Write&& write) {
     if (all.empty()) return;
-    s += std::format(",\n  {}: {{", json_text(kind));
-    for (std::size_t i = 0; i < all.size(); ++i) s += std::format("{}\n    {}: {}", i ? "," : "", json_text(all[i].name), write(all[i]));
+    s += std::format(",\n  {}: {{", mlibs::quote::json(kind));
+    for (std::size_t i = 0; i < all.size(); ++i) s += std::format("{}\n    {}: {}", i ? "," : "", mlibs::quote::json(all[i].name), write(all[i]));
     s += "\n  }";
 }
 
@@ -860,15 +844,15 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
 
 std::string write_music(const Music& m) {
     std::string s = "{\"$format\": \"music@1\", \"music\": {\n";
-    if (!m.doc.empty()) s += std::format("  \"doc\": {},\n", json_text(m.doc));
-    s += std::format("  \"name\": {}, \"tempo\": {}, \"meter\": [{}, {}]", json_text(m.name), num(m.tempo), m.meter[0], m.meter[1]);
+    if (!m.doc.empty()) s += std::format("  \"doc\": {},\n", mlibs::quote::json(m.doc));
+    s += std::format("  \"name\": {}, \"tempo\": {}, \"meter\": [{}, {}]", mlibs::quote::json(m.name), num(m.tempo), m.meter[0], m.meter[1]);
     if (m.gain != 1) s += std::format(", \"gain\": {}", num(m.gain));
     named(s, "patches", m.patches, [](const Patch& p) { return write_patch(p); });
     named(s, "instruments", m.instruments, [](const Instrument& in) {
         const Instrument d;
         Fields f;
-        f.put("patch", json_text(in.patch));
-        if (!in.bus.empty()) f.put("bus", json_text(in.bus));
+        f.put("patch", mlibs::quote::json(in.patch));
+        if (!in.bus.empty()) f.put("bus", mlibs::quote::json(in.bus));
         f.add("gain", in.gain, d.gain);
         f.add("pan", in.pan, d.pan);
         f.add("legato", in.legato, d.legato);
@@ -880,13 +864,13 @@ std::string write_music(const Music& m) {
             for (const Send& x : in.sends) sends.put(x.bus, num(x.level));
             f.put("sends", sends.object());
         }
-        if (!in.gate.empty()) f.put("gate", json_text(in.gate));
-        if (!in.choke.empty()) f.put("choke", json_text(in.choke));
+        if (!in.gate.empty()) f.put("gate", mlibs::quote::json(in.gate));
+        if (!in.choke.empty()) f.put("choke", mlibs::quote::json(in.choke));
         return f.object();
     });
     named(s, "buses", m.buses, [](const MusicBus& b) {
         Fields f;
-        if (!b.to.empty()) f.put("to", json_text(b.to));
+        if (!b.to.empty()) f.put("to", mlibs::quote::json(b.to));
         f.add("gain", b.gain, 1.0f);
         if (!b.effects.empty()) {
             std::string list = "[";
@@ -896,7 +880,7 @@ std::string write_music(const Music& m) {
         if (b.duck) {
             const Duck d;
             Fields duck;
-            duck.put("key", json_text(b.duck->key));
+            duck.put("key", mlibs::quote::json(b.duck->key));
             duck.add("depth", b.duck->depth, d.depth);
             duck.add("threshold", b.duck->threshold, d.threshold);
             duck.add("attack", b.duck->attack, d.attack);
@@ -907,13 +891,13 @@ std::string write_music(const Music& m) {
     });
     named(s, "patterns", m.patterns, [](const Pattern& p) {
         Fields f;
-        if (!p.notes.empty() || !p.instrument.empty()) f.put("instrument", json_text(p.instrument));
+        if (!p.notes.empty() || !p.instrument.empty()) f.put("instrument", mlibs::quote::json(p.instrument));
         if (p.step != 0) f.put("step", std::format("\"1/{}\"", p.step));
         f.add("swing", p.swing, 0.0f);
-        if (!p.notes.empty()) f.put("notes", json_text(p.notes));
+        if (!p.notes.empty()) f.put("notes", mlibs::quote::json(p.notes));
         if (!p.lanes.empty()) {
             Fields lanes;
-            for (const Lane& l : p.lanes) lanes.put(l.instrument, json_text(l.steps));
+            for (const Lane& l : p.lanes) lanes.put(l.instrument, mlibs::quote::json(l.steps));
             f.put("lanes", lanes.object());
         }
         return f.object();
@@ -927,8 +911,8 @@ std::string write_music(const Music& m) {
                 const MusicLayer& l = sec.layers[i];
                 const MusicLayer d;
                 Fields layer;
-                layer.put("pattern", json_text(l.pattern));
-                if (!l.instrument.empty()) layer.put("instrument", json_text(l.instrument));
+                layer.put("pattern", mlibs::quote::json(l.pattern));
+                if (!l.instrument.empty()) layer.put("instrument", mlibs::quote::json(l.instrument));
                 if (l.intensity != d.intensity) layer.put("intensity", std::format("[{}, {}]", num(l.intensity[0]), num(l.intensity[1])));
                 layer.add("at", l.at, d.at);
                 layer.add("times", l.times, d.times);

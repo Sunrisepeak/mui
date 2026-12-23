@@ -7,6 +7,8 @@
 module mlibs.text.math;
 
 import std;
+import mlibs.quote;
+import mlibs.utf8;
 
 namespace mlibs::text::math::mathml {
 
@@ -50,23 +52,7 @@ std::optional<std::size_t> index_of(const std::array<std::string_view, count>& n
 
 std::string utf8(std::u32string_view text) {
     std::string out;
-    for (const char32_t code : text) {
-        if (code < 0x80) {
-            out += static_cast<char>(code);
-        } else if (code < 0x800) {
-            out += static_cast<char>(0xc0 | (code >> 6));
-            out += static_cast<char>(0x80 | (code & 0x3f));
-        } else if (code < 0x10000) {
-            out += static_cast<char>(0xe0 | (code >> 12));
-            out += static_cast<char>(0x80 | ((code >> 6) & 0x3f));
-            out += static_cast<char>(0x80 | (code & 0x3f));
-        } else {
-            out += static_cast<char>(0xf0 | (code >> 18));
-            out += static_cast<char>(0x80 | ((code >> 12) & 0x3f));
-            out += static_cast<char>(0x80 | ((code >> 6) & 0x3f));
-            out += static_cast<char>(0x80 | (code & 0x3f));
-        }
-    }
+    for (const char32_t code : text) mlibs::utf8::append(out, code);
     return out;
 }
 
@@ -697,18 +683,6 @@ private:
     const Formula& formula_;
 };
 
-void escape(std::string& out, std::string_view text, bool attribute) {
-    for (const char character : text) {
-        switch (character) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += attribute ? "&quot;" : "\""; break;
-            default: out += character;
-        }
-    }
-}
-
 void serialise(std::string& out, const Element& element) {
     out += '<';
     out += element.name;
@@ -716,7 +690,7 @@ void serialise(std::string& out, const Element& element) {
         out += ' ';
         out += key;
         out += "=\"";
-        escape(out, value, true);
+        mlibs::quote::xml(out, value);
         out += '"';
     }
     if (element.text.empty() && element.children.empty()) {
@@ -724,7 +698,7 @@ void serialise(std::string& out, const Element& element) {
         return;
     }
     out += '>';
-    escape(out, element.text, false);
+    mlibs::quote::xml(out, element.text, mlibs::quote::Marks::text);
     for (const auto& child : element.children) serialise(out, child);
     out += "</";
     out += element.name;
@@ -1193,7 +1167,7 @@ std::string to_mathml(const Formula& formula, MathmlOptions options) {
         out += "<semantics>";
         serialise(out, root);
         out += std::format("<annotation encoding=\"{}\">", tex_encoding);
-        escape(out, formula.source, false);
+        mlibs::quote::xml(out, formula.source, mlibs::quote::Marks::text);
         out += "</annotation></semantics>";
     } else {
         serialise(out, root);

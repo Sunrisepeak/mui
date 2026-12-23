@@ -6,6 +6,7 @@ import meng.agent;
 import openas;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -40,7 +41,7 @@ omui::Element node_view(Studio& studio, const LayoutNode& node) {
                                                  // An id came from an area's: '.' stands for the '/' it had — the areas are looked up by it.
                                                  for (const Area* each : areas_of(studio.workbench().layout()))
                                                      if (id_of(each->id) == area)
-                                                         (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::json::quote(each->id)));
+                                                         (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::quote::json(each->id)));
                                              }},
                                         std::move(tabs)),
                              area_view(studio, node.children[active].area)});

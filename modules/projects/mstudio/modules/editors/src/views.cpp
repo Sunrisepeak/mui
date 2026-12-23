@@ -10,6 +10,7 @@ import omui.ui.manipulate;
 import mrender.raster;
 import mlibs.rhi;
 import openas;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -47,7 +48,7 @@ omui::Element outline(Studio& studio, const Area& area) {
         (void)studio.state.get();
         Read out{.domain = studio.domain(), .data = {}, .error = {}, .done = false};
         if (out.domain.empty()) return out;
-        const auto reply = studio.ask(std::format(R"({{"op":"tree","subject":{},"at":{},"depth":4,"limit":1000}})", mlibs::json::quote(out.domain), mlibs::json::quote(of)));
+        const auto reply = studio.ask(std::format(R"({{"op":"tree","subject":{},"at":{},"depth":4,"limit":1000}})", mlibs::quote::json(out.domain), mlibs::quote::json(of)));
         out.data = reply.data, out.error = reply.text, out.done = reply.done;
         return out;
     });
@@ -82,8 +83,8 @@ omui::Element outline(Studio& studio, const Area& area) {
                                                                         // Pressing a node selects it: the request an agent would send.
                                                                         .on_activated =
                                                                             [&studio, address] {
-                                                                                (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()),
-                                                                                                             mlibs::json::quote(address)));
+                                                                                (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(studio.domain()),
+                                                                                                             mlibs::quote::json(address)));
                                                                             },
                                                                         .label = std::format("{} {}", row.kind, row.label)}),
                                                           // The others here: who has it selected, who holds it and what for.
@@ -98,7 +99,7 @@ omui::Element outline(Studio& studio, const Area& area) {
 std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std::string address) {
     return {{"pointer_enter",
              [&studio, address = std::move(address)](const omui::Value&) {
-                 (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(address)));
+                 (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(address)));
              }},
             {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}};
 }
@@ -143,7 +144,7 @@ std::expected<std::vector<std::string>, std::string> box_writes(Studio& studio, 
             amounts[name.substr(0, slash)][component] += amount;
         }
         if (amounts.empty()) continue;
-        const auto props = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(was.address)));
+        const auto props = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(subject), mlibs::quote::json(was.address)));
         auto parsed = mlibs::json::Document::parse(props.data.empty() ? std::string_view("{}") : std::string_view(props.data), "props");
         if (!props.done || !parsed) return std::unexpected(props.text.empty() ? std::format("`{}`'s properties could not be read", was.address) : props.text);
         for (const auto& [base, by] : amounts) {
@@ -195,7 +196,7 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
             if (auto state = mlibs::json::Document::parse(held->second, "state")) time = state->root()["time"].number().value_or(0);
         const auto natural = studio.picture(of, time, 1);
         if (domain.empty() || !natural) return out;
-        const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", mlibs::json::quote(domain), mlibs::json::quote(of), time));
+        const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", mlibs::quote::json(domain), mlibs::quote::json(of), time));
         auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "space");
         if (!reply.done || !parsed) return out;
         // Each box by an id of its own (an address has `/`, which names a box's item), and its place.
@@ -230,7 +231,7 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
         const auto addresses = [placed](const std::vector<std::string>& ids) {
             std::string list;
             for (const std::string& id : ids)
-                if (const auto found = placed->find(id); found != placed->end()) list += std::format("{}{}", list.empty() ? "" : ",", mlibs::json::quote(found->second.address));
+                if (const auto found = placed->find(id); found != placed->end()) list += std::format("{}{}", list.empty() ? "" : ",", mlibs::quote::json(found->second.address));
             return list;
         };
         const auto properties_of = [placed](const std::string& id) {
@@ -265,20 +266,20 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
              // A gesture began: what it takes is the person's selection, and its properties are held meanwhile.
              .on_grab =
                  [&studio, domain, placed, addresses, properties_of, grabbed](std::vector<std::string> ids, std::string what) {
-                     (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(domain), addresses(ids)));
+                     (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain), addresses(ids)));
                      *grabbed = what == "marquee" ? std::vector<std::string>{} : ids;
                      for (const std::string& id : *grabbed)
                          for (const std::string& property : properties_of(id))
-                             (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::json::quote(domain),
-                                                          mlibs::json::quote(placed->at(id).address), mlibs::json::quote(property), meng::agent::Claims::gesture_seconds));
+                             (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::quote::json(domain),
+                                                          mlibs::quote::json(placed->at(id).address), mlibs::quote::json(property), meng::agent::Claims::gesture_seconds));
                  },
              .on_released =
                  [&studio, domain, placed, addresses, properties_of, grabbed, chosen](bool, std::string what) {
                      for (const std::string& id : std::exchange(*grabbed, {}))
                          for (const std::string& property : properties_of(id))
-                             (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain),
-                                                          mlibs::json::quote(placed->at(id).address), mlibs::json::quote(property)));
-                     if (what == "marquee") (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(domain), addresses(chosen.peek())));
+                             (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::quote::json(domain),
+                                                          mlibs::quote::json(placed->at(id).address), mlibs::quote::json(property)));
+                     if (what == "marquee") (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain), addresses(chosen.peek())));
                  }});
         // Where the preview shows a node of what it previews: its box; a point of the document, at that point.
         boxes.shows = [domain, of, placed, width, height](const omui::Showing& asked) -> std::optional<omui::Rect> {
@@ -387,7 +388,7 @@ omui::Element preview(Studio& studio, const Area& area) {
     };
     const auto start = [&studio, of, run, clock, playing, stated, tick](double from) {
         if (!run->services) return;
-        auto timed = mlibs::json::Document::parse(studio.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(of))).data,
+        auto timed = mlibs::json::Document::parse(studio.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(of))).data,
                                                   "time");
         const double length = timed ? timed->root()["duration"].number().value_or(0) : 0;
         run->length = timed && timed->root()["ends"].boolean().value_or(false) ? length : 0;
@@ -404,7 +405,7 @@ omui::Element preview(Studio& studio, const Area& area) {
         playing.set(false);
         for (const Area* each : areas_of(studio.workbench().layout()))
             if (each->id == area_id)
-                (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::json::quote(area_id), with_time(each->state, clock.peek())));
+                (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(area_id), with_time(each->state, clock.peek())));
     };
     // Above the picture, who else is inside what it shows (their selections and claims), when anyone is.
     auto marks = omui::dynamic([&studio, area_id, of] {
@@ -489,12 +490,12 @@ omui::Element preview(Studio& studio, const Area& area) {
                  if (context.local.x < dest.x || context.local.y < dest.y || context.local.x >= dest.x + dest.width || context.local.y >= dest.y + dest.height) return false;
                  // The pixel pressed, in the picture's pixels at scale 1: the node that drew it is selected.
                  const double x = (context.local.x - dest.x) / placed->scale, y = (context.local.y - dest.y) / placed->scale;
-                 const auto found = studio.ask(std::format(R"({{"op":"at","subject":{},"of":{},"x":{},"y":{},"time":{}}})", mlibs::json::quote(studio.domain()),
-                                                           mlibs::json::quote(of), x, y, placed->time));
+                 const auto found = studio.ask(std::format(R"({{"op":"at","subject":{},"of":{},"x":{},"y":{},"time":{}}})", mlibs::quote::json(studio.domain()),
+                                                           mlibs::quote::json(of), x, y, placed->time));
                  auto parsed = mlibs::json::Document::parse(found.data.empty() ? std::string_view("{}") : std::string_view(found.data), "at");
                  if (!found.done || !parsed) return false;
                  const auto address = parsed->root()["address"].text();
-                 (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()), address ? mlibs::json::quote(*address) : std::string()));
+                 (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(studio.domain()), address ? mlibs::quote::json(*address) : std::string()));
                  context.stop();
                  return true;
              }});
@@ -535,13 +536,13 @@ omui::Element preview(Studio& studio, const Area& area) {
                                                       return (void)studio.ask(R"({"op":"point"})");
                                                   const double px = across / placed->scale, py = down / placed->scale;
                                                   if (!of.empty())
-                                                      return (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{},"place":[{:.2f},{:.2f}]}})", mlibs::json::quote(studio.domain()),
-                                                                                          mlibs::json::quote(of), px, py));
-                                                  const auto found = studio.ask(std::format(R"({{"op":"at","subject":{},"of":"","x":{},"y":{},"time":{}}})", mlibs::json::quote(studio.domain()),
+                                                      return (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{},"place":[{:.2f},{:.2f}]}})", mlibs::quote::json(studio.domain()),
+                                                                                          mlibs::quote::json(of), px, py));
+                                                  const auto found = studio.ask(std::format(R"({{"op":"at","subject":{},"of":"","x":{},"y":{},"time":{}}})", mlibs::quote::json(studio.domain()),
                                                                                             px, py, placed->time));
                                                   auto parsed = mlibs::json::Document::parse(found.data.empty() ? std::string_view("{}") : std::string_view(found.data), "at");
                                                   const std::string drawn = found.done && parsed ? std::string(parsed->root()["address"].text().value_or("")) : std::string();
-                                                  (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(drawn)));
+                                                  (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(drawn)));
                                               }},
                                              {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
                                      {std::move(picture), manipulation(studio, area_id, of)})});

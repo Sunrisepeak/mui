@@ -8,6 +8,7 @@ import mcpplibs.os;
 import mcpplibs.mwrap.wslay;
 import mlibs.base64;
 import mlibs.hash;
+import mlibs.ascii;
 
 namespace mlibs::http {
 
@@ -15,16 +16,9 @@ namespace {
 
 constexpr std::string_view guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";  // RFC 6455 §1.3
 
-std::string lower(std::string_view text) {
-    std::string out(text);
-    for (char& letter : out)
-        letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
-    return out;
-}
-
 // Whether a comma-separated header names `token` (case aside): Connection: keep-alive, Upgrade.
 bool lists(std::string_view header, std::string_view token) {
-    const std::string wanted = lower(token);
+    const std::string wanted = mlibs::ascii::lower(token);
     for (std::size_t at = 0; at <= header.size();) {
         const std::size_t end = std::min(header.find(',', at), header.size());
         std::string_view item = header.substr(at, end - at);
@@ -32,7 +26,7 @@ bool lists(std::string_view header, std::string_view token) {
             item.remove_prefix(1);
         while (!item.empty() && (item.back() == ' ' || item.back() == '\t'))
             item.remove_suffix(1);
-        if (lower(item) == wanted)
+        if (mlibs::ascii::lower(item) == wanted)
             return true;
         at = end + 1;
     }

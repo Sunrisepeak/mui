@@ -7,7 +7,7 @@ namespace mlibs::json {
   };
   [[nodiscard]] std::optional<Place> locate(std::string_view text, std::string_view pointer);
   [[nodiscard]] std::string escape(std::string_view key);
-  [[nodiscard]] std::string quote(std::string_view text);
+  [[nodiscard]] std::optional<std::vector<std::string>> pointer_tokens(std::string_view pointer);
   struct Problem {
     std::string file;
     std::size_t line = 0;

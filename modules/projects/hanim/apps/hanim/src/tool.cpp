@@ -19,6 +19,7 @@ import mrender.asset;
 import mrender.rhi.sdl;
 import :examples;
 import :format;
+import mlibs.quote;
 
 namespace hanim::studio {
 
@@ -434,7 +435,7 @@ void files_of(const mlibs::json::Node& node, std::set<std::string>& out) {
 }
 std::string quoted(const std::set<std::string>& words) {
     std::string said;
-    for (const std::string& word : words) said += std::format("{}{}", said.empty() ? "" : ",", mlibs::json::quote(word));
+    for (const std::string& word : words) said += std::format("{}{}", said.empty() ? "" : ",", mlibs::quote::json(word));
     return std::format("[{}]", said);
 }
 void example(const Request& request, Answer& answer) {
@@ -449,11 +450,11 @@ void example(const Request& request, Answer& answer) {
         std::set<std::string> needs;
         if (read) files_of(read->root(), needs);
         const std::string beside = needs.empty() ? std::string() : std::format(R"(,"needs":{})", quoted(needs));  // files of your own, or of hanim's examples/
-        if (name == named) return answer.data(std::format(R"({{"name":{},"file":{}{},"text":{}}})", mlibs::json::quote(name), mlibs::json::quote(file), beside, mlibs::json::quote(text)));
+        if (name == named) return answer.data(std::format(R"({{"name":{},"file":{}{},"text":{}}})", mlibs::quote::json(name), mlibs::quote::json(file), beside, mlibs::quote::json(text)));
         std::set<std::string> words;
         if (read) words_of(read->root(), words);
         if (!uses.empty() && std::ranges::none_of(words, [&](const std::string& word) { return word.contains(uses); })) continue;
-        listed += std::format("{}{{\"name\":{},\"uses\":{}{}}}", listed.empty() ? "" : ",", mlibs::json::quote(name), quoted(words), beside);
+        listed += std::format("{}{{\"name\":{},\"uses\":{}{}}}", listed.empty() ? "" : ",", mlibs::quote::json(name), quoted(words), beside);
     }
     if (!named.empty()) {
         const auto near = mlibs::names::nearest(named, names);

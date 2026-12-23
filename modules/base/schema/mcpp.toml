@@ -32,6 +32,8 @@ mlibs.json = { path = "../json" }
 
 # The round trip a table promises (src/cts/, module mlibs.schema.cts; WO2): a conformance suite over any table — the
 # contract's owner carries it (D-65). A feature: a reader links no suite.
+mlibs.utils = { path = "../utils" }
+
 [features]
 cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
 

@@ -3,26 +3,12 @@ module meng.agent;
 import std;
 import openas;
 import mlibs.json;
+import mlibs.quote;
 
 namespace meng::agent {
 
 std::string json_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char raw : text) {
-        const auto ch = static_cast<unsigned char>(raw);
-        switch (ch) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (ch < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(ch));
-                else out += raw;
-        }
-    }
-    out += '"';
-    return out;
+    return mlibs::quote::json(text);
 }
 
 std::expected<Request, std::string> parse_request(std::string_view line) {

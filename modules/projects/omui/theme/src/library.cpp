@@ -4,6 +4,7 @@ module omui.theme;
 import std;
 import mlibs.xdef;
 import mlibs.error;
+import mlibs.names;
 import omui.core;
 import omui.view;
 
@@ -21,31 +22,13 @@ std::string names_of(const std::vector<Layer>& layers, bool overlay) {
     return out.empty() ? std::string("none") : out;
 }
 
+// " (did you mean `x`?)" for the token nearest a name the theme does not have, when one is near.
 template <class Map>
-std::string closest(std::string_view name, const Map& m) {
-    std::string best;
-    // Within a third of the name, and never a whole one-letter name: `l` is
-    // not a typo of `s`.
-    std::size_t d = std::min(std::max<std::size_t>(1, name.size() / 3) + 1, name.size());
-    for (const auto& [k, v] : m) {
-        // A small edit distance: a typo, not another token.
-        std::vector<std::size_t> row(k.size() + 1);
-        std::iota(row.begin(), row.end(), std::size_t{0});
-        for (std::size_t i = 1; i <= name.size(); ++i) {
-            std::size_t prev = row[0];
-            row[0] = i;
-            for (std::size_t j = 1; j <= k.size(); ++j) {
-                const std::size_t cur = row[j];
-                row[j] = std::min({row[j] + 1, row[j - 1] + 1, prev + (name[i - 1] == k[j - 1] ? 0 : 1)});
-                prev = cur;
-            }
-        }
-        if (row[k.size()] < d) {
-            d = row[k.size()];
-            best = k;
-        }
-    }
-    return best.empty() ? std::string() : std::format(" (did you mean `{}`?)", best);
+std::string closest(std::string_view name, const Map& tokens) {
+    std::vector<std::string_view> options;
+    for (const auto& [token, value] : tokens) options.emplace_back(token);
+    const std::string said = mlibs::names::nearest(name, options);
+    return said.starts_with("did you mean") ? std::format(" ({})", said) : std::string();
 }
 
 // Radii a theme need not have: where it has none, the component falls back

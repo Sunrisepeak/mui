@@ -3,6 +3,7 @@ import std;
 import omui;
 import hanim.studio;
 import mcpplibs.os;
+import mlibs.json;
 
 namespace meng::inspector::motion {
 
@@ -15,31 +16,9 @@ namespace {
 
 std::string problems_text(const hanim::document::Problems& problems) { return hanim::document::to_text(problems); }
 
-// A JSON pointer's tokens ("/program/items/2" → program, items, 2), `~1` and `~0` undone.
-std::vector<std::string> tokens(std::string_view pointer) {
-    std::vector<std::string> out;
-    if (pointer.empty()) return out;
-    std::size_t at = pointer.front() == '/' ? 1 : 0;
-    while (at <= pointer.size()) {
-        const std::size_t end = std::min(pointer.find('/', at), pointer.size());
-        std::string token;
-        for (std::size_t index = at; index < end; ++index) {
-            if (pointer[index] == '~' && index + 1 < end) {
-                token += pointer[index + 1] == '1' ? '/' : '~';
-                ++index;
-            } else {
-                token += pointer[index];
-            }
-        }
-        out.push_back(std::move(token));
-        at = end + 1;
-    }
-    return out;
-}
-
 const Value* at_pointer(const Value& root, std::string_view pointer) {
     const Value* here = &root;
-    for (const std::string& token : tokens(pointer)) {
+    for (const std::string& token : mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{})) {
         if (const Value::List* list = here->list()) {
             std::size_t index = 0;
             const auto parsed = std::from_chars(token.data(), token.data() + token.size(), index);

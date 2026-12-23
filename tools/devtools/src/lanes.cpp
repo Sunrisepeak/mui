@@ -2,6 +2,7 @@ module mlibs.devtools.lanes;
 
 import std;
 import nlohmann.json;
+import mlibs.ascii;
 
 namespace mlibs::devtools::lanes {
 
@@ -13,12 +14,6 @@ std::string text_at(const json& object, std::string_view key) {
     if (!object.is_object()) return {};
     const auto found = object.find(std::string(key));
     return found != object.end() && found->is_string() ? found->get<std::string>() : std::string();
-}
-
-std::string_view trim(std::string_view text) {
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
-    return text;
 }
 
 std::vector<std::string_view> words(std::string_view selection) {
@@ -156,12 +151,12 @@ std::expected<std::vector<std::string>, std::string> select(const Catalogue& cat
 }
 
 std::optional<std::string> trailer(std::string_view message) {
-    message = trim(message);
+    message = mlibs::ascii::trimmed(message);
     // The last paragraph: after the last blank line.
     std::size_t start = 0;
     for (std::size_t at = 0; at < message.size();) {
         const std::size_t end = std::min(message.find('\n', at), message.size());
-        if (trim(message.substr(at, end - at)).empty()) start = end + 1;
+        if (mlibs::ascii::trimmed(message.substr(at, end - at)).empty()) start = end + 1;
         at = end + 1;
     }
     if (start == 0) return std::nullopt;  // a subject alone has no trailers
@@ -169,8 +164,8 @@ std::optional<std::string> trailer(std::string_view message) {
     std::string_view paragraph = message.substr(std::min(start, message.size()));
     while (!paragraph.empty()) {
         const std::size_t end = std::min(paragraph.find('\n'), paragraph.size());
-        const std::string_view line = trim(paragraph.substr(0, end));
-        if (line.starts_with("CI:")) found = std::string(trim(line.substr(3)));
+        const std::string_view line = mlibs::ascii::trimmed(paragraph.substr(0, end));
+        if (line.starts_with("CI:")) found = std::string(mlibs::ascii::trimmed(line.substr(3)));
         paragraph.remove_prefix(std::min(end + 1, paragraph.size()));
     }
     return found;
@@ -180,8 +175,8 @@ std::expected<Plan, std::string> plan(const Catalogue& catalogue, std::string_vi
                                       std::string_view message) {
     Plan made;
     made.event = event;
-    if (!trim(given).empty()) {
-        made.selection = trim(given);
+    if (!mlibs::ascii::trimmed(given).empty()) {
+        made.selection = mlibs::ascii::trimmed(given);
         made.source = "the lanes it was given";
     } else if (event == "pull_request") {
         if (auto named = trailer(message)) {

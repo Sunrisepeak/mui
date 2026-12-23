@@ -5,6 +5,7 @@ import mcpplibs.os;
 import mlibs.crypto;
 import mlibs.json;
 import mlibs.delivery;
+import mlibs.quote;
 
 namespace mlibs::delivery {
 
@@ -43,11 +44,11 @@ std::expected<std::vector<BundledFile>, std::string> files_of(const std::filesys
 }
 
 std::string write_bundle(const Bundle& bundle, const mlibs::crypto::SigningKey& key) {
-    std::string manifest = std::format(R"({{"$format":"bundle@1","kind":{},"name":{},"version":{},"files":[)", mlibs::json::quote(bundle.kind),
-                                       mlibs::json::quote(bundle.name), mlibs::json::quote(bundle.version));
+    std::string manifest = std::format(R"({{"$format":"bundle@1","kind":{},"name":{},"version":{},"files":[)", mlibs::quote::json(bundle.kind),
+                                       mlibs::quote::json(bundle.name), mlibs::quote::json(bundle.version));
     for (std::size_t index = 0; index < bundle.files.size(); ++index) {
         const BundledFile& file = bundle.files[index];
-        manifest += std::format(R"({}{{"path":{},"bytes":{},"hash":"{}"}})", index ? "," : "", mlibs::json::quote(file.path), file.bytes.size(), hash_of(file.bytes));
+        manifest += std::format(R"({}{{"path":{},"bytes":{},"hash":"{}"}})", index ? "," : "", mlibs::quote::json(file.path), file.bytes.size(), hash_of(file.bytes));
     }
     manifest += "]}";
     std::string body = manifest + "\n" +

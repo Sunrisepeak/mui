@@ -9,6 +9,7 @@ import meng.agent;
 import meng.agent.control;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -43,7 +44,7 @@ std::string with_time(std::string_view state, double time) {
     std::string out = "{";
     if (auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state"); parsed && parsed->root().is_object())
         for (const auto& [key, value] : parsed->root().members())
-            if (key != "time") out += std::format("{}:{},", mlibs::json::quote(key), value.dump());
+            if (key != "time") out += std::format("{}:{},", mlibs::quote::json(key), value.dump());
     return out + std::format("\"time\":{}}}", time);
 }
 
@@ -64,7 +65,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                  out.push_back(say(words("timeline.none"), base + ".none"));
                  return out;
              }
-             const auto reply = studio.ask(std::format(R"({{"op":"time","subject":{},"at":{},"limit":200}})", mlibs::json::quote(domain), mlibs::json::quote(document)));
+             const auto reply = studio.ask(std::format(R"({{"op":"time","subject":{},"at":{},"limit":200}})", mlibs::quote::json(domain), mlibs::quote::json(document)));
              auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "time");
              if (!reply.done || !parsed) {
                  out.push_back(say(reply.text.empty() ? words("timeline.error") : reply.text, base + ".error"));
@@ -91,7 +92,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                         [&studio, document](double time) {
                                             for (const Area* each : areas_of(studio.workbench().layout()))
                                                 if (each->editor == "preview" && each->of == document)
-                                                    (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::json::quote(each->id),
+                                                    (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(each->id),
                                                                                  with_time(each->state, time)));
                                         },
                                     .grow = 1})})};
@@ -111,7 +112,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                                .variant = held ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
                                                .on_activated =
                                                    [&studio, address] {
-                                                       (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(address)));
+                                                       (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(address)));
                                                    },
                                                .width = mlibs::layout::Length::percent(std::max(share(end - start, length), 2.0f)),
                                                .label = words("timeline.span", omui::Value{}.set("address", address).set("start", std::format("{}", start)).set("end", std::format("{}", end)))})}),
@@ -172,10 +173,10 @@ omui::Element operations(Studio& studio, const Area& area) {
                                         .variant = omui::ButtonVariant::secondary,
                                         .on_activated =
                                             [&studio, name, given, answered, shown, &entry] {
-                                                std::string request = std::format(R"({{"op":{})", mlibs::json::quote(name));
+                                                std::string request = std::format(R"({{"op":{})", mlibs::quote::json(name));
                                                 for (const auto& parameter : entry.parameters)
                                                     if (const auto value = given->find(std::format("{}.{}", name, parameter.name)); value != given->end() && value->second != "null")
-                                                        request += std::format(",{}:{}", mlibs::json::quote(parameter.name), value->second);
+                                                        request += std::format(",{}:{}", mlibs::quote::json(parameter.name), value->second);
                                                 const auto reply = studio.ask(request + "}");
                                                 (*answered)[name] = reply.done ? (reply.data.empty() ? std::string("done") : reply.data) : std::format("{}: {}", reply.code, reply.text);
                                                 shown.set(shown.peek() + 1);

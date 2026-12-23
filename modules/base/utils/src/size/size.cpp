@@ -2,6 +2,7 @@
 module mlibs.size;
 
 import std;
+import mlibs.quote;
 
 namespace mlibs::size {
 
@@ -67,16 +68,6 @@ std::string_view library_of(std::string_view s) {
     for (const auto& [p, lib] : prefixes)
         if (s.starts_with(p)) return lib;
     return {};
-}
-
-std::string escape(std::string_view s) {
-    std::string out;
-    for (char c : s) {
-        if (c == '"' || c == '\\') out += '\\', out += c;
-        else if (static_cast<unsigned char>(c) < 0x20) out += std::format("\\u{:04x}", static_cast<int>(c));
-        else out += c;
-    }
-    return out;
 }
 
 }  // namespace
@@ -327,7 +318,7 @@ std::string to_json(const SizeReport& r) {
     auto list = [](const std::vector<SizeEntry>& v, bool functions) {
         std::string out = "[";
         for (std::size_t i = 0; i < v.size(); ++i) {
-            out += std::format("{}{{\"name\":\"{}\",\"bytes\":{}", i ? "," : "", escape(v[i].name), v[i].bytes);
+            out += std::format("{}{{\"name\":{},\"bytes\":{}", i ? "," : "", mlibs::quote::json(v[i].name), v[i].bytes);
             if (functions) out += std::format(",\"functions\":{}", v[i].functions);
             out += "}";
         }

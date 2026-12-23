@@ -11,6 +11,7 @@ import mlibs.devtools.run;
 import mlibs.xdef.tool;
 import mlibs.devtools.repos;
 import :tree;
+import mlibs.ascii;
 
 namespace mlibs::devtools::lint {
 
@@ -118,13 +119,6 @@ std::vector<std::string_view> lines_of(std::string_view text) {
         at = end + 1;
     }
     return out;
-}
-
-std::string_view trimmed(std::string_view line) {
-    const auto first = line.find_first_not_of(" \t\r");
-    if (first == std::string_view::npos) return {};
-    const auto last = line.find_last_not_of(" \t\r");
-    return line.substr(first, last - first + 1);
 }
 
 // The sources under the root, as paths from it ("/" separated), in order.
@@ -417,7 +411,7 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
     for (std::size_t index = 0; index < lines.size(); ++index) {
         const std::size_t no = index + 1;
         const std::string_view line = lines[index];
-        const std::string_view stripped = trimmed(line);
+        const std::string_view stripped = mlibs::ascii::trimmed(line, " \t\r");
         const std::string_view original = index < raw.size() ? raw[index] : std::string_view{};
         if (stripped.starts_with('#')) {
             if (match_start(stripped, re.define) && !is_the_header) add("macros", at(no), "#define; use constexpr, consteval or a module partition");

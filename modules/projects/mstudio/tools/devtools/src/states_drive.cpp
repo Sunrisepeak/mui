@@ -12,6 +12,7 @@ import mlibs.image;
 import mlibs.json;
 import omui.agent;
 import omui.core;
+import mlibs.quote;
 
 namespace mstudio::devtools::states {
 
@@ -194,7 +195,7 @@ struct Run {
         }
         const std::string state = scene.state.empty() ? std::string() : std::format(R"(,"state":{})", scene.state);
         const std::string layout = std::format(R"({{"$format":"workbench@1","workbench":{{"home":"checked","windows":[{{"id":"main","title":"Meng Studio","root":{{"area":"checked","editor":{},"of":{}{}}}}}]}}}})",
-                                               mlibs::json::quote(scene.editor), mlibs::json::quote(scene.of), state);
+                                               mlibs::quote::json(scene.editor), mlibs::quote::json(scene.of), state);
         if (auto written = mcpplibs::os::fs::write_atomic(project / "studio.workbench.xdef.json", layout); !written)
             return std::unexpected(std::string("the layout could not be written"));
         return Window::start(workbench, {"open", "--dir", mcpplibs::os::fs::utf8(project), "--plugins", mcpplibs::os::fs::utf8(plugins)}, work / "agents", open_at);

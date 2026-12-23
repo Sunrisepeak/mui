@@ -366,6 +366,68 @@
         "path": "modules/projects/omui/components/canvas/src/lasso.cpp",
         "text": "const auto both = Clipper2Lib::BooleanOp(ClipType::Union, FillRule::NonZero, one, other);"
       }
+    },
+    {
+      "name": "edit-distance",
+      "owner": "mlibs.names",
+      "use": "mlibs::names::distance, nearest",
+      "paths": [
+        "mlibs:modules/base/utils/src/names/"
+      ],
+      "allow": [
+        {
+          "path": "omui:components/canvas/src/kit/declarative.cpp",
+          "why": "the canvas' own, beside its components' owner",
+          "until": "the convergence of closing design §19"
+        }
+      ],
+      "pattern": "std::min\\(\\{[^}]*\\+ 1,[^}]*\\+ 1,",
+      "pattern_doc": "The dynamic programme of edits between two names: one row is one less, one left is one less.",
+      "sample": {
+        "path": "modules/ui/core/src/near.cpp",
+        "text": "row[j] = std::min({row[j] + 1, row[j - 1] + 1, diagonal + cost});"
+      }
+    },
+    {
+      "name": "utf8-append",
+      "owner": "mlibs.utf8",
+      "use": "mlibs::utf8::append",
+      "paths": [
+        "mlibs:modules/base/utils/src/utf8/"
+      ],
+      "allow": [
+        {
+          "path": "mlibs:modules/content/markdown/src/from_html.cpp",
+          "why": "a character reference written as md4c-html writes it, surrogates and all: the parity the reader is held to"
+        }
+      ],
+      "pattern": "0xf0\\s*\\|\\s*\\(+\\s*\\w+\\s*>>\\s*18",
+      "ignore_case": true,
+      "pattern_doc": "The first byte of a four-byte UTF-8 sequence made from a code point.",
+      "sample": {
+        "path": "modules/ui/core/src/bytes.cpp",
+        "text": "out += static_cast<char>(0xF0 | (cp >> 18));"
+      }
+    },
+    {
+      "name": "json-quoting",
+      "owner": "mlibs.quote",
+      "use": "mlibs::quote::json",
+      "strings": true,
+      "paths": [
+        "mlibs:modules/base/utils/src/quote/"
+      ],
+      "allow": [
+        {"path": "mlibs:modules/base/expr/src/ast.cpp", "why": "the expression language's own string syntax (\\xNN for what does not print), read back by its parser: not JSON"},
+        {"path": "omui:tools/gen/src/model.cpp", "why": "a C++ string literal written, not JSON"},
+        {"path": "spec/src/value.cpp", "why": "the specification's own, which depends on the standard library alone"}
+      ],
+      "pattern": "case '\"':\\s*out \\+= \"\\\\\\\\\\\\\"\"|\\\\\\\\u\\{:04[xX]\\}",
+      "pattern_doc": "A text escaped for JSON by hand: the quote's case, or a control character as \\u and four digits.",
+      "sample": {
+        "path": "modules/ui/core/src/said.cpp",
+        "text": "case '\"': out += \"\\\\\\\"\"; break;"
+      }
     }
   ]
 }

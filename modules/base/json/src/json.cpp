@@ -4,6 +4,7 @@ module mlibs.json;
 
 import std;
 import nlohmann.json;
+import mlibs.utf8;
 
 namespace mlibs::json {
 
@@ -31,23 +32,6 @@ struct Seek {
 
     void space() {
         while (i < text.size() && (text[i] == ' ' || text[i] == '\t' || text[i] == '\n' || text[i] == '\r')) ++i;
-    }
-
-    static void utf8(std::string& out, std::uint32_t cp) {
-        if (cp < 0x80) out += static_cast<char>(cp);
-        else if (cp < 0x800) {
-            out += static_cast<char>(0xC0 | (cp >> 6));
-            out += static_cast<char>(0x80 | (cp & 0x3F));
-        } else if (cp < 0x10000) {
-            out += static_cast<char>(0xE0 | (cp >> 12));
-            out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-            out += static_cast<char>(0x80 | (cp & 0x3F));
-        } else {
-            out += static_cast<char>(0xF0 | (cp >> 18));
-            out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-            out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-            out += static_cast<char>(0x80 | (cp & 0x3F));
-        }
     }
 
     std::optional<std::uint32_t> hex4() {
@@ -118,7 +102,7 @@ struct Seek {
                         }
                         *code = 0x10000 + ((*code - 0xD800) << 10) + (*low - 0xDC00);
                     }
-                    utf8(out, *code);
+                    mlibs::utf8::append(out, static_cast<char32_t>(*code));
                     break;
                 }
                 default:
@@ -355,32 +339,25 @@ std::string escape(std::string_view key) {
     return out;
 }
 
-std::string quote(std::string_view text) {
-    std::string out;
-    out.reserve(text.size() + 2);
-    out += '"';
-    for (const char here : text) {
-        switch (here) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\b': out += "\\b"; break;
-            case '\f': out += "\\f"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (static_cast<unsigned char>(here) < 0x20) {
-                    constexpr std::string_view digits = "0123456789abcdef";
-                    out += "\\u00";
-                    out += digits[static_cast<unsigned char>(here) >> 4];
-                    out += digits[static_cast<unsigned char>(here) & 0xF];
-                } else {
-                    out += here;
-                }
+std::optional<std::vector<std::string>> pointer_tokens(std::string_view pointer) {
+    std::vector<std::string> out;
+    if (pointer.empty()) return out;
+    if (pointer.front() != '/') return std::nullopt;
+    for (std::size_t at = 1;;) {
+        const std::size_t end = std::min(pointer.find('/', at), pointer.size());
+        std::string token;
+        for (std::size_t index = at; index < end; ++index) {
+            if (pointer[index] == '~' && index + 1 < end && (pointer[index + 1] == '0' || pointer[index + 1] == '1')) {
+                token += pointer[index + 1] == '0' ? '~' : '/';
+                ++index;
+            } else {
+                token += pointer[index];
+            }
         }
+        out.push_back(std::move(token));
+        if (end == pointer.size()) return out;
+        at = end + 1;
     }
-    out += '"';
-    return out;
 }
 
 std::expected<Scan, Problem> Scan::read(std::string_view text, std::string file) {

@@ -32,10 +32,8 @@ struct Place {
 
 // A key as a pointer's token: `~` is `~0`, `/` is `~1`.
 [[nodiscard]] std::string escape(std::string_view key);
-
-// A text as a JSON string: quoted, `"` and `\` escaped, a control character as `\n`, `\t` … or `\u00XX`, the
-// rest as it is (what nlohmann's dump writes).
-[[nodiscard]] std::string quote(std::string_view text);
+// A pointer's tokens, `~1` and `~0` read back as `/` and `~`; none where the text is not a pointer.
+[[nodiscard]] std::optional<std::vector<std::string>> pointer_tokens(std::string_view pointer);
 
 // What is wrong with a document, where.
 struct Problem {

@@ -21,7 +21,7 @@
 namespace   = "mlibs"
 name        = "utils"
 version     = "0.1.0"
-description = "Small tools: FNV-1a and SHA-256 hashes, base64, a program's bytes by owner, nearest names, versions compared, messages without a locale, logging and invariants, tracing, a run's quantiles and pacing, and the checks test programs share"
+description = "Small tools: FNV-1a and SHA-256 hashes, base64, a program's bytes by owner, nearest names, ASCII text, JSON and markup quoting, UTF-8 writing, versions compared, messages without a locale, logging and invariants, tracing, a run's quantiles and pacing, and the checks test programs share"
 license     = "Apache-2.0"
 platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"

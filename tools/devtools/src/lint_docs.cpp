@@ -13,6 +13,7 @@ module mlibs.devtools.lint;
 import std;
 import :tree;
 import mlibs.devtools.repos;
+import mlibs.ascii;
 
 namespace mlibs::devtools::lint {
 
@@ -38,18 +39,11 @@ std::vector<std::string> lines_in(std::string_view text) {
     return out;
 }
 
-std::string_view stripped(std::string_view line) {
-    const auto first = line.find_first_not_of(" \t");
-    if (first == std::string_view::npos) return {};
-    const auto last = line.find_last_not_of(" \t");
-    return line.substr(first, last - first + 1);
-}
-
 // The lines with their common leading spaces removed (blank lines do not count).
 std::vector<std::string> dedented(std::vector<std::string> lines) {
     std::size_t common = std::string::npos;
     for (const auto& line : lines)
-        if (!stripped(line).empty()) common = std::min(common, line.find_first_not_of(' '));
+        if (!mlibs::ascii::trimmed(line, " \t").empty()) common = std::min(common, line.find_first_not_of(' '));
     if (common == std::string::npos) common = 0;
     for (auto& line : lines) line = line.size() >= common ? line.substr(common) : std::string{};
     return lines;
@@ -62,7 +56,7 @@ std::expected<std::vector<std::string>, std::string> region_of(const std::vector
     std::optional<std::size_t> start;
     std::size_t count = 0;
     for (std::size_t index = 0; index < lines.size(); ++index)
-        if (stripped(lines[index]) == open) {
+        if (mlibs::ascii::trimmed(lines[index], " \t") == open) {
             ++count;
             if (!start) start = index;
         }
@@ -71,7 +65,7 @@ std::expected<std::vector<std::string>, std::string> region_of(const std::vector
     if (count > 1) return std::unexpected(std::format("`{}` opens the region `{}` {} times: a region is named once", file, name, count));
     std::vector<std::string> out;
     for (std::size_t index = *start + 1; index < lines.size(); ++index) {
-        const std::string_view line = stripped(lines[index]);
+        const std::string_view line = mlibs::ascii::trimmed(lines[index], " \t");
         if (line == close) return dedented(std::move(out));
         if (line.starts_with(region_open)) continue;  // another region's marker inside this one
         out.push_back(lines[index]);
@@ -102,7 +96,7 @@ Guide check_guide(const Workspace& workspace, const std::string& rel, std::strin
     std::optional<std::size_t> pending;  // the line of a marker not yet followed by its block
     for (std::size_t index = 0; index < lines.size(); ++index) {
         const std::string_view line = lines[index];
-        const std::string_view trimmed = stripped(line);
+        const std::string_view trimmed = mlibs::ascii::trimmed(line, " \t");
         if (trimmed.empty()) continue;
         if (trimmed.starts_with(marker_open)) {
             if (pending) add(*pending + 1, "a code marker with no fenced block right after it: put it on the line before the block's ```");
@@ -117,10 +111,10 @@ Guide check_guide(const Workspace& workspace, const std::string& rel, std::strin
             continue;
         }
         // A fenced block: its language, its text, and where it ends.
-        const std::string language(stripped(line.substr(3)));
+        const std::string language(mlibs::ascii::trimmed(line.substr(3), " \t"));
         const std::size_t opened = index;
         std::vector<std::string> block;
-        for (++index; index < lines.size() && !stripped(lines[index]).starts_with("```"); ++index) block.push_back(lines[index]);
+        for (++index; index < lines.size() && !mlibs::ascii::trimmed(lines[index], " \t").starts_with("```"); ++index) block.push_back(lines[index]);
         if (index >= lines.size()) add(opened + 1, "a fenced block that is never closed: end it with ```");
         const auto marker = pending;
         pending.reset();
@@ -132,12 +126,12 @@ Guide check_guide(const Workspace& workspace, const std::string& rel, std::strin
                                             language.empty() ? std::string("(plain)") : language));
             continue;
         }
-        std::string_view named = stripped(lines[*marker]).substr(marker_open.size());
+        std::string_view named = mlibs::ascii::trimmed(lines[*marker], " \t").substr(marker_open.size());
         if (!named.ends_with("-->")) {
             add(*marker + 1, "a code marker is `<!-- code: <file>#<region> -->` on one line");
             continue;
         }
-        named = stripped(named.substr(0, named.size() - 3));
+        named = mlibs::ascii::trimmed(named.substr(0, named.size() - 3), " \t");
         const auto hash = named.find('#');
         const std::string file(named.substr(0, hash));
         const std::string region = hash == std::string_view::npos ? std::string{} : std::string(named.substr(hash + 1));

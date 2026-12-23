@@ -16,6 +16,7 @@ import meng.audio;
 import meng.video;
 import hanim.document;
 import :templates;
+import mlibs.quote;
 
 namespace mstudio::cli {
 
@@ -181,10 +182,10 @@ int project_check(const meng::agent::Arguments& a, std::ostream& out, std::ostre
     }
     // Each entry read whole: what its module gives, and every problem in it, by the engine's films.
     for (const auto& entry : made->package.entries) {
-        const auto checked = ask(std::format(R"({{"op":"video.check","file":{}}})", mlibs::json::quote(address_of(made->package, entry))));
+        const auto checked = ask(std::format(R"({{"op":"video.check","file":{}}})", mlibs::quote::json(address_of(made->package, entry))));
         ok = ok && checked.code == 0;
-        out << std::format(R"({{"entry":{},"ok":{},"read":{}}})", mlibs::json::quote(entry.name), checked.code == 0,
-                           checked.data.empty() ? mlibs::json::quote(checked.error) : checked.data) << '\n';
+        out << std::format(R"({{"entry":{},"ok":{},"read":{}}})", mlibs::quote::json(entry.name), checked.code == 0,
+                           checked.data.empty() ? mlibs::quote::json(checked.error) : checked.data) << '\n';
     }
     if (made->package.entries.empty()) err << "it names no entry: [package.metadata.openmui.entries] film = \"src/film.ts\" says what it starts from\n";
     return ok ? 0 : 1;
@@ -207,8 +208,8 @@ int project_render(const meng::agent::Arguments& a, std::ostream& out, std::ostr
     // `out/film.webm` in the project, unless said.
     const std::string named = entry->name.empty() ? os::fs::utf8(os::fs::from_utf8(entry->file).stem()) : entry->name;
     const std::string to = a.value("out").value_or(os::fs::utf8(made->package.dir / "out" / os::fs::from_utf8(named + ".webm")));
-    std::string request = std::format(R"({{"op":"video.render","file":{},"out":{})", mlibs::json::quote(address_of(made->package, *entry)), mlibs::json::quote(to));
-    if (const auto size = a.value("size")) request += std::format(R"(,"size":{})", mlibs::json::quote(*size));
+    std::string request = std::format(R"({{"op":"video.render","file":{},"out":{})", mlibs::quote::json(address_of(made->package, *entry)), mlibs::quote::json(to));
+    if (const auto size = a.value("size")) request += std::format(R"(,"size":{})", mlibs::quote::json(*size));
     for (const std::string_view number : {"quality", "seconds"})
         if (const auto given = a.value(number)) request += std::format(R"(,"{}":{})", number, *given);
     const auto rendered = ask(request + "}");

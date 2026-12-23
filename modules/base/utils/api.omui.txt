@@ -15,6 +15,17 @@ namespace mlibs::apart {
   [[nodiscard]] std::string_view present(std::string_view region) noexcept;
   void bring_data() noexcept;
 }
+== mlibs.ascii
+namespace mlibs::ascii {
+  [[nodiscard]] constexpr bool space(char c) noexcept;
+  [[nodiscard]] constexpr bool digit(char c) noexcept;
+  [[nodiscard]] constexpr bool letter(char c) noexcept;
+  [[nodiscard]] constexpr char lower(char c) noexcept;
+  [[nodiscard]] std::string lower(std::string_view text);
+  [[nodiscard]] constexpr bool equal_ignoring_case(std::string_view one, std::string_view other) noexcept;
+  [[nodiscard]] constexpr std::string_view trimmed(std::string_view text, std::string_view blank = " \t\n\v\f\r") noexcept;
+  [[nodiscard]] constexpr int hex_value(char c) noexcept;
+}
 == mlibs.base64
 export import mlibs.base64.api;
 == mlibs.base64.api
@@ -203,6 +214,13 @@ namespace mlibs::names {
   [[nodiscard]] std::size_t distance(std::string_view a, std::string_view b);
   [[nodiscard]] std::string nearest(std::string_view name, std::span<const std::string_view> options);
 }
+== mlibs.quote
+namespace mlibs::quote {
+  [[nodiscard]] std::string json(std::string_view text);
+  enum class Marks : std::uint8_t { text, attribute, either };
+  [[nodiscard]] std::string xml(std::string_view text, Marks marks = Marks::attribute);
+  void xml(std::string& out, std::string_view text, Marks marks = Marks::attribute);
+}
 == mlibs.size
 namespace mlibs::size {
   struct SizeEntry {
@@ -348,6 +366,10 @@ namespace mlibs::trace {
   void start(Options options = {…});
   [[nodiscard]] Trace stop();
   [[nodiscard]] Trace snapshot();
+}
+== mlibs.utf8
+namespace mlibs::utf8 {
+  void append(std::string& out, char32_t code);
 }
 == mlibs.version
 namespace mlibs::version {

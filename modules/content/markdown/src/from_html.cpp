@@ -6,18 +6,13 @@
 module mlibs.markdown.api;
 
 import std;
+import mlibs.ascii;
 
 namespace mlibs::markdown {
 
 namespace {
 
 bool space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'; }
-
-std::string lower(std::string_view text) {
-    std::string out(text);
-    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return out;
-}
 
 using Named = decltype(Parser::named);
 
@@ -133,7 +128,7 @@ std::optional<Tag> read_tag(std::string_view html, std::size_t& at, Named named)
     const std::size_t name_begin = cursor;
     while (cursor < html.size() && (std::isalnum(static_cast<unsigned char>(html[cursor])) || html[cursor] == '-')) ++cursor;
     if (cursor == name_begin || !std::isalpha(static_cast<unsigned char>(html[name_begin]))) return std::nullopt;
-    tag.name = lower(html.substr(name_begin, cursor - name_begin));
+    tag.name = mlibs::ascii::lower(html.substr(name_begin, cursor - name_begin));
     while (cursor < html.size()) {
         while (cursor < html.size() && space(html[cursor])) ++cursor;
         if (cursor >= html.size()) return std::nullopt;
@@ -152,7 +147,7 @@ std::optional<Tag> read_tag(std::string_view html, std::size_t& at, Named named)
             ++cursor;  // a stray character: skipped
             continue;
         }
-        std::string key = lower(html.substr(key_begin, cursor - key_begin));
+        std::string key = mlibs::ascii::lower(html.substr(key_begin, cursor - key_begin));
         std::string value;
         while (cursor < html.size() && space(html[cursor])) ++cursor;
         if (cursor < html.size() && html[cursor] == '=') {
@@ -229,7 +224,7 @@ public:
                         std::size_t end = at;
                         while (true) {
                             end = html.find('<', end);
-                            if (end == std::string_view::npos || lower(html.substr(end, end_tag.size())) == end_tag) break;
+                            if (end == std::string_view::npos || mlibs::ascii::lower(html.substr(end, end_tag.size())) == end_tag) break;
                             ++end;
                         }
                         if (end == std::string_view::npos) return finish();

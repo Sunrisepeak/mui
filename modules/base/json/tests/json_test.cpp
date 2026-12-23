@@ -5,6 +5,7 @@ import std;
 import mlibs.json;
 import mcpplibs.mtest;
 import mlibs.testing;
+import mlibs.quote;
 
 using namespace mcpplibs::mtest;
 namespace json = mlibs::json;
@@ -134,7 +135,7 @@ UTest cases{"json", [] {
     "quoted as nlohmann writes a string"_test = [] {
         for (const std::string_view text : {std::string_view("plain"), std::string_view("a \"b\" \\ c/d"), std::string_view("\b\f\n\r\t\x01\x1f"),
                                             std::string_view("caf\xC3\xA9 \xF0\x9F\x98\x80"), std::string_view("")}) {
-            const auto quoted = json::quote(text);
+            const auto quoted = mlibs::quote::json(text);
             const auto document = json::Document::parse(R"({"s": )" + quoted + "}", "q.json");
             expect(fatal(document.has_value())) << quoted;
             expect(document->root()["s"].text() == std::optional<std::string>(std::string(text)) && eq(document->root()["s"].dump(), quoted)) << quoted;

@@ -9,7 +9,6 @@ namespace mlibs::unicode {
   };
   [[nodiscard]] Decoded decode(std::string_view text, std::size_t offset) noexcept;
   [[nodiscard]] std::size_t previous(std::string_view text, std::size_t offset) noexcept;
-  void append_utf8(std::string& out, char32_t cp);
   [[nodiscard]] std::u32string to_utf32(std::string_view text);
   [[nodiscard]] Lb line_class(char32_t cp) noexcept;
   [[nodiscard]] Gcb grapheme_class(char32_t cp) noexcept;

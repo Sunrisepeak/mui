@@ -5,6 +5,7 @@ import std;
 import mlibs.error;
 import mlibs.names;
 import meng.matter;
+import mlibs.quote;
 
 namespace meng::matter {
 namespace {
@@ -32,14 +33,6 @@ namespace {
     const double scaled = std::round(std::ldexp(value, static_cast<int>(fraction)));
     if (scaled > 4294967295.0) return std::nullopt;
     return static_cast<std::uint32_t>(scaled);
-}
-[[nodiscard]] std::string json_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char letter : text) {
-        if (letter == '"' || letter == '\\') out += '\\';
-        if (static_cast<unsigned char>(letter) >= 0x20) out += letter;
-    }
-    return out + "\"";
 }
 [[nodiscard]] std::string hex(std::uint32_t color) {
     return std::format("\"#{:02x}{:02x}{:02x}{:02x}\"", color & 0xff, (color >> 8) & 0xff, (color >> 16) & 0xff, color >> 24);
@@ -180,26 +173,26 @@ std::string Look::describe(const Program& program) const {
     const auto channels = program.channels();
     std::string out = "{\"materials\":[";
     for (MaterialId material = 0; material < materials.size() && material < base_.size(); ++material)
-        out += std::format("{}{{\"name\":{},\"color\":{},\"grain\":{},\"from\":\"{}\"}}", material ? "," : "", json_text(materials[material].name), hex(base_[material]),
+        out += std::format("{}{{\"name\":{},\"color\":{},\"grain\":{},\"from\":\"{}\"}}", material ? "," : "", mlibs::quote::json(materials[material].name), hex(base_[material]),
                            grain_[material], named(material) ? "material" : std::format("phase {}", phase_names[static_cast<std::size_t>(program.phase(material))]));
     out += "],\"states\":[";
     for (std::size_t index = 0; index < states_.size(); ++index) {
         const StateLook& state = states_[index];
         const Channel& channel = channels[state.channel];
         const auto in_units = [&](std::uint32_t value) { return std::ldexp(static_cast<double>(value), -static_cast<int>(channel.fraction)); };
-        out += std::format("{}{{\"name\":{},\"by\":{},\"unit\":{},\"from\":{},\"color\":{},\"emits\":{},\"to\":{{", index ? "," : "", json_text(state.name),
-                           json_text(channel.name), json_text(channel.unit), in_units(state.from), hex(state.color), state.emits);
+        out += std::format("{}{{\"name\":{},\"by\":{},\"unit\":{},\"from\":{},\"color\":{},\"emits\":{},\"to\":{{", index ? "," : "", mlibs::quote::json(state.name),
+                           mlibs::quote::json(channel.name), mlibs::quote::json(channel.unit), in_units(state.from), hex(state.color), state.emits);
         // Where the range ends, by material — those it shows on.
         bool first = true;
         for (MaterialId material = 0; material < materials.size() && material < state.to.size(); ++material) {
             if (state.to[material] == state.from) continue;
-            out += std::format("{}{}:{}", first ? "" : ",", json_text(materials[material].name), in_units(state.to[material]));
+            out += std::format("{}{}:{}", first ? "" : ",", mlibs::quote::json(materials[material].name), in_units(state.to[material]));
             first = false;
         }
         out += "}}";
     }
     out += std::format("],\"nothing\":{},\"unused\":[", hex(nothing_));
-    for (std::size_t index = 0; index < unused_.size(); ++index) out += (index ? "," : "") + json_text(unused_[index]);
+    for (std::size_t index = 0; index < unused_.size(); ++index) out += (index ? "," : "") + mlibs::quote::json(unused_[index]);
     return out + "]}";
 }
 

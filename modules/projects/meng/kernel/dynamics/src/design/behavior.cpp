@@ -5,6 +5,7 @@ import std;
 import mlibs.json;
 import mlibs.expr;
 import :behavior;
+import mlibs.ascii;
 
 namespace meng::dynamics::design {
 
@@ -14,12 +15,6 @@ template <class Member>
 std::size_t offset_of(Member Brain::* member) {
     const Brain value{};
     return static_cast<std::size_t>(reinterpret_cast<const std::byte*>(&(value.*member)) - reinterpret_cast<const std::byte*>(&value));
-}
-
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' || text.front() == '\r')) text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\n' || text.back() == '\r')) text.remove_suffix(1);
-    return text;
 }
 
 bool is_word(std::string_view text) {
@@ -106,7 +101,7 @@ std::expected<Behavior, std::vector<std::string>> read_behavior(const mlibs::jso
         return std::unexpected(std::vector<std::string>{"each: a function with a body in braces: `each(e) { e.move_x = 1; }`"});
     std::string_view head = source.substr(0, arrow != std::string_view::npos && arrow < open ? arrow : open);
     if (const auto left = head.find('('); left != std::string_view::npos) head = head.substr(left + 1, head.find(')', left) == std::string_view::npos ? 0 : head.find(')', left) - left - 1);
-    const std::string self(trimmed(head));
+    const std::string self(mlibs::ascii::trimmed(head, " \t\n\r"));
     if (!is_word(self)) return std::unexpected(std::vector<std::string>{std::format("each: one parameter, the entity (`each(e)`), not `{}`", self)});
     const std::string_view body = source.substr(open + 1, close - open - 1);
     if (body.find('{') != std::string_view::npos || body.find('}') != std::string_view::npos)
@@ -117,18 +112,18 @@ std::expected<Behavior, std::vector<std::string>> read_behavior(const mlibs::jso
     std::size_t start = 0;
     for (std::size_t at = 0; at <= body.size(); ++at) {
         if (at < body.size() && body[at] != ';') continue;  // a statement ends with `;` (an expression may span lines)
-        const std::string_view statement = trimmed(body.substr(start, at - start));
+        const std::string_view statement = mlibs::ascii::trimmed(body.substr(start, at - start), " \t\n\r");
         start = at + 1;
         if (statement.empty()) continue;
         for (const std::string_view word : {"const ", "let ", "var ", "if", "for", "while", "return", "function"})
             if (statement.starts_with(word))
                 return std::unexpected(std::vector<std::string>{std::format("each: `{}`: assignments to `{}`'s outputs only, each an expression of its fields", statement, self)});
         const auto assigned = assignment_in(statement);
-        const std::string_view target = assigned ? trimmed(statement.substr(0, assigned->first)) : std::string_view{};
+        const std::string_view target = assigned ? mlibs::ascii::trimmed(statement.substr(0, assigned->first), " \t\n\r") : std::string_view{};
         if (!assigned || !target.starts_with(self + ".") || !is_word(target.substr(self.size() + 1)))
             return std::unexpected(std::vector<std::string>{std::format("each: `{}`: an assignment to a field of `{}` (`{}.move_x = …`)", statement, self, self)});
         const std::string field(target.substr(self.size() + 1));
-        std::string right(trimmed(statement.substr(assigned->first + assigned->second)));
+        std::string right(mlibs::ascii::trimmed(statement.substr(assigned->first + assigned->second), " \t\n\r"));
         if (assigned->second == 2) right = std::format("{} {} ({})", target, statement[assigned->first], right);
         auto tree = mlibs::expr::parse(as_expression(right));
         if (!tree) return std::unexpected(std::vector<std::string>{std::format("each: `{}`: {}", statement, tree.error().text())});

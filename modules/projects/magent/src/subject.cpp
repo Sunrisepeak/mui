@@ -5,6 +5,7 @@ import openas;
 import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.names;
 import mlibs.apart;
 import mlibs.trace.api;
 import :design;
@@ -149,22 +150,6 @@ std::string ways(std::initializer_list<std::string> each) {
     return out + "]";
 }
 
-// How many letters apart two names are (an edit each).
-std::size_t apart(std::string_view one, std::string_view other) {
-    std::vector<std::size_t> row(other.size() + 1);
-    std::ranges::iota(row, std::size_t{0});
-    for (std::size_t at = 1; at <= one.size(); ++at) {
-        std::size_t corner = row[0];
-        row[0] = at;
-        for (std::size_t along = 1; along <= other.size(); ++along) {
-            const std::size_t above = row[along];
-            row[along] = std::min({row[along] + 1, row[along - 1] + 1, corner + (one[at - 1] == other[along - 1] ? 0u : 1u)});
-            corner = above;
-        }
-    }
-    return row[other.size()];
-}
-
 // For a name no subject has: the names nearest it — those it begins, or begins with; failing those, the ones
 // the fewest letters off, two at the most (of equals, in the catalog's order; three at the most) — each
 // described; then what its subject can do when it names one that is here, else who is here.
@@ -181,7 +166,7 @@ std::string nearest(std::span<Subject* const> subjects, std::string_view wanted)
             const std::string_view name = entry.operation.name;
             // A name by its last part alone (`render` for `document.render`) is as near as a name begun.
             const bool unqualified = !wanted.contains('.') && name.ends_with(std::string(".") + std::string(wanted));
-            const std::size_t distance = name.starts_with(wanted) || wanted.starts_with(name) || unqualified ? 0 : apart(wanted, name);
+            const std::size_t distance = name.starts_with(wanted) || wanted.starts_with(name) || unqualified ? 0 : mlibs::names::distance(wanted, name);
             if (distance <= 2) near.push_back({distance, name});
         }
     }
@@ -218,7 +203,7 @@ std::string_view word_meant(std::string_view words, std::string_view given) {
         const std::string_view word(part.begin(), part.end());
         if (word.empty()) continue;
         if (best.empty() && least == 3) best = word;  // the set's first, failing a nearer one
-        const std::size_t distance = !given.empty() && (word.starts_with(given) || given.starts_with(word)) ? 0 : apart(given, word);
+        const std::size_t distance = !given.empty() && (word.starts_with(given) || given.starts_with(word)) ? 0 : mlibs::names::distance(given, word);
         if (distance < least) least = distance, best = word;
     }
     return best;

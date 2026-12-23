@@ -32,9 +32,13 @@ compose = { sources = ["src/compose/*.cppm", "src/compose/*.cpp"] }
 
 [feature-deps.compose]
 mlibs.json = { path = "../json" }
+mlibs.utils = { path = "../utils" }  # mlibs.quote
 
 [test]
 features = ["compose"]  # tests/compose_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
+
+[dependencies]
+mlibs.json = { path = "../json" }

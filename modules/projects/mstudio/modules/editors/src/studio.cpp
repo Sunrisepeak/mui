@@ -19,6 +19,7 @@ import omui.ui.manipulate;
 import omui.ui.curve;
 import omui.ui.timeline;
 import mcpplibs.os;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -373,7 +374,7 @@ void Studio::serve(omui::Services& services) {
                                        };
                                        const std::string subject = text("subject"), at = text("at"), property = text("property");
                                        const omui::Value* value = args.get("value");
-                                       const Reply props = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(at)));
+                                       const Reply props = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(subject), mlibs::quote::json(at)));
                                        auto parsed = mlibs::json::Document::parse(props.data.empty() ? std::string_view("{}") : std::string_view(props.data), "props");
                                        std::string write, computed;
                                        if (parsed)
@@ -443,8 +444,8 @@ void Studio::serve(omui::Services& services) {
                                     .person = true,
                                     .undoable = false},
                                    [this, text_arg, verb](const omui::Value& args) -> omui::VerbResult {
-                                       const Reply done = ask(std::format(R"({{"op":{},"subject":{},"at":{}}})", mlibs::json::quote(verb), mlibs::json::quote(text_arg(args, "subject")),
-                                                                          mlibs::json::quote(text_arg(args, "at"))));
+                                       const Reply done = ask(std::format(R"({{"op":{},"subject":{},"at":{}}})", mlibs::quote::json(verb), mlibs::quote::json(text_arg(args, "subject")),
+                                                                          mlibs::quote::json(text_arg(args, "at"))));
                                        if (!done.done) return std::unexpected(omui::Failure(done.text.empty() ? done.code : done.text));
                                        auto data = omui::parse_json(done.data.empty() ? std::string_view("null") : std::string_view(done.data));
                                        return data ? std::move(*data) : omui::Value{};
@@ -479,7 +480,7 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
         omui::Value::List addresses;
         for (const std::string& address : workbench->selection(studio.person())) {
             addresses.emplace_back(address);
-            chosen += std::format("{}{}", chosen.empty() ? "" : ",", mlibs::json::quote(address));
+            chosen += std::format("{}{}", chosen.empty() ? "" : ",", mlibs::quote::json(address));
         }
         shown.selection.set(omui::Value(std::move(addresses)));
     }
@@ -491,7 +492,7 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
     std::string refused;
     for (const auto& [model, type] : shown.view->document().models) {
         const std::string nodes = wants ? std::format(R"(,"nodes":[{}])", chosen) : std::string();
-        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}{}}})", mlibs::json::quote(std::format("{}.{}", shown.plugin, model)), mlibs::json::quote(of), time, nodes));
+        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}{}}})", mlibs::quote::json(std::format("{}.{}", shown.plugin, model)), mlibs::quote::json(of), time, nodes));
         auto parsed = omui::parse_json(rows.data.empty() ? std::string_view("[]") : std::string_view(rows.data));
         std::vector<omui::Row> made;
         if (parsed) {
@@ -557,7 +558,7 @@ omui::Element Studio::plugin_element(const Area& area) {
             description.person = true;
             const auto added = impl_->services->verbs().add(std::move(description), [this, name](const omui::Value& args) -> omui::VerbResult {
                 const std::string given = args.map() ? args.json() : std::string("{}");
-                const std::string request = given.size() > 2 ? std::format(R"({{"op":{},{})", mlibs::json::quote(name), given.substr(1)) : std::format(R"({{"op":{}}})", mlibs::json::quote(name));
+                const std::string request = given.size() > 2 ? std::format(R"({{"op":{},{})", mlibs::quote::json(name), given.substr(1)) : std::format(R"({{"op":{}}})", mlibs::quote::json(name));
                 const Reply reply = ask(request);
                 if (!reply.done) return std::unexpected(omui::Failure(reply.text.empty() ? reply.code : reply.text));
                 auto value = omui::parse_json(reply.data.empty() ? std::string_view("null") : std::string_view(reply.data));

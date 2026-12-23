@@ -7,6 +7,7 @@ module gongfu.data;
 import std;
 import gongfu;
 import tomlplusplus;
+import mlibs.names;
 
 namespace gongfu::data {
 
@@ -47,32 +48,6 @@ constexpr std::array<std::string_view, 2> counter_keys{"damage", "hitstun"};
 constexpr std::array<std::string_view, 2> stage_keys{"width", "start"};
 constexpr std::string_view format_version = "0.1";
 
-// Edits from a to b, swaps of two neighbours included (optimal string alignment).
-std::size_t distance(std::string_view a, std::string_view b) {
-    const std::size_t w = b.size() + 1;
-    std::vector<std::size_t> d((a.size() + 1) * w);
-    for (std::size_t i = 0; i <= a.size(); ++i) d[i * w] = i;
-    for (std::size_t j = 0; j <= b.size(); ++j) d[j] = j;
-    for (std::size_t i = 1; i <= a.size(); ++i)
-        for (std::size_t j = 1; j <= b.size(); ++j) {
-            std::size_t v = std::min({d[(i - 1) * w + j] + 1, d[i * w + j - 1] + 1, d[(i - 1) * w + j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)});
-            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = std::min(v, d[(i - 2) * w + j - 2] + 1);
-            d[i * w + j] = v;
-        }
-    return d[a.size() * w + b.size()];
-}
-
-std::string nearest(std::string_view name, std::span<const std::string_view> options) {
-    std::string_view best;
-    std::size_t d = std::min(std::max<std::size_t>(1, name.size() / 3) + 1, name.size());
-    for (std::string_view o : options)
-        if (const std::size_t x = distance(name, o); x < d) d = x, best = o;
-    if (!best.empty()) return std::format("did you mean `{}`?", best);
-    std::string all;
-    for (std::string_view o : options) all += std::format("{}`{}`", all.empty() ? "" : ", ", o);
-    return std::format("the keys are {}", all);
-}
-
 // A decimal from the file as the simulation's number: the nearest step.
 Fixed fixed_of(double v) { return Fixed::raw(static_cast<std::int32_t>(std::llround(v * Fixed::one_bits))); }
 
@@ -101,7 +76,7 @@ struct Reader {
             if (std::ranges::find(keys, k.str()) == keys.end()) {
                 const auto src = k.source();
                 out.push_back({file, static_cast<int>(src.begin.line), static_cast<int>(src.begin.column),
-                               std::format("{} has no key `{}`", what, k.str()), nearest(k.str(), keys)});
+                               std::format("{} has no key `{}`", what, k.str()), mlibs::names::nearest(k.str(), keys)});
             }
     }
     const toml::table* table(const toml::node* n, std::string_view what) {
@@ -342,7 +317,7 @@ struct Reader {
                                 for (const toml::node& k : *kinds)
                                     if (auto name = text(&k, "what an invulnerability is to")) {
                                         auto found = std::ranges::find(invulnerable_kinds, *name);
-                                        if (found == invulnerable_kinds.end()) error(&k, std::format("`{}` is not what an invulnerability is to", *name), nearest(*name, invulnerable_kinds));
+                                        if (found == invulnerable_kinds.end()) error(&k, std::format("`{}` is not what an invulnerability is to", *name), mlibs::names::nearest(*name, invulnerable_kinds));
                                         else v.to |= static_cast<std::uint8_t>(1u << (found - invulnerable_kinds.begin()));
                                     }
                             } else {
@@ -452,7 +427,7 @@ struct Reader {
             PieceDef pd;
             if (auto a = text(pt.get("act"), "a piece's `act`")) {
                 const auto k = std::ranges::find(piece_acts, *a);
-                if (k == piece_acts.end()) error(pt.get("act"), std::format("`{}` is not what a move does to a piece", *a), nearest(*a, piece_acts));
+                if (k == piece_acts.end()) error(pt.get("act"), std::format("`{}` is not what a move does to a piece", *a), mlibs::names::nearest(*a, piece_acts));
                 else pd.act = static_cast<PieceAct>(k - piece_acts.begin());
             }
             if (auto v = integer(pt.get("frame"), "a piece's `frame`", 1, 600)) pd.frame = *v;
@@ -481,7 +456,7 @@ struct Reader {
             TimeDef td;
             if (auto a = text(tt.get("act"), "a time's `act`")) {
                 const auto k = std::ranges::find(time_acts, *a);
-                if (k == time_acts.end()) error(tt.get("act"), std::format("`{}` is not what a move does with time", *a), nearest(*a, time_acts));
+                if (k == time_acts.end()) error(tt.get("act"), std::format("`{}` is not what a move does with time", *a), mlibs::names::nearest(*a, time_acts));
                 else td.act = static_cast<TimeAct>(k - time_acts.begin());
             }
             if (auto v = integer(tt.get("frame"), "a time's `frame`", 1, 600)) td.frame = *v;
@@ -562,7 +537,7 @@ void version(Reader& r, const toml::table& root) {
 
 }  // namespace
 
-std::string nearest_hint(std::string_view name, std::span<const std::string_view> keys) { return nearest(name, keys); }
+std::string nearest_hint(std::string_view name, std::span<const std::string_view> keys) { return mlibs::names::nearest(name, keys); }
 
 std::expected<Fighter, std::vector<Diagnostic>> read_fighter(std::string_view source, std::string_view file) {
     return read_fighter(source, file, {}, {});

@@ -25,6 +25,7 @@ import mstudio.editors;
 import mstudio.project;
 import mstudio.project.designers;  // the workbench's own, which `open` carries
 import omui;
+import mlibs.quote;
 
 namespace mstudio::cli {
 
@@ -306,7 +307,7 @@ int workbench_film(const agent::Arguments& arguments, std::ostream& out, std::os
     std::uintmax_t bytes = 0;
     for (const fs::path& one : *files) {
         const std::uintmax_t size = fs::file_size(one, error);
-        said += std::format(R"({}{{"out":{},"bytes":{}}})", said.empty() ? "" : ",", mlibs::json::quote(mcpplibs::os::fs::utf8(one)), size);
+        said += std::format(R"({}{{"out":{},"bytes":{}}})", said.empty() ? "" : ",", mlibs::quote::json(mcpplibs::os::fs::utf8(one)), size);
         bytes += size;
     }
     out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"size":[{},{}],"scale":{},"megapixels":{:.1f},"requests":{}}})", said, bytes, frames, film->fps, film->width,

@@ -22,6 +22,7 @@ import omui.devtools.browser;
 import omui.devtools.cdp;
 import mlibs.devtools.lead;
 import mlibs.devtools.run;
+import mlibs.quote;
 
 namespace showcase::devtools::bench {
 
@@ -110,12 +111,7 @@ std::string as_routes(std::string_view text, std::string_view source, std::span<
         out += written + rest + ")";
         at = close + 1;
     }
-    std::string quoted;
-    for (const char letter : title) {
-        if (letter == '"' || letter == '\\') quoted += '\\';
-        quoted += letter;
-    }
-    return std::format("---\ntitle: \"{}\"\n---\n{}", quoted, out);
+    return std::format("---\ntitle: {}\n---\n{}", mlibs::quote::json(title), out);
 }
 
 // A path the catalogue names: "<repository>:<path>" in that repository (oweb's, beside), else one of this tree.

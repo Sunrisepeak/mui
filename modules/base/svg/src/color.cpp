@@ -4,6 +4,7 @@ module mlibs.svg;
 
 import std;
 import mlibs.geom;
+import mlibs.ascii;
 
 namespace mlibs::svg {
 
@@ -160,23 +161,6 @@ constexpr std::array<std::pair<std::string_view, std::uint32_t>, 148> named{{
     {"yellowgreen", 0x9acd32},
 }};
 
-std::string lowered(std::string_view text) {
-    std::string out(text);
-    for (char& letter : out)
-        letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
-    return out;
-}
-
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' ||
-                             text.front() == '\r'))
-        text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\n' ||
-                             text.back() == '\r'))
-        text.remove_suffix(1);
-    return text;
-}
-
 float clamped(double value) {
     return static_cast<float>(std::clamp(value, 0.0, 1.0));
 }
@@ -185,7 +169,7 @@ float clamped(double value) {
 // slash before the alpha; each as (value, was a percentage).
 std::optional<std::vector<std::pair<double, bool>>> arguments(std::string_view text) {
     std::vector<std::pair<double, bool>> out;
-    text = trimmed(text);
+    text = mlibs::ascii::trimmed(text, " \t\n\r");
     while (!text.empty()) {
         const auto value = take_number(text);
         if (!value)
@@ -198,10 +182,10 @@ std::optional<std::vector<std::pair<double, bool>>> arguments(std::string_view t
             text.remove_prefix(3);
         }
         out.emplace_back(*value, percent);
-        text = trimmed(text);
+        text = mlibs::ascii::trimmed(text, " \t\n\r");
         if (!text.empty() && (text.front() == ',' || text.front() == '/')) {
             text.remove_prefix(1);
-            text = trimmed(text);
+            text = mlibs::ascii::trimmed(text, " \t\n\r");
         }
     }
     return out;
@@ -210,12 +194,12 @@ std::optional<std::vector<std::pair<double, bool>>> arguments(std::string_view t
 }  // namespace
 
 std::optional<geom::Color> parse_color(std::string_view text) {
-    text = trimmed(text);
+    text = mlibs::ascii::trimmed(text, " \t\n\r");
     if (text.empty())
         return std::nullopt;
     if (text.front() == '#')
         return geom::Color::parse(text);
-    const std::string lower = lowered(text);
+    const std::string lower = mlibs::ascii::lower(text);
     if (lower == "transparent")
         return geom::Color::transparent();
     const auto found = std::ranges::lower_bound(named, std::string_view(lower), {},

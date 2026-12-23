@@ -8,6 +8,7 @@ import mlibs.xdef;
 import mlibs.json;
 import mlibs.names;
 import meng.audio;
+import mlibs.quote;
 
 namespace meng::video {
 
@@ -81,21 +82,6 @@ struct Reader {
 // A number as its shortest text that reads back as itself.
 std::string num(double v) { return std::format("{}", v); }
 std::string num(float v) { return std::format("{}", v); }
-
-std::string json_text(std::string_view s) {
-    std::string out = "\"";
-    for (const char c : s) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            case '\r': out += "\\r"; break;
-            default: out += c;
-        }
-    }
-    return out + "\"";
-}
 
 }  // namespace
 
@@ -267,11 +253,11 @@ std::string content_snapshot(std::string_view kind, std::string_view content) { 
 std::string source_name(std::string_view kind, std::string_view source) { return is_content(source) ? std::format("the film's {}", kind) : std::string(source); }
 
 std::string write_description(const Description& d) {
-    const auto said = [](std::string_view source) { return is_content(source) ? std::string(source) : json_text(source); };
+    const auto said = [](std::string_view source) { return is_content(source) ? std::string(source) : mlibs::quote::json(source); };
     std::string s = "{\"$format\": \"video@1\", \"video\": {\n";
-    if (!d.doc.empty()) s += std::format("  \"doc\": {},\n", json_text(d.doc));
+    if (!d.doc.empty()) s += std::format("  \"doc\": {},\n", mlibs::quote::json(d.doc));
     s += std::format("  \"width\": {}, \"height\": {}, \"fps\": {}, ", d.width, d.height,
-                     d.fps.den == 1 ? std::format("{}", d.fps.num) : json_text(rate_text(d.fps)));
+                     d.fps.den == 1 ? std::format("{}", d.fps.num) : mlibs::quote::json(rate_text(d.fps)));
     if (d.seconds > 0 || d.frames > 0) s += d.seconds > 0 ? std::format("\"seconds\": {}", num(d.seconds)) : std::format("\"frames\": {}", d.frames);
     else s.resize(s.size() - 2);  // as long as its sound's timeline, or its animation
     if (d.from == FramesFrom::cut) {
@@ -299,18 +285,18 @@ std::string write_description(const Description& d) {
             fields.push_back(list + "]");
         }
         if (!d.sounds.empty()) fields.push_back(std::format("\"sounds\": {}", said(d.sounds)));
-        if (!d.timeline.empty()) fields.push_back(std::format("\"timeline\": {}", json_text(d.timeline)));
+        if (!d.timeline.empty()) fields.push_back(std::format("\"timeline\": {}", mlibs::quote::json(d.timeline)));
         if (!d.recordings.empty()) {
             std::string map = "\"recordings\": {";
             bool first = true;
-            for (const auto& [k, f] : d.recordings) map += std::format("{}{}: {}", std::exchange(first, false) ? "" : ", ", json_text(k), json_text(f));
+            for (const auto& [k, f] : d.recordings) map += std::format("{}{}: {}", std::exchange(first, false) ? "" : ", ", mlibs::quote::json(k), mlibs::quote::json(f));
             fields.push_back(map + "}");
         }
         if (!d.laid.empty()) {
             std::string list = "\"laid\": [";
             for (std::size_t i = 0; i < d.laid.size(); ++i) {
                 const Laid& one = d.laid[i];
-                list += std::format("{}\n    {{\"file\": {}", i ? "," : "", json_text(one.file));
+                list += std::format("{}\n    {{\"file\": {}", i ? "," : "", mlibs::quote::json(one.file));
                 for (const auto [name, value] : {std::pair{"at", one.at}, std::pair{"from", one.from}, std::pair{"to", one.to}, std::pair{"fade_in", one.fade_in}, std::pair{"fade_out", one.fade_out}})
                     if (value > 0) list += std::format(", \"{}\": {}", name, num(value));
                 if (one.gain != 1) list += std::format(", \"gain\": {}", num(one.gain));
@@ -322,7 +308,7 @@ std::string write_description(const Description& d) {
             std::string list = "\"cues\": [";
             for (std::size_t i = 0; i < d.cues.size(); ++i) {
                 const SoundCue& c = d.cues[i];
-                list += std::format("{}\n    {{\"sound\": {}, ", i ? "," : "", json_text(c.sound));
+                list += std::format("{}\n    {{\"sound\": {}, ", i ? "," : "", mlibs::quote::json(c.sound));
                 list += c.frame >= 0 ? std::format("\"frame\": {}", c.frame) : std::format("\"at\": {}", num(c.at));
                 if (c.gain != 1) list += std::format(", \"gain\": {}", num(c.gain));
                 if (c.pan != 0) list += std::format(", \"pan\": {}", num(c.pan));

@@ -5,6 +5,7 @@ module mlibs.lottie;
 
 import std;
 import mlibs.json;
+import mlibs.quote;
 
 namespace mlibs::lottie {
 
@@ -31,7 +32,7 @@ public:
 
     void key(std::string_view name) {
         separate();
-        out += json::quote(name);
+        out += mlibs::quote::json(name);
         out += pretty_ ? ": " : ":";
         pending_value_ = true;
     }
@@ -59,7 +60,7 @@ public:
     }
     void text(std::string_view value) {
         begin_value();
-        out += json::quote(value);
+        out += mlibs::quote::json(value);
     }
     void raw(std::string_view json_text) {
         begin_value();

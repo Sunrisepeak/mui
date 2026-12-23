@@ -4,6 +4,7 @@ module meng.agent.control;
 import std;
 import openas;
 import mlibs.json;
+import mlibs.quote;
 
 namespace meng::agent::control {
 
@@ -122,13 +123,13 @@ std::string write_levels(const Levels& levels) {
         out += ",\"agents\":{";
         bool comma = false;
         for (const auto& [actor, level] : levels.agents) {
-            out += std::format("{}{}:\"{}\"", comma ? "," : "", mlibs::json::quote(actor), level_name(level));
+            out += std::format("{}{}:\"{}\"", comma ? "," : "", mlibs::quote::json(actor), level_name(level));
             comma = true;
         }
         out += "}";
     }
     out += ",\"merges\":[";
-    for (std::size_t index = 0; index < levels.merges.size(); ++index) out += std::format("{}{}", index ? "," : "", mlibs::json::quote(levels.merges[index]));
+    for (std::size_t index = 0; index < levels.merges.size(); ++index) out += std::format("{}{}", index ? "," : "", mlibs::quote::json(levels.merges[index]));
     out += "]";
     if (levels.trust.on)
         out += std::format(R"(,"trust":{{"floor":"{}","promote":{},"undone":{}}})", level_name(levels.trust.floor), levels.trust.promote, levels.trust.undone);

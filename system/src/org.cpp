@@ -8,6 +8,7 @@ import mlibs.devtools.closure;
 import mlibs.devtools.docs;
 import mlibs.devtools.repos;
 import mlibs.devtools.run;
+import mlibs.quote;
 
 namespace meng::system::org {
 
@@ -18,20 +19,6 @@ namespace process = mlibs::devtools::run;
 namespace {
 
 fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8); }
-
-// A string as a TypeScript literal.
-std::string literal(std::string_view text) {
-    std::string out = "\"";
-    for (const char character : text) {
-        if (character == '"' || character == '\\') out += '\\';
-        if (character == '\n') {
-            out += "\\n";
-            continue;
-        }
-        out += character;
-    }
-    return out + "\"";
-}
 
 // A package's own name within its repository: what follows the repository's name in it (omui.core → core,
 // sunrisepeak.hanim.visual → visual), else its last segment.
@@ -114,13 +101,13 @@ std::string written(const std::vector<Repository>& repositories, std::string_vie
         "export interface Repository {{\n  name: string;\n  layer: number;\n  tier: string;\n  summary: string;\n  parts: string[];\n"
         "  labels: number[];\n  closure: string;\n}}\n\n"
         "export const repositories: Repository[] = [\n",
-        date, literal(date));
+        date, mlibs::quote::json(date));
     for (const auto& repository : repositories) {
         std::string parts;
-        for (const auto& part : repository.parts) parts += std::format("{}{}", parts.empty() ? "" : ", ", literal(part));
+        for (const auto& part : repository.parts) parts += std::format("{}{}", parts.empty() ? "" : ", ", mlibs::quote::json(part));
         out += std::format("  {{ name: {}, layer: {}, tier: {}, summary: {},\n    parts: [{}],\n    labels: [{}, {}, {}], closure: {} }},\n",
-                           literal(repository.name), repository.layer, literal(repository.tier), literal(repository.summary), parts,
-                           repository.labels[0], repository.labels[1], repository.labels[2], literal(repository.closure));
+                           mlibs::quote::json(repository.name), repository.layer, mlibs::quote::json(repository.tier), mlibs::quote::json(repository.summary), parts,
+                           repository.labels[0], repository.labels[1], repository.labels[2], mlibs::quote::json(repository.closure));
     }
     return out + "];\n";
 }

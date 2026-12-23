@@ -20,6 +20,8 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp", "src/generated/*.cppm"]
 
+[dependencies]
+mlibs.utils = { path = "../utils" }  # mlibs.utf8
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
-mlibs.utils = { path = "../utils" }

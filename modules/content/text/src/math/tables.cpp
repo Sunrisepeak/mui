@@ -4,6 +4,7 @@
 module mlibs.text.math;
 
 import std;
+import mlibs.ascii;
 
 namespace mlibs::text::math::tables {
 
@@ -299,8 +300,7 @@ std::optional<std::uint32_t> colour(std::string_view name) noexcept {
             value = (value >> 8 & 0xf) * 0x110000 + (value >> 4 & 0xf) * 0x1100 + (value & 0xf) * 0x11;
         return digits.size() == 8 ? value : value << 8 | 0xff;
     }
-    std::string lower(name);
-    std::ranges::transform(lower, lower.begin(), [](unsigned char one) { return static_cast<char>(std::tolower(one)); });
+    const std::string lower = mlibs::ascii::lower(name);
     const auto found = std::ranges::find(colours, std::string_view(lower), &std::pair<std::string_view, std::uint32_t>::first);
     if (found == colours.end()) return std::nullopt;
     return found->second << 8 | 0xff;

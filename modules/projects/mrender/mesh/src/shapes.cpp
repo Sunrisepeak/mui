@@ -45,13 +45,22 @@ void Shapes::cut(std::span<const Standing> standing, scene::Scene& scene, const 
         if (kept.shape != one.shape) kept.shape = one.shape, kept.drawn = nullptr;  // another shape: the last one's mesh is not its
         kept.drawn = kept.shape->drawn_for(asked_, std::move(kept.drawn));
         kept.cut = cuts_;
-        place_of_.try_emplace(kept.drawn.get(), nowhere);
+        place_of_.emplace_back(kept.drawn.get(), nowhere);
     }
     std::erase_if(kept_, [&](const auto& one) { return one.second.cut != cuts_; });
 
+    // Each mesh once, to be looked up by.
+    using Placed = std::pair<const geom::Drawn*, std::uint32_t>;
+    std::ranges::sort(place_of_, {}, &Placed::first);
+    const auto twice = std::ranges::unique(place_of_, {}, &Placed::first);
+    place_of_.erase(twice.begin(), twice.end());
+    const auto found_of = [&](const geom::Drawn* drawn) {
+        const auto at = std::ranges::lower_bound(place_of_, drawn, {}, &Placed::first);
+        return at != place_of_.end() && at->first == drawn ? at : place_of_.end();
+    };
     // A mesh drawn before stays in its place; a new one takes a place nothing is drawn from now, or one more.
     for (std::size_t place = 0; place < places_.size(); ++place) {
-        const auto found = place_of_.find(places_[place].get());
+        const auto found = found_of(places_[place].get());
         if (found != place_of_.end()) found->second = static_cast<std::uint32_t>(place);
         else if (places_[place]) places_[place] = nullptr, versions_[place] = ++placed_;
     }
@@ -60,13 +69,14 @@ void Shapes::cut(std::span<const Standing> standing, scene::Scene& scene, const 
         const auto kept = kept_.find(one.id);
         if (kept == kept_.end()) continue;
         const std::shared_ptr<const geom::Drawn>& drawn = kept->second.drawn;
-        std::uint32_t& place = place_of_.find(drawn.get())->second;
+        std::uint32_t& place = found_of(drawn.get())->second;
         if (place == nowhere) {
             while (next < places_.size() && places_[next]) ++next;
             if (next == places_.size()) places_.emplace_back(), versions_.emplace_back();
             places_[next] = drawn, versions_[next] = ++placed_, place = static_cast<std::uint32_t>(next);
         }
-        scene::Instance instance = *scene.find(one.id);
+        const scene::Instance& there = *scene.find(one.id);
+        scene::Instance instance = there;
         instance.mesh = first + place;
         instance.bounds = drawn->bounds;
         // place · turn · size · middle, the sum of the two places in doubles.
@@ -74,8 +84,11 @@ void Shapes::cut(std::span<const Standing> standing, scene::Scene& scene, const 
         const auto column = [&](std::size_t axis) { return math::Vec3d{turned.at(axis, 0), turned.at(axis, 1), turned.at(axis, 2)}; };
         const math::Vec3d middle = column(0) * drawn->middle.x + column(1) * drawn->middle.y + column(2) * drawn->middle.z;
         instance.world = math::translation(math::narrowed(one.at + middle)) * turned;
-        static_cast<void>(scene.set(instance));
-        static_cast<void>(scene.move(instance.id, instance.world));
+        // Only what is another is said to the scene: its list of changes is what mirrors of it follow.
+        const bool other = there.mesh != instance.mesh || there.bounds.low != instance.bounds.low || there.bounds.high != instance.bounds.high;
+        const bool moved_to = there.world.values != instance.world.values;
+        if (other) static_cast<void>(scene.set(instance));
+        if (moved_to) static_cast<void>(scene.move(instance.id, instance.world));
     }
     while (!places_.empty() && !places_.back()) places_.pop_back(), versions_.pop_back();
     meshes_.clear();

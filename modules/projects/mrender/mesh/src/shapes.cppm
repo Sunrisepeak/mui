@@ -31,7 +31,8 @@ struct Standing {
 class Shapes {
 public:
     // Each of `standing` cut for `view`, whose picture is `height` pixels high, and its instance in `scene` given its
-    // mesh's place, box and world. The places count from `first`: before it stand the meshes the caller has himself.
+    // mesh's place, box and world — where they are another than it has: cut again for the same view, nothing is changed
+    // and nothing allocated. The places count from `first`: before it stand the meshes the caller has himself.
     void cut(std::span<const Standing> standing, mrender::scene::Scene& scene, const mrender::scene::View& view, int height, std::uint32_t first = 0);
 
     // The meshes, in their places from `first` on.
@@ -59,7 +60,7 @@ private:
     std::vector<const mlibs::geom::ClusteredMesh*>           meshes_;
     std::vector<std::uint64_t>                               versions_;
     std::uint64_t                                            placed_ = 0;  // how many times a place has been given another
-    std::unordered_map<const mlibs::geom::Drawn*, std::uint32_t> place_of_;  // of this cut's, for as long as it takes
+    std::vector<std::pair<const mlibs::geom::Drawn*, std::uint32_t>> place_of_;  // of this cut's, for as long as it takes
     mlibs::geom::Asked                                       asked_;
     std::uint64_t                                            cuts_ = 0;
 };

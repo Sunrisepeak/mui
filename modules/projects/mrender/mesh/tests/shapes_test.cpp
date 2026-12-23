@@ -45,8 +45,14 @@ static UTest cases{"mrender.mesh shapes", [] {
         std::println("    {} meshes for 1000 balls", kept(shapes));
         expect(le(kept(shapes), std::size_t{5}));
         const std::vector before(shapes.places().begin(), shapes.places().end());
+        const std::uint64_t changed = world.scene.changed();
         shapes.cut(world.standing, world.scene, view, 800);
         expect(std::ranges::equal(before, shapes.places())) << "the same meshes in the same places";
+        expect(eq(world.scene.changed(), changed)) << "nothing is as it was not, so nothing is listed as changed";
+        // What did change is listed: one that moved, and it alone.
+        world.standing[3].at.y += 0.25;
+        shapes.cut(world.standing, world.scene, view, 800);
+        expect(eq(world.scene.changed(), changed + 1));
     };
 
     "one looked at closely gets its own mesh, the others' stay where they were; looked away from, it is let go of"_test = [] {

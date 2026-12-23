@@ -93,6 +93,8 @@ public:
     [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
     // How many times the scene's picture was drawn: a gesture on the overlay alone draws none.
     [[nodiscard]] std::uint64_t pictures_drawn() const noexcept { return drawn_count_; }
+    // How many changes the picture's world has on its list: those of the frame last drawn, not of all there ever were.
+    [[nodiscard]] std::size_t world_changes() const noexcept { return world_.changes().size(); }
     // Where the picture was drawn, as of the last frame: on the host's device (its mesh pass, `mrender.mesh.gpu`; the
     // picture is never read back, only its depth and who drew each pixel, for the overlay and a click) or by the CPU
     // reference. A host with no device, and a source whose options ask what the device does not do (shadows by

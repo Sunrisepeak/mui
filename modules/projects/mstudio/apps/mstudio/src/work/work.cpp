@@ -5,6 +5,7 @@ import std;
 import openas;
 import mcpplibs.os;
 import mlibs.hash;
+import mlibs.i18n;
 import mlibs.json;
 import mlibs.time;
 import meng.agent;
@@ -140,6 +141,8 @@ public:
         if (!project) return std::unexpected(project.error());
         stage->project_ = std::move(*project);
         omui::Runtime& runtime = stage->window.runtime();
+        runtime.set_theme(look.theme == "dark" ? omui::Theme::dark_theme() : omui::Theme::light());
+        if (auto language = mlibs::i18n::Locale::parse(look.language)) omui::languages().request({std::move(*language)});
         stage->project_->attach(runtime);
         stage->window.mount("main", editors::window(stage->project_->studio()));
         // Who is at work, over the window as its host mounts it; a spectator's: the person here is marked too.

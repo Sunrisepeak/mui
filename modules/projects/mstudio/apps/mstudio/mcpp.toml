@@ -60,6 +60,7 @@ omui.view        = { path = "../../../omui/view", features = ["film"] }
 sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
 mrender.raster   = { path = "../../../mrender/raster" }
 mlibs.image      = { path = "../../../../base/image" }
+mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its window speaks
 "mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the project a file is in
 mlibs.xdef       = { path = "../../../../base/xdef" }
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
@@ -97,4 +98,3 @@ mstudio.part    = { path = "../../modules/part" }
 omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
 omui.accessibility = { path = "../../../omui/accessibility" }  # ED10: the window as a screen reader reads it
-mlibs.i18n     = { path = "../../../../content/i18n" }  # ED10: the person's language chosen

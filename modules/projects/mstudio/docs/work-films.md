@@ -42,7 +42,7 @@ export default defineActs({
 });
 ```
 
-`--shown pointer` leaves the pointers alone, `marks` where everyone is, with nothing moving, `off` nothing of the participants; `--pace` makes their motions faster or slower.
+`--theme dark`, `--language zh-Hans`, `--size` and `--scale` are the film's own, drawn anew and not enlarged. `--shown pointer` leaves the pointers alone, `marks` where everyone is, with nothing moving, `off` nothing of the participants; `--pace` makes their motions faster or slower.
 
 ## What holds
 

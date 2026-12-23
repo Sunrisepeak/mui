@@ -46,6 +46,7 @@ struct Work {
 struct Look {
     omui::Size  window{1152, 648};  // logical pixels
     double      scale = 1;          // pixels a logical pixel
+    std::string theme = "light", language = "en";  // the window's: the film's to choose, not the system's
     std::string shown = "full";     // how much of what participants do (omui's agent_presence: full, pointer, marks, off)
     double      pace = 1;           // how fast their motions are
     omui::Value acts;               // motions put over the theme's (omui's put_acts); null: the theme's

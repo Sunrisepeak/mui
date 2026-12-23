@@ -6,6 +6,7 @@ module mstudio.cli;
 
 import std;
 import mcpplibs.os;
+import mlibs.i18n;
 import mlibs.json;
 import mlibs.image;
 import mlibs.xdef;
@@ -46,7 +47,7 @@ struct Given {
 
     // What a film of it is made from.
     [[nodiscard]] std::string shown_by() const {
-        std::string out = std::format("{}|{}|{}|{}|{}|{}", seen_of, hanim::timeline::write_timeline(cut), look.scale, look.shown, look.pace, look.acts.json());
+        std::string out = std::format("{}|{}|{}|{}|{}|{}|{}|{}", seen_of, hanim::timeline::write_timeline(cut), look.scale, look.theme, look.language, look.shown, look.pace, look.acts.json());
         for (const auto& [name, table] : look.tables) out += std::format("|{}={}", name, table.json());
         return out;
     }
@@ -91,6 +92,14 @@ std::expected<work::Look, Wrong> look_of(const agent::Arguments& arguments) {
     if (const auto shown = arguments.value("shown")) {
         if (!omui::parse_acts_level(*shown)) return std::unexpected(Wrong{std::format("`--shown {}` is full, pointer, marks or off", *shown), 2});
         look.shown = *shown;
+    }
+    if (const auto theme = arguments.value("theme")) {
+        if (*theme != "light" && *theme != "dark") return std::unexpected(Wrong{std::format("`--theme {}` is light or dark", *theme), 2});
+        look.theme = *theme;
+    }
+    if (const auto language = arguments.value("language")) {
+        if (!mlibs::i18n::Locale::parse(*language)) return std::unexpected(Wrong{std::format("`--language {}` is a language's tag (en, zh-Hans)", *language), 2});
+        look.language = *language;
     }
     return look;
 }

@@ -25,8 +25,8 @@ namespace mstudio::cli::ops {
   inline constexpr std::array<meng::agent::control::Parameter, 19> parameters_mstudio_open{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_work_list{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_work_cut{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 9> parameters_mstudio_work_still{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 11> parameters_mstudio_work_film{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 11> parameters_mstudio_work_still{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 13> parameters_mstudio_work_film{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_plugin_new{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_plugin_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_plugin_dev{…};

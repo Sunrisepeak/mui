@@ -167,13 +167,6 @@
       "paths": [
         "mlibs:modules/base/ts/"
       ],
-      "allow": [
-        {
-          "path": "mstudio:src/native/quickjs/script.cpp",
-          "why": "a plugin's context speaks to the engine itself",
-          "until": "Meng Studio's plugins run on mlibs.ts's host (D-423)"
-        }
-      ],
       "pattern": "\\bJS_(NewRuntime|NewContext(Raw)?|SetModuleLoaderFunc)\\b",
       "pattern_doc": "A script engine set up again.",
       "sample": {

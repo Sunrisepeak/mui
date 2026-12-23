@@ -1,5 +1,5 @@
-// mstudio:script — a script plugin's context (the design 2026-12-20 §10, §13.4: no ambient authority): a QuickJS
-// runtime of its own with the language alone — no files, no network, no processes, no clock, no randomness — bounded
+// mstudio:script — a script plugin's context (the design 2026-12-20 §10, §13.4: no ambient authority): a script host
+// of its own (mlibs.ts) with the language alone — no files, no network, no processes, no clock, no randomness — bounded
 // in memory, stack and time a call. What it may reach is one function, `request`, which the host answers through
 // the plugin's session, decided like any other request; and what it gives is the operations it defines, its state
 // (kept across a reload, and its sources: what an undo gives back byte for byte) and, a domain's, its design's

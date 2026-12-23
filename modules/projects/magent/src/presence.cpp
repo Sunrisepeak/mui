@@ -20,6 +20,11 @@ Participant& Presence::entry(std::string_view actor) {
     return participants_.back();
 }
 
+void Presence::come(std::string_view actor, double now) {
+    if (of(actor)) return;
+    entry(actor).came = now, ++revision_;
+}
+
 const Participant* Presence::of(std::string_view actor) const noexcept {
     const auto found = std::ranges::find(participants_, participant_of(actor), &Participant::actor);
     return found == participants_.end() ? nullptr : &*found;

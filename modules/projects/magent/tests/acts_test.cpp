@@ -122,6 +122,8 @@ static UTest cases{"meng.agent.acts", [] {
         };
         const auto read = one(R"({"op":"tree.read","node":"one/a"})", ActKind::look);
         expect(read.targets == std::vector<agent::Target>{{"tree", "one/a"}} && read.fact == 0u);
+        expect(fatal(eq(presence->all().size(), std::size_t{1}))) << "who acts is here, before anything says where";
+        expect(presence->all().front().actor == "agent:ada");
         const auto pointed = one(R"({"op":"point","subject":"tree","at":"one/b","place":[2,3],"time":1.5,"intent":"this one"})", ActKind::point);
         expect(pointed.place.count == 2 && pointed.place.at[1] == 3 && pointed.time == 1.5 && pointed.intent == "this one");
         const auto selected = one(R"({"op":"select","subject":"tree","at":["one/a","one/b"]})", ActKind::select);
@@ -137,6 +139,14 @@ static UTest cases{"meng.agent.acts", [] {
         one(R"({"op":"tree.remove","node":"one/a/a1"})", ActKind::remove);
         one(R"({"op":"tree.run"})", ActKind::run);
         const auto undone = one(R"({"op":"undo"})", ActKind::undo);
+        const auto again = one(R"({"op":"redo"})", ActKind::remove);
+        const auto places = [](const agent::Act& act) {
+            std::string out;
+            for (const agent::Target& target : act.targets) out += std::format("{} {};", target.subject, target.at);
+            return out;
+        };
+        expect(!again.targets.empty() && eq(places(again), places(undone))) << "done again where it was taken back, and as what it was";
+        one(R"({"op":"undo"})", ActKind::undo);
         const agent::Act* const reverses = book->of_batch(undone.undoes);
         expect(fatal(reverses != nullptr));
         expect(reverses->kind == ActKind::remove && !undone.targets.empty());

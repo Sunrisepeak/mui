@@ -603,6 +603,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     if (request.op == "presence" || request.op == "point" || request.op == "select") return presence_request(request, line, answer);
     if (request.op == "acts") return acts_request(request, line, answer);
     if (request.op == "undo") return after_writes(request, answer, &SubjectSession::undo_request);
+    if (request.op == "redo") return after_writes(request, answer, &SubjectSession::redo_request);
     if (request.op == "place") return place_request(request, answer);
     // `find`: what answers an intent, across the subjects.
     if (request.op == "find") {
@@ -992,7 +993,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         bool ended = false, under = false;
     };
     const auto way = std::make_shared<Way>();
-    answer.ended([way, facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), reverting = reverting_, pending = mine(), doing = doing_,
+    answer.ended([way, facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
         // What it changed, by address: held back in a transaction under way, else published as one batch.
@@ -1009,7 +1010,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             } else {
                 if (annotations) annotations->follow(batch);
                 const std::uint64_t published = book->publish(std::move(batch));
-                if (reverting) book->mark_reverting(published);
+                if (sending.takes_back) book->mark_reverting(published, *sending.takes_back);
+                if (sending.again) book->mark_redone(published);
                 if (doing) doing->took(*subject, *noted, published);
             }
             if (pending && doing) doing->took(*subject, *noted, 0);
@@ -1044,7 +1046,7 @@ double SubjectSession::now() const {
 std::string SubjectSession::who() const { return openas::format(options_.session ? options_.session->attribute(options_.actor) : options_.actor); }
 
 bool session_request(std::string_view op) noexcept {
-    constexpr std::array<std::string_view, 28> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "claim", "release", "sit", "leave", "seats",
+    constexpr std::array<std::string_view, 29> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "redo", "claim", "release", "sit", "leave", "seats",
                                                    "begin", "commit", "discard", "approvals", "approve", "review", "annotate", "annotations", "resolve", "place",
                                                    "presence", "point", "select", "acts"};
     return design_request(op) || std::ranges::contains(own, op);
@@ -1421,11 +1423,11 @@ struct SubjectSession::Sequence {
     }
 };
 
-void SubjectSession::in_order(std::vector<std::string> lines, bool reverting, bool whole, Sent then) const {
+void SubjectSession::in_order(std::vector<std::string> lines, const Sending& how, Sent then) const {
     auto session = std::make_shared<SubjectSession>(*this);
-    session->reverting_ = reverting;
+    session->sending_ = how;
     session->inner_ = true;  // what it sends is part of the act under way
-    Sequence::go(std::make_shared<Sequence>(Sequence{.session = std::move(session), .lines = std::move(lines), .then = std::move(then), .whole = whole, .next = 0, .done = 0, .said = {}}));
+    Sequence::go(std::make_shared<Sequence>(Sequence{.session = std::move(session), .lines = std::move(lines), .then = std::move(then), .whole = how.whole, .next = 0, .done = 0, .said = {}}));
 }
 
 void SubjectSession::roll_back(const Pending& pending, std::function<void(std::size_t taken)> then) const {
@@ -1438,7 +1440,7 @@ void SubjectSession::roll_back(const Pending& pending, std::function<void(std::s
         });
         if (!touched) lines.push_back(pending.undos[index]);
     }
-    in_order(std::move(lines), true, false, [then = std::move(then)](std::size_t done, const std::string&, SubjectSession&) { then(done); });
+    in_order(std::move(lines), {.takes_back = 0}, [then = std::move(then)](std::size_t done, const std::string&, SubjectSession&) { then(done); });
 }
 
 std::shared_ptr<Pending> SubjectSession::mine() const {
@@ -1480,6 +1482,7 @@ void SubjectSession::end_transaction(Pending& pending, bool discard, Answer& ans
     const std::size_t count = pending.deltas.size();
     options_.annotations->follow(pending.deltas);
     const std::uint64_t batch = options_.changes->publish(std::move(pending.deltas));
+    if (sending_.again) options_.changes->mark_redone(batch);
     if (doing_) doing_->act.batch = batch;
     answer.data(std::format(R"({{"committed":{},"batch":{}}})", count, batch));
     answer.result();
@@ -1748,7 +1751,7 @@ void SubjectSession::place_request(const Request& request, Answer& answer) {
     for (std::size_t index = 0; index < written.size(); ++index) names += std::format("{}{}", index ? "," : "", json_text(written[index]));
     for (std::size_t index = 0; index < undos.size(); ++index) back += std::format("{}{}", index ? "," : "", undos[index]);
     const std::string made = std::format(R"({{"placed":{},"written":{}],"undo":{}]}})", json_text(at), names, back);
-    in_order(requests, false, true, [answer = answer.later(), requests, together, at, made](std::size_t done, const std::string& said, SubjectSession& session) mutable {
+    in_order(requests, {.whole = true}, [answer = answer.later(), requests, together, at, made](std::size_t done, const std::string& said, SubjectSession& session) mutable {
         if (done == requests.size()) {
             answer.data(made);
             return answer.result();
@@ -1771,28 +1774,74 @@ void SubjectSession::undo_request(const Request&, Answer& answer) {
         return answer.fail(openas::error_code::not_found, std::format("`{}` has no change here to take back", self), openas::exit_code::failed,
                            ways({way_out("what changed here, and by whom", R"({"op":"changes"})")}));
     const Delta& first = last.front();
-    if (const auto other = book.since_by_other(first.batch, self))
-        return answer.fail(openas::error_code::refused,
-                           std::format("`{}` was changed since by {} (fact {}): taking yours back would undo theirs", other->address.empty() ? other->subject : other->address,
-                                       openas::short_form(other->actor), other->fact),
-                           openas::exit_code::failed,
-                           ways({way_out("what changed there since", std::format(R"({{"op":"changes","subject":{},"at":{},"since":{}}})", json_text(other->subject), json_text(other->address), first.cursor)),
-                                 way_out("who did it, and why", std::format(R"({{"op":"log","subject":{}}})", json_text(other->subject)))}));
+    if (refused_for_other(first.batch, first.cursor, self, "taking yours back would undo theirs", answer)) return;
     if (first.undo.empty())
         return answer.fail(openas::error_code::refused, std::format("`{}`'s change (fact {}) does not say how it is taken back", first.subject, first.fact), openas::exit_code::failed,
                            ways({way_out("the operation's own undo, in its description", std::format(R"({{"op":"log","subject":{}}})", json_text(first.subject)))}));
     // The request that takes it back (a transaction's: its requests, in order), sent as this participant's.
-    std::vector<std::string> lines{first.undo};
-    if (first.undo.starts_with('['))
-        if (auto list = mlibs::json::Document::parse(first.undo, "undo")) {
-            lines.clear();
-            for (const auto& item : list->root().items()) lines.push_back(item.dump());
-        }
+    std::vector<std::string> lines = requests_of(first.undo);
     const std::size_t count = lines.size();
-    in_order(std::move(lines), true, false, [answer = answer.later(), count, first, book = options_.changes](std::size_t done, const std::string& said, SubjectSession&) mutable {
+    in_order(std::move(lines), {.takes_back = first.batch}, [answer = answer.later(), count, first, book = options_.changes](std::size_t done, const std::string& said, SubjectSession&) mutable {
         if (done != count) return answer.fail(openas::error_code::failed, std::format("taking back fact {} failed: {}", first.fact, said));
         book->mark_undone(first.batch);
         answer.data(std::format(R"({{"undone":{},"fact":{},"request":{}}})", first.batch, first.fact, first.undo));
+        answer.result();
+    });
+}
+
+bool SubjectSession::refused_for_other(std::uint64_t batch, std::uint64_t since, std::string_view self, std::string_view lost, Answer& answer) const {
+    const auto other = options_.changes->since_by_other(batch, self);
+    if (!other) return false;
+    answer.fail(openas::error_code::refused,
+                std::format("`{}` was changed since by {} (fact {}): {}", other->address.empty() ? other->subject : other->address, openas::short_form(other->actor), other->fact, lost),
+                openas::exit_code::failed,
+                ways({way_out("what changed there since", std::format(R"({{"op":"changes","subject":{},"at":{},"since":{}}})", json_text(other->subject), json_text(other->address), since)),
+                      way_out("who did it, and why", std::format(R"({{"op":"log","subject":{}}})", json_text(other->subject)))}));
+    return true;
+}
+
+std::vector<std::string> SubjectSession::requests_of(const std::string& undo) {
+    std::vector<std::string> lines{undo};
+    if (undo.starts_with('['))
+        if (const auto list = mlibs::json::Document::parse(undo, "undo")) {
+            lines.clear();
+            for (const auto& item : list->root().items()) lines.push_back(item.dump());
+        }
+    return lines;
+}
+
+// What was taken back is done again by taking the taking back back: its batches' own ways back, the latest first — in a
+// transaction where they are several, so that one `undo` takes back what one `redo` did.
+void SubjectSession::redo_request(const Request&, Answer& answer) {
+    Changes& book = *options_.changes;
+    const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
+    const Changes::TakenBack last = book.last_taken_back(self);
+    if (last.by.empty())
+        return answer.fail(openas::error_code::not_found, std::format("`{}` has taken nothing back here since their last change", self), openas::exit_code::failed,
+                           ways({way_out("what changed here, and by whom", R"({"op":"changes"})")}));
+    std::vector<std::string> lines;
+    std::vector<std::uint64_t> batches;
+    for (const std::vector<Delta>& batch : last.by) {
+        const Delta& first = batch.front();
+        if (refused_for_other(first.batch, first.cursor, self, "doing yours again would write over theirs", answer)) return;
+        if (first.undo.empty())
+            return answer.fail(openas::error_code::refused, std::format("the taking back of `{}`'s change (fact {}) does not say how it is taken back itself", first.subject, first.fact), openas::exit_code::failed,
+                               ways({way_out("the change, to ask again", std::format(R"({{"op":"log","subject":{}}})", json_text(first.subject)))}));
+        std::ranges::move(requests_of(first.undo), std::back_inserter(lines));
+        batches.push_back(first.batch);
+    }
+    if (lines.size() > 1 && !open_) {
+        lines.insert(lines.begin(), R"({"op":"begin"})");
+        lines.push_back(R"({"op":"commit"})");
+    }
+    const std::size_t count = lines.size();
+    in_order(std::move(lines), {.again = true, .whole = true}, [answer = answer.later(), count, batches, fact = last.by.front().front().fact, book = options_.changes](std::size_t done, const std::string& said, SubjectSession& session) mutable {
+        if (done != count) {
+            session.request(R"({"op":"discard"})", {});  // what of it was done goes with it
+            return answer.fail(openas::error_code::failed, std::format("doing again what fact {} took back failed: {}", fact, said));
+        }
+        for (const std::uint64_t batch : batches) book->mark_undone(batch);
+        answer.data(std::format(R"({{"redone":{},"fact":{}}})", batches.front(), fact));
         answer.result();
     });
 }

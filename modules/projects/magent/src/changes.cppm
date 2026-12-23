@@ -78,10 +78,21 @@ public:
     // A change after `batch` by another than `actor` at a place the batch changed (the same node and property, or
     // inside a node it changed whole): what refuses taking the batch back.
     [[nodiscard]] std::optional<Delta> since_by_other(std::uint64_t batch, std::string_view actor) const;
+    // What `actor` last took back of theirs: its changes, and those of each batch that took it back, the latest first —
+    // what `redo` takes back in turn. Empty: nothing was, or they have changed something since (a change begins anew:
+    // what was taken back before it stays so).
+    struct TakenBack {
+        std::vector<Delta>              changes;
+        std::vector<std::vector<Delta>> by;
+    };
+    [[nodiscard]] TakenBack last_taken_back(std::string_view actor) const;
     // The batch taken back: its changes marked, so `undo` goes to the one before.
     void mark_undone(std::uint64_t batch);
-    // A batch that takes another back: not itself taken back by `undo`.
-    void mark_reverting(std::uint64_t batch);
+    // A batch that takes another back (0: none of the book, what a transaction held): not itself taken back by `undo`.
+    void mark_reverting(std::uint64_t batch, std::uint64_t taken);
+    // A batch by which `redo` did one again: `undo` takes it back as any, and what was taken back before it may be done
+    // again after it.
+    void mark_redone(std::uint64_t batch) { redone_.insert(batch); }
     // A transaction opened: kept (weakly) so that a person's write can take it over.
     void open(const std::shared_ptr<Pending>& pending);
     // A person's write at a place: every open transaction of another actor that changed it is taken over.
@@ -100,10 +111,13 @@ public:
     [[nodiscard]] bool changed_by_other_since(std::uint64_t since, std::string_view actor, std::string_view subject, std::string_view address, std::string_view property) const;
 
 private:
+    [[nodiscard]] std::vector<Delta> of_batch(std::uint64_t batch) const;
+
     std::size_t capacity_;
     std::uint64_t last_ = 0, batches_ = 0;
     std::deque<Delta> kept_;
-    std::set<std::uint64_t> reverting_;
+    std::map<std::uint64_t, std::uint64_t> reverting_;  // each batch that took one back, and which
+    std::set<std::uint64_t> redone_;
     std::vector<std::weak_ptr<Told>> told_;
     std::vector<std::weak_ptr<Pending>> open_;
     struct UnderWay {

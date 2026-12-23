@@ -400,6 +400,8 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                      check.that(ask(reader, R"({"op":"undo"})").code == "not-found", "another participant has nothing of its own to take back");
                                      check.that(ask(writer, R"({"op":"undo"})").done, "the writer takes its own change back");
                                      check.that(texts_of(*subject) == texts, "taken back: the sources byte for byte as they were");
+                                     check.that(ask(writer, R"({"op":"redo"})").done && texts_of(*subject) != texts, "done again");
+                                     check.that(ask(writer, R"({"op":"undo"})").done && texts_of(*subject) == texts, "and taken back again, byte for byte");
                                  }},
                                 at);
             mlibs::cts::declare({.id = "design.time.spans", .contract = of, .level = Level::semantic, .needs = {"time", "structure"}, .body = [&probe](Check& check) {

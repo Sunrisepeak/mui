@@ -80,13 +80,16 @@ bool Changes::kept_since(std::uint64_t since) const noexcept { return since >= l
 
 std::vector<Delta> Changes::last_of(std::string_view actor) const {
     for (auto delta = kept_.rbegin(); delta != kept_.rend(); ++delta) {
-        if (openas::short_form(delta->actor) != actor || delta->undone || reverting_.contains(delta->batch)) continue;
-        std::vector<Delta> out;
-        for (const Delta& each : kept_)
-            if (each.batch == delta->batch) out.push_back(each);
-        return out;
+        if (openas::short_form(delta->actor) == actor && !delta->undone && !reverting_.contains(delta->batch)) return of_batch(delta->batch);
     }
     return {};
+}
+
+std::vector<Delta> Changes::of_batch(std::uint64_t batch) const {
+    std::vector<Delta> out;
+    for (const Delta& each : kept_)
+        if (each.batch == batch) out.push_back(each);
+    return out;
 }
 
 std::optional<Delta> Changes::since_by_other(std::uint64_t batch, std::string_view actor) const {
@@ -111,7 +114,23 @@ void Changes::mark_undone(std::uint64_t batch) {
         if (delta.batch == batch) delta.undone = true;
 }
 
-void Changes::mark_reverting(std::uint64_t batch) { reverting_.insert(batch); }
+void Changes::mark_reverting(std::uint64_t batch, std::uint64_t taken) { reverting_.emplace(batch, taken); }
+
+Changes::TakenBack Changes::last_taken_back(std::string_view actor) const {
+    TakenBack out;
+    std::uint64_t taken = 0, seen = 0;
+    for (auto delta = kept_.rbegin(); delta != kept_.rend(); ++delta) {
+        if (openas::short_form(delta->actor) != actor || delta->batch == seen) continue;
+        seen = delta->batch;
+        const auto reverting = reverting_.find(seen);
+        if (reverting == reverting_.end() ? redone_.contains(seen) : delta->undone || reverting->second == 0) continue;
+        if (reverting == reverting_.end() || (taken != 0 && reverting->second != taken)) break;
+        taken = reverting->second;
+        out.by.push_back(of_batch(seen));
+    }
+    if (taken != 0) out.changes = of_batch(taken);
+    return out;
+}
 
 void Changes::open(const std::shared_ptr<Pending>& pending) {
     std::erase_if(open_, [](const std::weak_ptr<Pending>& one) { return one.expired(); });

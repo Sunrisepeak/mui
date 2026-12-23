@@ -706,6 +706,12 @@ std::map<std::string, ActMotion, std::less<>> default_acts() {
     // The kernel's own requests that are not what their kind looks like: what is let go is gone to, its frame goes by itself.
     out["release"] = out["leave"] = motion("", {});
     out["begin"] = out["discard"] = ActMotion{.hidden = true, .hand = {}, .pieces = {}, .reversed = false, .sound = {}};
+    // What a film hears of them (`mstudio work film --sound acts`, its bank beside it); at work nothing sounds. A look and
+    // a participant leaving are silent.
+    for (const auto& [kind, sound] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"point", "press"}, {"select", "press"}, {"run", "press"}, {"resolve", "press"}, {"approve", "press"}, {"hold", "draw"}, {"insert", "draw"}, {"remove", "let_go"},
+             {"release", "let_go"}, {"move", "set_down"}, {"set", "tick"}, {"type", "tick"}, {"undo", "untick"}, {"refuse", "knock"}, {"ask", "ask"}, {"say", "word"}})
+        out[kind].sound = sound;
     return out;
 }
 

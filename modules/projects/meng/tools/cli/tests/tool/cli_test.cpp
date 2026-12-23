@@ -195,6 +195,26 @@ static UTest cases{"meng", [] {
         std::filesystem::remove_all(dir, ignored);
     };
 
+    "a size asked for is the size made: a pixel off the animation's shape is laid into it, far off is refused with the nearest that fits"_test = [] {
+        const auto dir = temp_dir();
+        const auto file = dir / "wide.animation.xdef.json";
+        std::ofstream(file, std::ios::binary) << R"({"version": 1, "size": [1920, 804], "background": "#102030", "objects": [{"id": "ball", "shape": {"circle": 200}, "fill": "#ff8800", "at": [960, 402]}],
+            "program": {"do": "move_to", "object": "ball", "to": [1200, 402], "duration": 0.1}})";
+        // 240 x 100.5 of it: 240 x 100 and 240 x 101 are both a pixel or less off.
+        for (const auto [width, height] : {std::pair{240, 100}, std::pair{240, 101}}) {
+            const auto out = dir / std::format("{}", height);
+            const Ran ran = run({"video", "render", file.generic_string(), "--size", std::format("{}x{}", width, height), "--frames", "2", "--out", out.generic_string() + "/"});
+            expect(fatal(eq(ran.code, 0))) << ran.out << ran.err;
+            const auto drawn = mlibs::image::load(out / "frame-00000.png");
+            expect(fatal(drawn.has_value()));
+            expect(eq(drawn->width, width) && eq(drawn->height, height));
+            const Ran encoded = run({"video", "render", file.generic_string(), "--size", std::format("{}x{}", width, height), "--frames", "2", "--out", (out / "film.webm").generic_string()});
+            expect(eq(encoded.code, 0)) << encoded.out << encoded.err;
+        }
+        const Ran off = run({"video", "render", file.generic_string(), "--size", "240x150", "--frames", "2", "--out", (dir / "off").generic_string() + "/"});
+        expect(eq(off.code, 1) && off.out.contains("the nearest size that fits is 240x101")) << off.out << off.err;
+    };
+
     "an animation document is a film: as long and as large as it is, each frame the studio's own; one described at another size is drawn at it"_test = [] {
         const auto dir = std::filesystem::temp_directory_path() / std::format("meng-animation-{}", std::random_device{}());
         std::filesystem::create_directories(dir);

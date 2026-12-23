@@ -189,6 +189,7 @@ export default defineOps({
         { name: "fps", type: "integer", doc: "frames a second (10; a WebM 60)", optional: true },
         { name: "seconds", type: "number", doc: "with no cut, the film's length (a second and a half past the last request)", optional: true },
         { name: "quality", type: "integer", doc: "a WebP's, 0 to 100 (80); a WebM's level, 0 the best to 63 (24)", optional: true },
+        { name: "sound", type: "string", doc: "a WebM's: what its cut states (cut, the default), that and what the acts of the participants sound like, each at its moment (acts), or no sound track (none)", optional: true, values: ["acts", "cut", "none"] },
       ],
       result: "json",
       cost: "heavy",

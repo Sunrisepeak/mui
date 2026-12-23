@@ -38,6 +38,11 @@ void Camera::pan(Point delta) noexcept {
     y -= delta.y / zoom;
 }
 
+void Camera::wheel(const WheelEvent& turned, Point at, Size viewport, double min, double max) noexcept {
+    if (turned.precise && !turned.mods.has(Modifier::ctrl) && !turned.mods.has(Modifier::meta)) return pan({-turned.delta.x, -turned.delta.y});
+    zoom_at(at, std::exp(-static_cast<double>(turned.delta.y) * (turned.precise ? 0.01 : 0.0025)), viewport, min, max);
+}
+
 Camera Camera::fit(const WorldRect& r, Size viewport, float margin, double min, double max) noexcept {
     Camera c;
     if (r.empty()) return c;

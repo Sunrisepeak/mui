@@ -68,7 +68,11 @@ Size Manipulator::measure(MeasureContext&, std::optional<float> width, std::opti
 Manipulator::Mapping Manipulator::mapping() const noexcept {
     const auto width = number_of(props.fit.get("width")), height = number_of(props.fit.get("height"));
     if (!width || !height || *width <= 0 || *height <= 0 || drawn_.width <= 0 || drawn_.height <= 0) return {};
-    const double scale = std::min(drawn_.width / *width, drawn_.height / *height);
+    // Looked at nearer or from further: a point of it at the node's middle.
+    const auto nearer = number_of(props.fit.get("scale")), x = number_of(props.fit.get("x")), y = number_of(props.fit.get("y"));
+    if (nearer && x && y && *nearer > 0) return {*nearer, drawn_.width / 2 - *x * *nearer, drawn_.height / 2 - *y * *nearer};
+    const double margin = number_of(props.fit.get("margin")).value_or(0);
+    const double scale = std::min(std::max(1.0, drawn_.width - 2 * margin) / *width, std::max(1.0, drawn_.height - 2 * margin) / *height);
     return {scale, (drawn_.width - *width * scale) / 2, (drawn_.height - *height * scale) / 2};
 }
 
@@ -159,7 +163,8 @@ void Manipulator::paint(PaintContext& ctx) const {
     const auto& boxes = shown();
     const bool unlocked = !props.disabled;
     const Mapping m = mapping();
-    if (const auto box = frame())
+    // The frame, where outlines are shown or a hand is at work and it is met.
+    if (const auto box = frame(); box && (props.outlines || gesture_.active))
         ctx.part({.role = "frame", .allocation = drawn_rect(*box)}, [&] {
             mrender::Path path;
             const Rect r = drawn_rect(*box);

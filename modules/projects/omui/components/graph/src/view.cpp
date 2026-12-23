@@ -338,7 +338,7 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
     }
     if (const auto* wheel = std::get_if<WheelEvent>(&e)) {
         world::Camera next = camera();
-        next.zoom_at(ctx.local, std::pow(1.0015, static_cast<double>(wheel->delta.y)), drawn_, 0.05, 4);
+        next.wheel(*wheel, ctx.local, drawn_, 0.05, 4);
         write_camera(next);
         ctx.handled = true;
         return true;

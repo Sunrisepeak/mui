@@ -770,11 +770,8 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
                 const auto wp = camera_.to_world(at, vp);
                 if (const auto h = s->hit(wp[0], wp[1]); h && std::ranges::find(promoted_, s->key(h->node)) != promoted_.end()) return true;
             }
-        // A mouse wheel zooms about the cursor; a trackpad pans, and zooms
-        // with ⌃ or ⌘ held (how a pinch reaches a window).
         world::Camera next = camera_;
-        if (!w->precise || w->mods.has(Modifier::ctrl) || w->mods.has(Modifier::meta)) next.zoom_at(at, std::exp(-static_cast<double>(w->delta.y) * (w->precise ? 0.01 : 0.0025)), vp, props.min_zoom, props.max_zoom);
-        else next.pan({-w->delta.x, -w->delta.y});
+        next.wheel(*w, at, vp, props.min_zoom, props.max_zoom);
         keep_in(next);
         // Bounded and already as far as it goes: the page's to scroll.
         if (props.bounded && std::abs(next.x - camera_.x) < 1e-6 && std::abs(next.y - camera_.y) < 1e-6 && std::abs(next.zoom - camera_.zoom) < 1e-9) return false;

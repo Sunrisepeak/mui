@@ -23,7 +23,7 @@ export default defineContract({
       fit: {
         type: "any",
         default: null,
-        doc: "{ width, height }: the boxes' own space, a picture of this size fitted and centred in the node as a preview shows it — the boxes, the frame, the guides, the grid and the arrows' steps in its units, the snapping distance still in the node's; null: the node's own units.",
+        doc: "{ width, height, margin?, scale?, x?, y? }: the boxes' own space, a picture of this size in the node as a preview shows it — whole, fitted and centred `margin` inside its edges, or with `scale` of the node's units a unit, the picture's point `x`, `y` at the node's middle; the boxes, the frame, the guides, the grid and the arrows' steps in its units, the snapping distance still in the node's; null: the node's own units.",
       },
       grid_x: { type: "f64", default: 0, doc: "A box's left meets multiples of this; 0: none." },
       grid_y: { type: "f64", default: 0, doc: "A box's top meets multiples of this; 0: none." },

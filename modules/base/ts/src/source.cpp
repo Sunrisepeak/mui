@@ -667,6 +667,7 @@ private:
 struct Followed {
     Modules::At at;
     std::optional<Modules::At> parent;  // set when the last token is not written: the object it belongs in
+    std::optional<Modules::At> holder;  // the object the last token is a member of, when it is written there
 };
 
 std::expected<Followed, std::string> follow_export(Modules& modules, const Module& module, std::string_view exported, std::string_view pointer,
@@ -695,8 +696,9 @@ std::expected<Followed, std::string> follow_export(Modules& modules, const Modul
                                                pointer_of(std::span(tokens).first(1)), whole.in->file, line, column, pointer));
         }
     }
+    std::optional<Modules::At> holder;
     for (std::size_t index = first_token; index < tokens.size(); ++index) {
-        if (!settled->value.literal) return Followed{std::move(*settled), std::nullopt};
+        if (!settled->value.literal) return Followed{std::move(*settled), std::nullopt, std::nullopt};
         const Modules::At container = *settled;
         const Code& code = container.in->code;
         Resolver resolver(code, false);
@@ -710,15 +712,16 @@ std::expected<Followed, std::string> follow_export(Modules& modules, const Modul
                 continue;
             }
         }
+        if (index + 1 == tokens.size() && code.is(container.value.first, "{")) holder = container;
         if (!*next) {
-            if (index + 1 == tokens.size() && code.is(container.value.first, "{")) return Followed{*settled, container};
+            if (index + 1 == tokens.size() && code.is(container.value.first, "{")) return Followed{*settled, container, std::nullopt};
             return std::unexpected(std::format("`{}` leads nowhere written in {}", pointer_of(std::span(tokens).first(index + 1)), container.in->file));
         }
         auto followed = modules.settled({container.in, std::move(**next)}, false);
         if (!followed) return std::unexpected(followed.error());
         settled = std::move(*followed);
     }
-    return Followed{std::move(*settled), std::nullopt};
+    return Followed{std::move(*settled), std::nullopt, std::move(holder)};
 }
 
 }  // namespace
@@ -749,6 +752,19 @@ std::expected<Module, std::string> set(const Module& module, std::string_view ex
     const Value& written = found->at.value;
     if (!written.literal) return std::unexpected(refusal(code, pointer, written, found->at.in->file));
     return Module{found->at.in->file, spliced(code.text(), code.token(written.first).begin, code.token(written.last).end, value)};
+}
+
+std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
+                                         std::span<const std::string> ids) {
+    Modules modules(imports);
+    auto found = follow_export(modules, module, exported, pointer, ids);
+    if (!found) return std::unexpected(found.error());
+    if (found->holder) {
+        const Code& code = found->holder->in->code;
+        if (const auto member = code.member(found->holder->value.first, tokens_of(pointer).back()))
+            return Module{found->holder->in->file, without_item(code, member->first, member->second)};
+    }
+    return std::unexpected(std::format("`{}` is no member written in {}: only what is written there is taken out", pointer, found->at.in->file));
 }
 
 std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value) {

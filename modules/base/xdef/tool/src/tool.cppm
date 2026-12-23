@@ -80,28 +80,44 @@ struct Content {
 // The project a file is in: the nearest directory above it with a mcpp.toml; else its own directory.
 [[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
 
-// The content of the project at `project` that is made in code (D-425): every content export of the files its
-// packages start from (`[package.metadata.openmui.entries]`) and of every file they reach, in one run, with the
-// modules `content` gives them. A project with no such entry has none.
-[[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project,
-                                                                       std::span<const mlibs::ts::NamedModule> built_in = {},
-                                                                       const std::map<std::filesystem::path, std::string>& texts = {});
+// The content of a project made in code (D-425): every content export of the files its packages start from
+// (`[package.metadata.openmui.entries]`) and of every file they reach, in one run, with the modules `content` gives
+// them. Opened once — its entries and the modules owners offer read — and then read as often as its files change.
+struct Made {
+    std::filesystem::path root;                   // absolute
+    std::vector<std::filesystem::path> entries;   // none: the project has no content made in code
+    std::vector<mlibs::ts::NamedModule> modules;  // what its modules import by name
 
-// A value of a project's content changed where it is written (D-425): worked out and checked, not written.
+    [[nodiscard]] static std::expected<Made, std::string> open(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {});
+    // `texts` stand in place of files (writes in flight).
+    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::map<std::filesystem::path, std::string>& texts = {}) const;
+};
+// `Made::open` and its contents, once.
+[[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project,
+                                                                       std::span<const mlibs::ts::NamedModule> built_in = {});
+
+// A value of a project's content changed where it is written: worked out and checked, not written.
 struct Change {
-    std::filesystem::path file;  // the module to write
-    std::string before, after;   // its text, whole
+    std::filesystem::path file;    // the module to write
+    std::string before, after;     // its text, whole
     std::string address, pointer;  // the export whose value it is (a held one's own) and where in it; a knob: its file and `knob/<name>`
     std::string was;               // the value there as JSON (empty: it was not written)
+    std::string written;           // the literal it replaced, as it was written (empty: none): `set` with it gives the bytes back
     std::vector<std::string> also;  // the other values it changes, "address pointer"
+    mlibs::ts::Contents contents;   // the project with the change
 };
-// `value` (JSON) at `pointer` of what the export at `address` holds: a value held from another export is that one's.
-// The project is evaluated again with the change, which is kept only if the value then comes out as asked. `pointer`
-// `knob/<name>` turns that knob of the file `address`. `texts` stand in place of files (writes in flight); nothing
-// outside the project is changed. Error: what computes it and where; the value does not come out.
-[[nodiscard]] std::expected<Change, std::string> change(const std::filesystem::path& project, std::string_view address, std::string_view pointer,
-                                                        std::string_view value, const std::map<std::filesystem::path, std::string>& texts = {},
-                                                        std::span<const mlibs::ts::NamedModule> built_in = {});
+// What a change asks: `value` (JSON; null: the member taken out) at `pointer` of what the export at `address` holds
+// (`knob/<name>`: that knob of the file `address`). `written`: the source to put there, when it is to be written as it
+// was before (a change taken back) — kept only if it is one literal and gives `value`.
+struct Asked {
+    std::string address, pointer, value, written;
+};
+// A value held from another export is that one's to change. The project is evaluated again with the change, which is
+// kept only if the value then comes out as asked; nothing outside the project is changed. `read`: the project as it
+// is, when the caller has it (an evaluation saved). Error: what computes the value and where; it does not come out.
+[[nodiscard]] std::expected<Change, std::string> change(const Made& project, const Asked& asked,
+                                                        const std::map<std::filesystem::path, std::string>& texts = {},
+                                                        const mlibs::ts::Contents* read = nullptr);
 
 // ── the checker ────────────────────────────────────────────────────────────
 

@@ -133,7 +133,9 @@ int contents(const mcpplibs::cmdline::ParsedArgs& args) {
 // A value of the content changed where it is written, or a knob turned: what changes is said; written with --write.
 int set(const mcpplibs::cmdline::ParsedArgs& args) {
     const auto project = mcpplibs::os::fs::from_utf8(args.positional(0));
-    const auto changed = mlibs::xdef::change(project, args.positional(1), args.positional(2), args.positional(3));
+    const auto made = mlibs::xdef::Made::open(project);
+    const auto changed = !made ? std::expected<mlibs::xdef::Change, std::string>(std::unexpected(made.error()))
+                               : mlibs::xdef::change(*made, {.address = std::string(args.positional(1)), .pointer = std::string(args.positional(2)), .value = std::string(args.positional(3))});
     if (!changed) {
         std::println(std::cerr, "xdef set: {}", changed.error());
         return 1;

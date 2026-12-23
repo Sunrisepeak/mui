@@ -122,6 +122,9 @@ struct Written {
 // `value` written there: the module changed (maybe another than `module`), its text whole.
 [[nodiscard]] std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value,
                                                      const Imports& imports, std::span<const std::string> ids = {});
+// The member at `pointer` taken out of the object it is written in.
+[[nodiscard]] std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
+                                                       std::span<const std::string> ids = {});
 // The number of the knob `name` asked on `line` (`knob("pace", 1.15, …)`) written as `value`.
 [[nodiscard]] std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value);
 

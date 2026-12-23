@@ -205,6 +205,7 @@ namespace mlibs::ts::source {
   };
   [[nodiscard]] std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports, std::span<const std::string> ids = {…});
   [[nodiscard]] std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value, const Imports& imports, std::span<const std::string> ids = {…});
+  [[nodiscard]] std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports, std::span<const std::string> ids = {…});
   [[nodiscard]] std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value);
 }
 == mlibs.ts:strip

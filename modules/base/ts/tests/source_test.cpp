@@ -179,6 +179,10 @@ static UTest cases{"ts.source", [] {
         expect(shared && shared->file == "src/stage.ts" && shared->text.contains("ORANGE: string = \"#08f\";")) << (shared ? shared->text : shared.error());
         const auto added = source::set(walk, "default", "/loops", "true", imports);
         expect(added && added->text.contains("animation({ speed: 3, loops: true })")) << (added ? added->text : added.error());
+        // Taken out again, what was added leaves the text as it was, byte for byte.
+        const auto taken = added ? source::unset({added->file, added->text}, "default", "/loops", imports) : added;
+        expect(taken && taken->text == walk.text) << (taken ? taken->text : taken.error());
+        expect(!source::unset(walk, "walk", "/seconds/nothing", imports).has_value());
         const auto refused = source::set(walk, "walk", "/seconds", "9", imports);
         expect(!refused && refused.error().starts_with("`/seconds` is computed at src/shots/walk.ts:4:17 (an expression: `4 * 2`)"))
             << (refused ? std::string("set") : refused.error());

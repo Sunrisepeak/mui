@@ -153,6 +153,7 @@ public:
         // What is asked at the start sets the window up: the film begins once it is at rest.
         if (const auto set_up = stage->ask_until(0); !set_up) return std::unexpected(set_up.error());
         (void)stage->window.settle();
+        stage->clock_ = stage->window.now().count();
         return stage;
     }
     ~Stage() {
@@ -167,10 +168,12 @@ public:
         for (; next < requests.size() && requests[next].at <= moment; ++next) {
             const agent::Requested& one = requests[next];
             asking = next;
+            reach(one.at);
             if (const auto done = one.request.empty() ? write(one) : ask(one); !done)
                 return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.request.empty() ? "another program" : openas::format(one.by),
                                                    one.request.empty() ? "a file written" : one.op, done.error()));
         }
+        if (std::isfinite(moment)) reach(moment);
         return {};
     }
     // Of a record: the file the request asked last left otherwise than it did then.
@@ -184,6 +187,14 @@ public:
     std::size_t next = 0, asking = 0;  // the first not asked yet, and the one asked last
 
 private:
+    // The work's time goes on to `moment`. A film presses a wait and slows a stretch, its window's clock with it; what is
+    // held for a while (a claim's lease) is held as long as it was in the work: the difference goes off it here.
+    void reach(double moment) {
+        const double clock = window.now().count();
+        if (const auto& claims = window.runtime().kernel_books().claims) claims->passed((moment - work_time_) - (clock - clock_));
+        work_time_ = moment, clock_ = clock;
+    }
+
     Stage(const Work& work, const Look& look, bool drawn)
         : window([&] {
               omui::HeadlessOptions options;
@@ -241,6 +252,7 @@ private:
     }
 
     const Work& work_;
+    double work_time_ = 0, clock_ = 0;  // the moment of the work it is at, and the window's clock then
     Scratch scratch_;
     fs::path copy_;
     std::unique_ptr<Project> project_;
@@ -263,10 +275,14 @@ std::expected<Seen, std::string> seen(const Work& work, const Look& look, const 
     const auto told = runtime.kernel_books().acts->on_act([&](const agent::Act& act) {
         if (act.ended >= 0) out.acts.push_back({.act = act, .asked = stage.asking, .places = {}});
     });
-    // What is due at one moment, then a frame to lay out what came of it: where its places are now.
+    // The window's clock is the work's: what is due at one moment, then a frame to lay out what came of it: where its
+    // places are now.
+    const double began = stage.window.now().count();
     std::size_t placed = 0;
     while (stage.next < requests.size()) {
-        if (const auto asked = stage.ask_until(requests[stage.next].at); !asked) return std::unexpected(asked.error());
+        const double at = requests[stage.next].at;
+        if (began + at > stage.window.now().count()) (void)stage.window.step({}, omui::seconds(began + at));
+        if (const auto asked = stage.ask_until(at); !asked) return std::unexpected(asked.error());
         if (const auto differs = stage.differs())
             return std::unexpected(std::format("/requests/{} (at {} s, {}) left `{}` otherwise than when it was recorded: {}", differs->step, requests[differs->step].at, requests[differs->step].op, differs->file,
                                                differs->why));

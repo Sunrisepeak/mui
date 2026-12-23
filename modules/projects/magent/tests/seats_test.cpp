@@ -92,6 +92,20 @@ Said ask(agent::Session& session, std::string_view line) {
 }  // namespace
 
 static UTest cases{"agent.seats", [] {
+    "time the clock did not show goes off every lease, as a wait pressed in work played again does"_test = [] {
+        agent::Claims claims;
+        const agent::ClaimRequest ball{.part = "document/bounce/ball", .property = {}, .intent = "turning it", .seconds = 30};
+        expect(claims.claim(ball, "agent:ada", 10).has_value());
+        expect(!claims.claim(ball, "agent:bo", 12).has_value()) << "held, and waited for";
+        // Twenty seconds of the work in one of the clock: it holds to 21 of the clock, not to 40.
+        claims.passed(19);
+        expect(eq(claims.held(20.9).size(), std::size_t{1}) && eq(claims.waiting(20.9).size(), std::size_t{1}));
+        expect(claims.held(21.1).empty() && claims.claim(ball, "agent:bo", 21.1).has_value());
+        // Slowed, the clock shows more than went by: as much longer.
+        claims.passed(-10);
+        expect(eq(claims.held(60).size(), std::size_t{1}) && claims.held(61.2).empty());
+    };
+
     "a seat is a claim of its own: the whole part, one sitter, kept while renewed; it never meets an edit"_test = [] {
         agent::Claims claims;
         const agent::ClaimRequest seat{.part = "world/guard", .seconds = 10, .kind = agent::ClaimKind::seat};

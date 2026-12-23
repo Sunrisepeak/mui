@@ -537,6 +537,7 @@ namespace meng::agent {
     std::expected<Claim, Claim> claim(const ClaimRequest& request, std::string_view actor, double now);
     bool release(std::string_view part, std::string_view property, std::string_view actor, bool anyones = false);
     bool leave(std::string_view part, std::string_view actor, bool anyones = false);
+    void passed(double seconds) noexcept;
     void clear() noexcept;
     [[nodiscard]] std::vector<Claim> held(double now) const;
     [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {…}) const;

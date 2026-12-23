@@ -132,6 +132,11 @@ bool Claims::leave(std::string_view part, std::string_view actor, bool anyones) 
     return std::erase_if(held_, [&](const Claim& held) { return held.kind == ClaimKind::seat && held.part == part && (anyones || held.actor == actor); }) != 0;
 }
 
+void Claims::passed(double seconds) noexcept {
+    for (std::vector<Claim>* const claims : {&held_, &waiting_})
+        for (Claim& one : *claims) one.since -= seconds, one.until -= seconds, one.first -= seconds;
+}
+
 std::vector<Claim> Claims::held(double now) const {
     std::vector<Claim> out;
     for (const Claim& held : held_)

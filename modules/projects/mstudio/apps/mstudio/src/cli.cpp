@@ -98,7 +98,7 @@ int design_film(const meng::agent::Arguments& a, std::ostream& out, std::ostream
 }
 
 // One of the catalog's operations, its records to `out` and what went wrong to `err`; the exit code.
-int operation(std::string_view op, const meng::agent::Arguments& a, const openas::Actor& actor, std::ostream& out, std::ostream& err) {
+int operation(std::string_view op, const meng::agent::Arguments& a, const openas::Actor& actor, std::ostream& out, std::ostream& err, std::shared_ptr<void>& played) {
     const std::string_view name = op.substr(op.starts_with("mstudio.") ? 8 : 0);
     if (name == "design.sync") return design_sync(mcpplibs::os::fs::from_utf8(a.value("dir").value_or(".")), true, out, err);
     if (name == "design.film") return design_film(a, out, err);
@@ -108,7 +108,7 @@ int operation(std::string_view op, const meng::agent::Arguments& a, const openas
     if (name == "open") return open_workbench(a, out, err);
     if (name == "work.list") return work_list(a, out, err);
     if (name == "work.cut") return work_cut(a, out, err);
-    if (name == "work.still") return work_still(a, out, err);
+    if (name == "work.still") return work_still(a, out, err, played);
     if (name == "work.film") return work_film(a, out, err);
     if (name == "plugin.new") return plugin_new(a, actor, out, err);
     if (name == "plugin.check") return plugin_check(a, out, err);
@@ -116,6 +116,12 @@ int operation(std::string_view op, const meng::agent::Arguments& a, const openas
     if (name == "plugin.list") return plugin_list(a, out, err);
     if (name == "plugin.dev") return plugin_dev(a, out, err);
     if (name == "mcp") return omui::cli::serve_mcp(a, err, carried);
+    if (name == "serve") {
+        // Another program's own: what it asks is asked as whoever started it.
+        Studio asked;
+        meng::agent::SubjectSession session({&asked}, {.actor = actor});
+        return meng::agent::serve(session, std::cin, out);
+    }
     if (name == "connect") return connect(a, out, err);
     if (name == "pack") return pack(a, out, err);
     if (name == "install") return install(a, out, err);
@@ -132,12 +138,12 @@ std::span<const omui::cli::Verbs> designer_verbs() noexcept { return carried; }
 void Studio::operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) {
     // What holds the terminal (a server) writes to it as it goes and answers its exit code.
     if (const auto entry = std::ranges::find(ops::catalog, op, [](const auto& e) { return e.operation.name; }); entry != ops::catalog.end() && entry->terminal) {
-        const int code = operation(op, meng::agent::Arguments(request), request.actor, live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr);
+        const int code = operation(op, meng::agent::Arguments(request), request.actor, live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr, played_);
         if (code != 0) return answer.fail("failed", std::format("{} ended with {}", op, code), code);
         return answer.result(0);
     }
     std::ostringstream out, err;
-    const int code = operation(op, meng::agent::Arguments(request), request.actor, out, err);
+    const int code = operation(op, meng::agent::Arguments(request), request.actor, out, err, played_);
     // Each record it wrote is a data record of the answer; anything else, its text.
     std::istringstream lines(out.str());
     std::string text;

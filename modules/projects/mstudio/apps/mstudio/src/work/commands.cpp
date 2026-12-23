@@ -38,9 +38,28 @@ struct Given {
     work::Work                work;
     work::Look                look;
     work::Seen                seen;
+    std::string               seen_of;         // what the first run was made from: the same, and it comes to the same
     work::Opens               opens;
     hanim::timeline::Timeline cut;
     fs::path                  file, cut_file;  // as named; the cut's ("": made here)
+    std::shared_ptr<std::vector<std::string>> told = std::make_shared<std::vector<std::string>>();  // what opening the project had to say
+
+    // What a film of it is made from.
+    [[nodiscard]] std::string shown_by() const {
+        std::string out = std::format("{}|{}|{}|{}|{}|{}", seen_of, hanim::timeline::write_timeline(cut), look.scale, look.shown, look.pace, look.acts.json());
+        for (const auto& [name, table] : look.tables) out += std::format("|{}={}", name, table.json());
+        return out;
+    }
+};
+
+// What was played last, kept by a program that answers many questions of it (`mstudio serve`, for a workbench's preview):
+// the first run while the work and its project are the same, the film while its cut and its look are; a moment past the
+// last is gone on to, one before it played anew.
+struct Played {
+    Given                       of;
+    std::string                 shown_by;
+    std::unique_ptr<work::Film> film;      // of `of`
+    std::size_t                 next = 0;  // the frame it draws next
 };
 struct Wrong {
     std::string what;
@@ -84,10 +103,10 @@ fs::path project_of(const agent::Arguments& arguments, const fs::path& file) {
     return fs::current_path();
 }
 
-work::Opens opens_here(std::ostream& err, std::string_view command) {
-    return [&err, said = std::string(command)](const fs::path& copy) {
+work::Opens opens_here(std::shared_ptr<std::vector<std::string>> told) {
+    return [told = std::move(told)](const fs::path& copy) {
         Opening opening{.directory = copy, .domains = domains(), .plugins = {}, .installed = installed_plugins(copy), .carried = {}, .document = "", .follows = {}, .person = {},
-                        .told = [&err, said](std::string_view what) { err << std::format("mstudio work {}: {}\n", said, what); }};
+                        .told = [told](std::string_view what) { told->emplace_back(what); }};
         if (auto carried = designers(os::dirs::cache().value_or(fs::temp_directory_path()) / "mstudio")) opening.carried = std::move(*carried);
         return opening;
     };
@@ -113,8 +132,8 @@ std::expected<omui::Value, Wrong> acts_of(const fs::path& file, std::string_view
 }
 
 // The work a command names, played a first time: a record, a list, or a cut, whose track `work` names one beside it.
-// `whole`: with no cut of its own, all of it at its own pace; else its first cut.
-std::expected<Given, Wrong> given(const agent::Arguments& arguments, std::ostream& err, std::string_view command, bool whole) {
+// `whole`: with no cut of its own, all of it at its own pace; else its first cut. `before`: what was played before it.
+std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole, const Played* before = nullptr) {
     Given out;
     const auto named = arguments.value("work");
     if (!named) return std::unexpected(Wrong{"name a record (.mstudio/work/<when>.requests.jsonl), a list (<name>.requests.xdef.ts) or a cut of one (<name>.timeline.xdef.json)", 2});
@@ -151,10 +170,17 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, std::ostrea
         if (!table) return std::unexpected(table.error());
         out.look.acts = std::move(*table);
     }
-    out.opens = opens_here(err, command);
-    auto seen = work::seen(out.work, out.look, out.opens);
-    if (!seen) return std::unexpected(Wrong{seen.error()});
-    out.seen = std::move(*seen);
+    out.opens = opens_here(out.told);
+    std::error_code gone;
+    out.seen_of = std::format("{}|{}|{}|{}x{}|{}", utf8(out.file), fs::file_size(out.file, gone), fs::last_write_time(out.file, gone).time_since_epoch().count(), out.look.window.width, out.look.window.height,
+                              work::state_of(out.work.project));
+    if (before && before->of.seen_of == out.seen_of) {
+        out.seen = before->of.seen;
+    } else {
+        auto seen = work::seen(out.work, out.look, out.opens);
+        if (!seen) return std::unexpected(Wrong{seen.error()});
+        out.seen = std::move(*seen);
+    }
     const auto rules = rules_of(arguments);
     if (!rules) return std::unexpected(rules.error());
     if (cut) {
@@ -173,6 +199,11 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, std::ostrea
 int failed(std::ostream& err, std::string_view command, const Wrong& wrong) {
     err << std::format("mstudio work {}: {}\n", command, wrong.what);
     return wrong.code;
+}
+
+// What opening the project had to say, once.
+void tell(const Given& of, std::ostream& err, std::string_view command) {
+    for (const std::string& what : std::exchange(*of.told, {})) err << std::format("mstudio work {}: {}\n", command, what);
 }
 
 mlibs::image::View view_of(const mrender::raster::Surface& surface) {
@@ -314,8 +345,9 @@ int work_list(const agent::Arguments& arguments, std::ostream& out, std::ostream
 }
 
 int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
-    auto of = given(arguments, err, "cut", false);
+    auto of = given(arguments, false);
     if (!of) return failed(err, "cut", of.error());
+    tell(*of, err, "cut");
     const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(*of, ".timeline.xdef.json");
     if (std::error_code error; fs::exists(file, error) && !arguments.flag("force"))
         return failed(err, "cut", {std::format("`{}` is there already, and may have been worked on: name another (`--out`), or `--force`", utf8(file)), 2});
@@ -334,20 +366,29 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     return 0;
 }
 
-int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
-    auto of = given(arguments, err, "still", true);
+int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostream& err, std::shared_ptr<void>& kept) {
+    auto played = std::static_pointer_cast<Played>(kept);
+    auto of = given(arguments, true, played.get());
     if (!of) return failed(err, "still", of.error());
     double at = 0;
     if (const auto read = number(arguments, "at", at, 0.0, mlibs::time::to_seconds(of->cut.duration())); !read) return failed(err, "still", read.error());
     // Drawn as a film of sixty frames a second comes to it: what was on its way is.
     constexpr int fps = 60;
-    auto film = work::film(of->work, of->seen, of->cut, of->look, fps, of->opens);
-    if (!film) return failed(err, "still", {film.error()});
-    const std::size_t last = std::min((*film)->count() - 1, static_cast<std::size_t>(std::llround(at * fps)));
+    const auto frame_at = static_cast<std::size_t>(std::llround(at * fps));
+    if (const std::string shown_by = of->shown_by(); !played || !played->film || played->shown_by != shown_by || played->next > frame_at + 1) {
+        kept = played = std::make_shared<Played>(Played{.of = std::move(*of), .shown_by = shown_by, .film = nullptr, .next = 0});
+        auto film = work::film(played->of.work, played->of.seen, played->of.cut, played->of.look, fps, played->of.opens);
+        if (!film) return failed(err, "still", {film.error()});
+        played->film = std::move(*film);
+    }
+    const std::size_t last = std::min(played->film->count() - 1, frame_at);
     std::expected<const mrender::raster::Surface*, std::string> picture = std::unexpected(std::string("the film is empty"));
-    for (std::size_t index = 0; index <= last; ++index)
-        if (picture = (*film)->frame(index); !picture) return failed(err, "still", {picture.error()});
-    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(*of, ".png");
+    for (std::size_t index = std::min(last, played->next); index <= last; ++index) {
+        if (picture = played->film->frame(index); !picture) return kept.reset(), failed(err, "still", {picture.error()});
+        played->next = index + 1;
+    }
+    tell(played->of, err, "still");
+    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(played->of, ".png");
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto saved = mlibs::image::save_png(file, view_of(**picture)); !saved) return failed(err, "still", {saved.error()});
@@ -356,7 +397,7 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
 }
 
 int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
-    auto of = given(arguments, err, "film", true);
+    auto of = given(arguments, true);
     if (!of) return failed(err, "film", of.error());
     const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(*of, ".webp");
     const bool webm = file.extension() == ".webm";
@@ -366,6 +407,7 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
     auto film = work::film(of->work, of->seen, of->cut, of->look, fps, of->opens);
     if (!film) return failed(err, "film", {film.error()});
     const auto files = webm ? as_webm(**film, *of, file, fps, quality) : as_webp(**film, file, fps, quality);
+    tell(*of, err, "film");
     if (!files) return failed(err, "film", {files.error()});
     std::string said;
     std::uintmax_t bytes = 0;

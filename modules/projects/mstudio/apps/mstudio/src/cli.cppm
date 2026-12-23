@@ -41,6 +41,9 @@ public:
     // The command line's own streams: what holds the terminal writes there as it goes (none: this process's).
     std::ostream* live_out = nullptr;
     std::ostream* live_errors = nullptr;
+
+private:
+    std::shared_ptr<void> played_;  // of recorded work, what a moment asked next is gone on to from (work/commands.cpp)
 };
 
 }  // namespace mstudio::cli
@@ -62,7 +65,7 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
 // the workbench on a copy of its project: its first cut, a moment of a cut, the whole as a film.
 int work_list(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 int work_cut(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
-int work_still(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int work_still(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err, std::shared_ptr<void>& kept);
 int work_film(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // The application in `app` run by its development player (cli.cpp), with the designer, `player_args` after the
 // launch's own (`--design-film DIR --film-replay FILE`): its exit code, a record of it on `out`.

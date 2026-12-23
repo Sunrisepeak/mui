@@ -32,6 +32,8 @@ mstudio work still WORK --at T [--out F] a moment of its film, to the pixel
 mstudio work film WORK [--out F] [--shown full|pointer|marks|off] [--acts F] [--pace P] [--size WxH]
                   [--scale S] [--fps N]  the work played again on a copy of the project and made a film (WebP, or a
                                          WebM with its cut's sound): the pointer has come as each thing is done
+mstudio serve                            these operations for a program that starts this one, a request a line: what was
+                                         played of recorded work is kept between them
 mstudio design sync [--dir DIR]          Live Design's history carried into git as design/<branch>, the work tree untouched
 mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]
                                          the history as a captioned film: the development player makes the frames,

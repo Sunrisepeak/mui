@@ -4,6 +4,7 @@ module mstudio.cli;
 import std;
 import openas;
 import mcpplibs.os;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.time;
 import meng.agent;
@@ -81,10 +82,13 @@ struct Scratch {
     }
 };
 
-// The project copied to work on it: what was made from it (out, target, build, boards), its repository and the designer's
-// history stay where they are, and so does what one person arranged and did in the workbench there (.mstudio's).
+// What of a project its work is not done on: what was made from it, its repository and the designer's history; and of
+// .mstudio, what one person arranged and did in the workbench there.
+constexpr std::array<std::string_view, 6> left{"out", "target", "build", "boards", ".git", ".omui"};
+constexpr std::array<std::string_view, 6> own{"workbench.json", "facts.jsonl", "history", "trust.json", "following.json", "work"};
+
+// The project copied to work on it.
 std::expected<void, std::string> copy_project(const fs::path& from, const fs::path& to) {
-    constexpr std::array<std::string_view, 6> left{"out", "target", "build", "boards", ".git", ".omui"};
     std::error_code error;
     fs::create_directories(to, error);
     for (auto entries = fs::directory_iterator(from, error); !error && entries != fs::directory_iterator(); entries.increment(error)) {
@@ -92,7 +96,7 @@ std::expected<void, std::string> copy_project(const fs::path& from, const fs::pa
         fs::copy(entries->path(), to / entries->path().filename(), fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
     }
     if (error) return std::unexpected(std::format("`{}` cannot be copied to be worked on: {}", named(from), error.message()));
-    for (const std::string_view own : {"workbench.json", "facts.jsonl", "history", "trust.json", "following.json", "work"}) fs::remove_all(to / ".mstudio" / own, error);
+    for (const std::string_view name : own) fs::remove_all(to / ".mstudio" / name, error);
     return {};
 }
 
@@ -260,6 +264,18 @@ private:
 };
 
 }  // namespace
+
+std::uint64_t state_of(const fs::path& project) {
+    std::string files;
+    std::error_code error;
+    for (auto entries = fs::recursive_directory_iterator(project, fs::directory_options::skip_permission_denied, error); !error && entries != fs::recursive_directory_iterator(); entries.increment(error)) {
+        const std::string name = named(entries->path().filename());
+        const bool aside = entries.depth() == 0 ? std::ranges::contains(left, name) : entries.depth() == 1 && entries->path().parent_path().filename() == ".mstudio" && std::ranges::contains(own, name);
+        if (aside) entries.disable_recursion_pending();
+        else if (entries->is_regular_file(error)) files += std::format("{}|{}|{}\n", named(entries->path()), entries->file_size(error), entries->last_write_time(error).time_since_epoch().count());
+    }
+    return mlibs::hash::fnv1a(files);
+}
 
 // ── a first run ────────────────────────────────────────────────────────────
 

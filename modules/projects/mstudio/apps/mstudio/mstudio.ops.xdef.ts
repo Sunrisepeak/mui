@@ -367,6 +367,15 @@ export default defineOps({
       undo: "none needed: it ends when its input does",
     },
     {
+      name: "mstudio.serve",
+      effect: "reversible",
+      terminal: true,
+      summary: "These operations for a program that starts this one: a request a line on standard input, its answer's records a line each on standard output, until the input ends. What was played of recorded work is kept between requests: a moment later in the same film is gone on to",
+      result: "json",
+      cost: "heavy",
+      undo: "none needed: it ends when its input does",
+    },
+    {
       name: "mstudio.mcp",
       effect: "reversible",
       terminal: true,

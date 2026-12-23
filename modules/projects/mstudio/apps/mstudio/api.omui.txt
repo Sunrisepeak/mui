@@ -58,7 +58,7 @@ namespace mstudio::cli::ops {
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_index{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_list{…};
   inline constexpr std::array<std::string_view, 2> examples_mstudio_connect{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 21> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 22> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_make_a_film{…};
   inline constexpr std::array<std::string_view, 2> steps_keep_the_design{…};
   inline constexpr std::array<std::string_view, 2> steps_make_a_plugin{…};

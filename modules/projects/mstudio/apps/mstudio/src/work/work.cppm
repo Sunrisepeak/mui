@@ -38,6 +38,10 @@ struct Work {
 // (`.requests.jsonl`). Error: what is wrong, at its place.
 [[nodiscard]] std::expected<Work, std::string> read(const std::filesystem::path& file, std::filesystem::path project);
 
+// A project's files as they are now, by their names, sizes and times: a run of the same work on the same project comes to
+// the same.
+[[nodiscard]] std::uint64_t state_of(const std::filesystem::path& project);
+
 // How the work is shown.
 struct Look {
     omui::Size  window{1152, 648};  // logical pixels

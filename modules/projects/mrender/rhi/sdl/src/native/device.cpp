@@ -400,6 +400,7 @@ protected:
     }
 
     Result<GraphicsPipeline> make(const GraphicsPipelineDesc& d) override {
+        const mlibs::trace::Span span("device.pipeline", "rhi");
         auto vs = shader(*d.vertex);
         if (!vs) return std::unexpected(vs.error());
         auto fs = shader(*d.fragment);
@@ -681,6 +682,7 @@ private:
 };
 
 Result<Submission> SdlDevice::run(const CommandList& list) {
+    const mlibs::trace::Span span("device.submit", "rhi");
     const auto commands = list.commands();
 
     // Every upload's bytes, staged in one mapping of the upload buffer.

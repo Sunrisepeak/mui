@@ -1,13 +1,15 @@
 // meng.agent:work — what a session's work is recorded as (D-438): the `requests@1` a film's list is written in by hand,
 // kept by the kernel as JSON lines while the participants work — each request that changed something (a pointer, a
-// claim, a transaction as much as a file; not a reading, one refused or one waiting) as it came, at the second it had
-// ended, by whom, the fact it is on record as and the hashes of the files it left changed. The start is every file's hash; a file's text
-// is kept by its hash before its first change (only what changes takes room); a file another program changed is a
-// write of its own, its text kept. Played again on a copy, the same requests leave the same hashes, or the step and the
-// file where they differ are named (D-439).
+// claim, a transaction as much as a file) as it came, at the second it had ended, by whom, the fact it is on record as
+// and the hashes of the files it left changed; each act that changed nothing (an agent's look, what was refused, a
+// question and a person's answer) as the act it was. The start is every file's hash; a file's text is kept by its hash
+// before its first change (only what changes takes room); a file another program changed is a write of its own, its text
+// kept. Played again on a copy, the same requests leave the same hashes, or the step and the file where they differ are
+// named (D-439).
 //
 //   {"$format":"requests@1","work":{"began":"2026-12-23T06:05:00Z","files":{"src/walk.ts":"sha256:9f2c…"}}}
 //   {"at":12.345,"as":"agent:ada","request":{"op":"document.set",…},"fact":88,"files":{"src/walk.ts":"sha256:41ab…"}}
+//   {"at":12.6,"as":"agent:ada","act":{"kind":"look","operation":"props","targets":[{"subject":"document","at":"walk/leg"}]}}
 //   {"at":13.02,"files":{"src/walk.ts":"sha256:77d0…"}}
 //
 //     auto recorder = Recorder::start(acts, {.directory = project / ".mstudio/work", .texts = …, .began = …});
@@ -22,13 +24,16 @@ export namespace meng::agent {
 // A file's text's hash, by its path; "" : no such file (taken away).
 using FileStates = std::map<std::string, std::string>;
 
-// One step of a record: a request — when, by whom, as its JSON line — or, with none, a write no request made.
+// One step of a record: a request — when, by whom, as its JSON line —, an act that changed nothing, or a write no request
+// made.
 struct Requested {
-    double        at = 0;
-    openas::Actor by{openas::Kind::agent, {}, {}};
-    std::string   op, request;  // both "": a write by another program
-    std::uint64_t fact = 0;
-    FileStates    files;        // what it left changed
+    double             at = 0;
+    openas::Actor      by{openas::Kind::agent, {}, {}};
+    std::string        op, request;  // "": not one to ask
+    std::optional<Act> act;          // what changed nothing: told again as it was, never asked
+    std::uint64_t      fact = 0;
+    FileStates         files;        // what it left changed
+    [[nodiscard]] bool by_others() const noexcept { return request.empty() && !act; }  // another program's write
 };
 
 struct Requests {
@@ -81,7 +86,7 @@ private:
 
 // ── played again ──
 // The record is taken step by step: the copy's files put as they were when the work began, then each step — its
-// request asked, or what another program wrote put in —, then the files compared. `replayed` is that loop; a film
+// request asked, or what another program wrote put in; an act alone changes nothing —, then the files compared. `replayed` is that loop; a film
 // draws between the steps and may skip or go back, and takes them one at a time.
 
 // Texts to put into a copy's files, by path (none: the file taken away).
@@ -90,7 +95,7 @@ using FilesPut = std::map<std::string, std::optional<std::string>>;
 // What makes a copy whose files are `now` as they were when the work began: those that differ alone. `objects` is the
 // record's `objects/`. A list written by hand says nothing of it. Error: the file whose text is not kept.
 [[nodiscard]] std::expected<FilesPut, std::string> as_begun(const Requests& record, const std::filesystem::path& objects, const std::map<std::string, std::string>& now);
-// Of a step with no request: the texts another program wrote, to put. Error: the file whose text is not kept.
+// Of a step by others: the texts another program wrote, to put. Error: the file whose text is not kept.
 [[nodiscard]] std::expected<FilesPut, std::string> written_by_others(const Requested& step, const std::filesystem::path& objects);
 
 struct Differs {

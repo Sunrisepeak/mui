@@ -53,10 +53,11 @@ documents::Files trees(const std::filesystem::path& directory) {
 
 constexpr std::array<control::Parameter, 6> any{{{"file", "string", "", true}, {"pointer", "string", "", true}, {"node", "string", "", true},
                                                   {"property", "string", "", true}, {"value", "any", "", true}, {"index", "integer", "", true}}};
-constexpr control::CatalogEntry op(std::string_view name) {
-    return {{name, openas::Effect::reversible, false}, name, any, "json", control::Cost::instant, "", false, false, false};
+constexpr control::CatalogEntry op(std::string_view name, openas::Effect effect = openas::Effect::reversible) {
+    return {{name, effect, false}, name, any, "json", control::Cost::instant, "", false, false, false};
 }
-constexpr std::array<control::CatalogEntry, 5> tree_operations{{op("tree.set"), op("tree.insert"), op("tree.remove"), op("tree.move"), op("tree.show")}};
+constexpr std::array<control::CatalogEntry, 7> tree_operations{{op("tree.set"), op("tree.insert"), op("tree.remove"), op("tree.move"), op("tree.show"),
+                                                                 op("tree.read", openas::Effect::read), op("tree.wipe", openas::Effect::irreversible)}};
 
 class Trees final : public documents::Designed {
 public:
@@ -64,6 +65,8 @@ public:
         : documents::Designed({.name = "tree", .interface_name = "example.tree@1", .capabilities = {.observation = true, .control = true}, .operations = tree_operations}, trees(directory)) {}
     [[nodiscard]] agent::Facets facets() const noexcept override { return {.sources = true}; }
     void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override {
+        if (operation == "tree.read") return answer.result();
+        if (operation == "tree.wipe") return files_.change("tree.remove", request, answer);
         if (operation != "tree.show") return files_.change(operation, request, answer);
         // How the tree is shown to whoever looks: nothing of the work.
         answer.changed("settings/shown", {}, "set", request["value"].dump());
@@ -132,7 +135,7 @@ static UTest cases{"meng.agent.work", [] {
         now = 1, ask(*ada, R"({"op":"point","subject":"tree","at":"one/a"})");
         now = 2, ask(*ana, R"({"op":"point","subject":"tree","at":"one/b"})");  // a person's own pointer: theirs
         now = 3, ask(*ada, R"({"op":"tree.set","node":"one/a","property":"size","value":7})");
-        now = 4, ask(*ada, R"({"op":"tree.set","node":"one/nowhere","property":"size","value":7})");  // refused: nothing happened
+        now = 4, ask(*ada, R"({"op":"tree.set","node":"one/nowhere","property":"size","value":7})");  // refused: nothing changed
         write(directory / "one.tree.xdef.json", R"({"items":[{"name":"a","size":7},{"name":"b","size":3}]})");  // another program
         now = 5, ask(*ana, R"({"op":"tree.set","node":"one/b","property":"size","value":9})");
         now = 6, ask(*ada, R"({"op":"begin"})");
@@ -147,7 +150,8 @@ static UTest cases{"meng.agent.work", [] {
         expect(record->began == "2026-12-23T06:05:00Z" && record->files.size() == 2u);
         std::vector<std::string> ops;
         for (const agent::Requested& step : record->requests) ops.push_back(step.op);
-        expect(ops == std::vector<std::string>{"point", "tree.set", "", "tree.set", "begin", "tree.insert", "tree.set", "commit", "undo"}) << std::format("{}", ops);
+        expect(ops == std::vector<std::string>{"point", "tree.set", "tree.set", "", "tree.set", "begin", "tree.insert", "tree.set", "commit", "undo"}) << std::format("{}", ops);
+        expect(record->requests[2].act && record->requests[2].act->kind == agent::ActKind::refuse && record->requests[2].request.empty() && record->requests[3].by_others());
         expect(record->requests[1].files.contains("one.tree.xdef.json") && record->requests[1].fact > 0u && record->requests[1].by.kind == openas::Kind::agent);
         // Only what changed takes room: `one` as it began, and what the other program wrote.
         expect(eq(std::ranges::distance(std::filesystem::directory_iterator(records / "objects"), std::filesystem::directory_iterator{}), std::ptrdiff_t{2}));
@@ -164,6 +168,52 @@ static UTest cases{"meng.agent.work", [] {
         const auto at = agent::replayed(other, records / "objects", another.replayer());
         expect(fatal(!at.has_value()));
         expect(at.error().step == 1u && at.error().file == "one.tree.xdef.json") << at.error().why;
+    };
+
+    "what changed nothing is on record as the act it was — a look, a question, its answer, a refusal —, and is not asked again"_test = [] {
+        const auto directory = fresh("acts");
+        write(directory / "one.tree.xdef.json", tree);
+        const auto records = fresh("acts-records");
+        Trees subject(directory);
+        auto book = std::make_shared<agent::Acts>();
+        auto recorder = agent::Recorder::start(book, {.directory = records, .texts = [&] { return subject.sources()->texts(); }, .name = "session", .began = "x"});
+        expect(fatal(recorder.has_value()));
+        const auto access = std::make_shared<control::Access>(control::Policy{});
+        const auto approvals = std::make_shared<agent::Approvals>();
+        const auto changes = std::make_shared<agent::Changes>();
+        double now = 0;
+        const auto session = [&](openas::Actor actor) {
+            return std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{&subject},
+                agent::SessionOptions{.access = access, .actor = std::move(actor), .changes = changes, .clock = [&] { return now; }, .acts = book, .approvals = approvals});
+        };
+        const auto ada = session(named(openas::Kind::agent, "ada"));
+        const auto ana = session(named(openas::Kind::person, "ana"));
+        now = 1, ask(*ada, R"({"op":"tree.read","node":"one/a"})");
+        now = 2, ask(*ana, R"({"op":"tree.read","node":"one/a"})");  // a person's: their window's, no act
+        now = 3, ask(*ada, R"({"op":"tree.wipe","node":"one/a","intent":"take the old one out"})");
+        now = 4, ask(*ana, R"({"op":"approve","approval":1,"answer":"no"})");
+        now = 5, ask(*ada, R"({"op":"tree.wipe","node":"one/b"})");
+        now = 6, ask(*ana, R"({"op":"approve","approval":2,"answer":"yes"})");
+        now = 7;
+        const std::string wiped = ask(*ada, R"({"op":"tree.wipe","node":"one/b","approval":2})");
+        expect(wiped.contains("\"exitCode\":0")) << wiped;
+
+        const std::string kept = read((*recorder)->file());
+        const auto record = agent::read_requests(kept, "session");
+        expect(fatal(record.has_value())) << (record ? "" : record.error()) << kept;
+        std::vector<std::string> steps;
+        for (const agent::Requested& step : record->requests)
+            steps.push_back(std::format("{:.0f} {} {} {} {}", step.at, openas::short_form(step.by), step.op, step.act ? agent::act_kind_name(step.act->kind) : "asked",
+                                        step.act && !step.act->targets.empty() ? step.act->targets.front().at : ""));
+        expect(steps == std::vector<std::string>{"1 agent:ada tree.read look one/a", "3 agent:ada tree.wipe ask one/a", "4 person:ana approve refuse one/a", "5 agent:ada tree.wipe ask one/b",
+                                                 "6 person:ana approve say one/b", "7 agent:ada tree.wipe asked "}) << kept;
+        expect(record->requests[1].act->intent == "take the old one out" && record->requests[1].act->code == openas::error_code::needs_answer);
+        expect(record->requests[2].act->text == "no" && record->requests[4].act->text == "yes" && record->requests[4].act->actor == "person:ana");
+        Copy copy(directory, "acts-replayed");
+        const auto played = agent::replayed(*record, records / "objects", copy.replayer());
+        expect(played.has_value()) << (played ? "" : std::format("step {} `{}`: {}", played.error().step, played.error().file, played.error().why));
+        expect(copy.subject.sources()->texts() == subject.sources()->texts());
+        expect(!agent::read_requests(R"({"$format":"requests@1","requests":[{"at":0,"as":"agent:ada","act":{"kind":"dance"}}]})", "list").has_value());
     };
 
     "a person's view is no work: the same work, shown or not, gives the same record"_test = [] {

@@ -112,11 +112,11 @@ static UTest cases{"mstudio.film", [] {
         expect(!fs::exists(desk.project / "boards" / "shown-3.webp") && !fs::exists(desk.project / "boards" / "shown.webp"));
     };
 
-    "how much of the participants is shown is the film's to say: the same work, its pointers going from act to act, or nothing of them; the rest of the picture is the same"_test = [] {
+    "how much of the participants is shown is the film's to say: the same work, its pointers going from act to act, or nothing of them"_test = [] {
         const Desk desk("shown-or-not");
         constexpr std::string_view list = R"(  { at: 0, as: "person:ana", request: { op: "select", subject: "document", at: "bounce/objects/ball" } },
   { at: 0.8, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" } },
-  { at: 1.6, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "opacity", value: 0.5 } },
+  { at: 1.6, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "scale", value: 1.5 } },
 )";
         const auto frames = [&](std::string_view shown) {
             const Ran ran = desk.film(list, {"--size", "640x400", "--fps", "10", "--quality", "100", "--shown", std::string(shown)});
@@ -129,6 +129,28 @@ static UTest cases{"mstudio.film", [] {
         // With nothing of them only what was done changes the picture; with their motions, nearly every frame.
         expect(full.frames.size() > 2 * off.frames.size()) << full.frames.size() << " and " << off.frames.size();
         expect(off.frames.size() >= 3u) << "the two changes are there without them";
+    };
+
+    "what changed nothing is shown and not done: a look, a question, its answer"_test = [] {
+        const Desk desk("told");
+        constexpr std::string_view list = R"(  { at: 0, as: "person:ana", request: { op: "select", subject: "document", at: "bounce/objects/ball" } },
+  { at: 0.5, as: "agent:ada", act: { kind: "look", operation: "props", targets: [{ subject: "document", at: "bounce/objects/ball" }] } },
+  { at: 1, as: "agent:ada", act: { kind: "ask", operation: "document.remove", intent: "take the ball out", targets: [{ subject: "document", at: "bounce/objects/ball" }] } },
+  { at: 2, as: "person:ana", act: { kind: "refuse", operation: "approve", text: "no", targets: [{ subject: "document", at: "bounce/objects/ball" }] } },
+)";
+        const auto frames = [&](std::string_view shown) {
+            const Ran ran = desk.film(list, {"--size", "640x400", "--fps", "10", "--shown", std::string(shown)});
+            expect(fatal(eq(ran.code, 0))) << ran.said;
+            const auto film = mlibs::image::load_animated_webp(desk.project / "boards" / "shown.webp");
+            expect(fatal(film.has_value()));
+            return film->frames.size();
+        };
+        const std::size_t full = frames("full"), off = frames("off");
+        expect(full > 10u) << full << " pictures of ada's pointer, the question and ana's no";
+        expect(eq(off, std::size_t{1})) << "and nothing of the work itself";
+        const Ran wrong = desk.film(R"(  { at: 1, as: "agent:ada", act: { kind: "dance" } },
+)");
+        expect(eq(wrong.code, 2) && wrong.said.contains("/requests/0") && wrong.said.contains("kind")) << wrong.said;
     };
 
     "a cut: the first one written from what was done, a moment of it drawn, the film as long as it says"_test = [] {

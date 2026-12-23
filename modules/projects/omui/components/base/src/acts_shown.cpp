@@ -84,17 +84,30 @@ Said said_of(const Act& act, bool reversed) {
     return out;
 }
 
-// A piece's words, what it names filled in; an arrow with nothing on one side goes with it.
+// A piece's words, what it names filled in, of `{intent|operation}` the first that says something; an arrow with nothing
+// on one side goes with it.
 std::string filled(std::string_view text, const Act& act, bool reversed) {
     const Said change = said_of(act, reversed);
-    std::string out(text);
-    const auto put = [&](std::string_view name, std::string_view with) {
-        for (auto at = out.find(name); at != std::string::npos; at = out.find(name, at + with.size())) out.replace(at, name.size(), with);
+    const std::array<std::pair<std::string_view, std::string_view>, 6> known{{{"property", change.property}, {"before", change.before}, {"after", change.after},
+                                                                              {"operation", act.operation}, {"intent", act.intent}, {"text", act.text}}};
+    std::string asked(text), out;
+    const auto without = [&](std::string_view part) {
+        if (const auto at = asked.find(part); at != std::string::npos) asked.erase(at, part.size());
     };
-    if (change.before.empty()) put("{before} → ", "");
-    if (change.after.empty()) put(" → {after}", "");
-    put("{property}", change.property), put("{before}", change.before), put("{after}", change.after);
-    put("{operation}", act.operation), put("{intent}", act.intent), put("{text}", act.text);
+    if (change.before.empty()) without("{before} → ");
+    if (change.after.empty()) without(" → {after}");
+    for (std::string_view rest = asked; !rest.empty();) {
+        const auto open = rest.find('{'), close = open == std::string_view::npos ? open : rest.find('}', open);
+        out += rest.substr(0, close == std::string_view::npos ? close : open);
+        if (close == std::string_view::npos) break;
+        std::string_view said;
+        bool named = false;
+        for (const auto part : std::views::split(rest.substr(open + 1, close - open - 1), '|'))
+            if (const auto found = std::ranges::find(known, std::string_view(part), &std::pair<std::string_view, std::string_view>::first); found != known.end())
+                named = true, said = said.empty() ? found->second : said;
+        out += named ? said : rest.substr(open, close + 1 - open);  // (any other word in braces is as it stands)
+        rest.remove_prefix(close + 1);
+    }
     const auto first = out.find_first_not_of(' '), last = out.find_last_not_of(' ');
     return first == std::string::npos ? std::string() : out.substr(first, last - first + 1);
 }

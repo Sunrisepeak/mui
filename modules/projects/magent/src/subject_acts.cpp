@@ -18,7 +18,7 @@ constexpr std::array<std::string_view, 12> asking{"subjects", "help", "describe"
 
 // The session's own requests that do something, and the kind of act each is. (`begin`, `release` and `leave` too: a
 // record plays again only with them.)
-constexpr std::array<std::pair<std::string_view, ActKind>, 13> own{{{"begin", ActKind::run},
+constexpr std::array<std::pair<std::string_view, ActKind>, 14> own{{{"begin", ActKind::run},
                                                                      {"release", ActKind::hold},
                                                                      {"leave", ActKind::hold},
                                                                      {"point", ActKind::point},
@@ -30,6 +30,7 @@ constexpr std::array<std::pair<std::string_view, ActKind>, 13> own{{{"begin", Ac
                                                                      {"commit", ActKind::run},
                                                                      {"place", ActKind::move},
                                                                      {"annotate", ActKind::say},
+                                                                     {"approve", ActKind::say},
                                                                      {"resolve", ActKind::say}}};
 
 // Whether a property of a node is a text, or the node a source's text.
@@ -145,6 +146,15 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
                     if (!at.empty()) doing->aim(each->name(), at);
                     break;
                 }
+        } else if (request.op == "approve") {
+            // An answer is given where what was asked would be done; a no is their refusal of it.
+            act.text = request["answer"].text().value_or("");
+            if (act.text == "no") act.kind = ActKind::refuse;
+            const auto id = request["approval"].integer();
+            const auto asked = id && options_.approvals ? options_.approvals->find(static_cast<std::uint64_t>(*id)) : std::nullopt;
+            const auto held = std::ranges::find(subjects_, asked ? std::string_view(asked->subject) : std::string_view(), [](const Subject* each) { return each->name(); });
+            if (const auto waiting = asked ? parse_request(asked->request) : std::unexpected(std::string()); waiting && held != subjects_.end())
+                if (const std::string address = address_of(**held, *waiting); !address.empty()) doing->aim(asked->subject, address);
         } else if (!at.empty()) {
             doing->aim(subject, at);
         }

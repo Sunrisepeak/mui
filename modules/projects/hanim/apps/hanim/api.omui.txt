@@ -348,7 +348,7 @@ namespace hanim::timeline::tool {
 namespace hanim::timeline::tool {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_timeline_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_timeline_at{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 12> parameters_timeline_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 13> parameters_timeline_edit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_timeline_undo{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_timeline_restore{…};
   inline constexpr std::array<std::string_view, 1> examples_timeline_check{…};

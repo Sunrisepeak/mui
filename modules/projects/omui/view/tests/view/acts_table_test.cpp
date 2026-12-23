@@ -57,6 +57,9 @@ static UTest cases{"view.acts_table", [] {
         expect(eq(draws(theme.act("move", "document.align.left")), std::string("nothing")));
         expect(eq(draws(theme.act("set", "document.align.left", "agent:ada", "", 41)), std::string("bounce")));
         expect(eq(draws(theme.act("hold", "release")), std::string("nudge"))) << "a request of the kernel's own";
+        // An operation's own motion is of it done: one refused or waiting for a person looks like that.
+        expect(theme.act("refuse", "document.set") == theme.act("refuse") && theme.act("ask", "document.align.left") == theme.act("ask"));
+        expect(theme.act("say", "approve") != theme.act("say") && theme.act("refuse", "approve") == theme.act("refuse")) << "a person's yes, and their no";
         expect(eq(draws(theme.act("no-such-kind")), std::string("press"))) << "a kind unknown here: the pointer alone";
         const Theme plain = Theme::light();
         expect(theme.travel.most == 0.3f && theme.travel.trail == "shadow" && theme.travel.least == plain.travel.least && theme.travel.bend == plain.travel.bend);

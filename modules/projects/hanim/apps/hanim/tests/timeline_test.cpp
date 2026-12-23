@@ -183,6 +183,35 @@ UTest cases{"hanim.timeline.tool", [] {
             if (property["name"].text() == "at") expect(property["value"].number() == 0.5) << "the helper's edit stands";
     };
 
+    "its time in rows, a track each; a clip dragged whole keeps its length, by its beginning its end, by its end its beginning"_test = [] {
+        const auto file = fresh("rows");
+        hanim::timeline::tool::Timelines designed(file.parent_path());
+        agent::SubjectSession person({&designed}, {.actor = {openas::Kind::person, "you", {}}});
+        struct Drawn {
+            double start, end;
+            std::string row, write, starts, moves;
+        };
+        const auto fight = [&] {
+            const Answered time = ask(person, R"({"op":"time","subject":"timeline","at":"promo"})");
+            expect(fatal(time.data.has_value()));
+            expect(time["rows"].size() >= 2 && time["rows"][0]["address"].text() == "promo/0" && time["rows"][0]["kind"].text() == "video") << time.data->root().dump();
+            const auto span = time["spans"][1];
+            return Drawn{*span["start"].number(), *span["end"].number(), std::string(*span["row"].text()), span["write"].dump(), span["starts"].dump(), span["moves"].dump()};
+        };
+        const Drawn first = fight();
+        expect(first.start == 3 && first.end == 7 && first.row == "promo/0");
+        expect(ask(person, *agent::fill(first.moves, {.value = "4"})).error.empty());
+        const Drawn moved = fight();
+        expect(moved.start == 4 && moved.end == 8);
+        expect(ask(person, *agent::fill(moved.starts, {.value = "5"})).error.empty());
+        const Drawn begun = fight();
+        expect(begun.start == 5 && begun.end == 8);
+        expect(ask(person, *agent::fill(begun.write, {.value = "2"})).error.empty());
+        const Drawn ended = fight();
+        expect(ended.start == 5 && ended.end == 7);
+        expect(!ask(person, *agent::fill(ended.starts, {.value = "7.5"})).error.empty()) << "not past its end";
+    };
+
     "a clip's keyed properties typed `keys` over its own time, each written by its request; two in one transaction are one undo, to the very bytes"_test = [] {
         const auto file = fresh("keys", keyed);
         hanim::timeline::tool::Timelines designed(file.parent_path());

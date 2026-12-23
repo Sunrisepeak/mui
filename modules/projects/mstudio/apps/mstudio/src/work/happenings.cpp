@@ -55,6 +55,8 @@ std::vector<Happening> happenings(const Seen& seen, const omui::Theme& theme, co
         const Act& act = done.act;
         const omui::ActMotion& motion = motion_of(act, seen, theme);
         if (motion.hidden || act.at <= 0) continue;  // what set the window up is before the film
+        // What was only looked at is passed by, the pointer going there on its way; so is what failed nowhere to be seen.
+        if (act.kind == ActKind::look || (act.kind == ActKind::refuse && act.targets.empty())) continue;
         // Where it was done; and where it was, of what moved or went.
         std::vector<Region> regions;
         const auto region = [&](const omui::Rect& place) {

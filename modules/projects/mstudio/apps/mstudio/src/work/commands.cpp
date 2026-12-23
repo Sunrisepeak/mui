@@ -343,7 +343,7 @@ int work_list(const agent::Arguments& arguments, std::ostream& out, std::ostream
         }
         const std::vector<agent::Requested>& requests = read->record.requests;
         std::map<std::string, std::size_t> by;
-        for (const agent::Requested& one : requests) ++by[one.request.empty() ? std::string("another program") : openas::format(one.by)];
+        for (const agent::Requested& one : requests) ++by[one.by_others() ? std::string("another program") : openas::format(one.by)];
         std::string who;
         for (const auto& [actor, count] : by) who += std::format("{}{}:{}", who.empty() ? "" : ",", mlibs::json::quote(actor), count);
         said += std::format(R"({}{{"work":{},"began":{},"seconds":{:.1f},"requests":{},"by":{{{}}}}})", said.empty() ? "" : ",", mlibs::json::quote(utf8(file)), mlibs::json::quote(read->record.began),

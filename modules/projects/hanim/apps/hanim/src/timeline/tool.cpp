@@ -199,8 +199,11 @@ void edit(Answer& answer, documents::Writes* writes, const std::filesystem::path
         change = tl::split(t, *track, *clip, *when);
     } else if (kind == "trim") {
         const auto when = time("at");
-        const auto length = time("length");
         if (!when) return wrong(answer, when.error());
+        // Its new length, or where it ends: as its beginning is dragged, the end stays.
+        const auto end = request["end_seconds"] ? time("end") : std::expected<mlibs::time::Flicks, std::string>(0);
+        if (!end) return wrong(answer, end.error());
+        const auto length = request["end_seconds"] ? std::expected<mlibs::time::Flicks, std::string>(*end - *when) : time("length");
         if (!length) return wrong(answer, length.error());
         change = tl::trim(t, *track, *clip, *when, *length);
     } else if (kind == "move") {
@@ -486,16 +489,22 @@ std::expected<meng::agent::DesignTime, std::string> Timelines::time(std::string_
     const auto& t = opened->timeline;
     meng::agent::DesignTime out{.duration = mlibs::time::to_seconds(t.duration()), .rate = static_cast<double>(t.rate.num) / static_cast<double>(t.rate.den), .markers = {}, .spans = {}};
     for (const auto& marker : t.markers) out.markers.push_back({.name = marker.name, .time = mlibs::time::to_seconds(marker.at)});
-    for (std::size_t track = 0; track < t.tracks.size(); ++track)
+    for (std::size_t track = 0; track < t.tracks.size(); ++track) {
+        const std::string row = std::format("{}/{}", where->stem, track);
+        out.rows.push_back({.address = row, .label = t.tracks[track].name, .kind = std::string(kind_name(t.tracks[track].kind))});
         for (std::size_t clip = 0; clip < t.tracks[track].clips.size(); ++clip) {
             const auto& one = t.tracks[track].clips[clip];
-            out.spans.push_back({.address = std::format("{}/{}/{}", where->stem, track, clip),
-                                 .label = std::format("{} · {}", t.tracks[track].name, one.name),
+            const std::string edit = std::format(R"("op":"timeline.edit","file":{},"track":{},"clip":{})", Json(file).dump(), track, clip);
+            out.spans.push_back({.address = std::format("{}/{}", row, clip),
+                                 .label = one.name.empty() ? one.source : one.name,
                                  .start = mlibs::time::to_seconds(one.at),
                                  .end = mlibs::time::to_seconds(one.end()),
-                                 .write = std::format(R"({{"op":"timeline.edit","file":{},"track":{},"clip":{},"edit":"trim","at_seconds":{},"length_seconds":{{"$value":{{}}}}}})",
-                                                      Json(file).dump(), track, clip, mlibs::time::to_seconds(one.at))});
+                                 .write = std::format(R"({{{},"edit":"trim","at_seconds":{},"length_seconds":{{"$value":{{}}}}}})", edit, mlibs::time::to_seconds(one.at)),
+                                 .starts = std::format(R"({{{},"edit":"trim","at_seconds":{{"$value":{{}}}},"end_seconds":{}}})", edit, mlibs::time::to_seconds(one.end())),
+                                 .moves = std::format(R"({{{},"edit":"move","at_seconds":{{"$value":{{}}}}}})", edit),
+                                 .row = row});
         }
+    }
     return out;
 }
 

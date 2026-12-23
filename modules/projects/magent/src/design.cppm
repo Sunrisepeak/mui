@@ -107,21 +107,32 @@ struct DesignProperty {
     std::string computed;
 };
 
-// When a timed node runs, and the request that sets its length (`{"$value":{}}` the seconds; empty: fixed).
+// When a timed node runs, and the requests that change that by hand, `{"$value":{}}` where the seconds go (empty: not so):
+// `write` sets its length, as its end is dragged; `starts` its start, the end staying where it is, as its beginning is;
+// `moves` its start, the length staying, as the whole is.
 struct TimeSpan {
     std::string address, label;
     double start = 0, end = 0;  // seconds
     std::string write;
+    std::string starts{}, moves{};
+    std::string row{};  // the address of the row it is on ("": one of its own)
 };
+// A moment with a name: of the whole, or of the node at `address`, on that row.
 struct TimeMarker {
     std::string name;
     double time = 0;
+    std::string address{}, row{};
+};
+// What a timeline draws in one line across: a track, a participant. In their order, with nothing on them too.
+struct TimeRow {
+    std::string address, label, kind;
 };
 struct DesignTime {
     double duration = 0;  // seconds; infinity: it does not end
     double rate = 60;     // frames a second, for a timeline's ticks
     std::vector<TimeMarker> markers;
     std::vector<TimeSpan> spans;
+    std::vector<TimeRow> rows{};
 };
 
 // Raw pixels: 8 bits a channel, red green blue alpha, rows top to bottom, none between.

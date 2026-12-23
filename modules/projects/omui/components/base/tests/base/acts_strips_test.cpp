@@ -107,7 +107,7 @@ void perform(Board& board, ActKind kind) {
             board.step_to(board.h.now().count() + 2);
             return board.act({.kind = undo, .targets = {{"board", "third"}}, .undoes = made}, [&] { cards.erase("third"); });
         }
-        case ask: return board.act({.kind = ask, .targets = second, .code = "needs_answer", .text = "delete the card?"}, {});
+        case ask: return board.act({.kind = ask, .targets = second, .intent = "delete the card", .code = "needs_answer", .text = "it waits for its person"}, {});
         case refuse: return board.act({.kind = refuse, .targets = second, .code = "claimed", .text = "held by bo"}, {});
         case say: return board.act({.kind = say, .targets = second, .text = "This is the walk."}, {});
     }

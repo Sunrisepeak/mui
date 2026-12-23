@@ -390,17 +390,24 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
         auto time = design.time(at);
         if (!time) return refuse(openas::error_code::not_found, std::format("`{}`: {}", subject, time.error()));
         const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(200), 1, 2000));
+        const auto said = [](std::string_view name, std::string_view text) { return text.empty() ? std::string() : std::format(",\"{}\":{}", name, json_text(text)); };
         std::string out = std::format("{{\"subject\":{},\"at\":{},\"duration\":{},\"ends\":{},\"rate\":{},\"markers\":[", json_text(subject), json_text(at), number_text(time->duration),
                                       std::isfinite(time->duration), number_text(time->rate));
         for (std::size_t index = 0; index < time->markers.size(); ++index)
-            out += std::format("{}{{\"name\":{},\"time\":{}}}", index ? "," : "", json_text(time->markers[index].name), number_text(time->markers[index].time));
+            out += std::format("{}{{\"name\":{},\"time\":{}{}{}}}", index ? "," : "", json_text(time->markers[index].name), number_text(time->markers[index].time),
+                               said("address", time->markers[index].address), said("row", time->markers[index].row));
+        out += "],\"rows\":[";
+        for (std::size_t index = 0; index < time->rows.size(); ++index)
+            out += std::format("{}{{\"address\":{},\"label\":{},\"kind\":{}}}", index ? "," : "", json_text(time->rows[index].address), json_text(time->rows[index].label),
+                               json_text(time->rows[index].kind));
         out += "],\"spans\":[";
         std::size_t given = 0;
         for (const TimeSpan& span : time->spans) {
             if (!under(span.address, at)) continue;
             if (given == limit) break;
-            out += std::format("{}{{\"address\":{},\"label\":{},\"start\":{},\"end\":{},\"write\":{}}}", given++ ? "," : "", json_text(span.address), json_text(span.label),
-                               number_text(span.start), number_text(span.end), span.write.empty() ? "null" : request_json(span.write));
+            out += std::format("{}{{\"address\":{},\"label\":{},\"start\":{},\"end\":{},\"write\":{}{}{}{}}}", given++ ? "," : "", json_text(span.address), json_text(span.label),
+                               number_text(span.start), number_text(span.end), span.write.empty() ? "null" : request_json(span.write),
+                               span.starts.empty() ? "" : ",\"starts\":" + request_json(span.starts), span.moves.empty() ? "" : ",\"moves\":" + request_json(span.moves), said("row", span.row));
         }
         answer.data(out + "]}");
         return answer.result();

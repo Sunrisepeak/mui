@@ -32,7 +32,4 @@ enum class Source : std::uint8_t { none, material, laws, channels, columns, look
 [[nodiscard]] std::string material_path(std::string_view name);
 // A name a law's expression can say: a letter or _, then letters, digits, _.
 [[nodiscard]] bool is_name(std::string_view text) noexcept;
-// A path as UTF-8 text, with `/` between its parts.
-[[nodiscard]] std::string utf8(const std::filesystem::path& path);
-
 }  // namespace meng::matter::lab

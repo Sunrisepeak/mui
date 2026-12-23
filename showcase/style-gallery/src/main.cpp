@@ -1,6 +1,7 @@
 // S2: `omui-styles [--style NAME] [--export-dir DIR]` — the rest of the line
 // is openmui's (--dark, --headless --png …).
 import std;
+import mcpplibs.os;
 import mcpplibs.cmdline;
 import omui;
 import omui.gallery.style_gallery;
@@ -14,6 +15,6 @@ int main(int argc, char** argv) {
     auto command = omui::command_line(std::move(line), argc, argv);
     if (!command) return command.error();
     omui::styles::Studio studio;
-    if (auto dir = command->args.value("export-dir")) studio.export_dir = std::filesystem::path(std::u8string(dir->begin(), dir->end()));
+    if (auto dir = command->args.value("export-dir")) studio.export_dir = mcpplibs::os::fs::from_utf8(*dir);
     return omui::run(omui::styles::app(studio, command->args.value("style").value_or("glass")), command->options);
 }

@@ -2,6 +2,7 @@
 // (index.md or README.md in it); the rest of the line is openmui's (--dark,
 // --headless --png out.png, --serve …).
 import std;
+import mcpplibs.os;
 import mcpplibs.cmdline;
 import omui;
 import viewer;
@@ -16,7 +17,7 @@ int main(int argc, char** argv) {
     if (!command) return command.error();
     viewer::Model model;
     const std::string document = command->args.positional(0);
-    if (!model.open(document.empty() ? std::filesystem::current_path() : std::filesystem::path(std::u8string(document.begin(), document.end()))))
+    if (!model.open(document.empty() ? std::filesystem::current_path() : mcpplibs::os::fs::from_utf8(document)))
         std::println(std::cerr, "{}", model.status.peek());
     return omui::run(viewer::app(model), command->options);
 }

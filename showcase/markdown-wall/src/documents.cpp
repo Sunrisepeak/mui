@@ -2,6 +2,7 @@
 module omui.gallery.markdown_wall;
 
 import std;
+import mcpplibs.os;
 import mlibs.hash;
 import omui;
 
@@ -171,10 +172,10 @@ std::expected<std::vector<Document>, std::string> read_folder(const std::filesys
     std::ranges::sort(files);
     std::vector<Document> out;
     for (const auto& f : files) {
-        std::ifstream in(f, std::ios::binary);
-        if (!in) continue;
+        auto source = mcpplibs::os::fs::read(f);
+        if (!source) continue;
         Document d;
-        d.source.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        d.source = std::move(*source);
         d.path = omui::generic_utf8(std::filesystem::relative(f, folder, ec));
         const auto parent = std::filesystem::path(d.path).parent_path();
         d.group = parent.empty() ? "." : omui::generic_utf8(parent);

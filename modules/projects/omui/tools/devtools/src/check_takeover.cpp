@@ -387,7 +387,7 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
                          {"ok", within && read && operated == answered && links == followed && answered_cold}};
     std::error_code made;
     fs::create_directories(root / "target", made);
-    std::ofstream(root / "target/takeover.report.xdef.json", std::ios::binary) << cdp::pretty(report, 2) << '\n';
+    (void)mcpplibs::os::fs::write(root / "target/takeover.report.xdef.json", cdp::pretty(report, 2) + "\n");
     std::cout << std::format("the takeover of a page with a look ({}): a word moves at most {} px, half of them at most {} px, none to another line\n", version, most_bound, median_bound);
     for (const auto& row : rows) {
         const json& phrases = at(row, "phrases");

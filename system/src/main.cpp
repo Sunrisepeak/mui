@@ -121,7 +121,7 @@ int release_index(const cmd::ParsedArgs& options, const fs::path& root, std::spa
     }
     const fs::path out = options.value("out") ? mcpplibs::os::fs::from_utf8(*options.value("out"))
                                               : root / "target" / "release" / "index";
-    std::ofstream(mark, std::ios::binary) << "written by " << run::program_name() << " release index (a dry run); safe to remove\n";
+    (void)mcpplibs::os::fs::write(mark, std::format("written by {} release index (a dry run); safe to remove\n", run::program_name()));
     fs::remove_all(out, error);
     // Its sums, one line an archive, a file a release tag (SHA256SUMS, or SHA256SUMS-<tag> when the closure spans several
     // versions: spec's is its own): each of the closure's archives in one of them, or the run is not the whole of it.
@@ -156,7 +156,7 @@ int release_index(const cmd::ParsedArgs& options, const fs::path& root, std::spa
                        {"external", made->external},
                        {"missing", missing},
                        {"problems", made->problems}};
-    std::ofstream(out / "closure.json", std::ios::binary) << summary.dump(2) << '\n';
+    (void)mcpplibs::os::fs::write(out / "closure.json", summary.dump(2) + "\n");
     std::println("written: {} descriptors and closure.json under {}", made->packages.size(),
                  mcpplibs::os::fs::utf8(out));
     return made->problems.empty() ? 0 : 1;
@@ -288,7 +288,7 @@ int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
                                                 : fs::absolute(root / "target/release/try");
     const fs::path base = mcpp_index_of(options);
     json report{{"commit", run::commit(root)}, {"date", run::today()}, {"template", template_name}, {"steps", json::array()}};
-    const auto written = [&] { std::ofstream(work / "try.json", std::ios::binary) << report.dump(2) << '\n'; };
+    const auto written = [&] { (void)mcpplibs::os::fs::write(work / "try.json", report.dump(2) + "\n"); };
     const auto failed = [&](std::string_view step, const std::string& why) {
         report["steps"].push_back({{"step", step}, {"ok", false}, {"why", why}});
         written();
@@ -367,7 +367,7 @@ int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
     if (auto made = mcpp({"self", "init"}, work); !ok(made)) return failed("home", said(made));
     const std::string config = release::with_default_index(mcpplibs::os::fs::read(home / "config.toml").value_or(""), mcpplibs::os::fs::generic_utf8(index));
     if (config.empty()) return failed("home", "the new home's config.toml has no [index.repos.\"mcpplibs\"]");
-    std::ofstream(home / "config.toml", std::ios::binary) << config;
+    (void)mcpplibs::os::fs::write(home / "config.toml", config);
     if (auto updated = mcpp({"index", "update"}, work); !ok(updated)) return failed("home", said(updated));
     // Each archive where the home's store keeps the payload of that version.
     std::map<std::string, std::string> versions;
@@ -381,12 +381,12 @@ int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
         const fs::path archive = dist / package.value("archive", "");
         if (auto unpacked = run::output(root, "tar", {"-xzf", mcpplibs::os::fs::utf8(archive), "-C", mcpplibs::os::fs::utf8(into)}); !unpacked)
             return failed("home", std::format("{}: {}", mcpplibs::os::fs::utf8(archive.filename()), unpacked.error()));
-        std::ofstream(into / ".xpkg.lua", std::ios::binary) << text;
+        (void)mcpplibs::os::fs::write(into / ".xpkg.lua", text);
         // What publish left as paths, pinned to the members' versions (mcpp#962; the stand-in's alone).
         const fs::path manifest = into / mcpplibs::os::fs::from_utf8(std::format("{}-{}", package.value("name", ""), package.value("version", ""))) / "mcpp.toml";
         auto made_pinned = release::pinned(mcpplibs::os::fs::read(manifest).value_or(""), package.value("path", ""), versions);
         if (!made_pinned) return failed("home", std::format("{}: {}", mcpplibs::os::fs::utf8(manifest), made_pinned.error()));
-        std::ofstream(manifest, std::ios::binary) << *made_pinned;
+        (void)mcpplibs::os::fs::write(manifest, *made_pinned);
     }
     passed("home", since);
 
@@ -396,13 +396,13 @@ int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
         const fs::path project = work / "consumers" / std::string(consumer.name), pictures = project / "pictures";
         fs::create_directories(pictures, error);
         fs::copy(root / consumer.fixture / "src", project / "src", fs::copy_options::recursive, error);
-        std::ofstream(project / "mcpp.toml", std::ios::binary) << named.manifest;
+        (void)mcpplibs::os::fs::write(project / "mcpp.toml", named.manifest);
         const std::string step = std::format("consumer {}", consumer.name);
         std::vector<std::string> args{"run"};
         if (!consumer.arguments.empty()) args.push_back("--");
         for (const std::string& argument : consumer.arguments) args.push_back(argument == "{out}" ? mcpplibs::os::fs::utf8(pictures) : argument);
         const auto ran = mcpp(std::move(args), project);
-        std::ofstream(project / "run.log", std::ios::binary) << said(ran);
+        (void)mcpplibs::os::fs::write(project / "run.log", said(ran));
         if (!ok(ran)) return failed(step, said(ran));
         // Its packages came from the index: nothing of this checkout is in what was resolved.
         if (const auto lock = mcpplibs::os::fs::read(project / "mcpp.lock").value_or(""); lock.contains(mcpplibs::os::fs::generic_utf8(root / "modules")))
@@ -550,7 +550,7 @@ int platforms(const cmd::ParsedArgs& options, const fs::path& root) {
             ++stale;
             continue;
         }
-        std::ofstream(target, std::ios::binary) << *written;
+        (void)mcpplibs::os::fs::write(target, *written);
         std::cout << std::format("wrote docs/{}/platforms.md\n", language);
     }
     return stale ? 1 : 0;

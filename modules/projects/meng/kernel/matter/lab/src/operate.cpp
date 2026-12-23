@@ -3,6 +3,7 @@
 module meng.matter.lab;
 
 import std;
+import mcpplibs.os;
 import openas;
 import nlohmann.json;
 import meng.agent;
@@ -139,7 +140,7 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
             return std::format("{{\"lab\":{},\"sources\":{},\"world\":{{\"shape\":[{},{}],\"filled\":{},\"steps\":{},\"frame\":{},\"materials\":{},\"laws\":{}}},"
                                "\"history\":{{\"branch\":{},\"commit\":{},\"uncommitted\":{}}},\"claims\":{},"
                                "\"beside\":\"matter.* reads and edits what is there and says why; field.* keeps time; frame.* is the picture\"}}",
-                               json_text(utf8(directory_.filename())), sources_said, shape_.width, shape_.height, json_text(filled_), steps(), world_.field->frame(),
+                               json_text(mcpplibs::os::fs::generic_utf8(directory_.filename())), sources_said, shape_.width, shape_.height, json_text(filled_), steps(), world_.field->frame(),
                                world_.matter->program().materials().size(), world_.matter->program().laws().size(), json_text(history_.head_branch()),
                                json_text(operations_.shown_now()), uncommitted, claimed);
         };
@@ -352,7 +353,7 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
         const auto file = history_.keep_picture(*bytes);
         if (!file) return answer.fail(openas::error_code::failed, file.error());
         const int cell = scale ? static_cast<int>(scale) : options_.scale;
-        return answer.data(std::format("{{\"path\":{},\"size\":[{},{}],\"bytes\":{},\"steps\":{}}}", json_text(utf8(*file)), shape_.width * static_cast<std::uint32_t>(cell),
+        return answer.data(std::format("{{\"path\":{},\"size\":[{},{}],\"bytes\":{},\"steps\":{}}}", json_text(mcpplibs::os::fs::generic_utf8(*file)), shape_.width * static_cast<std::uint32_t>(cell),
                                        shape_.height * static_cast<std::uint32_t>(cell), bytes->size(), steps()));
     }
     static constexpr std::array<std::string_view, 9> kept{"history", "commit", "branch", "switch", "revert", "diff", "merge", "tag", "offer"};

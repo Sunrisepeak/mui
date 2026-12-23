@@ -41,20 +41,16 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::string_view sites_catalogue = "bench/competitors/sites/sites.bench.xdef.json";
 
-std::string utf8_of(const fs::path& path) { return mcpplibs::os::fs::utf8(path); }
-
 std::expected<std::string, std::string> read_text(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::format("{}: cannot be read", utf8_of(file)));
-    return std::string(std::istreambuf_iterator<char>(in), {});
+    auto text = mcpplibs::os::fs::read(file);
+    if (!text) return std::unexpected(std::format("{}: cannot be read", mcpplibs::os::fs::utf8(file)));
+    return std::move(*text);
 }
 
 bool write_text(const fs::path& file, std::string_view text) {
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
-    std::ofstream out(file, std::ios::binary);
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    return static_cast<bool>(out);
+    return mcpplibs::os::fs::write(file, text).has_value();
 }
 
 std::string text_of(const json& value, std::string_view key, std::string_view otherwise = {}) {
@@ -83,7 +79,7 @@ std::string as_routes(std::string_view text, std::string_view source, std::span<
         title = std::string(text.substr(2, end == std::string_view::npos ? end : end - 2));
         body = end == std::string_view::npos ? std::string() : std::string(text.substr(end + 1));
     }
-    const fs::path directory = fs::path(std::u8string(source.begin(), source.end())).parent_path();
+    const fs::path directory = mcpplibs::os::fs::from_utf8(source).parent_path();
     std::string out;
     for (std::size_t at = 0; at < body.size();) {
         const std::size_t open = body.find("](", at);
@@ -104,8 +100,7 @@ std::string as_routes(std::string_view text, std::string_view source, std::span<
         const std::string file = href.substr(0, hash), anchor = hash == std::string::npos ? std::string() : href.substr(hash);
         std::string written = href;
         if (file.ends_with(".md") && !file.contains("://") && !file.starts_with('/')) {
-            const std::u8string normal = (directory / fs::path(std::u8string(file.begin(), file.end()))).lexically_normal().generic_u8string();
-            const std::string target(normal.begin(), normal.end());
+            const std::string target = mcpplibs::os::fs::generic_utf8((directory / mcpplibs::os::fs::from_utf8(file)).lexically_normal());
             if (const auto route = std::ranges::find(routes, target, &SiteRoute::source); route != routes.end()) written = route->path + anchor;
         }
         out += written + rest + ")";
@@ -130,14 +125,14 @@ std::expected<void, std::string> place_corpus(const fs::path& root, const json& 
         const auto text = read_text(from);
         if (!text) return std::unexpected(text.error());
         if (!write_text(content / route.source, form == "routes" ? as_routes(*text, route.source, routes) : *text))
-            return std::unexpected(std::format("{}: cannot be written", utf8_of(content / route.source)));
+            return std::unexpected(std::format("{}: cannot be written", mcpplibs::os::fs::utf8(content / route.source)));
     }
     for (const auto& entry : fs::recursive_directory_iterator(corpus, error)) {
         if (!entry.is_regular_file() || entry.path().extension() == ".md") continue;
         const fs::path to = content / entry.path().lexically_relative(corpus);
         fs::create_directories(to.parent_path(), error);
         fs::copy_file(entry.path(), to, fs::copy_options::overwrite_existing, error);
-        if (error) return std::unexpected(std::format("{}: {}", utf8_of(to), error.message()));
+        if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(to), error.message()));
     }
     return {};
 }
@@ -161,10 +156,10 @@ std::expected<Ready, std::string> ready(const fs::path& root, const json& catalo
         if (!built) return std::unexpected(built.error());
         const auto program = std::ranges::find(*built, std::string("oweb"), &run::Artifact::name);
         if (program == built->end()) return std::unexpected("the build of modules/projects/oweb gave no program `oweb`");
-        made.program = utf8_of(program->path);
+        made.program = mcpplibs::os::fs::utf8(program->path);
         made.out = directory / "site";
         made.cwd = root;
-        made.args = {"site.build", "--site", utf8_of(located(root, text_of(catalogue, "corpus")).parent_path()), "--out", utf8_of(made.out)};
+        made.args = {"site.build", "--site", mcpplibs::os::fs::utf8(located(root, text_of(catalogue, "corpus")).parent_path()), "--out", mcpplibs::os::fs::utf8(made.out)};
         if (side.value("engine", false)) {
             // The program its pages load: the newest world packed here (oweb.reader: `mcpp pack --target
             // wasm32-emscripten --profile web --pkg-format dist-toy` in modules/projects/oweb/reader).
@@ -179,7 +174,7 @@ std::expected<Ready, std::string> ready(const fs::path& root, const json& catalo
                 }
             }
             if (world.empty()) return std::unexpected("no world of oweb.reader is packed here (in modules/projects/oweb/reader: mcpp pack --target wasm32-emscripten --profile web --pkg-format dist-toy)");
-            made.args.insert(made.args.end(), {"--engine", utf8_of(world)});
+            made.args.insert(made.args.end(), {"--engine", mcpplibs::os::fs::utf8(world)});
         }
         made.versions["oweb"] = run::commit(root);
         return made;
@@ -193,19 +188,19 @@ std::expected<Ready, std::string> ready(const fs::path& root, const json& catalo
     fs::remove_all(made.out, error);
     fs::create_directories(directory, error);
     fs::copy(project, directory, fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
-    if (error) return std::unexpected(std::format("{}: {}", utf8_of(directory), error.message()));
+    if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
     if (auto placed = place_corpus(root, catalogue, routes, content, text_of(side, "form", "pages")); !placed) return std::unexpected(placed.error());
     const json& pins = catalogue.at("pins");
     if (build == "npm") {
         if (install) {
             const auto installed = run::program(root, "npm", {"install", "--no-audit", "--no-fund"}, {.cwd = directory, .merged = true, .timeout = std::chrono::seconds(900)});
             if (!installed) return std::unexpected(installed.error());
-            if (installed->status != 0) return std::unexpected(std::format("npm install in {} failed:\n{}", utf8_of(directory), installed->out));
+            if (installed->status != 0) return std::unexpected(std::format("npm install in {} failed:\n{}", mcpplibs::os::fs::utf8(directory), installed->out));
         }
         for (const auto& name : side.value("pins", json::array())) {
             const json& pin = pins.at(name.get<std::string>());
             const auto package = read_text(directory / "node_modules" / text_of(pin, "package") / "package.json");
-            if (!package) return std::unexpected(std::format("{} is not installed in {} (run without --no-install)", text_of(pin, "package"), utf8_of(directory)));
+            if (!package) return std::unexpected(std::format("{} is not installed in {} (run without --no-install)", text_of(pin, "package"), mcpplibs::os::fs::utf8(directory)));
             const std::string found = text_of(json::parse(*package, nullptr, false), "version");
             if (found != text_of(pin, "version")) return std::unexpected(std::format("{} is {} here, pinned {}", text_of(pin, "package"), found, text_of(pin, "version")));
             made.versions[text_of(pin, "package")] = found;
@@ -260,7 +255,7 @@ json visit(const Visiting& how, const std::string& url, const SiteRoute& route, 
     fs::create_directories(profile, error);
     json row = json::object();
     {
-        auto launched = cdp::Browser::launch(how.chrome, {.width = how.width, .height = how.height, .flags = {"--user-data-dir=" + utf8_of(profile)}});
+        auto launched = cdp::Browser::launch(how.chrome, {.width = how.width, .height = how.height, .flags = {"--user-data-dir=" + mcpplibs::os::fs::utf8(profile)}});
         if (!launched) {
             fs::remove_all(profile, error);
             return json{{"error", launched.error()}};
@@ -485,15 +480,15 @@ int scale(const fs::path& root, const json& catalogue, std::span<const std::stri
             const auto program = std::ranges::find(*built, std::string("oweb"), &run::Artifact::name);
             if (program == built->end()) return failed("the build of modules/projects/oweb gave no program `oweb`");
             if (!place(directory / "pages", false)) return failed(std::format("{}: the corpus cannot be written", series));
-            made.program = utf8_of(program->path);
+            made.program = mcpplibs::os::fs::utf8(program->path);
             made.out = directory / "out";
-            made.args = {"site.build", "--site", utf8_of(directory), "--out", utf8_of(made.out)};
+            made.args = {"site.build", "--site", mcpplibs::os::fs::utf8(directory), "--out", mcpplibs::os::fs::utf8(made.out)};
             made.versions["oweb"] = run::commit(root);
             page_file = made.out / sampled_route / "index.html";
         } else {
             const fs::path project = repos::in_tree(root, "showcase", "bench/competitors/sites") / text_of(side, "project");
             fs::copy(project, directory, fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
-            if (error) return failed(std::format("{}: {}", utf8_of(directory), error.message()));
+            if (error) return failed(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
             const fs::path content = directory / text_of(side, "content");
             fs::remove_all(content, error);
             made.out = directory / text_of(side, "out");
@@ -517,10 +512,10 @@ int scale(const fs::path& root, const json& catalogue, std::span<const std::stri
                 const fs::path installed = fs::absolute(root) / "target/bench-sites" / series / "node_modules";
                 if (install || !fs::is_directory(installed, error)) {
                     const auto done = run::program(root, "npm", {"install", "--no-audit", "--no-fund"}, {.cwd = directory, .merged = true, .timeout = std::chrono::seconds(900)});
-                    if (!done || done->status != 0) return failed(std::format("npm install in {} failed", utf8_of(directory)));
+                    if (!done || done->status != 0) return failed(std::format("npm install in {} failed", mcpplibs::os::fs::utf8(directory)));
                 } else {
                     fs::create_directory_symlink(installed, directory / "node_modules", error);
-                    if (error) return failed(std::format("{}: {}", utf8_of(directory / "node_modules"), error.message()));
+                    if (error) return failed(std::format("{}: {}", mcpplibs::os::fs::utf8(directory / "node_modules"), error.message()));
                 }
                 std::string groups;
                 for (int number = 0; number < directories; ++number) {
@@ -545,7 +540,7 @@ int scale(const fs::path& root, const json& catalogue, std::span<const std::stri
                     if (!write_text(directory / "astro.config.mjs", config)) return failed("starlight: its configuration cannot be written");
                 } else {
                     for (const auto& entry : fs::directory_iterator(directory / "docs/.vitepress", error))
-                        if (utf8_of(entry.path().filename()).starts_with("config.")) fs::remove(entry.path(), error);
+                        if (mcpplibs::os::fs::utf8(entry.path().filename()).starts_with("config.")) fs::remove(entry.path(), error);
                     if (!write_text(directory / "docs/.vitepress/config.mts", config)) return failed("vitepress: its configuration cannot be written");
                 }
                 made.program = "npm";
@@ -567,7 +562,7 @@ int scale(const fs::path& root, const json& catalogue, std::span<const std::stri
         const auto written = mlibs::delivery::measure(made.out);
         if (!written) return failed(std::format("{}: {}", series, written.error()));
         const auto page_text = read_text(page_file);
-        if (!page_text) return failed(std::format("{}: the page {} was not written ({})", series, sampled_route, utf8_of(page_file)));
+        if (!page_text) return failed(std::format("{}: the page {} was not written ({})", series, sampled_route, mcpplibs::os::fs::utf8(page_file)));
         std::size_t links = 0;
         for (std::size_t at = 0; (at = page_text->find("<a ", at)) != std::string::npos; ++at) ++links;
         for (std::size_t round = 0; round < timed.size(); ++round)
@@ -717,7 +712,7 @@ int sites(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given) {
                 if (!written) return failed(std::format("{}: {}", side.series, written.error()));
                 side.written = std::move(*written);
                 // What an agent that only fetches finds, as files of the site.
-                const auto there = [&](std::string_view path) { return fs::is_regular_file(side.made.out / fs::path(std::u8string(path.begin(), path.end())), error); };
+                const auto there = [&](std::string_view path) { return fs::is_regular_file(side.made.out / mcpplibs::os::fs::from_utf8(path), error); };
                 std::size_t markdown = 0;
                 for (const SiteRoute& route : routes) markdown += there(route.path.substr(1) + "index.md") ? 1 : 0;
                 side.agent = {{"markdown_routes", markdown}, {"llms_txt", there("llms.txt")}, {"routes_table", there("site.routes.xdef.json")}, {"search_index_as_data", there("site.search.xdef.json")}};
@@ -832,7 +827,7 @@ int sites(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given) {
                                  of_routes("says_without_scripts"), of_routes("found_with_scripts"),
                                  side["agent"]["markdown_routes"].get<std::size_t>(), side["agent"]["llms_txt"].get<bool>() ? "yes" : "no");
     }
-    std::cout << std::format("\nthe report: {}\n", utf8_of(work / "sites.report.xdef.json"));
+    std::cout << std::format("\nthe report: {}\n", mcpplibs::os::fs::utf8(work / "sites.report.xdef.json"));
     if (!ledger) return 0;
 
     // The lead ledger (D-135): each measured metric of these sides judged by the ratio a round.

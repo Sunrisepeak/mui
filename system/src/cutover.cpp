@@ -16,8 +16,6 @@ using json = nlohmann::ordered_json;
 
 namespace {
 
-fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8); }
-
 // `git ARGS…` in `where`, as `as` acts: its output, or what it said when it failed.
 std::expected<std::string, std::string> git(const fs::path& where, std::vector<std::string> args, const Acting& as = {}) {
     std::vector<std::string> all = as.git;
@@ -78,7 +76,7 @@ Acting acting(std::string_view account, std::string_view token) {
 
 std::expected<Train, std::string> read(const fs::path& root) {
     Train train;
-    const auto text = mcpplibs::os::fs::read(root / path_of(train_file));
+    const auto text = mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(train_file));
     if (!text) return train;  // no train yet: every repository is still to be exported
     const auto document = json::parse(*text, nullptr, false);
     if (document.is_discarded() || !document.contains("repositories")) return std::unexpected(std::format("{} is not JSON with its repositories", train_file));
@@ -161,11 +159,11 @@ int run(const fs::path& root, const Asked& asked) {
             if (car.name != name && !car.commit.empty()) reach.revisions[car.name] = car.commit;
         const auto planned = splitting::plan(root, name);
         if (!planned) return failed(std::format("{}: {}", name, planned.error()));
-        const fs::path exported = work / path_of(name) / "export";
+        const fs::path exported = work / mcpplibs::os::fs::from_utf8(name) / "export";
         if (auto done = splitting::write(root, *planned, exported, reach); !done) return failed(std::format("{}: {}", name, done.error()));
 
         // Its clone, on `design`: the branch where it is, else from the seed on main.
-        const fs::path clone = work / path_of(name) / "clone";
+        const fs::path clone = work / mcpplibs::os::fs::from_utf8(name) / "clone";
         std::error_code error;
         if (!fs::exists(clone / ".git", error)) {
             fs::create_directories(clone.parent_path(), error);
@@ -243,7 +241,7 @@ int run(const fs::path& root, const Asked& asked) {
         car->commit = *commit;
         car->from = *from;
         std::ranges::stable_sort(train->cars, {}, [&](const Car& one) { return std::ranges::find(*order, one.name) - order->begin(); });
-        std::ofstream(root / path_of(train_file), std::ios::binary) << written(*train);
+        (void)mcpplibs::os::fs::write(root / mcpplibs::os::fs::from_utf8(train_file), written(*train));
     }
     std::println("the train: {} (commit it with the work it records)", train_file);
     return 0;

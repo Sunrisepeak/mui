@@ -113,10 +113,9 @@ int shot(const cmd::ParsedArgs& parsed) {
 
 int replay(const cmd::ParsedArgs& parsed) {
     if (parsed.positional(0).empty()) return fail("replay needs FILE", 2);
-    std::ifstream file(mcpplibs::os::fs::from_utf8(parsed.positional(0)), std::ios::binary);
-    if (!file) return fail(std::format("{} could not be read", parsed.positional(0)));
-    const std::string lines((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    const auto state = meng::runtime::replayed<quay::Play>(lines);
+    const auto lines = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(parsed.positional(0)));
+    if (!lines) return fail(std::format("{} could not be read", parsed.positional(0)));
+    const auto state = meng::runtime::replayed<quay::Play>(*lines);
     if (!state) return fail(state.error());
     std::println(R"({{"frames":{},"outcome":"{}","why":"{}","health":{},"rounds":{},"standing":{},"hash":"{:016x}"}})", state->frame, quay::outcome_names[static_cast<std::size_t>(state->outcome)],
                  state->why, state->keeper.health, state->keeper.rounds, quay::standing(*state), quay::checksum(*state));

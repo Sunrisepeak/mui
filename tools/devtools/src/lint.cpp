@@ -4,6 +4,7 @@
 module mlibs.devtools.lint;
 
 import std;
+import mcpplibs.os;
 import nlohmann.json;
 import mlibs.devtools.api;
 import mlibs.devtools.lead;
@@ -132,11 +133,9 @@ std::vector<std::string> source_files(const fs::path& root) {
             if (skipped_directory(it->path())) it.disable_recursion_pending();
             continue;
         }
-        const auto extension = it->path().extension().generic_u8string();
-        const std::string_view suffix(reinterpret_cast<const char*>(extension.data()), extension.size());
-        if (!std::ranges::contains(source_suffixes, suffix)) continue;
-        const auto relative = it->path().lexically_relative(root).generic_u8string();
-        out.emplace_back(reinterpret_cast<const char*>(relative.data()), relative.size());
+        const std::string suffix = mcpplibs::os::fs::generic_utf8(it->path().extension());
+        if (!std::ranges::contains(source_suffixes, std::string_view(suffix))) continue;
+        out.push_back(mcpplibs::os::fs::generic_utf8(it->path().lexically_relative(root)));
     }
     std::ranges::sort(out);
     return out;
@@ -298,7 +297,7 @@ constexpr std::string_view owner_marker = "OWNER-OK:";
 
 std::vector<Capability> owners_of(const fs::path& file) {
     std::vector<Capability> out;
-    const auto text = read_text(file);
+    const auto text = mcpplibs::os::fs::read(file);
     if (!text) return out;
     const auto data = json::parse(*text, nullptr, false);
     if (data.is_discarded() || !data.contains("capability")) return out;
@@ -594,7 +593,7 @@ std::vector<Problem> check_sources(const fs::path& root, std::span<const Capabil
     std::vector<std::string> repositories;
     std::error_code missing;
     for (const auto& entry : fs::directory_iterator(root / "modules" / "projects", missing))
-        if (entry.is_directory()) repositories.push_back(utf8_of(entry.path().filename()));
+        if (entry.is_directory()) repositories.push_back(mcpplibs::os::fs::generic_utf8(entry.path().filename()));
     // The files are independent: shared out among the machine's threads, each its own list, joined in the files' order.
     const std::size_t workers = std::clamp<std::size_t>(std::thread::hardware_concurrency(), 1, 32);
     std::vector<std::vector<Problem>> found(files.size());
@@ -605,7 +604,7 @@ std::vector<Problem> check_sources(const fs::path& root, std::span<const Capabil
             threads.emplace_back([&] {
                 for (std::size_t index = next++; index < files.size(); index = next++) {
                     const auto& rel = files[index];
-                    const auto text = read_text(root / path_of(rel));
+                    const auto text = mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(rel));
                     if (text) check_source(rel, *text, patterns, owners, deterministic, systems_own(rel), repositories, found[index]);
                 }
             });
@@ -657,7 +656,7 @@ std::vector<Capability> localised(std::vector<Capability> owners, const Workspac
 // is named its owner.
 Repeats repeats_of(const fs::path& file, std::vector<Capability> owners, const Workspace& workspace) {
     Repeats out;
-    if (const auto text = read_text(file)) {
+    if (const auto text = mcpplibs::os::fs::read(file)) {
         const auto data = json::parse(*text, nullptr, false);
         if (!data.is_discarded() && data.contains("repeated"))
             for (const auto& row : data["repeated"].value("except", json::array())) {
@@ -802,8 +801,8 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
     // a change to the other in the same commit (the devtools' own test holds the same; this says it before a push).
     for (const Member& member : workspace.members) {
         if (member.text.empty()) continue;
-        const fs::path directory = root / path_of(member.path);
-        const auto committed = read_text(directory / "api.omui.txt");
+        const fs::path directory = root / mcpplibs::os::fs::from_utf8(member.path);
+        const auto committed = mcpplibs::os::fs::read(directory / "api.omui.txt");
         if (!committed) continue;
         if (*committed != api::surface(directory, api::interface_globs(member.text)))
             problems.push_back({"api", member.path + "/api.omui.txt", std::format("not the package's surface now: {} api -p {} --write", run::program_name(), member.path)});
@@ -820,7 +819,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
         std::ranges::sort(files);
         static const std::regex keyed(R"(^( *)(- )?([A-Za-z0-9_.-]+): +(.*)$)");
         for (const fs::path& file : files) {
-            const auto text = read_text(file);
+            const auto text = mcpplibs::os::fs::read(file);
             if (!text) continue;
             int line_number = 0;
             std::optional<std::size_t> block;  // the indentation of the key whose value is a block (`run: |`): its lines are text
@@ -842,7 +841,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
                 if (std::string_view("'\"[{&*!").contains(value.front())) continue;
                 const std::string plain = value.substr(0, value.find(" #"));
                 if (plain.contains(": ") || plain.ends_with(':'))
-                    problems.push_back({"workflows", std::format(".github/workflows/{}:{}", utf8_of(file.filename()), line_number),
+                    problems.push_back({"workflows", std::format(".github/workflows/{}:{}", mcpplibs::os::fs::generic_utf8(file.filename()), line_number),
                                         std::format("`{}:` is written plain and holds a colon and a space: YAML ends the value there and the file does not parse — quote it or say it otherwise", found[3].str())});
             }
         }
@@ -898,7 +897,7 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
     for (const auto& [member, name] : planted.names) names[member] = name;
     const auto write = [&](const fs::path& file, std::string_view text) {
         fs::create_directories(file.parent_path(), error);
-        std::ofstream(file, std::ios::binary) << text;
+        (void)mcpplibs::os::fs::write(file, text);
     };
     std::string listed;
     for (const auto& member : members) listed += std::format("{}\"{}\"", listed.empty() ? "" : ", ", member);
@@ -915,7 +914,7 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
         readmes["modules/projects"] = "[thing](thing)";
     }
     for (const auto& [directory, text] : readmes)
-        write(root / path_of(directory) / "README.md", text + "\n");
+        write(root / mcpplibs::os::fs::from_utf8(directory) / "README.md", text + "\n");
     // Every kind the repository registers, registered in the planted workspace too (data-format, D-209).
     std::string kinds;
     std::map<std::string, std::string> modules;  // a define module → its kinds, quoted
@@ -932,10 +931,10 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
     std::string defined;
     for (const auto& [module, names] : modules) defined += std::format("{}\"{}\" = [{}]", defined.empty() ? "" : ", ", module, names);
     for (const auto& member : members) {
-        fs::create_directories(root / path_of(member) / "src", error);
+        fs::create_directories(root / mcpplibs::os::fs::from_utf8(member) / "src", error);
         const bool hanim = member == "modules/gfx/hanim" || member == "modules/base/hanim/core";
         const auto extra = planted.dependencies.find(member);
-        write(root / path_of(member) / "mcpp.toml",
+        write(root / mcpplibs::os::fs::from_utf8(member) / "mcpp.toml",
               std::format("[package]\n{}\nversion = \"0.1.0\"\n{}{}\n[package.metadata.openmui]\nmaturity = \"{}\"\nseparate = \"{}\"\n{}", names[member],
                           hanim ? "[build]\ncxxflags = [\"-ffp-contract=off\"]\n" : "", extra == planted.dependencies.end() ? "" : extra->second,
                           member == "modules/ui/core" ? planted.label : std::string("stable"),
@@ -943,7 +942,7 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
                           member == "modules/ui/core" && !planted.ui_kind.empty() ? std::format("kind = \"{}\"\n", planted.ui_kind) : std::string())
                   + (member == "modules/ui/core" ? std::format("[package.metadata.openmui.xdef]\nkinds = {{ {} }}\nmodules = {{ {} }}\n", kinds, defined) : std::string()));
     }
-    for (const auto& [path, text] : planted.files) write(root / path_of(path), text);
+    for (const auto& [path, text] : planted.files) write(root / mcpplibs::os::fs::from_utf8(path), text);
     if (planted.view_schema) {
         fs::create_directories(root / "spec" / "schema", error);
         // The specification in the repository (a submodule), or beside it (a repository of the split).
@@ -952,11 +951,11 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
                                                                                                    : repository.parent_path() / "spec" / "schema" / "view.schema.json";
         fs::copy_file(schema, root / "spec" / "schema" / "view.schema.json", fs::copy_options::overwrite_existing, error);
     }
-    if (!planted.path.empty()) write(root / path_of(planted.path), planted.text);
+    if (!planted.path.empty()) write(root / mcpplibs::os::fs::from_utf8(planted.path), planted.text);
     // Each project the case plants says who it is (D-208, evaluated, D-310): one below omui alone.
     for (const auto& child : fs::directory_iterator(root / "modules" / "projects", error)) {
-        const std::string leaf = utf8_of(child.path().filename());
-        const fs::path identity = child.path() / path_of(leaf + ".project.xdef.ts");
+        const std::string leaf = mcpplibs::os::fs::generic_utf8(child.path().filename());
+        const fs::path identity = child.path() / mcpplibs::os::fs::from_utf8(leaf + ".project.xdef.ts");
         if (fs::exists(identity, error)) continue;
         // Its packages each say their agent surface (`lint.agentSurface`), as a project's do.
         write(identity, std::format("import {{ defineProject }} from \"mlibs/define\";\nexport default defineProject({{ name: \"{}\", tier: \"foundation\", "

@@ -29,7 +29,7 @@ using cdp::json, cdp::at, cdp::dig, cdp::q, cdp::text, cdp::truthy, cdp::number;
 void write_json(const fs::path& path, const json& report, int indent = 2) {
     std::error_code error;
     fs::create_directories(path.parent_path(), error);
-    std::ofstream(path, std::ios::binary) << cdp::pretty(report, indent) << '\n';
+    (void)mcpplibs::os::fs::write(path, cdp::pretty(report, indent) + "\n");
 }
 
 // The loader's harness, evaluated in the page (the allowlist's browser host JavaScript):

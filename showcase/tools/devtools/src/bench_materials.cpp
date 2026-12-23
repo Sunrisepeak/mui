@@ -32,7 +32,7 @@ int materials_controls(const fs::path& root) {
     // Ours: the quality lab's pictures, as its test writes them.
     const auto lab = run::program(root, "mcpp", {"test", "-p", "omui.sdk", "quality_lab_test"},
                                   {.merged = true, .variables = {{"MCPP_JOBS", std::to_string(run::share_of_machine())}}});
-    std::ofstream(out / "quality-lab.log", std::ios::binary) << (lab ? lab->out : lab.error());
+    (void)mcpplibs::os::fs::write(out / "quality-lab.log", (lab ? lab->out : lab.error()));
     if (!lab || lab->status != 0) {
         std::cerr << std::format("showcase-devtools bench materials: the quality lab failed (see {})\n", os::fs::utf8(out / "quality-lab.log"));
         return 1;

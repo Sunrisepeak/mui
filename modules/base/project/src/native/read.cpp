@@ -26,8 +26,6 @@ std::optional<toml::table> parsed(const std::filesystem::path& file, std::string
     }
 }
 
-std::string generic(const std::filesystem::path& path) { return mcpplibs::os::fs::generic_utf8(path); }
-
 // Whether `dir` is another repository's: its own `.git`, or a path the root's `.gitmodules` lists — a submodule checked
 // out, or exported without its `.git` (a split tree, an archive), is kept by its own rules all the same.
 bool another_repository(const std::filesystem::path& dir, const std::filesystem::path& root) {
@@ -35,7 +33,7 @@ bool another_repository(const std::filesystem::path& dir, const std::filesystem:
     if (dir == root) return false;
     if (std::filesystem::exists(dir / ".git", error)) return true;
     std::ifstream modules(root / ".gitmodules", std::ios::binary);
-    const std::string relative = generic(dir.lexically_relative(root));
+    const std::string relative = mcpplibs::os::fs::generic_utf8(dir.lexically_relative(root));
     for (std::string line; std::getline(modules, line);) {
         const auto equals = line.find('=');
         if (equals == std::string::npos) continue;
@@ -56,7 +54,7 @@ void keys_of(const toml::table& table, std::string prefix, const std::filesystem
         if (const auto* inner = value.as_table()) {
             if (const auto path = (*inner)["path"].value<std::string>()) {
                 package.dependencies.push_back(name);
-                package.path_dependencies.push_back(generic((from / mcpplibs::os::fs::from_utf8(*path)).lexically_normal().lexically_relative(root)));
+                package.path_dependencies.push_back(mcpplibs::os::fs::generic_utf8((from / mcpplibs::os::fs::from_utf8(*path)).lexically_normal().lexically_relative(root)));
             } else if ((*inner)["version"] || (*inner)["git"]) {
                 package.dependencies.push_back(name);
             } else {
@@ -101,7 +99,7 @@ void offered_by(const toml::table& manifest, const std::filesystem::path& dir, s
 }
 
 Package package_of(const toml::table& manifest, const std::filesystem::path& dir, const std::filesystem::path& root) {
-    Package package{.dir = dir, .relative = dir == root ? std::string() : generic(dir.lexically_relative(root)),
+    Package package{.dir = dir, .relative = dir == root ? std::string() : mcpplibs::os::fs::generic_utf8(dir.lexically_relative(root)),
                     .other_repository = another_repository(dir, root)};
     const auto space = manifest["package"]["namespace"].value<std::string>();
     const auto name = manifest["package"]["name"].value<std::string>().value_or("");
@@ -183,7 +181,7 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
             }
             std::vector<std::string> children;
             for (const auto& child : std::filesystem::directory_iterator(project.root / mcpplibs::os::fs::from_utf8(pattern->substr(0, pattern->size() - 2)), error))
-                if (std::filesystem::exists(child.path() / "mcpp.toml", error)) children.push_back(generic(child.path().lexically_relative(project.root)));
+                if (std::filesystem::exists(child.path() / "mcpp.toml", error)) children.push_back(mcpplibs::os::fs::generic_utf8(child.path().lexically_relative(project.root)));
             std::ranges::sort(children);
             project.members.insert(project.members.end(), children.begin(), children.end());
         }
@@ -215,7 +213,7 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
                 if (nested || made || leaf.starts_with('.') || std::ranges::contains(build_trees, leaf)) walker.disable_recursion_pending();
                 continue;
             }
-            package.files.push_back(generic(walker->path().lexically_relative(package.dir)));
+            package.files.push_back(mcpplibs::os::fs::generic_utf8(walker->path().lexically_relative(package.dir)));
         }
         std::ranges::sort(package.files);
     }

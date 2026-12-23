@@ -269,7 +269,7 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
     ended();
     const json report = {{"$format", "doors-report@1"}, {"site", site}, {"path", route}, {"browser", version}, {"query", query}, {"steps", steps}, {"ok", all}};
     fs::create_directories(root / "target", error);
-    std::ofstream(root / "target/doors.report.xdef.json", std::ios::binary) << cdp::pretty(report, 2) << '\n';
+    (void)mcpplibs::os::fs::write(root / "target/doors.report.xdef.json", cdp::pretty(report, 2) + "\n");
     if (!all) return failed("a door of the site answered otherwise than the others (target/doors.report.xdef.json)");
     return 0;
 }

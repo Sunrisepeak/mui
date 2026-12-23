@@ -365,7 +365,7 @@ std::expected<void, std::string> build_flutter(const fs::path& root, Side& side,
                   std::format("gtk_window_set_default_size(window, {}, {});",
                               side.window ? (*side.window)[0] : settings.width,
                               side.window ? (*side.window)[1] : settings.height));
-    if (!(std::ofstream(runner, std::ios::binary) << *text))
+    if (!mcpplibs::os::fs::write(runner, *text))
         return std::unexpected("the Linux runner cannot be written");
     if (auto done = step(root, flutter, {"build", "linux", "--release", "-t", side.program},
                          project, variables);
@@ -467,7 +467,7 @@ std::expected<void, std::string> build_nsh(const fs::path& root, Side& side,
                                           side.window ? (*side.window)[0] : settings.width},
                                          {"height",
                                           side.window ? (*side.window)[1] : settings.height}};
-    if (!(std::ofstream(project / "nsh.json", std::ios::binary) << manifest.dump(2) << '\n'))
+    if (!mcpplibs::os::fs::write(project / "nsh.json", manifest.dump(2) + "\n"))
         return std::unexpected("nsh.json cannot be written");
     if (auto done = step(root, nsh, {"package", "--target", "linux"}, project, variables); !done)
         return std::unexpected(done.error());
@@ -1797,7 +1797,7 @@ std::optional<fs::path> fontconfig(const fs::path& root, const fs::path& work) {
                    rule);
     text += "</fontconfig>\n";
     const fs::path file = dir / "fonts.conf";
-    if (!(std::ofstream(file, std::ios::binary) << text))
+    if (!mcpplibs::os::fs::write(file, text))
         return std::nullopt;
     (void)run::program(root, "fc-cache", {}, {.variables = {{"FONTCONFIG_FILE", utf8(file)}}});
     return file;
@@ -2079,7 +2079,7 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
         std::string next = text;
         next.replace(at, saves.replace.size(), saves.by[static_cast<std::size_t>(turn) % saves.by.size()]);
         const auto saved = Clock::now();
-        std::ofstream(file, std::ios::binary | std::ios::trunc) << next;
+        (void)mcpplibs::os::fs::write(file, next);
         const auto seen = watch.changed(part, *was, milliseconds{3000});
         if (!seen) return ended(seen.error());
         if (before || touched()) ++out.aside;
@@ -2569,7 +2569,7 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                              loads.empty() ? 0.0 : std::ranges::min(loads), loads.empty() ? 0.0 : std::ranges::max(loads), chosen->name, chosen->hertz)
               << std::flush;
     const fs::path report_path = environment.work / "report.json";
-    (void)(std::ofstream(report_path, std::ios::binary) << json{{"display", chosen->name}, {"hertz", chosen->hertz}, {"power", power}, {"profile", profile}, {"rows", report}}.dump(2) << '\n');
+    (void)mcpplibs::os::fs::write(report_path, json{{"display", chosen->name}, {"hertz", chosen->hertz}, {"power", power}, {"profile", profile}, {"rows", report}}.dump(2) + "\n");
     std::cout << std::format("wrote {} and {}\n", utf8(samples_path), utf8(report_path));
     return 0;
 }
@@ -2991,7 +2991,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
                                                       {"run_tree", utf8(side.run_tree)},
                                                       {"executable_bytes", side.executable_bytes},
                                                       {"package_bytes", side.package_bytes}};
-        if (!(std::ofstream(built_path, std::ios::binary) << built_before.dump(2) << '\n'))
+        if (!mcpplibs::os::fs::write(built_path, built_before.dump(2) + "\n"))
             return failed("built.json cannot be written");
     }
     if (given.is_flag_set("build-only"))

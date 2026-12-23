@@ -17,11 +17,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string read(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
-}
-
 // "a/b/../c" → "a/c"; a path that climbs above the root keeps its "..".
 std::string normal(std::string_view path) {
     std::vector<std::string_view> parts;
@@ -197,7 +192,7 @@ void collect_outside(std::string_view file, std::string_view text, std::vector<s
 std::vector<std::pair<std::string, std::string>> member_versions(const fs::path& root) {
     std::vector<std::pair<std::string, std::string>> out;
     for (const auto& path : members::expanded(root)) try {
-            const auto  data = toml::parse(read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml"));
+            const auto  data = toml::parse(mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml").value_or(""));
             const auto* package = table_at(&data, "package");
             const std::string name = string_at(package, "name"), space = string_at(package, "namespace");
             if (!name.empty()) out.emplace_back(space.empty() ? name : std::format("{}.{}", space, name), string_at(package, "version"));
@@ -236,13 +231,13 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
     std::map<std::string, std::size_t> by_path, by_name;
     toml::table root_data;
     try {
-        root_data = toml::parse(read(root / "mcpp.toml"));
+        root_data = toml::parse(mcpplibs::os::fs::read(root / "mcpp.toml").value_or(""));
     } catch (const toml::parse_error& failure) {
         return std::unexpected(std::format("mcpp.toml: not TOML: {}", failure.description()));
     }
     for (const auto& path : members::expanded(root)) {
         Manifest manifest{.path = path,
-                          .text = read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml")};
+                          .text = mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml").value_or("")};
         try {
             manifest.data = toml::parse(manifest.text);
             // D-311: an entry's source is the root's table's.
@@ -282,7 +277,7 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
     if (templates.empty())
         return std::unexpected(std::format("no template under {}", templates::templates_directory));
     for (const auto& file : templates) {
-        std::string text = read(file);
+        std::string text = mcpplibs::os::fs::read(file).value_or("");
         for (const auto& [placeholder, value] : std::initializer_list<
                  std::pair<std::string_view, std::string_view>>{{"{{self.name}}", templates::template_package},
                                                                 {"{{self.version}}", sdk_version},
@@ -398,7 +393,7 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
         collect_outside("mcpp.toml", manifest.text, made.outside);
         const auto build_program = root / mcpplibs::os::fs::from_utf8(manifest.path) / "build.mcpp";
         if (fs::exists(build_program, error))
-            collect_outside("build.mcpp", read(build_program), made.outside);
+            collect_outside("build.mcpp", mcpplibs::os::fs::read(build_program).value_or(""), made.outside);
         packages.emplace(index, std::move(made));
     }
     for (auto& [_, package] : packages)
@@ -428,7 +423,7 @@ std::vector<std::string> missing_from(const fs::path& index,
          !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
         if (it->path().extension() != ".lua")
             continue;
-        const std::string text = read(it->path());
+        const std::string text = mcpplibs::os::fs::read(it->path()).value_or("");
         std::string space, name;
         for (const auto part : std::views::split(std::string_view(text), '\n')) {
             const std::string_view line(part.begin(), part.end());

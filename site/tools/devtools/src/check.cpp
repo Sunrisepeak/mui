@@ -88,7 +88,7 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
         const json delivery = pages::perf(context, {.network = text(at(budgets, "network")), .budget = budget, .cache = false,
                                                     .request_log = root / "target/site-requests.report.xdef.json",
                                                     .moves = std::string(replay_moves)});
-        std::ofstream(root / "target/site-perf.json", std::ios::binary) << cdp::pretty(delivery) << '\n';
+        (void)mcpplibs::os::fs::write(root / "target/site-perf.json", cdp::pretty(delivery) + "\n");
         const auto whole = [&](const json& value) { return value.is_number() ? std::format("{:.0f}", number(value)) : cdp::stringify(value); };
         std::cout << std::format("the page's delivery: {} bytes ({} before its first frame), first frame {} ms, ready {} ms; frames p95 {} ms ({})\n",
                                  whole(dig(delivery, "transfer", "total")), whole(dig(delivery, "transfer", "before_first_frame")),
@@ -389,7 +389,7 @@ int site(const fs::path& root, const fs::path& built, const fs::path& given_omui
     (*served)->close();
     fs::remove_all(bridge_dir, error);
     script.report["bridge"] = bridge_said.substr(0, 2000);
-    std::ofstream(root / "target/site.json", std::ios::binary) << cdp::pretty(script.report) << '\n';
+    (void)mcpplibs::os::fs::write(root / "target/site.json", cdp::pretty(script.report) + "\n");
     std::cout << "the site, the visitor's path (G5):\n";
     for (const auto& one : at(script.report, "checks"))
         std::cout << std::format("  {} {}{}\n", truthy(at(one, "ok")) ? "ok  " : "FAIL", text(at(one, "what")),

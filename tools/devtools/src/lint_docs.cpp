@@ -11,6 +11,7 @@
 module mlibs.devtools.lint;
 
 import std;
+import mcpplibs.os;
 import :tree;
 import mlibs.devtools.repos;
 import mlibs.ascii;
@@ -144,7 +145,7 @@ Guide check_guide(const Workspace& workspace, const std::string& rel, std::strin
             add(*marker + 1, std::format("`{}`: name the file from the repository's root", file));
             continue;
         }
-        const auto source = read_text(elsewhere ? repos::in_tree(workspace.root, file.substr(0, colon), path) : workspace.root / path_of(path));
+        const auto source = mcpplibs::os::fs::read(elsewhere ? repos::in_tree(workspace.root, file.substr(0, colon), path) : workspace.root / mcpplibs::os::fs::from_utf8(path));
         // Another repository that is not checked out beside this one (no dependency of it: `lower` leaves it out) is
         // not read here; the system's tree reads every one.
         if (!source && elsewhere && !workspace.table) {
@@ -193,11 +194,11 @@ std::vector<Problem> check_docs(const Workspace& workspace) {
         if (!fs::is_directory(directory, error)) continue;
         std::vector<std::string> names;
         for (const auto& entry : fs::directory_iterator(directory, error))
-            if (entry.is_regular_file(error) && entry.path().extension() == ".md") names.push_back(utf8_of(entry.path().filename()));
+            if (entry.is_regular_file(error) && entry.path().extension() == ".md") names.push_back(mcpplibs::os::fs::generic_utf8(entry.path().filename()));
         std::ranges::sort(names);
         for (const auto& name : names) {
             const std::string rel = std::format("docs/{}/guide/{}", language, name);
-            guides[name][language] = check_guide(workspace, rel, read_text(directory / path_of(name)).value_or(""), problems);
+            guides[name][language] = check_guide(workspace, rel, mcpplibs::os::fs::read(directory / mcpplibs::os::fs::from_utf8(name)).value_or(""), problems);
         }
     }
     for (const auto& [name, languages] : guides) {

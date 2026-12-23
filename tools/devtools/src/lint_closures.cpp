@@ -73,7 +73,7 @@ std::set<std::string> index_packages(const Workspace& workspace) {
             if (table)
                 for (const auto& [name, node] : flatten(*table))
                     if (const auto* spec = spec_of(node); !spec || !(spec->get("path") || spec->get("git"))) names.insert(name);  // a path or a lower repository: ours
-    if (const auto lock = read_text(workspace.root / "mcpp.lock")) {
+    if (const auto lock = mcpplibs::os::fs::read(workspace.root / "mcpp.lock")) {
         try {
             const auto data = toml::parse(*lock);
             // The index's packages the build resolved, each by its full name (a lock may key one by its short name,
@@ -100,7 +100,7 @@ std::set<std::string> index_packages(const Workspace& workspace) {
 
 // The licences a local mcpp index's descriptor lists, when one is there.
 std::optional<std::vector<std::string>> index_licences(std::string_view name) {
-    const fs::path indices = path_of(mcpplibs::os::env::get("HOME").value_or("")) / ".mcpp" / "indices";
+    const fs::path indices = mcpplibs::os::fs::from_utf8(mcpplibs::os::env::get("HOME").value_or("")) / ".mcpp" / "indices";
     std::error_code error;
     std::vector<fs::path> roots;
     for (const auto& index : fs::directory_iterator(indices, error))
@@ -110,13 +110,13 @@ std::optional<std::vector<std::string>> index_licences(std::string_view name) {
         std::vector<fs::path> candidates;
         const auto add_named = [&](std::string_view file) {
             for (const auto& group : fs::directory_iterator(pkgs, error))
-                if (fs::exists(group.path() / path_of(std::string(file) + ".lua"))) candidates.push_back(group.path() / path_of(std::string(file) + ".lua"));
+                if (fs::exists(group.path() / mcpplibs::os::fs::from_utf8(std::string(file) + ".lua"))) candidates.push_back(group.path() / mcpplibs::os::fs::from_utf8(std::string(file) + ".lua"));
         };
         add_named(name);
-        if (name.starts_with("mcpplibs.mwrap.")) candidates.push_back(pkgs / "mwrap" / path_of(std::string(name.substr(15)) + ".lua"));
+        if (name.starts_with("mcpplibs.mwrap.")) candidates.push_back(pkgs / "mwrap" / mcpplibs::os::fs::from_utf8(std::string(name.substr(15)) + ".lua"));
         if (name.starts_with("mcpplibs.")) add_named(name.substr(9));
         for (const auto& file : candidates) {
-            const auto text = read_text(file);
+            const auto text = mcpplibs::os::fs::read(file);
             if (!text) continue;
             static const std::regex licences(R"(licenses\s*=\s*\{([^}]*)\})");
             static const std::regex quoted(R"lit("([^"]+)")lit");
@@ -165,7 +165,7 @@ std::vector<std::string> features_on(const toml::table& data, const std::set<std
 
 std::vector<Problem> check_licences(const Workspace& workspace) {
     std::vector<Problem> problems;
-    const auto text = read_text(workspace.root / "tools" / "lint" / "licenses.toml");
+    const auto text = mcpplibs::os::fs::read(workspace.root / "tools" / "lint" / "licenses.toml");
     toml::table table;
     if (text) {
         try {
@@ -216,7 +216,7 @@ std::vector<Problem> check_wraps(const Workspace& workspace) {
     static const std::set<std::string> forwarded{"slint", "llamacpp", "openssl", "libjpeg_turbo", "opencv", "ffmpeg", "nanobind",
                                                  "protobuf", "grpc", "boost", "jolt", "sdl3", "onnxruntime"};
     std::map<std::string, std::string> owed;  // member → the package it still names
-    if (const auto text = read_text(workspace.root / "tools" / "lint" / "thirdparty.toml")) {
+    if (const auto text = mcpplibs::os::fs::read(workspace.root / "tools" / "lint" / "thirdparty.toml")) {
         try {
             const toml::table table = toml::parse(*text);
             if (const auto* rows = table_at(&table, "owed"))
@@ -362,10 +362,10 @@ std::vector<Problem> check_pins(const Workspace& workspace) {
         if (fs::exists(entry.path() / "mcpp.toml.in")) files.push_back(entry.path() / "mcpp.toml.in");
     std::ranges::sort(files);
     for (const auto& file : files) {
-        const std::string where = utf8_of(file.lexically_relative(workspace.root));
+        const std::string where = mcpplibs::os::fs::generic_utf8(file.lexically_relative(workspace.root));
         // Placeholders as mcpp renders them (`{{project.name}}` → a name).
         static const std::regex placeholder(R"(\{\{[^}]*\}\})");
-        const std::string text = std::regex_replace(read_text(file).value_or(""), placeholder, "placeholder");
+        const std::string text = std::regex_replace(mcpplibs::os::fs::read(file).value_or(""), placeholder, "placeholder");
         try {
             templates.emplace_back(where, toml::parse(text));
         } catch (const toml::parse_error& failure) {
@@ -417,7 +417,7 @@ std::set<std::string> closure_of(const Workspace& workspace, const std::string& 
         std::optional<toml::table> read;
         const toml::table* data = found && found->data ? &*found->data : nullptr;
         if (!data) {  // a path dependency outside the members: read it here
-            const auto text = read_text(workspace.root / path_of(path) / "mcpp.toml");
+            const auto text = mcpplibs::os::fs::read(workspace.root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml");
             if (!text) continue;
             try {
                 read = toml::parse(*text);
@@ -437,7 +437,7 @@ std::set<std::string> closure_of(const Workspace& workspace, const std::string& 
                 const auto at = spec_of(node) ? dependency_at(workspace, path, key, *spec_of(node)) : std::nullopt;
                 if (!at) continue;
                 const std::string& dependency = *at;
-                if (dependency.empty() || !fs::is_regular_file(workspace.root / path_of(dependency) / "mcpp.toml")) continue;
+                if (dependency.empty() || !fs::is_regular_file(workspace.root / mcpplibs::os::fs::from_utf8(dependency) / "mcpp.toml")) continue;
                 const auto* spec = spec_of(node);
                 const auto features = strings_at(spec, "features");
                 const bool own_defaults = !spec || !spec->get("default-features") || spec->get("default-features")->value_or(true);

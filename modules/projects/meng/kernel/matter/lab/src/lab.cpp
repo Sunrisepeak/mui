@@ -3,6 +3,7 @@
 module meng.matter.lab;
 
 import std;
+import mcpplibs.os;
 import openas;
 import nlohmann.json;
 import meng.agent;
@@ -109,15 +110,10 @@ std::expected<void, std::string> perform(subject::World& world, const Json& edit
     return out;
 }
 
-[[nodiscard]] std::string read_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 void write_file(const std::filesystem::path& file, std::string_view text) {
     std::error_code ignored;
-    if (std::filesystem::exists(file, ignored) && read_file(file) == text) return;
-    std::ofstream(file, std::ios::binary | std::ios::trunc).write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (std::filesystem::exists(file, ignored) && mcpplibs::os::fs::read(file).value_or("") == text) return;
+    (void)mcpplibs::os::fs::write(file, text);
 }
 
 // The parts of the design a change of sources touches, as claims name them: a source a part, the laws by name
@@ -282,7 +278,7 @@ Lab::~Lab() {
 std::expected<std::unique_ptr<Lab>, std::string> Lab::create(std::filesystem::path directory, const Begin& begin, Options options) {
     std::error_code ignored;
     if (std::filesystem::exists(directory / "scene.json", ignored) || std::filesystem::exists(directory / ".lab", ignored))
-        return std::unexpected(std::format("a lab is in {} already: open it", utf8(directory)));
+        return std::unexpected(std::format("a lab is in {} already: open it", mcpplibs::os::fs::generic_utf8(directory)));
     auto texts = sources_of(begin);
     if (!texts) return std::unexpected(texts.error());
     std::unique_ptr<Lab> lab(new Lab(std::move(directory), std::move(options)));
@@ -298,10 +294,10 @@ std::expected<std::unique_ptr<Lab>, std::string> Lab::create(std::filesystem::pa
 std::expected<std::unique_ptr<Lab>, std::string> Lab::open(std::filesystem::path directory, Options options) {
     std::error_code ignored;
     if (!std::filesystem::is_regular_file(directory / "scene.json", ignored))
-        return std::unexpected(std::format("no lab is in {} (it has no scene.json): matter-lab new makes one", utf8(directory)));
+        return std::unexpected(std::format("no lab is in {} (it has no scene.json): matter-lab new makes one", mcpplibs::os::fs::generic_utf8(directory)));
     Texts texts;
     const auto take = [&](const std::string& path) -> std::expected<void, std::string> {
-        auto kept = normalized(path, read_file(directory / path));
+        auto kept = normalized(path, mcpplibs::os::fs::read(directory / path).value_or(""));
         if (!kept) return std::unexpected(std::format("{} {}", path, kept.error()));
         texts.emplace(path, std::move(*kept));
         return {};
@@ -312,7 +308,7 @@ std::expected<std::unique_ptr<Lab>, std::string> Lab::open(std::filesystem::path
     if (std::filesystem::is_directory(directory / "materials", ignored)) {
         std::vector<std::string> rows;
         for (const auto& entry : std::filesystem::directory_iterator(directory / "materials", ignored))
-            if (entry.is_regular_file(ignored) && entry.path().extension() == ".json") rows.push_back(std::format("materials/{}", utf8(entry.path().filename())));
+            if (entry.is_regular_file(ignored) && entry.path().extension() == ".json") rows.push_back(std::format("materials/{}", mcpplibs::os::fs::generic_utf8(entry.path().filename())));
         std::ranges::sort(rows);
         for (const std::string& path : rows)
             if (auto taken = take(path); !taken) return std::unexpected(taken.error());
@@ -415,7 +411,7 @@ void Lab::write() const {
     std::filesystem::create_directories(directory_ / "materials", ignored);
     for (const auto& [path, text] : texts_) write_file(directory_ / path, text);
     for (const auto& entry : std::filesystem::directory_iterator(directory_ / "materials", ignored))
-        if (entry.is_regular_file(ignored) && entry.path().extension() == ".json" && !texts_.contains(std::format("materials/{}", utf8(entry.path().filename()))))
+        if (entry.is_regular_file(ignored) && entry.path().extension() == ".json" && !texts_.contains(std::format("materials/{}", mcpplibs::os::fs::generic_utf8(entry.path().filename()))))
             std::filesystem::remove(entry.path(), ignored);
     for (const std::string_view table : {std::string_view{"channels.json"}, std::string_view{"columns.json"}})
         if (!texts_.contains(std::string(table))) std::filesystem::remove(directory_ / table, ignored);

@@ -29,7 +29,7 @@ std::string GraphEditor::why_not(const graph::Node* node) const {
 }
 
 ActResult GraphEditor::edited(std::string what, std::string item, graph::Graph after, std::string undo_action, Value undo_args) {
-    graph_ = std::move(after);
+    graph_ = std::move(after), ++revision_;  // another graph: before anyone is told
     problem_.clear();
     write_graph(graph::write(graph_));
     if (attached()) emit_edited(props.graph, item, what);  // its arguments by name: graph, item, what

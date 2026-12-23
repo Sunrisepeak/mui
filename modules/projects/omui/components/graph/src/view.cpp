@@ -62,6 +62,7 @@ void GraphEditor::read() {
 
 void GraphEditor::changed() {
     extent_.reset();
+    ++revision_;  // an edit changes the graph in place: its routes are found again
     if (!attached()) return;
     services().invalidate_paint(node());
     services().invalidate_semantics(node());

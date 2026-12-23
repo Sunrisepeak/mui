@@ -782,6 +782,24 @@ static UTest cases{"mrender.mesh", [] {
             const float found = width(radius, high), meant = 1.374f * radius * high / (4 - high);
             expect(lt(std::abs(found - meant), 0.15f * meant)) << "radius" << radius << "high" << high << "width" << found << "of" << meant;
         }
+        // One look, as a still picture is: across the penumbra each pixel's share is near its column's, not its own yes or no.
+        {
+            const std::vector<float> share = lit(0.4f, 2, 3, 1);
+            const auto mean = columns(share);
+            float most = 0;
+            for (int row = 0; row < side; ++row)
+                for (int column = 0; column < side; ++column) most = std::max(most, std::abs(share[static_cast<std::size_t>(row * side + column)] - mean[static_cast<std::size_t>(column)]));
+            std::println("a ball of 0.4 covered by a sheet's edge, one look: a pixel's share is at most {:.3f} from its column's", most);
+            expect(lt(most, 0.2f)) << most;
+        }
+        // A ball seen small (under a thirty-second of its distance) asks as many rays as a point; a large one four a pixel, and
+        // twenty only where they disagree.
+        {
+            const auto rays = [&](float radius) { return drawn(staged(radius, 2, true), down_on(2), side, side, {}, true).stats.rays; };
+            const std::uint64_t point = rays(0), small = rays(0.02f), large = rays(0.4f);
+            expect(point > 0u && small == point) << small << " and " << point;
+            expect(large >= 4 * point && large < 20 * point) << large << " and " << point;
+        }
         // The tracer aims its shadow rays the same way: what is behind the sheet's edge is half what the open floor has.
         const auto gathered = [&](bool covered) {
             const scene::Scene world = staged(0.4f, 2, covered);

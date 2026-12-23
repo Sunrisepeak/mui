@@ -408,24 +408,42 @@ struct Raster {
         return static_cast<float>(free) / static_cast<float>(options.occlusion_rays);
     }
 
-    // Whether something is between a place and a lamp: toward its middle, or, of a lamp that is a ball, toward the
-    // point of it that this pixel and this sample draw — one ray either way.
-    bool shaded_from(const Lamp& lamp, Vec3 lifted, Vec3 place, Vec3 normal, Vec3 along, float apart) noexcept {
-        if (!(lamp.radius > 0)) return hidden_from(lifted, along, apart);
+    // How much of a lamp gets past what is between it and a place: all or none of a point, by the ray to it. A ball is
+    // asked at points of the disc it shows the place, unlike at the pixels about it. One seen small (its radius under a
+    // thirty-second of how far it is, its penumbra a few pixels at the most) at one, all or none as a point is. A larger one
+    // first at four near its rim, a quarter turn apart, which anything covering a tenth of it or more sets apart, and
+    // where they disagree at sixteen spread over it: its penumbra is a slope of sixteen steps, not one ray's yes or no.
+    float seen_of(const Lamp& lamp, Vec3 lifted, Vec3 place, Vec3 normal, Vec3 along, float apart, bool closely = true) noexcept {
+        if (!(lamp.radius > 0)) return hidden_from(lifted, along, apart) ? 0.0f : 1.0f;
         const int column = static_cast<int>(at_pixel % static_cast<std::uint64_t>(out.width)), row = static_cast<int>(at_pixel / static_cast<std::uint64_t>(out.width));
         const auto part = [](float value) { return value - std::floor(value); };
         // Unlike at the pixels about it, apart by where in the pixel the sample is, turned by the moment.
         const Vec2 draw{part(unevenly(column, row) + options.jitter.x + 0.5f + lamp.draw.x), part(unevenly(row + 31, column + 17) + options.jitter.y + 0.5f + lamp.draw.y)};
-        Vec3 to = on_ball(lamp.at, lamp.radius, place, draw) - place;
-        // Of what is under the surface's own horizon the part across the ball's middle is asked: how much of the light
-        // the surface gets is the middle's to say, and a ray into the surface would only speckle where it grazes.
-        if (!(math::dot(to, normal) > 0)) to = on_ball(lamp.at, lamp.radius, place, {1 - draw.x, 1 - draw.y}) - place;
-        const float far = math::length(to);
-        return far > 0 && hidden_from(lifted, to * (1.0f / far), far);
+        const auto seen_at = [&](Vec2 at) {
+            Vec3 to = on_ball(lamp.at, lamp.radius, place, at) - place;
+            // Of what is under the surface's own horizon the part across the ball's middle is asked: how much of the
+            // light the surface gets is the middle's to say, and a ray into the surface would only speckle where it grazes.
+            if (!(math::dot(to, normal) > 0)) to = on_ball(lamp.at, lamp.radius, place, {1 - at.x, 1 - at.y}) - place;
+            const float far = math::length(to);
+            return !(far > 0 && hidden_from(lifted, to * (1.0f / far), far));
+        };
+        if (!closely || lamp.radius * 32 <= apart) return seen_at(draw) ? 1.0f : 0.0f;
+        // Four places on the square's edge (the disc's rim), turned by the pixel's draw.
+        const float along_side = 0.95f * (2 * draw.x - 1);
+        const std::array<Vec2, 4> rim{Vec2{0.975f, 0.5f + along_side / 2}, Vec2{0.5f - along_side / 2, 0.975f}, Vec2{0.025f, 0.5f - along_side / 2}, Vec2{0.5f + along_side / 2, 0.025f}};
+        int round = 0;
+        for (const Vec2 at : rim) round += seen_at(at);
+        if (round == 0 || round == 4) return round == 0 ? 0.0f : 1.0f;
+        // Sixteen places of the square, in sixteenths, turned about its sides by the pixel's draw: one in each sixteenth
+        // of either way (the first points of Sobol's sequence).
+        static constexpr std::array<std::array<int, 2>, 16> places{{{0, 0}, {8, 8}, {4, 12}, {12, 4}, {2, 10}, {10, 2}, {6, 6}, {14, 14}, {1, 15}, {9, 7}, {5, 3}, {13, 11}, {3, 5}, {11, 13}, {7, 9}, {15, 1}}};
+        int seen = 0;
+        for (const auto& [across, up] : places) seen += seen_at({part(draw.x + static_cast<float>(across) / 16), part(draw.y + static_cast<float>(up) / 16)});
+        return static_cast<float>(seen) / static_cast<float>(places.size());
     }
 
     // `light`, and what the lamps send a matt surface beside it, each unless something is between.
-    Vec3 falling(Vec3 light, Vec3 normal, Vec3 place) noexcept {
+    Vec3 falling(Vec3 light, Vec3 normal, Vec3 place, bool closely = true) noexcept {
         const Vec3 lifted = leaving(place, normal);
         for (const Lamp& lamp : lamps) {
             if (lamp.kind == scene::LightKind::sun) {
@@ -440,9 +458,10 @@ struct Raster {
             const float facing = math::dot(normal, along);
             if (!(facing > 0)) continue;
             if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, normal, along, apart)) continue;
+            const float seen = options.shadows && !casters.empty() ? seen_of(lamp, lifted, place, normal, along, apart, closely) : 1.0f;
+            if (!(seen > 0)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
-            light = light + lamp.colour * (lamp.physical ? facing * lamp.physical_share(apart, along) : facing * near * near);
+            light = light + lamp.colour * (lamp.physical ? facing * lamp.physical_share(apart, along) : facing * near * near) * seen;
         }
         return light;
     }
@@ -493,7 +512,7 @@ struct Raster {
             const Rounding smooth = rounding_of({first, second, third}, {mesh.normals[corner[0]], mesh.normals[corner[1]], mesh.normals[corner[2]]});
             rounded = math::direction(met->world, smooth.off(there, {by_first, by_second, by_third}, turned ? -1.0f : 1.0f));
         }
-        const Vec3 light = falling(from_all_about(normal), normal, from + way * hit.distance);
+        const Vec3 light = falling(from_all_about(normal), normal, from + way * hit.distance, false);  // (seen mirrored: one ray a lamp)
         rounded = before;
         return math::scaled(colour, light) + gives;
     }
@@ -613,11 +632,15 @@ struct Raster {
             const float facing = math::dot(normal, along), coat_facing = coated > 0 ? math::dot(coat_normal, along) : 0.0f;
             if (!(facing > 0) && !(coat_facing > 0)) continue;
             if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, normal, along, apart)) continue;
+            const float seen = options.shadows && !casters.empty() ? seen_of(lamp, lifted, place, normal, along, apart) : 1.0f;
+            if (!(seen > 0)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
-            const Vec3 arriving = reaches ? lamp.colour * (lamp.physical ? lamp.physical_share(apart, along) : near * near) : Vec3{0, 0, 0};
+            Vec3 arriving = reaches ? lamp.colour * (lamp.physical ? lamp.physical_share(apart, along) : near * near) : Vec3{0, 0, 0};
             const float edge = lamp.kind == scene::LightKind::spot ? soft_edge(lamp.cone_cosine, lamp.inner_cosine, -math::dot(along, lamp.toward)) : 1.0f;
-            const std::optional<Vec3> shine = lamp.highlight ? ball_shine(lamp.radiance, lamp.physical, lamp.radius, apart, edge, arriving) : std::nullopt;
+            std::optional<Vec3> shine = lamp.highlight ? ball_shine(lamp.radiance, lamp.physical, lamp.radius, apart, edge, arriving) : std::nullopt;
+            // What gets past what is between, of the light and of the ball as it is mirrored.
+            arriving = arriving * seen;
+            if (shine) *shine = *shine * seen;
             if (facing > 0) {
                 if (shine) {
                     const Vec3 matt_share = material.base * ((1.0f - std::clamp(material.metallic, 0.0f, 1.0f)) * (1.0f - std::clamp(material.transmission, 0.0f, 1.0f)) * facing);

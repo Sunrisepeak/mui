@@ -48,6 +48,7 @@ namespace mlibs::xdef {
     std::string address, pointer, value, written;
   };
   [[nodiscard]] std::expected<Change, std::string> change(const Made& project, const Asked& asked, const std::map<std::filesystem::path, std::string>& texts = {…}, const mlibs::ts::Contents* read = nullptr);
+  [[nodiscard]] std::expected<mlibs::ts::source::Written, std::string> written_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer, const std::map<std::filesystem::path, std::string>& texts = {…});
   [[nodiscard]] std::optional<std::string> computed_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer, const std::map<std::filesystem::path, std::string>& texts = {…});
   struct Problem {
     std::string file;

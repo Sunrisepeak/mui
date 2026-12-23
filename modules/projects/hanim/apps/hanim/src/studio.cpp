@@ -1572,6 +1572,33 @@ std::optional<Studio::WorldHit> Studio::world_at(int x, int y) const {
     return hit;
 }
 
+std::expected<std::vector<Studio::CloudBox>, Problems> Studio::cloud_boxes(seconds time, int width, int height) {
+    auto& d = *data_;
+    if (!d.stage || d.stage->clouds.empty() || !d.world_track) return std::vector<CloudBox>{};
+    const auto shot = d.stand(time);
+    if (!shot) return std::unexpected(shot.error());
+    const auto view = d.seen_by(*shot, width, height);
+    std::vector<CloudBox> out;
+    d.each_cloud(time, d.eye_of(*shot, view), [&](std::size_t which, std::span<const mrender::particle::Particle> points) {
+        CloudBox box{.node = d.stage->clouds[which].node, .left = static_cast<float>(width), .top = static_cast<float>(height), .right = 0, .bottom = 0};
+        const float tall = view.projection.at(1, 1) * static_cast<float>(height) / 2;  // pixels, of a unit seen from a unit off
+        for (const mrender::particle::Particle& one : points) {
+            const mlibs::math::Vec4 clip = view.projection * mlibs::math::Vec4{mlibs::math::point(view.view, one.at), 1.0f};
+            if (!(clip.w > Data::nearest)) continue;
+            const float x = (clip.x / clip.w + 1) / 2 * static_cast<float>(width), y = (1 - clip.y / clip.w) / 2 * static_cast<float>(height);
+            const float reach = one.size / 2 * tall / clip.w;
+            if (x + reach <= 0 || y + reach <= 0 || x - reach >= static_cast<float>(width) || y - reach >= static_cast<float>(height)) continue;
+            box.left = std::min(box.left, x - reach), box.top = std::min(box.top, y - reach);
+            box.right = std::max(box.right, x + reach), box.bottom = std::max(box.bottom, y + reach);
+        }
+        if (box.right <= box.left) return;
+        box.left = std::max(box.left, 0.0f), box.top = std::max(box.top, 0.0f);
+        box.right = std::min(box.right, static_cast<float>(width)), box.bottom = std::min(box.bottom, static_cast<float>(height));
+        out.push_back(std::move(box));
+    });
+    return out;
+}
+
 CameraPose Studio::camera(seconds time) const { return data_->filmed(data_->moment(time).count()).pose; }
 
 std::expected<std::vector<Studio::NodePlace>, Problems> Studio::world_nodes(seconds time) {

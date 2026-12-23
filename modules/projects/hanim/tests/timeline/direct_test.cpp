@@ -194,6 +194,18 @@ UTest first_cuts{"timeline.first_cut", [] {
         expect(cut.duration() == cut.rate.frame_time(231));
     };
 
+    "a cut made with no places known gets the director's camera once they are"_test = [] {
+        std::vector<tl::Happening> blind = record();
+        for (tl::Happening& what : blind) what.regions.clear(), what.seen = 1;
+        std::vector<tl::Happening> seen = record();
+        for (tl::Happening& what : seen) what.seen = 1;
+        const tl::Timeline cut = tl::first_cut(blind, 20, 1280, 800), known = tl::first_cut(seen, 20, 1280, 800);
+        const tl::Timeline framed = tl::framed_on(cut, seen);
+        expect(tl::write_timeline(cut) != tl::write_timeline(known)) << "the camera of no places stays on the whole frame";
+        expect(tl::write_timeline(framed) == tl::write_timeline(known)) << "framed, the cut made knowing them:\n" << tl::write_timeline(framed);
+        expect(tl::check(framed).empty());
+    };
+
     "its camera, captions and markers are the director's: by shot"_test = [] {
         const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
         const auto& captions = track(cut, "captions").clips;

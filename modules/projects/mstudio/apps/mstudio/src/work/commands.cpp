@@ -63,7 +63,8 @@ struct Drawing {
 struct Given {
     work::Work                work;
     work::Look                look;
-    work::Seen                seen;
+    work::Seen                seen;            // of the whole first run
+    std::shared_ptr<work::Seeing> seeing;      // else the one that goes on as the film does (a stretch looked at)
     std::string               seen_of;         // what the first run was made from: the same, and it comes to the same
     work::Opens               opens;
     hanim::timeline::Timeline cut;
@@ -71,6 +72,7 @@ struct Given {
     std::shared_ptr<std::vector<std::string>> told = std::make_shared<std::vector<std::string>>();  // what opening the project had to say
     std::shared_ptr<Drawing>  drawing;
 
+    [[nodiscard]] const work::Seen& acts() const { return seeing ? seeing->seen() : seen; }
     // What a film of it is made from.
     [[nodiscard]] std::string shown_by() const {
         std::string out = std::format("{}|{}|{}|{}|{}|{}|{}|{}|{}", seen_of, hanim::timeline::write_timeline(cut), look.scale, look.theme, look.language, look.shown, look.pace, drawing->asked, look.acts.json());
@@ -220,7 +222,8 @@ std::string made_from(const work::Work& work, const fs::path& file, const work::
 
 // The work a command names, played a first time: a record, a list, or a cut, whose track `work` names one beside it.
 // `whole`: with no cut of its own, all of it at its own pace; else its first cut. `before`: what was played before it.
-std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole, const Played* before = nullptr) {
+// `stretch`: a moment of a cut with no camera is drawn — what it shows is run no further than it is looked at.
+std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole, const Played* before = nullptr, bool stretch = false) {
     Given out;
     const auto named = arguments.value("work");
     if (!named) return std::unexpected(Wrong{"name a record (.mstudio/work/<when>.requests.jsonl), a list (<name>.requests.xdef.ts) or a cut of one (<name>.timeline.xdef.json)", 2});
@@ -241,9 +244,17 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole,
     if (!drawing) return std::unexpected(Wrong{drawing.error(), arguments.value("device") == "gpu" ? 1 : 2});
     out.drawing = *drawing;
     out.opens = opens_here(out.told, *drawing);
-    out.seen_of = made_from(out.work, out.file, out.look);
+    // A stretch of the record is history: what is written after it changes nothing of what it shows.
+    const hanim::timeline::Track* shown = nullptr;
+    if (stretch && cut && std::ranges::find(cut->tracks, "camera", &hanim::timeline::Track::name) == cut->tracks.end())
+        if (const auto track = std::ranges::find(cut->tracks, "work", &hanim::timeline::Track::name); track != cut->tracks.end() && !track->clips.empty()) shown = &*track;
+    out.seen_of = shown ? std::format("{}|from {}|{}x{}", utf8(out.file), shown->clips.front().in, out.look.window.width, out.look.window.height) : made_from(out.work, out.file, out.look);
     if (before && before->of.seen_of == out.seen_of) {
-        out.seen = before->of.seen;
+        out.seen = before->of.seen, out.seeing = before->of.seeing;
+    } else if (shown) {
+        auto run = work::seeing(out.work, out.look, out.opens, mlibs::time::to_seconds(shown->clips.front().in));
+        if (!run) return std::unexpected(Wrong{run.error()});
+        out.seeing = std::move(*run);
     } else {
         auto seen = work::seen(out.work, out.look, out.opens);
         if (!seen) return std::unexpected(Wrong{seen.error()});
@@ -620,7 +631,7 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
 
 int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostream& err, std::shared_ptr<void>& kept) {
     auto played = std::static_pointer_cast<Played>(kept);
-    auto of = given(arguments, true, played.get());
+    auto of = given(arguments, true, played.get(), true);
     if (!of) return failed(err, "still", of.error());
     double at = 0;
     if (const auto read = number(arguments, "at", at, 0.0, mlibs::time::to_seconds(of->cut.duration())); !read) return failed(err, "still", read.error());
@@ -629,16 +640,15 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     const auto frame_at = static_cast<std::size_t>(std::llround(at * fps));
     if (const std::string shown_by = of->shown_by(); !played || !played->film || played->shown_by != shown_by || played->next > frame_at + 1) {
         kept = played = std::make_shared<Played>(Played{.of = std::move(*of), .shown_by = shown_by, .film = nullptr, .next = 0});
-        auto film = work::film(played->of.work, played->of.seen, played->of.cut, played->of.look, {fps, 1}, played->of.opens);
+        auto film = work::film(played->of.work, played->of.acts(), played->of.cut, played->of.look, {fps, 1}, played->of.opens, played->of.seeing.get());
         if (!film) return failed(err, "still", {film.error()});
         played->film = std::move(*film);
     }
     const std::size_t last = std::min(played->film->count() - 1, frame_at);
-    std::expected<const mrender::raster::Surface*, std::string> picture = std::unexpected(std::string("the film is empty"));
-    for (std::size_t index = std::min(last, played->next); index <= last; ++index) {
-        if (picture = played->film->frame(index); !picture) return kept.reset(), failed(err, "still", {picture.error()});
-        played->next = index + 1;
-    }
+    // (Those between are stepped and not drawn; far ahead, the film seeks.)
+    const auto picture = played->film->frame(last);
+    if (!picture) return kept.reset(), failed(err, "still", {picture.error()});
+    played->next = last + 1;
     tell(played->of, err, "still");
     const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(played->of, ".png");
     std::error_code error;

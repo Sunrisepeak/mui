@@ -930,6 +930,8 @@ std::vector<PointerFocus> Runtime::pointers_and_focuses() const {
     for (const auto& one : d.others) out.push_back(of(*one, false));
     return out;
 }
+std::optional<double> Runtime::person_input() const noexcept { return impl_->person_input_at; }
+
 std::vector<InputNotice> Runtime::take_input_notices(const Actor& participant) {
     std::vector<InputNotice> out;
     std::erase_if(impl_->notices, [&](InputNotice& one) {

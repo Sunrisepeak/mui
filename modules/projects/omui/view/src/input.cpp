@@ -131,6 +131,11 @@ void Runtime::Impl::input_frame(const FrameInput& input) {
         record_input(event);
         const auto* pointer = std::get_if<PointerEvent>(&event);
         const bool cancel = pointer && pointer->kind == PointerKind::cancel;
+        // The person's own devices: an event no one else is named for (InputAttribution: uncovered events are theirs).
+        if ((!input_actor || (input_actor->kind == "person" && input_actor->name == "user")) &&
+            ((pointer && !cancel) || std::holds_alternative<WheelEvent>(event) || std::holds_alternative<KeyEvent>(event) || std::holds_alternative<TextEvent>(event) ||
+             std::holds_alternative<PreeditEvent>(event)))
+            person_input_at = clock.now().count();
         if (!cancel && clearance("input", Effect::reversible, false, call) == openas::Decision::refuse) {
             record(RecordLevel::errors, "refused", {}, "refused: input from this actor is above what agents may do here (the cap)");
             (void)above_cap("input event", call);

@@ -65,7 +65,13 @@ void make_commands(Studio& studio) {
         return area.empty() ? Studio::Reply{.done = false, .text = words("window.no_area")} : studio.ask(std::format(R"({{"op":"workbench.area.maximize","area":{}}})", mlibs::quote::json(area)));
     });
     for (meng::agent::Subject* subject : studio.held()) set.add_catalog(std::string(subject->name()), subject->operations(), asks);
-    if (auto map = omui::palette::Keymap::read(default_keys, "workbench.keymap.xdef.json")) omui::palette::keymap(studio.command_set()) = std::move(*map);
+    std::string keys(default_keys);
+    // While what was missed plays, Escape is the way back to now (and nothing else's before).
+    if (studio.catching_up()) {
+        own("back_to_now", [&studio] { return studio.stop_catching_up(), Studio::Reply{.done = true}; });
+        keys.replace(keys.find("[") + 1, 0, R"({"keys":"Escape","command":"window.back_to_now"},)");
+    }
+    if (auto map = omui::palette::Keymap::read(keys, "workbench.keymap.xdef.json")) omui::palette::keymap(studio.command_set()) = std::move(*map);
 }
 
 omui::Element palette_of(Studio& studio) {

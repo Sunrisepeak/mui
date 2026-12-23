@@ -17,6 +17,11 @@ import meng.agent.control;
 
 export namespace mstudio {
 
+// The name of the cut a person looks at to catch up (the work editor's `work.cut`, D-445): a timeline of the project like
+// any other while it is looked at, and no part of its sources — never in the history, so never in a session's record —,
+// taken away when the project is opened.
+inline constexpr std::string_view passing_cut = ".catch-up";
+
 class ProjectHistory final : public meng::agent::DesignSubject {
 public:
     // Over the subjects `served` answers at each request (those of the plugins active now), its history kept in

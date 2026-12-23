@@ -29,6 +29,11 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 9> history_o
                                                                                            {"project.history.offer", "offer"}}};
 
 std::string_view domain_of(std::string_view path) { return path.substr(0, path.find('/')); }
+// A file of the passing cut: in the project while it is looked at, and in none of its sources.
+bool passing(std::string_view path) {
+    const std::string_view name = path.substr(path.rfind('/') + 1);
+    return name.starts_with(passing_cut) && name.substr(passing_cut.size()).starts_with('.');
+}
 
 }  // namespace
 
@@ -60,6 +65,7 @@ struct ProjectHistory::Impl {
             auto [workspace, there] = served();
             Texts out = workspace.texts();
             out.merge(resting(there));
+            std::erase_if(out, [](const auto& one) { return passing(one.first); });
             return out;
         }
         std::expected<std::string, std::string> apply(const Texts& texts, Reason reason) override {
@@ -71,6 +77,9 @@ struct ProjectHistory::Impl {
                 return std::unexpected(std::format("`{}` would change, and no domain `{}` is served now: enable the plugin that serves it (workbench.plugin.list), then ask again",
                                                    changed.begin()->first, domain));
             }
+            // (Kept as it is: what is no source is not put back or taken away with them.)
+            for (const auto& [path, text] : workspace.texts())
+                if (passing(path)) shares.emplace(path, text);
             return workspace.apply(shares, reason);
         }
         std::map<std::string, std::string> files() override { return served().first.files(); }

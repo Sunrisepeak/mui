@@ -738,6 +738,7 @@ struct Runtime::Impl {
     std::optional<Actor>        input_actor;
     std::optional<Invocation>   input_call;
     InputFrom                   input_from = InputFrom::virtual_devices;
+    std::optional<double>       person_input_at;  // when the person's own devices last said anything (now())
     std::shared_ptr<const AgentSession> input_session;
     InvocationContext         invocation_context;
     [[nodiscard]] const Invocation& attributed(const Invocation& call, Invocation& copy, std::string_view operation = "act") const {

@@ -504,6 +504,10 @@ public:
     void follow_presence(NodeId node, bool follow) override;
     // What was refused of or taken from `participant`'s input since this was last asked (D-419).
     [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
+    // When the person's own devices last said anything — pointer, wheel, keys, text, touch —, on now()'s clock: not a
+    // participant's input, nor one an agent gave through the system's devices. None until they have. An application tells
+    // by it that they were away (nothing for a while, then something again).
+    [[nodiscard]] std::optional<double> person_input() const noexcept;
     void set_agent_access(std::shared_ptr<AgentAccess> access);
     [[nodiscard]] AgentAccess& agent_access() noexcept;
     [[nodiscard]] const AgentAccess& agent_access() const noexcept;

@@ -5,6 +5,7 @@
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
+import mlibs.i18n;
 import mlibs.image;
 import mlibs.json;
 import meng.agent;
@@ -106,10 +107,12 @@ Worked worked(std::string_view name) {
     fs::path record = project.record();
     headless.settle();
     expect(project.studio().ask(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#2266ff"})").done);
+    (void)headless.step({}, omui::seconds(5));  // the agent's at 5 s and at 8 s of the session
     const auto& books = project.workbench().governance();
     agent::SubjectSession ada(project.studio().subjects(), {.actor = {openas::Kind::agent, "ada", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims,
                                                             .clock = books.clock, .acts = books.acts});
     ada.request(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#aa00ff","intent":"a colder ball"})", [](std::string_view) {});
+    (void)headless.step({}, omui::seconds(8));
     ada.request(R"({"op":"props","subject":"document","at":"bounce/objects/ball"})", [](std::string_view) {});
     project.detach(headless.runtime());
     std::string stem = utf8(record.filename());
@@ -128,6 +131,63 @@ Opened reopened(const fs::path& directory, const std::shared_ptr<Stand>& stand) 
     expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
     return {.project = std::move(*opened)};
 }
+
+// The project's files by their names, what the workbench keeps of its own left out.
+std::map<std::string, std::string> files_of(const fs::path& directory) {
+    std::map<std::string, std::string> out;
+    for (auto entry = fs::recursive_directory_iterator(directory); entry != fs::recursive_directory_iterator(); ++entry) {
+        if (entry->path().filename() == ".mstudio") entry.disable_recursion_pending();
+        else if (entry->is_regular_file()) out.emplace(utf8(entry->path().lexically_relative(directory)), read(entry->path()));
+    }
+    return out;
+}
+
+// A project in its window, its person at it and an agent beside them; a timeline's pictures drawn by stand-ins.
+struct Attended {
+    std::shared_ptr<Stand>            stand = std::make_shared<Stand>();
+    omui::Headless                    window{[] {
+        omui::HeadlessOptions options;
+        options.size = {1152, 648};
+        return options;
+    }()};
+    std::unique_ptr<mstudio::Project>              project;
+    std::unique_ptr<agent::SubjectSession>         ada;
+    float                                          where = 4;
+
+    explicit Attended(const fs::path& directory) {
+        auto cuts = [held = stand](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, stand_ins(held)); };
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation({}, cuts), mstudio::works(stand_ins(stand))}});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        project = std::move(*opened);
+        project->attach(window.runtime());
+        window.mount("main", mstudio::editors::window(project->studio()));
+        const auto& books = project->workbench().governance();
+        ada = std::make_unique<agent::SubjectSession>(project->studio().subjects(),
+                                                      agent::SessionOptions{.actor = {openas::Kind::agent, "ada", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims,
+                                                                            .clock = books.clock, .acts = books.acts});
+        here();
+    }
+    ~Attended() {
+        ada.reset();
+        project->detach(window.runtime());
+    }
+    // The person's hand moves: they are at the window.
+    void here() {
+        window.move({where += 3, where});
+        (void)window.advance(omui::seconds(1));
+    }
+    void colour(std::string_view fill) {
+        ada->request(std::format(R"({{"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"{}"}})", fill), [](std::string_view) {});
+        (void)window.advance(omui::seconds(1));
+    }
+    // Two minutes with nothing from the person, then their hand again.
+    void back_after_two_minutes() {
+        (void)window.step({}, window.now() + omui::seconds(120));
+        here();
+    }
+    std::string layout() { return project->studio().ask(R"({"op":"workbench.layout.get"})").data; }
+    bool shows(std::string_view id) { return window.find(id).valid(); }
+};
 
 }  // namespace
 
@@ -168,29 +228,32 @@ UTest cases{"mstudio.project.works", [] {
         expect(open.studio().ask(R"({"op":"work.since","participant":"agent:ada"})").data.contains(R"("count":0)"));
         expect(open.studio().ask(R"({"op":"work.since","participant":"agent:nobody"})").data.contains(R"("count":2)"));
 
-        // The stand-in's cut is 4 s of the record at its own pace: the stretch from 1 s to 3 s of it is 2 s of film.
-        (void)open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"part","from":1,"to":3}})", work.record));
-        open.pump();
+        // Or from a moment: when they left.
+        expect(open.studio().ask(R"({"op":"work.since","participant":"person:you","from":6})").data.contains(R"("count":0)"));
+
+        // The stretch from 4 s to 6 s of the record: what was done in it, from the record alone.
+        const auto cut = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"part","from":4,"to":6}})", work.record));
+        expect(fatal(cut.done)) << cut.text;
         const auto part = hanim::timeline::read_timeline(read(work.directory / "part.timeline.xdef.json"), "part.timeline.xdef.json");
         expect(fatal(part.has_value()));
-        expect(part->duration() == mlibs::time::from_seconds(2)) << mlibs::time::to_seconds(part->duration());
-        expect(part->tracks.front().clips.front().at == 0 && part->tracks.front().clips.front().in == mlibs::time::from_seconds(1));
+        const double in = mlibs::time::to_seconds(part->tracks.front().clips.front().in);
+        expect(part->tracks.front().clips.front().at == 0 && in >= 3.9 && in <= 4.1) << in;
+        expect(open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"none","from":100,"to":101}})", work.record)).code == "nothing_to_show");
     };
 
-    "a cut is made by another process, its undo takes it away"_test = [] {
+    "a cut is made at once from the record alone, with no camera; its undo takes it away"_test = [] {
         const Worked work = worked("works-cut");
         const auto stand = std::make_shared<Stand>();
         Opened open = reopened(work.directory, stand);
         const fs::path cut = work.directory / "first.timeline.xdef.json";
 
         const auto asked = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
-        expect(asked.later) << asked.text;
-        expect(!there(cut)) << "the window did not wait";
-        open.pump();
-        expect(there(cut));
-        expect(stand->asked == std::vector<std::string>{"mstudio.work.cut"});
-        open.pump();
-        expect(stand->ended == stand->made) << "its process ends with it";
+        expect(fatal(asked.done && !asked.later)) << asked.text;
+        expect(stand->made == 0) << "no process";
+        const auto made = hanim::timeline::read_timeline(read(cut), "first.timeline.xdef.json");
+        expect(fatal(made.has_value()));
+        expect(std::ranges::find(made->tracks, "camera", &hanim::timeline::Track::name) == made->tracks.end()) << "the camera is worked out as it is played";
+        expect(made->tracks.front().name == "work" && made->tracks.front().clips.front().source.ends_with(std::format("{}.requests.jsonl", work.record)));
 
         const auto again = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
         expect(!again.done && again.code == "exists") << again.code << again.text;
@@ -198,6 +261,37 @@ UTest cases{"mstudio.project.works", [] {
         const auto undone = open.studio().ask(R"({"op":"undo"})");
         expect(undone.done) << undone.text;
         expect(!there(cut));
+
+        const auto quick = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"quick","within":1}})", work.record));
+        expect(fatal(quick.done)) << quick.text;
+        const auto within = hanim::timeline::read_timeline(read(work.directory / "quick.timeline.xdef.json"), "quick.timeline.xdef.json");
+        expect(within.has_value() && mlibs::time::to_seconds(within->duration()) <= 1 && hanim::timeline::check(*within).empty());
+    };
+
+    "the passing cut is no part of the history: it is made over itself, taken away by what it holds, and gone at the next opening"_test = [] {
+        const Worked work = worked("works-passing");
+        const auto stand = std::make_shared<Stand>();
+        const fs::path cut = work.directory / ".catch-up.timeline.xdef.json";
+        const std::string ask = std::format(R"({{"op":"work.cut","record":"{}","name":".catch-up"}})", work.record);
+        {
+            Opened open = reopened(work.directory, stand);
+            const auto first = open.studio().ask(ask);
+            expect(fatal(first.done)) << first.text;
+            expect(there(cut) && open.studio().ask(ask).done) << "made again over what is there";
+            const auto sources = open.studio().ask(R"({"op":"sources","subject":"project"})");
+            expect(fatal(sources.done)) << sources.text;
+            expect(sources.data.contains("bounce.animation.xdef.json") && !sources.data.contains(".catch-up")) << sources.data;
+            expect(!open.studio().ask(R"({"op":"undo"})").done) << "nothing of it to take back";
+            const auto data = mlibs::json::Document::parse(open.studio().ask(ask).data, "cut");
+            expect(fatal(data.has_value()));
+            const std::string hash = data->root()["hash"].text().value_or("");
+            const auto taken = open.studio().ask(std::format(R"({{"op":"work.restore","files":[{{"file":".catch-up.timeline.xdef.json","text":null,"left":"{}"}}]}})", hash));
+            expect(taken.done) << taken.text;
+            expect(!there(cut));
+            expect(open.studio().ask(ask).done);
+        }
+        const Opened next = reopened(work.directory, stand);
+        expect(!there(cut)) << "a window that left it behind: gone at the next opening";
     };
 
     "an act of a cut hidden, or moved another way, and taken back gives both files their bytes"_test = [] {
@@ -292,5 +386,62 @@ UTest cases{"mstudio.project.works", [] {
         }
         expect(stand->made == made + 1) << "one process, kept";
         expect(stand->ended == stand->made) << "and ended with the pictures";
+    };
+
+    "back after a while, what others did is offered, played in the preview and put away: the window and the files as they were"_test = [] {
+        const Worked work = worked("works-window");
+        const fs::path cut = work.directory / ".catch-up.timeline.xdef.json";
+        Attended at(work.directory);
+        at.colour("#00ff00");
+        expect(!at.shows("workbench.catchup.away")) << "they are here";
+        at.back_after_two_minutes();
+        expect(fatal(at.shows("workbench.catchup.away"))) << at.window.text("workbench.told");
+        expect(at.window.text("workbench.catchup.away") == "Away 2 min, 1 change") << at.window.text("workbench.catchup.away");
+        expect(there(cut));
+        omui::languages().request({*mlibs::i18n::Locale::parse("zh-Hans")});
+        (void)at.window.advance(omui::seconds(0.5));
+        expect(at.window.text("workbench.catchup.away") == "离开 2 分钟，1 处改动") << at.window.text("workbench.catchup.away");
+        omui::languages().request({*mlibs::i18n::Locale::parse("en")});
+        (void)at.window.advance(omui::seconds(0.5));
+
+        const std::string layout = at.layout();
+        std::map<std::string, std::string> files = files_of(work.directory);
+        files.erase(".catch-up.timeline.xdef.json");
+        expect(fatal(at.window.click("workbench.catchup.play")));
+        (void)at.window.advance(omui::seconds(0.2));
+        expect(at.project->studio().catching_up());
+        expect(at.window.text("workbench.catchup.playing") == "Catching up");
+        expect(at.layout().contains(".catch-up")) << at.layout();
+        at.colour("#00ffff");  // someone goes on while it plays
+        (void)at.window.advance(omui::seconds(25));  // (at most 20 s of film)
+        expect(!at.project->studio().catching_up() && !at.shows("workbench.catchup.playing") && !at.shows("workbench.catchup.away"));
+        expect(at.layout() == layout) << at.layout() << "\n" << layout;
+        expect(!there(cut));
+        std::map<std::string, std::string> after = files_of(work.directory);
+        expect(after["bounce.animation.xdef.json"].contains("#00ffff")) << "what was done meanwhile stays";
+        after.erase("bounce.animation.xdef.json"), files.erase("bounce.animation.xdef.json");
+        expect(after == files);
+
+        // Escape, part way; then not looked at; then nothing to tell.
+        (void)at.window.advance(omui::seconds(1));
+        at.here();
+        at.colour("#ff0000");
+        at.back_after_two_minutes();
+        expect(fatal(at.window.click("workbench.catchup.play")));
+        (void)at.window.advance(omui::seconds(0.2));
+        at.window.key(omui::Key::escape);
+        (void)at.window.advance(omui::seconds(0.5));
+        expect(!at.project->studio().catching_up() && !there(cut));
+        expect(at.layout() == layout) << at.layout();
+
+        at.colour("#ff00ff");
+        at.back_after_two_minutes();
+        expect(fatal(at.window.click("workbench.catchup.dismiss")));
+        (void)at.window.advance(omui::seconds(0.5));
+        expect(!at.shows("workbench.catchup.away") && !there(cut));
+        expect(at.stand->ended == at.stand->made) << at.stand->made << " made, " << at.stand->ended << " ended";
+
+        at.back_after_two_minutes();
+        expect(!at.shows("workbench.catchup.away")) << "nobody else changed anything";
     };
 }};

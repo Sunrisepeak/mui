@@ -15,6 +15,7 @@ export module mstudio.project.works;
 import std;
 export import mstudio.project;
 export import :catalog;
+import hanim.timeline;
 import meng.agent;
 import meng.agent.control;
 
@@ -30,6 +31,17 @@ struct Need {
 // A process that plays a project's work: the command's operations, a request a line.
 using Processes = std::function<std::unique_ptr<meng::agent::Session>(const std::filesystem::path& project, const Need& need)>;
 
+// One act as a director reads it, before a participant's burst of them is made one happening: when it was asked and done,
+// how long its motion takes to be seen, who, in which subject, why, and where on the frame (none: not known).
+struct Shown {
+    double                               at = 0, ended = 0, seen = 0;
+    std::string                          who, subject, words;
+    std::vector<hanim::timeline::Region> regions;
+};
+// The happenings of acts in the order of time: one participant's acts no further apart than half a second, at places no
+// further apart than `reach` (frame pixels) — or, with no place known, in one subject —, are one.
+[[nodiscard]] std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, double reach);
+
 class Works final : public meng::agent::Carded<meng::agent::DesignSubject> {
 public:
     Works(std::filesystem::path project, Processes processes);
@@ -41,7 +53,7 @@ public:
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     // What the processes answered, taken in: an owner calls it each pump.
     void poll() override;
-    // Whether an answer given later is still to come: a cut being made, a film.
+    // Whether an answer given later is still to come: a film.
     [[nodiscard]] bool owes() const;
 
     // The design: a record → each participant → their acts (`<record>/<actor>/#<number>`); their properties; a row a
@@ -59,7 +71,8 @@ private:
 
 // A cut's picture for the timeline editor (`hanim.timeline.tool`'s slot): the timeline as `text` has it, at the moment
 // and scale asked, as the film has it there — drawn by a process of its own, one asked at a time and the latest moment
-// next. Answered at once with the latest picture there is, `sharp` while the moment asked is still being drawn. Error: a
+// next. Answered at once with the latest picture there is, `sharp` while the moment asked is still being drawn. A moment
+// before 0 lets the process go (whoever looked has finished); it is started again when a picture is next asked. Error: a
 // timeline whose track `work` names no record is not its to draw; or why the work could not be played.
 using Pictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
 [[nodiscard]] Pictures pictures(std::filesystem::path project, Processes processes);

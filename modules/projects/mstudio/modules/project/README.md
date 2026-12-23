@@ -28,11 +28,13 @@ program saves in the project is read at the window's next frame.
 
 **The work on record** ([operations](work.ops.xdef.ts)). The subject `work` reads the project's records
 (`.mstudio/work/*.requests.jsonl`) and lists (`*.requests.xdef.ts`): the record, its participants, their acts in order,
-with what, where, from what to what, why and how each ended; nothing is run. `work.cut` makes a first cut of a record,
-a timeline in the project; `work.act` hides one act of it or says how it moves (a table beside the cut), one undo for
-both files; `work.film` is a job (`work.job`, `work.cancel`); `work::pictures` draws a cut's moment for a timeline
-editor. Records are read by the library; the work is played by a process the program names (`mstudio open` starts
-`mstudio serve`), never by the window. A window designs one subject, the first domain's that has a structure: `work`'s
+with what, where, from what to what, why and how each ended; nothing is run. `work.cut` makes a first cut of a record
+at once, from the record alone, a timeline in the project (its camera is worked out as it is played); `work.act` hides
+one act of it or says how it moves (a table beside the cut), one undo for both files; `work.film` is a job (`work.job`,
+`work.cancel`); `work::pictures` draws a cut's moment for a timeline editor (a moment before 0 lets its process go).
+The cut named `.catch-up` is what a window shows of what was missed (D-445): no source of the history, so no step of a
+record, and taken away when the project is opened. Records are read by the library; the work is played by a process
+the program names (`mstudio open` starts `mstudio serve`), never by the window. A window designs one subject, the first domain's that has a structure: `work`'s
 where it is that domain.
 
 The feature `designers` carries the workbench's own script plugins ([modules/plugins](../plugins)) in the program;

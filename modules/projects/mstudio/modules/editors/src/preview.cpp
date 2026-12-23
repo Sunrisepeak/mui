@@ -340,7 +340,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
     auto clock = omui::signal<double>(0.0);
     auto playing = omui::signal<bool>(false);
     const auto stated = [&studio, area_id] { return time_in(held_state(studio, area_id)); };
-    const auto moment = [stated, run, clock] { return run->playing ? clock.peek() : stated(); };
+    const auto moment = [&studio, area_id, stated, run, clock] { return run->playing ? clock.peek() : studio.missed_moment(area_id).value_or(stated()); };
     // A frame's step of the run: the clock moved, the picture drawn again, the next step asked for while it plays — an
     // ambient timer, as a caret's blink: the window wakes for it, a run waiting for the window to settle does not.
     auto tick = std::make_shared<std::function<void()>>();
@@ -426,6 +426,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                          (void)view.get();
                          (void)studio.states.get();
                          (void)studio.settled.get();
+                         (void)studio.missed_step.get();
                          if (held->armed) services->invalidate_paint(node);
                          held->armed = true;
                      });

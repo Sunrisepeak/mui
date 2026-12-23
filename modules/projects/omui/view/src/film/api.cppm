@@ -68,6 +68,18 @@ public:
         return picture_;
     }
 
+    // Frames before `index` are passed by without stepping them: what the owner brings to their moment itself (a seek),
+    // before the next frame is asked. Never back.
+    void skip_to(std::size_t index) {
+        if (index > next_) next_ = index, picture_ = nullptr;
+    }
+    // Its camera from here on (a track `camera` of the cut's frames), of one worked out while it plays.
+    void camera(hanim::timeline::Track track) {
+        const auto found = std::ranges::find(cut_.tracks, "camera", &hanim::timeline::Track::name);
+        if (found == cut_.tracks.end()) cut_.tracks.push_back(std::move(track));
+        else *found = std::move(track);
+    }
+
 private:
     Window*                         window_;
     hanim::timeline::Timeline       cut_;

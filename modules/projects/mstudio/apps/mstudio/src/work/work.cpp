@@ -31,6 +31,8 @@ using omui::Rect;
 // How long before it is done an act is told, so that its pointer can come from anywhere and its hand do its part; and how
 // long an answer that comes later is waited for, the window's clock standing still.
 constexpr double told_ahead = 1.4;
+// How much of a film a seek steps before the frame asked: longer than any motion of the interface takes.
+constexpr double seek_lead = 2.0;
 constexpr std::chrono::seconds answered_within{60};
 constexpr std::string_view caption_slot = "work-caption";
 // The place of what is not shown.
@@ -300,53 +302,101 @@ std::uint64_t state_of(const fs::path& project) {
 
 // ── a first run ────────────────────────────────────────────────────────────
 
-std::expected<Seen, std::string> seen(const Work& work, const Look& look, const Opens& opens) {
-    Look unseen = look;
-    unseen.shown = "off";
-    auto opened = Stage::open(work, unseen, opens);
-    if (!opened) return std::unexpected(opened.error());
-    Stage& stage = **opened;
-    omui::Runtime& runtime = stage.window.runtime();
-    const std::vector<agent::Requested>& requests = work.record.requests;
-    Seen out{.acts = {}, .length = requests.empty() ? 0 : requests.back().at};
-    const auto places_of = [&](const agent::Act& act) {
+namespace {
+
+// What is shown of a stretch: the run itself, unseen, its acts and where their places were.
+class FirstRun final : public Seeing {
+public:
+    FirstRun(const Work& work) : work_(work) {}  // (its own copy: whoever asks may let theirs go)
+
+    std::expected<void, std::string> open(const Look& look, const Opens& opens, double from) {
+        Look unseen = look;
+        unseen.shown = "off";
+        auto opened = Stage::open(work_, unseen, opens);
+        if (!opened) return std::unexpected(opened.error());
+        stage_ = std::move(*opened);
+        const std::vector<agent::Requested>& requests = work_.record.requests;
+        out_ = {.acts = {}, .length = requests.empty() ? 0 : requests.back().at};
+        // The window's clock is the work's.
+        began_ = stage_->window.now().count();
+        // What came before the stretch sets it up, with nothing stepped between.
+        if (from > 0 && stage_->next < requests.size() && requests[stage_->next].at < from) {
+            if (const auto skipped = ask(std::nextafter(from, 0.0)); !skipped) return skipped;
+            (void)stage_->window.settle(omui::seconds(2));
+            began_ = stage_->window.now().count() - from;
+        }
+        omui::Runtime& runtime = stage_->window.runtime();
+        told_ = runtime.kernel_books().acts->on_act([this](const agent::Act& act) {
+            if (act.ended < 0) {
+                began_at_[act.number] = places_of(act);
+                return;
+            }
+            std::vector<Rect> before = began_at_[act.number];
+            began_at_.erase(act.number);
+            // (One that names its places only once it is done: as they still are in the last frame.)
+            if (before.size() != act.targets.size()) before = places_of(act);
+            out_.acts.push_back({.act = act, .asked = stage_->asking, .before = std::move(before), .places = {}});
+        });
+        return {};
+    }
+
+    // What is due at one moment, then a frame to lay out what came of it: where its places are now.
+    std::expected<void, std::string> until(double moment) override {
+        const std::vector<agent::Requested>& requests = work_.record.requests;
+        while (stage_->next < requests.size() && requests[stage_->next].at <= moment) {
+            const double at = requests[stage_->next].at;
+            if (began_ + at > stage_->window.now().count()) (void)stage_->window.step({}, omui::seconds(began_ + at));
+            if (const auto asked = ask(at); !asked) return asked;
+            (void)stage_->window.step();
+            for (; placed_ < out_.acts.size(); ++placed_) {
+                Done& done = out_.acts[placed_];
+                done.places = places_of(done.act);
+                const double lasted = std::max(0.0, done.act.ended - done.act.at);
+                done.act.at = requests[done.asked].at, done.act.ended = done.act.at + lasted;
+            }
+        }
+        return {};
+    }
+    const Seen& seen() const noexcept override { return out_; }
+    Seen take() && { return std::move(out_); }
+
+private:
+    std::expected<void, std::string> ask(double moment) {
+        if (const auto asked = stage_->ask_until(moment); !asked) return asked;
+        if (const auto differs = stage_->differs())
+            return std::unexpected(std::format("/requests/{} (at {} s, {}) left `{}` otherwise than when it was recorded: {}", differs->step, work_.record.requests[differs->step].at,
+                                               work_.record.requests[differs->step].op, differs->file, differs->why));
+        return {};
+    }
+    std::vector<Rect> places_of(const agent::Act& act) const {
         std::vector<Rect> places;
         for (std::size_t each = 0; each < act.targets.size(); ++each)
-            places.push_back(omui::place_shown(runtime, act.targets[each], each == 0 && act.place.count ? &act.place : nullptr).value_or(nowhere));
+            places.push_back(omui::place_shown(stage_->window.runtime(), act.targets[each], each == 0 && act.place.count ? &act.place : nullptr).value_or(nowhere));
         return places;
-    };
-    std::map<std::uint64_t, std::vector<Rect>> began_at;  // of those under way
-    const auto told = runtime.kernel_books().acts->on_act([&](const agent::Act& act) {
-        if (act.ended < 0) {
-            began_at[act.number] = places_of(act);
-            return;
-        }
-        std::vector<Rect> before = began_at[act.number];
-        began_at.erase(act.number);
-        // (One that names its places only once it is done: as they still are in the last frame.)
-        if (before.size() != act.targets.size()) before = places_of(act);
-        out.acts.push_back({.act = act, .asked = stage.asking, .before = std::move(before), .places = {}});
-    });
-    // The window's clock is the work's: what is due at one moment, then a frame to lay out what came of it: where its
-    // places are now.
-    const double began = stage.window.now().count();
-    std::size_t placed = 0;
-    while (stage.next < requests.size()) {
-        const double at = requests[stage.next].at;
-        if (began + at > stage.window.now().count()) (void)stage.window.step({}, omui::seconds(began + at));
-        if (const auto asked = stage.ask_until(at); !asked) return std::unexpected(asked.error());
-        if (const auto differs = stage.differs())
-            return std::unexpected(std::format("/requests/{} (at {} s, {}) left `{}` otherwise than when it was recorded: {}", differs->step, requests[differs->step].at, requests[differs->step].op, differs->file,
-                                               differs->why));
-        (void)stage.window.step();
-        for (; placed < out.acts.size(); ++placed) {
-            Done& done = out.acts[placed];
-            done.places = places_of(done.act);
-            const double lasted = std::max(0.0, done.act.ended - done.act.at);
-            done.act.at = requests[done.asked].at, done.act.ended = done.act.at + lasted;
-        }
     }
-    return out;
+
+    const Work work_;
+    Seen out_;
+    std::map<std::uint64_t, std::vector<Rect>> began_at_;  // of those under way
+    std::size_t placed_ = 0;
+    double began_ = 0;  // the window's clock at the work's 0
+    std::unique_ptr<Stage> stage_;
+    std::shared_ptr<void> told_;  // (after the stage: gone before it)
+};
+
+}  // namespace
+
+std::expected<std::unique_ptr<Seeing>, std::string> seeing(const Work& work, const Look& look, const Opens& opens, double from) {
+    auto run = std::make_unique<FirstRun>(work);
+    if (const auto opened = run->open(look, opens, from); !opened) return std::unexpected(opened.error());
+    return run;
+}
+
+std::expected<Seen, std::string> seen(const Work& work, const Look& look, const Opens& opens) {
+    FirstRun run(work);
+    if (const auto opened = run.open(look, opens, 0); !opened) return std::unexpected(opened.error());
+    if (const auto done = run.until(std::numeric_limits<double>::infinity()); !done) return std::unexpected(done.error());
+    return std::move(run).take();
 }
 
 hanim::timeline::Timeline whole(const Seen& seen, const Look& look, double after) {
@@ -371,8 +421,9 @@ namespace {
 
 class Played final : public Film {
 public:
-    Played(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens)
-        : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), rate_(rate), opens_(opens), frames_(window_, cut_, rate, std::string(caption_slot), Step{this}) {}
+    Played(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens, Seeing* seeing)
+        : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), rate_(rate), opens_(opens), frames_(window_, cut_, rate, std::string(caption_slot), Step{this}), seeing_(seeing),
+          follows_(std::ranges::find(cut_.tracks, "camera", &hanim::timeline::Track::name) == cut_.tracks.end()) {}
 
     std::expected<void, std::string> open() {
         auto opened = Stage::open(work_, look_, opens_);
@@ -386,10 +437,21 @@ public:
             const auto found = std::ranges::find(seen_.acts, number, [](const Done& done) { return done.act.number; });
             return found == seen_.acts.end() ? std::vector<Rect>{} : found->places;
         };
+        follow();
         return {};
     }
     std::size_t count() const override { return frames_.count(); }
-    std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index) override { return frames_.frame(index); }
+    std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index) override {
+        // Far ahead: what lies before the last stretch before it is applied with nothing stepped (a seek).
+        const auto lead = static_cast<std::size_t>(std::llround(seek_lead * static_cast<double>(rate_.num) / static_cast<double>(rate_.den)));
+        if (index < count() && index > next_ + lead) {
+            frames_.skip_to(index - lead);
+            jumped_ = true, clip_.reset();
+        }
+        auto picture = frames_.frame(index);
+        if (picture) next_ = index + 1;
+        return picture;
+    }
 
 private:
     // The window of the moment: a cut that goes back in the work opens it anew.
@@ -399,6 +461,13 @@ private:
         [[nodiscard]] const mrender::raster::Surface& pixels() const { return of->pixels(); }
         [[nodiscard]] auto framed(Rect shown, std::string_view fixed) const { return of->framed(shown, fixed); }
     };
+    // The camera of a cut that has none: on what was done, as far as it has been seen.
+    void follow() {
+        if (!follows_ || followed_ == seen_.acts.size()) return;
+        followed_ = seen_.acts.size();
+        const auto framed = hanim::timeline::framed_on(cut_, happenings(seen_, omui::Theme::light(), look_));
+        if (const auto track = std::ranges::find(framed.tracks, "camera", &hanim::timeline::Track::name); track != framed.tracks.end()) frames_.camera(*track);
+    }
     struct Step {
         Played* film;
         std::expected<void, std::string> operator()(const hanim::timeline::Moment& moment, double at) const { return film->step(moment, at); }
@@ -454,7 +523,7 @@ private:
         // Clips that follow one another in the record too are one stretch of it.
         const auto follows = [&](std::size_t index) { return index > 0 && std::abs(track.clips[index].in - ends(index - 1)) <= 1; };
         if (clip_ != clip && !(clip_ && clip == *clip_ + 1 && follows(clip))) {
-            const double from = mlibs::time::to_seconds(track.clips[clip].in);
+            const double from = std::exchange(jumped_, false) ? record : mlibs::time::to_seconds(track.clips[clip].in);
             const std::vector<agent::Requested>& requests = work_.record.requests;
             if (stage_->next > 0 && requests[stage_->next - 1].at > from)
                 if (const auto anew = open(); !anew) return anew;
@@ -472,6 +541,12 @@ private:
         std::size_t last = clip;
         while (last + 1 < track.clips.size() && follows(last + 1)) ++last;
         const double until = mlibs::time::to_seconds(ends(last));
+        // Seen as far as what is told now: the film's moment `told_ahead` on.
+        if (seeing_) {
+            const auto ahead = hanim::timeline::record_time(cut_, film + mlibs::time::from_seconds(told_ahead));
+            if (const auto seen = seeing_->until(ahead ? mlibs::time::to_seconds(*ahead) : until); !seen) return seen;
+            follow();
+        }
         for (; told_ < seen_.acts.size() && seen_.acts[told_].act.at < until; ++told_) {
             agent::Act act = seen_.acts[told_].act;
             const auto due = hanim::timeline::film_time(cut_, mlibs::time::from_seconds(act.at));
@@ -501,14 +576,19 @@ private:
     std::optional<std::size_t> clip_;  // of the track `work`, the one it is in
     double offset_ = 0;                // the window's clock when the film begins
     std::size_t told_ = 0;             // the acts told, those before this one
+    std::size_t next_ = 0;             // the frame after the last drawn
+    bool jumped_ = false;              // come to by a seek: its stretch begins where the record is then
+    Seeing* seeing_ = nullptr;
+    bool follows_ = false;             // the cut has no camera: the film's follows what was done
+    std::size_t followed_ = 0;         // the acts it is framed on
 };
 
 }  // namespace
 
-std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens) {
+std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens, Seeing* seeing) {
     if (const auto wrong = hanim::timeline::check(cut); !wrong.empty()) return std::unexpected(std::format("the cut does not hold together: {}", wrong.front()));
     if (std::ranges::find(cut.tracks, "work", &hanim::timeline::Track::name) == cut.tracks.end()) return std::unexpected(std::string("the cut shows nothing of the work: it has no track `work`"));
-    auto played = std::make_unique<Played>(work, seen, std::move(cut), look, rate, opens);
+    auto played = std::make_unique<Played>(work, seen, std::move(cut), look, rate, opens, seeing);
     if (const auto opened = played->open(); !opened) return std::unexpected(opened.error());
     return played;
 }

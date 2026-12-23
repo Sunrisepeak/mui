@@ -74,6 +74,17 @@ struct Seen {
 // and why: what did not happen is not shown.
 [[nodiscard]] std::expected<Seen, std::string> seen(const Work& work, const Look& look, const Opens& opens);
 
+// A first run taken only as far as it is asked, for a film of a stretch that begins before the whole run would be done:
+// what was asked before `from` is applied with nothing stepped and is not among its acts.
+class Seeing {
+public:
+    virtual ~Seeing() = default;
+    // The run brought past this second of the work: `seen()` then holds every act asked before it.
+    [[nodiscard]] virtual std::expected<void, std::string> until(double moment) = 0;
+    [[nodiscard]] virtual const Seen& seen() const noexcept = 0;
+};
+[[nodiscard]] std::expected<std::unique_ptr<Seeing>, std::string> seeing(const Work& work, const Look& look, const Opens& opens, double from);
+
 // The work whole, at its own pace, `after` seconds longer than the last thing asked: a cut of one clip.
 [[nodiscard]] hanim::timeline::Timeline whole(const Seen& seen, const Look& look, double after = 1.5);
 // What was done as a director reads it (hanim.timeline's first_cut): a burst of one participant's acts near one another
@@ -83,14 +94,17 @@ struct Seen {
 // did pressed, the camera at what changed, the intents as captions.
 [[nodiscard]] hanim::timeline::Timeline first(const Seen& seen, const omui::Theme& theme, const Look& look, const hanim::timeline::Direction& rules = {}, double after = 1.5);
 
-// A film of it at `rate`, a frame at a time, onwards: those passed over are stepped and not drawn. `work` and `seen` stay
-// with whoever asks for it.
+// A film of it at `rate`, a frame at a time, onwards: those passed over are stepped and not drawn — but a frame far
+// ahead is come to as a seek: what lies before its last stretch is applied with nothing stepped. `work` and `seen` stay
+// with whoever asks for it; `seeing`, when `seen` is one's that goes on, is asked as far as the film tells ahead. A cut
+// with no track `camera` is framed on what was done as the places come to be known.
 class Film {
 public:
     virtual ~Film() = default;
     [[nodiscard]] virtual std::size_t count() const = 0;
     [[nodiscard]] virtual std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index) = 0;
 };
-[[nodiscard]] std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens);
+[[nodiscard]] std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens,
+                                                                   Seeing* seeing = nullptr);
 
 }  // namespace mstudio::cli::work

@@ -397,6 +397,30 @@ Timeline first_cut(std::span<const Happening> happenings, double length, std::in
     return cut;
 }
 
+Timeline framed_on(Timeline cut, std::span<const Happening> happenings, const Direction& rules) {
+    Direction by = rules;
+    by.rate = cut.rate;
+    const auto frame_of = [&](Flicks film) { return static_cast<std::int64_t>(std::llround(to_seconds(film) * static_cast<double>(cut.rate.num) / static_cast<double>(cut.rate.den))); };
+    const double width = std::max(1, cut.width), height = std::max(1, cut.height);
+    std::vector<std::pair<std::int64_t, Place>> shown;
+    for (const Happening& what : happenings)
+        if (const auto film = film_time(cut, from_seconds(std::max(0.0, what.at)))) shown.emplace_back(frame_of(*film), place_of(what.regions, width, height));
+    std::ranges::stable_sort(shown, {}, &std::pair<std::int64_t, Place>::first);
+    const std::int64_t total = frame_of(cut.duration());
+    std::vector<Place> places;
+    std::vector<std::int64_t> starts, frames;
+    for (std::size_t index = 0; index < shown.size(); ++index) {
+        places.push_back(shown[index].second);
+        starts.push_back(shown[index].first);
+        frames.push_back(std::max<std::int64_t>(1, (index + 1 < shown.size() ? shown[index + 1].first : total) - shown[index].first));
+    }
+    Track camera = camera_over(places, starts, frames, total, width, height, by);
+    const auto found = std::ranges::find(cut.tracks, camera.name, &Track::name);
+    if (found == cut.tracks.end()) cut.tracks.push_back(std::move(camera));
+    else *found = std::move(camera);
+    return cut;
+}
+
 namespace {
 
 const Track* work_of(const Timeline& cut) {

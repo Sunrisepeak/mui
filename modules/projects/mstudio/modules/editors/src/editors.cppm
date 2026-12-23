@@ -281,6 +281,27 @@ public:
     omui::Signal<Told> told = omui::signal(Told{});
     void tell(Told what);
     void say(std::string why) { tell({.text = std::move(why), .more = {}, .refused = true}); }
+    // ── What was missed while the person was away (catching_up.cpp; D-445) ──
+    // Away is a minute of nothing from their devices, then something again. Where others changed something meanwhile,
+    // the status bar offers it; pressed, that stretch plays in the preview as a short film, and then the areas are as
+    // they were. Everything it does is a request an agent can send too (`work.*`, `workbench.area.*`).
+    struct Missed {
+        enum class State : std::uint8_t { none, offered, playing, paused };
+        State       state = State::none;
+        std::size_t changes = 0;
+        int         minutes = 0;  // away
+        bool operator==(const Missed&) const = default;
+    };
+    omui::Signal<Missed> missed = omui::signal(Missed{});
+    // It plays (or is paused): the areas are arranged for it, and put back after.
+    [[nodiscard]] bool catching_up() const;
+    // Back to now: what was open as it was, the passing cut taken away, what drew it ended.
+    void stop_catching_up();
+    // The moment the preview `area` is shown at while the stretch plays there (none: it does not).
+    [[nodiscard]] std::optional<double> missed_moment(std::string_view area) const;
+    omui::Signal<std::uint64_t> missed_step = omui::signal<std::uint64_t>(0);  // bumped as that moment moves
+    struct Away;  // what catching_up.cpp keeps of it
+    std::shared_ptr<Away> away;
     // The area the person's pointer entered last ("": none yet): what a command of the window's own acts on.
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
@@ -538,6 +559,10 @@ private:
 [[nodiscard]] std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base);
 // The studio's command set filled: every operation of the subjects it holds, and the window's own (commands.cpp).
 void make_commands(Studio& studio);
+// Each pump of a window: whether the person was away and is back, what they missed offered, and the film's step
+// (catching_up.cpp). `missed_of`: the status bar's words and buttons for it.
+void attend(Studio& studio, omui::Runtime& runtime);
+[[nodiscard]] omui::Element missed_of(Studio& studio);
 // The palette over the window that finds a command and asks for what it wants.
 [[nodiscard]] omui::Element palette_of(Studio& studio);
 // Whether a place is a node's, or inside it (views.cpp).

@@ -1,0 +1,127 @@
+// omui.ui.timeline:lanes — stretches of time on rows: what `tracks` and `timeline_editor` draw and take by hand,
+// once. Rows with a head each, spans on them, markers, a playhead, where others are; a ruler whose ticks go with the
+// zoom. A hand selects, moves, drags either end (or stretches), seeks and zooms; what it did is told, not done: the
+// owner of the data does it. Times in seconds.
+export module omui.ui.timeline:lanes;
+
+import std;
+import omui.core;
+import omui.view;
+import mrender.vector;
+import omui.ui.base;
+
+export namespace omui::lanes {
+
+struct Row {
+    std::string id, label, kind;
+    bool        muted = false;
+};
+
+struct Span {
+    std::string         id, label, kind;
+    std::size_t         row = 0;
+    double              start = 0, length = 0;
+    // What of it a hand may do; none: it is shown and selected only.
+    bool                moves = false, begins = false, ends = false, stretches = false, changes_row = false;
+    bool                muted = false;
+    double              fade_in = 0, fade_out = 0;  // ramps drawn across its corners
+    std::vector<double> keys;                       // moments marked in it, from its start
+};
+
+struct Marker {
+    double                     at = 0;
+    std::optional<std::size_t> row;  // none: the whole's, on the ruler
+    std::string                name;
+};
+
+// Where another participant is: on a span or a row, in their ink; holding it (claimed), or only there.
+struct Other {
+    std::string                who;
+    std::size_t                hue = 0;
+    std::optional<std::size_t> span, row;
+    double                     from = 0, to = 0;  // on a row: the stretch
+    bool                       holds = false;
+};
+
+struct Model {
+    std::vector<Row>    rows;
+    std::vector<Span>   spans;
+    std::vector<Marker> markers;  // in time order
+    std::vector<Other>  others;
+    double              rate = 30;  // frames a second, at least 1
+};
+
+// What of it is seen.
+struct View {
+    double start = 0;   // the time at the left edge of the rows
+    double zoom = 120;  // pixels a second
+    double time = 0;    // the playhead
+};
+
+// The layout, in the node's coordinates: the ruler's height, a row's, the heads' width, how near a span's end the
+// pointer drags it, how near a moment a dragged one snaps to it.
+inline constexpr float ruler = 26, row_height = 46, header = 112, edge = 6, snap_reach = 6;
+inline constexpr double zoom_least = 4, zoom_most = 4000;
+
+[[nodiscard]] float x_of(const View& view, double seconds) noexcept;
+[[nodiscard]] double time_at(const View& view, float x) noexcept;
+[[nodiscard]] double to_frame(const Model& model, double seconds) noexcept;
+[[nodiscard]] std::optional<std::size_t> row_at(const Model& model, float y) noexcept;
+// The span at a point: the last drawn there, with 2 pixels to spare at each end.
+[[nodiscard]] std::optional<std::size_t> span_at(const Model& model, const View& view, Point at) noexcept;
+
+// The moment a dragged edge comes to: an end of a span not dragged, the playhead or a marker within reach, else the
+// nearest frame. `line`: the moment it snapped to, when it was one of those.
+struct Snapped {
+    double                time = 0;
+    std::optional<double> line;
+};
+[[nodiscard]] Snapped snapped(const Model& model, const View& view, double seconds, std::span<const std::size_t> dragged) noexcept;
+
+enum class Grip : std::uint8_t { none, whole, begin, end, playhead, box };
+
+// A hand at work.
+struct Gesture {
+    Grip                     grip = Grip::none;
+    std::size_t              span = 0;  // the one held
+    std::vector<std::size_t> spans;     // all that move with it
+    Point                    from{}, at{};
+    double                   shift = 0;     // how far the held edge has gone
+    std::size_t              to_row = 0;    // where the held one is now
+    bool                     stretch = false, moved = false;
+    std::optional<double>    line;          // the moment snapped to
+    double                   from_time = 0;  // the playhead where its drag began: put back if the drag is taken away
+};
+
+// A span as the gesture under way shows it.
+struct Placed {
+    double      start = 0, length = 0;
+    std::size_t row = 0;
+};
+[[nodiscard]] Placed placed(const Model& model, const Gesture& gesture, std::size_t span) noexcept;
+
+// What the pointer did, for the owner to carry out.
+struct Done {
+    bool consumed = false;     // the event was the sheet's
+    bool repaint = false;
+    bool capture = false, release = false;
+    std::optional<double>                   sought;    // the playhead put here (a frame's time)
+    std::optional<std::vector<std::size_t>> selected;  // the spans now chosen
+    // A gesture ended that changes something: its kind, the spans, how far, and the row the held one came to.
+    std::optional<Gesture> committed;
+};
+// `chosen`: the spans chosen now; `several`: more than one may be (Shift, a box); `free`: the key that leaves
+// snapping off is held.
+[[nodiscard]] Done pointer(const Model& model, const View& view, Gesture& gesture, std::span<const std::size_t> chosen, const PointerEvent& event, Point local,
+                           bool several);
+// The wheel: zoom about the pointer with Ctrl, else along. True when the view changed.
+bool wheel(View& view, const WheelEvent& event, Point local) noexcept;
+
+// The labels the drawing keeps.
+struct Labels {
+    std::vector<parts::Label> spans, rows, seconds;
+};
+void paint(PaintContext& ctx, const Model& model, const View& view, const Gesture& gesture, std::span<const std::size_t> chosen, std::optional<std::size_t> hovered,
+           Labels& labels);
+
+}  // namespace omui::lanes

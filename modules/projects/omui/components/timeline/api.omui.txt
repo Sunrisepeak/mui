@@ -1,9 +1,43 @@
 == omui.ui.timeline
 export import :timeline_editor_contract;
 export import :view;
+export import :tracks_contract;
+export import :lanes;
+export import :clips;
 export import :dope_sheet_contract;
 export import :dope;
 export import :sheet;
+== omui.ui.timeline:clips
+namespace omui {
+  class Tracks : public TracksContract<Tracks> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(TracksProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    ActResult select(ActContext& ctx, const Value& items);
+    ActResult move_spans(ActContext& ctx, const MoveSpansArgs& args);
+    ActResult nudge(ActContext& ctx, const Value& frames);
+    ActResult begin_span(ActContext& ctx, const BeginSpanArgs& args);
+    ActResult end_span(ActContext& ctx, const EndSpanArgs& args);
+    ActResult stretch_span(ActContext& ctx, const StretchSpanArgs& args);
+    ActResult split_spans(ActContext& ctx, const Value& time);
+    ActResult remove_spans(ActContext& ctx, const Value& close);
+    ActResult seek_to(ActContext& ctx, const Value& time);
+    ActResult scale_view(ActContext& ctx, const ScaleViewArgs& args);
+    ActResult fit_view(ActContext& ctx);
+    [[nodiscard]] const lanes::Model& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] std::optional<Rect> box_of(std::string_view id) const;
+    [[nodiscard]] float x_of(double seconds) const noexcept;
+  };
+  void register_tracks();
+}
 == omui.ui.timeline:dope
 namespace omui::dope {
   struct Key {
@@ -35,6 +69,89 @@ namespace omui::dope {
   [[nodiscard]] std::vector<Address> within(const Rows& rows, double from, double to, std::size_t first, std::size_t last);
   [[nodiscard]] double snap(double seconds, double rate) noexcept;
   [[nodiscard]] std::optional<std::pair<double, double>> span_of(const Rows& rows, std::span<const Address> chosen);
+}
+== omui.ui.timeline:lanes
+namespace omui::lanes {
+  struct Row {
+    std::string id, label, kind;
+    bool muted = false;
+  };
+  struct Span {
+    std::string id, label, kind;
+    std::size_t row = 0;
+    double start = 0, length = 0;
+    bool moves = false, begins = false, ends = false, stretches = false, changes_row = false;
+    bool muted = false;
+    double fade_in = 0, fade_out = 0;
+    std::vector<double> keys;
+  };
+  struct Marker {
+    double at = 0;
+    std::optional<std::size_t> row;
+    std::string name;
+  };
+  struct Other {
+    std::string who;
+    std::size_t hue = 0;
+    std::optional<std::size_t> span, row;
+    double from = 0, to = 0;
+    bool holds = false;
+  };
+  struct Model {
+    std::vector<Row> rows;
+    std::vector<Span> spans;
+    std::vector<Marker> markers;
+    std::vector<Other> others;
+    double rate = 30;
+  };
+  struct View {
+    double start = 0;
+    double zoom = 120;
+    double time = 0;
+  };
+  inline constexpr float ruler = 26, row_height = 46, header = 112, edge = 6, snap_reach = 6;
+  inline constexpr double zoom_least = 4, zoom_most = 4000;
+  [[nodiscard]] float x_of(const View& view, double seconds) noexcept;
+  [[nodiscard]] double time_at(const View& view, float x) noexcept;
+  [[nodiscard]] double to_frame(const Model& model, double seconds) noexcept;
+  [[nodiscard]] std::optional<std::size_t> row_at(const Model& model, float y) noexcept;
+  [[nodiscard]] std::optional<std::size_t> span_at(const Model& model, const View& view, Point at) noexcept;
+  struct Snapped {
+    double time = 0;
+    std::optional<double> line;
+  };
+  [[nodiscard]] Snapped snapped(const Model& model, const View& view, double seconds, std::span<const std::size_t> dragged) noexcept;
+  enum class Grip : std::uint8_t { none, whole, begin, end, playhead, box };
+  struct Gesture {
+    Grip grip = Grip::none;
+    std::size_t span = 0;
+    std::vector<std::size_t> spans;
+    Point from{…}, at{…};
+    double shift = 0;
+    std::size_t to_row = 0;
+    bool stretch = false, moved = false;
+    std::optional<double> line;
+    double from_time = 0;
+  };
+  struct Placed {
+    double start = 0, length = 0;
+    std::size_t row = 0;
+  };
+  [[nodiscard]] Placed placed(const Model& model, const Gesture& gesture, std::size_t span) noexcept;
+  struct Done {
+    bool consumed = false;
+    bool repaint = false;
+    bool capture = false, release = false;
+    std::optional<double> sought;
+    std::optional<std::vector<std::size_t>> selected;
+    std::optional<Gesture> committed;
+  };
+  [[nodiscard]] Done pointer(const Model& model, const View& view, Gesture& gesture, std::span<const std::size_t> chosen, const PointerEvent& event, Point local, bool several);
+  bool wheel(View& view, const WheelEvent& event, Point local) noexcept;
+  struct Labels {
+    std::vector<parts::Label> spans, rows, seconds;
+  };
+  void paint(PaintContext& ctx, const Model& model, const View& view, const Gesture& gesture, std::span<const std::size_t> chosen, std::optional<std::size_t> hovered, Labels& labels);
 }
 == omui.ui.timeline:sheet
 namespace omui {
@@ -89,6 +206,6 @@ namespace omui {
     [[nodiscard]] const hanim::timeline::Timeline& model() const noexcept;
     [[nodiscard]] const std::vector<std::string>& problems() const noexcept;
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> selection() const noexcept;
-    static constexpr float ruler = 26, track_height = 46, header = 112;
+    static constexpr float ruler = lanes::ruler, track_height = lanes::row_height, header = lanes::header;
   };
 }

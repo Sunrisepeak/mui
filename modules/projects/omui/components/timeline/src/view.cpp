@@ -13,19 +13,7 @@ namespace {
 
 namespace tl = hanim::timeline;
 
-// A track's colour by what it carries.
-Color kind_colour(const Theme& theme, tl::Kind k) {
-    switch (k) {
-        case tl::Kind::video: return theme.color("accent");
-        case tl::Kind::audio: return theme.color("success");
-        case tl::Kind::animation: return theme.color("warning");
-        case tl::Kind::events: return theme.color("accent_pressed");
-    }
-    return theme.color("text_muted");
-}
-
 constexpr std::array<std::string_view, 4> kind_names{"video", "audio", "animation", "events"};
-constexpr float edge = 6;  // how near a clip's end the pointer trims instead of moving
 
 }  // namespace
 
@@ -37,7 +25,7 @@ void TimelineEditor::prop_changed(TimelineEditorProp p) {
 }
 
 void TimelineEditor::read() {
-    kept_.clear(), selected_.reset(), hovered_.reset(), last_.clear();  // the window's history may still name them: undoing those is refused
+    kept_.clear(), selected_.reset(), hovered_.reset(), gesture_ = {}, last_.clear();  // the window's history may still name them: undoing those is refused
     problems_.clear();
     if (props.document.empty()) {
         model_ = {};
@@ -47,7 +35,37 @@ void TimelineEditor::read() {
         model_ = {};
         for (const auto& p : t.error()) problems_.push_back(p.text());
     }
-    names_.clear(), tracks_.clear();
+    show();
+}
+
+void TimelineEditor::show() {
+    shown_ = {}, clips_.clear();
+    shown_.rate = static_cast<double>(model_.rate.num) / static_cast<double>(model_.rate.den);
+    for (std::size_t track = 0; track < model_.tracks.size(); ++track) {
+        const tl::Track& from = model_.tracks[track];
+        const std::string kind(kind_names[static_cast<std::size_t>(from.kind)]);
+        shown_.rows.push_back({.id = std::to_string(track), .label = from.name, .kind = kind, .muted = from.muted});
+        for (std::size_t index = 0; index < from.clips.size(); ++index) {
+            const tl::Clip& clip = from.clips[index];
+            lanes::Span span{.id = std::format("{}/{}", track, index), .label = clip.name, .kind = kind, .row = track,
+                             .start = mlibs::time::to_seconds(clip.at), .length = mlibs::time::to_seconds(clip.length),
+                             .moves = true, .begins = true, .ends = true, .stretches = false, .changes_row = true, .muted = from.muted,
+                             .fade_in = mlibs::time::to_seconds(clip.fade.in), .fade_out = mlibs::time::to_seconds(clip.fade.out), .keys = {}};
+            for (const tl::Property& property : clip.properties)
+                for (const auto& key : property.keys.keys()) span.keys.push_back(mlibs::time::to_seconds(mlibs::time::from_seconds(key.time.count())));
+            shown_.spans.push_back(std::move(span));
+            clips_.emplace_back(track, index);
+        }
+    }
+    for (const tl::Marker& marker : model_.markers) shown_.markers.push_back({.at = mlibs::time::to_seconds(marker.at), .row = std::nullopt, .name = marker.name});
+    std::ranges::stable_sort(shown_.markers, {}, &lanes::Marker::at);
+}
+
+lanes::View TimelineEditor::view() const noexcept { return {start_, props.zoom, mlibs::time::to_seconds(model_.rate.frame_time(props.frame))}; }
+
+std::optional<std::size_t> TimelineEditor::span_of(std::size_t track, std::size_t clip) const noexcept {
+    const auto found = std::ranges::find(clips_, std::pair{track, clip});
+    return found == clips_.end() ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(found - clips_.begin()));
 }
 
 void TimelineEditor::changed() {
@@ -58,38 +76,7 @@ void TimelineEditor::changed() {
 
 Size TimelineEditor::measure(MeasureContext&, std::optional<float> width, std::optional<float> height, mlibs::layout::Available, mlibs::layout::Available) {
     const float tracks = static_cast<float>(std::max<std::size_t>(1, model_.tracks.size()));
-    size_ = {width.value_or(720), height.value_or(ruler + tracks * track_height)};
-    return size_;
-}
-
-float TimelineEditor::x_of(mlibs::time::Flicks t) const noexcept {
-    return header + static_cast<float>((mlibs::time::to_seconds(t) - scroll_) * props.zoom);
-}
-
-mlibs::time::Flicks TimelineEditor::time_at(float x) const noexcept {
-    return mlibs::time::from_seconds(static_cast<double>(x - header) / std::max(1e-6, props.zoom) + scroll_);
-}
-
-mlibs::time::Flicks TimelineEditor::snapped(mlibs::time::Flicks t) const noexcept {
-    const mlibs::time::Flicks f = model_.rate.frame_length();
-    return (t >= 0 ? (t + f / 2) / f : -((-t + f / 2) / f)) * f;
-}
-
-std::optional<std::size_t> TimelineEditor::track_at(float y) const noexcept {
-    if (y < ruler) return std::nullopt;
-    const auto k = static_cast<std::size_t>((y - ruler) / track_height);
-    return k < model_.tracks.size() ? std::optional<std::size_t>(k) : std::nullopt;
-}
-
-std::optional<std::pair<std::size_t, std::size_t>> TimelineEditor::clip_at(Point at) const noexcept {
-    const auto track = at.x < header ? std::nullopt : track_at(at.y);
-    if (!track) return std::nullopt;
-    std::optional<std::pair<std::size_t, std::size_t>> hit;
-    for (std::size_t i = 0; i < model_.tracks[*track].clips.size(); ++i) {
-        const tl::Clip& c = model_.tracks[*track].clips[i];
-        if (at.x >= x_of(c.at) - 2 && at.x <= x_of(c.end()) + 2) hit = {*track, i};
-    }
-    return hit;
+    return {width.value_or(720), height.value_or(ruler + tracks * track_height)};
 }
 
 void TimelineEditor::set_frame(std::int64_t frame) {
@@ -104,7 +91,8 @@ ActResult TimelineEditor::edit(std::expected<tl::Change, tl::EditFailure> change
     if (!change) return ActResult::fail(change.error().text());
     auto undo = tl::apply(model_, *change);
     if (!undo) return ActResult::fail(undo.error().text());
-    names_.clear();
+    gesture_ = {}, hovered_.reset();
+    show();
     last_ = change->what;
     if (attached()) emit_edited(tl::write_timeline(model_), change->what);
     changed();
@@ -194,215 +182,76 @@ bool TimelineEditor::on_event(EventContext& ctx, const InputEvent& e) {
         ctx.handled = true;
         return true;
     }
-    if (const auto* w = std::get_if<WheelEvent>(&e)) {
-        if (w->mods.has(Modifier::ctrl)) {  // zoom about the pointer
-            const mlibs::time::Flicks under = time_at(ctx.local.x);
-            const double zoom = std::clamp(props.zoom * std::pow(1.0015, static_cast<double>(w->delta.y)), 4.0, 4000.0);
-            props.zoom = zoom;
-            if (attached()) services().write_back(node(), "zoom", Value(zoom));
-            scroll_ = static_cast<float>(mlibs::time::to_seconds(under) - static_cast<double>(ctx.local.x - header) / zoom);
-        } else {
-            scroll_ = std::max(0.0f, scroll_ - static_cast<float>((w->delta.x != 0 ? w->delta.x : w->delta.y) / props.zoom));
+    if (const auto* wheel = std::get_if<WheelEvent>(&e)) {
+        lanes::View seen = view();
+        lanes::wheel(seen, *wheel, ctx.local);
+        if (seen.zoom != props.zoom) {
+            props.zoom = seen.zoom;
+            if (attached()) services().write_back(node(), "zoom", Value(seen.zoom));
         }
+        start_ = seen.start;
         changed();
         ctx.handled = true;
         return true;
     }
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
-    const Point at = ctx.local;
-    if (p->kind == PointerKind::leave || (p->kind == PointerKind::move && drag_.grip == Grip::none)) {
-        const auto found = p->kind == PointerKind::leave ? std::nullopt : clip_at(at);
+    if (p->kind == PointerKind::leave || (p->kind == PointerKind::move && gesture_.grip == lanes::Grip::none)) {
+        const auto found = p->kind == PointerKind::leave ? std::nullopt : lanes::span_at(shown_, view(), ctx.local);
         if (found != hovered_) {
             hovered_ = found;
             ctx.repaint();
         }
         return false;
     }
-    if (p->kind == PointerKind::down) {
-        services().focus(node());
-        drag_ = {};
-        if (at.y < ruler || at.x < header) {  // the ruler (or the headers): the playhead
-            if (at.x >= header) {
-                drag_.grip = Grip::playhead;
-                drag_.from_frame = props.frame;
-                set_frame(model_.rate.frame_at(snapped(time_at(at.x))));
-                services().capture_pointer(node());
-            }
-            ctx.handled = true;
-            return true;
-        }
-        const auto hit = clip_at(at);
-        if (!hit) {
-            selected_.reset();
-            if (attached()) emit_selected(-1, -1);
-        } else {
-            const auto [track, clip] = *hit;
-            const tl::Clip& c = model_.tracks[track].clips[clip];
-            selected_ = hit;
-            if (attached()) emit_selected(static_cast<std::int32_t>(clip), static_cast<std::int32_t>(track));
-            drag_ = {at.x - x_of(c.at) <= edge ? Grip::start : x_of(c.end()) - at.x <= edge ? Grip::end : Grip::clip, track, clip, at.x, at.y, 0, track};
-            services().capture_pointer(node());
-        }
-        changed();
-        ctx.handled = true;
-        return true;
+    if (p->kind == PointerKind::down) services().focus(node());
+    std::vector<std::size_t> chosen;
+    if (selected_)
+        if (const auto span = span_of(selected_->first, selected_->second)) chosen.push_back(*span);
+    const lanes::Done done = lanes::pointer(shown_, view(), gesture_, chosen, *p, ctx.local, false);
+    if (!done.consumed) return false;
+    if (done.capture) services().capture_pointer(node());
+    if (done.release) services().release_pointer();
+    if (done.sought) set_frame(static_cast<std::int64_t>(std::llround(*done.sought * shown_.rate)));
+    if (done.selected) {
+        if (done.selected->empty()) selected_.reset();
+        else selected_ = clips_[done.selected->front()];
+        if (attached()) emit_selected(selected_ ? static_cast<std::int32_t>(selected_->second) : -1, selected_ ? static_cast<std::int32_t>(selected_->first) : -1);
     }
-    if (p->kind == PointerKind::move && drag_.grip != Grip::none) {
-        if (drag_.grip == Grip::playhead) {
-            set_frame(model_.rate.frame_at(snapped(time_at(at.x))));
-        } else {
-            drag_.shift = snapped(mlibs::time::from_seconds(static_cast<double>(at.x - drag_.from_x) / props.zoom));
-            if (drag_.grip == Grip::clip)
-                if (const auto t = track_at(at.y); t && model_.tracks[*t].kind == model_.tracks[drag_.track].kind) drag_.to_track = *t;
-        }
-        changed();
-        ctx.handled = true;
-        return true;
+    if (const auto& made = done.committed) {
+        // The gesture's edit made as the person's action, so it joins the history (S-12) as a key's or an agent's would.
+        const auto [from, index] = clips_[made->span];
+        const tl::Clip& c = model_.tracks[from].clips[index];
+        const auto frame = [&](mlibs::time::Flicks t) { return static_cast<std::int64_t>(model_.rate.frame_at(t)); };
+        const auto track = static_cast<std::int64_t>(from), clip = static_cast<std::int64_t>(index);
+        const std::int64_t by = std::llround(made->shift * shown_.rate);
+        const mlibs::time::Flicks shift = by >= 0 ? model_.rate.frame_time(by) : -model_.rate.frame_time(-by);
+        if (made->grip == lanes::Grip::whole)
+            (void)services().perform(node(), "move", Value{}.set("track", track).set("clip", clip).set("to_track", static_cast<std::int64_t>(made->to_row)).set("frame", frame(c.at + shift)));
+        else if (made->grip == lanes::Grip::begin)
+            (void)services().perform(node(), "trim", Value{}.set("track", track).set("clip", clip).set("frame", frame(c.at + shift)).set("frames", frame(c.length - shift)));
+        else
+            (void)services().perform(node(), "trim", Value{}.set("track", track).set("clip", clip).set("frame", frame(c.at)).set("frames", frame(c.length + shift)));
     }
-    if ((p->kind == PointerKind::up || p->kind == PointerKind::cancel) && drag_.grip != Grip::none) {
-        const Drag d = std::exchange(drag_, {});
-        services().release_pointer();
-        if (p->kind == PointerKind::cancel && d.grip == Grip::playhead) set_frame(d.from_frame);  // taken away: back
-        if (p->kind == PointerKind::up && d.grip != Grip::playhead && (d.shift != 0 || d.to_track != d.track)) {
-            // The gesture's edit made as the person's action, so it joins the history (S-12) as a key's or an agent's would.
-            const tl::Clip& c = model_.tracks[d.track].clips[d.clip];
-            const auto frame = [&](mlibs::time::Flicks t) { return static_cast<std::int64_t>(model_.rate.frame_at(t)); };
-            const auto track = static_cast<std::int64_t>(d.track), clip = static_cast<std::int64_t>(d.clip);
-            if (d.grip == Grip::clip)
-                (void)services().perform(node(), "move", Value{}.set("track", track).set("clip", clip).set("to_track", static_cast<std::int64_t>(d.to_track)).set("frame", frame(c.at + d.shift)));
-            else if (d.grip == Grip::start)
-                (void)services().perform(node(), "trim", Value{}.set("track", track).set("clip", clip).set("frame", frame(c.at + d.shift)).set("frames", frame(c.length - d.shift)));
-            else
-                (void)services().perform(node(), "trim", Value{}.set("track", track).set("clip", clip).set("frame", frame(c.at)).set("frames", frame(c.length + d.shift)));
-        }
-        changed();
-        ctx.handled = true;
-        return true;
-    }
-    return false;
+    if (done.repaint) changed();
+    ctx.handled = true;
+    return true;
 }
 
 // ── The picture ─────────────────────────────────────────────────────────
 
 void TimelineEditor::paint(PaintContext& ctx) const {
-    const Theme& theme = ctx.theme;
-    auto& out = ctx.list;
-    const float w = ctx.size.width, h = ctx.size.height;
-    out.fill_rect({0, 0, w, h}, theme.color("surface"));
+    ctx.list.fill_rect({0, 0, ctx.size.width, ctx.size.height}, ctx.theme.color("surface"));
     if (!problems_.empty()) {  // a document that does not read: its first problem, in red, where the tracks would be
-        if (tracks_.empty()) tracks_.emplace_back();
-        tracks_[0].set_text(problems_.front());
-        tracks_[0].paint(ctx, {8, ruler + 8}, theme.color("danger"));
+        if (notice_.empty()) notice_.emplace_back();
+        notice_[0].set_text(problems_.front());
+        notice_[0].paint(ctx, {8, ruler + 8}, ctx.theme.color("danger"));
         return;
     }
-    const mlibs::time::Rate rate = model_.rate;
-    const Color line = theme.color("border"), text = theme.color("text"), head_surface = theme.color("surface_variant"), on_colour = theme.color("on_accent");
-    out.push_clip({header, 0, std::max(0.0f, w - header), h});
-    // The ruler: a tick every frame when frames are far enough apart, every second always, labelled.
-    out.fill_rect({header, 0, w - header, ruler}, head_surface);
-    const double frame_px = props.zoom / (static_cast<double>(rate.num) / rate.den);
-    const mlibs::time::Flicks from = std::max<mlibs::time::Flicks>(0, time_at(header)), to = time_at(w);
-    if (frame_px >= 5)
-        for (std::int64_t f = rate.frame_at(from); rate.frame_time(f) <= to; ++f)
-            out.fill_rect({x_of(rate.frame_time(f)), ruler - 5, 1, 5}, line);
-    const std::int64_t every = props.zoom >= 40 ? 1 : props.zoom >= 8 ? 5 : 30;  // seconds between labels
-    std::size_t numbers = 0;
-    for (std::int64_t s = static_cast<std::int64_t>(mlibs::time::to_seconds(from)) / every * every; s * mlibs::time::flicks_per_second <= to; s += every) {
-        const float x = x_of(s * mlibs::time::flicks_per_second);
-        out.fill_rect({x, 0, 1, ruler}, line);
-        if (numbers >= seconds_.size()) seconds_.emplace_back(), seconds_.back().set_style("caption");
-        seconds_[numbers].set_text(std::format("{}s", s));
-        seconds_[numbers++].paint(ctx, {x + 4, 4}, text.with_alpha(0.75f));
-    }
-    // The tracks: a band each, its clips on it. The clip being dragged is drawn after the others: over them.
-    const auto draw_clip = [&](std::size_t k, std::size_t i, std::size_t label) {
-        const tl::Track& track = model_.tracks[k];
-        const tl::Clip& c = track.clips[i];
-        const std::pair here{k, i};
-        const bool picked = selected_ == here;
-        const bool dragged = drag_.grip != Grip::none && drag_.grip != Grip::playhead && drag_.track == k && drag_.clip == i;
-        mlibs::time::Flicks at = c.at, length = c.length;
-        float row = ruler + static_cast<float>(k) * track_height;
-        if (dragged) {
-            if (drag_.grip == Grip::clip) at += drag_.shift, row = ruler + static_cast<float>(drag_.to_track) * track_height;
-            else if (drag_.grip == Grip::start) at += drag_.shift, length -= drag_.shift;
-            else length += drag_.shift;
-        }
-        const Rect box{x_of(at), row + 4, std::max(2.0f, static_cast<float>(mlibs::time::to_seconds(length) * props.zoom)), track_height - 9};
-        out.fill_round_rect(box, CornerRadii::all(4), mrender::Paint::solid(kind_colour(theme, track.kind).with_alpha(track.muted ? 0.35f : 1.0f)));
-        // Picked: an outline of the text's colour. Under the pointer: a thinner, lighter one.
-        if (picked) out.stroke_round_rect(box, CornerRadii::all(4), 2, mrender::Paint::solid(text));
-        else if (hovered_ == here && drag_.grip == Grip::none) out.stroke_round_rect(box, CornerRadii::all(4), 1.5f, mrender::Paint::solid(text.with_alpha(0.55f)));
-        // Its fades: the level's ramps drawn as shade across its corners.
-        auto ramp = [&](mlibs::time::Flicks span, bool start) {
-            if (span <= 0) return;
-            const float fw = static_cast<float>(mlibs::time::to_seconds(span) * props.zoom);
-            mrender::Path tri;
-            if (start) tri.move_to({box.x, box.y}).line_to({box.x + fw, box.y}).line_to({box.x, box.y + box.height}).close();
-            else tri.move_to({box.x + box.width, box.y}).line_to({box.x + box.width - fw, box.y}).line_to({box.x + box.width, box.y + box.height}).close();
-            out.fill_path(tri, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("scrim").with_alpha(0.3f)));
-        };
-        ramp(c.fade.in, true);
-        ramp(c.fade.out, false);
-        // Its keyed properties: a small diamond at each key.
-        for (const tl::Property& p : c.properties)
-            for (const auto& key : p.keys.keys()) {
-                const float kx = x_of(at + mlibs::time::from_seconds(key.time.count())), ky = box.y + box.height - 6;
-                if (kx < box.x || kx > box.x + box.width) continue;
-                mrender::Path d;
-                d.move_to({kx, ky - 3.5f}).line_to({kx + 3.5f, ky}).line_to({kx, ky + 3.5f}).line_to({kx - 3.5f, ky}).close();
-                out.fill_path(d, mrender::FillRule::nonzero, mrender::Paint::solid(on_colour));
-            }
-        // Its name, when there is room.
-        names_[label].set_text(c.name);
-        if (box.width > 24) {
-            out.push_clip(box);
-            names_[label].paint(ctx, {box.x + 6, box.y + 4}, on_colour);
-            out.pop_clip();
-        }
-    };
-    std::size_t clips = 0;
-    for (const tl::Track& track : model_.tracks) clips += track.clips.size();
-    if (names_.size() < clips) names_.resize(clips);
-    std::optional<std::array<std::size_t, 3>> held;  // the dragged clip's track, place and name
-    std::size_t label = 0;
-    for (std::size_t k = 0; k < model_.tracks.size(); ++k) {
-        const float y = ruler + static_cast<float>(k) * track_height;
-        out.fill_rect({header, y + track_height - 1, w - header, 1}, line, mrender::PixelAlign::device);
-        for (std::size_t i = 0; i < model_.tracks[k].clips.size(); ++i, ++label)
-            if (drag_.grip != Grip::none && drag_.grip != Grip::playhead && drag_.track == k && drag_.clip == i) held = {k, i, label};
-    }
-    label = 0;
-    for (std::size_t k = 0; k < model_.tracks.size(); ++k)
-        for (std::size_t i = 0; i < model_.tracks[k].clips.size(); ++i, ++label)
-            if (!held || (*held)[2] != label) draw_clip(k, i, label);
-    if (held) draw_clip((*held)[0], (*held)[1], (*held)[2]);
-    // The markers: a flag on the ruler and a line down.
-    for (const tl::Marker& m : model_.markers) {
-        const float x = x_of(m.at);
-        out.fill_rect({x, ruler, 1, h - ruler}, theme.color("accent_hover").with_alpha(0.5f));
-        mrender::Path flag;
-        flag.move_to({x, 2}).line_to({x + 8, 6}).line_to({x, 10}).close();
-        out.fill_path(flag, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("accent_hover")));
-    }
-    // The playhead.
-    const float px = x_of(rate.frame_time(props.frame));
-    out.fill_rect({px - 1, 0, 2, h}, theme.color("danger"));
-    mrender::Path head;
-    head.move_to({px - 6, 0}).line_to({px + 6, 0}).line_to({px, 8}).close();
-    out.fill_path(head, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("danger")));
-    out.pop_clip();
-    // The headers: each track's name and kind, over its band.
-    out.fill_rect({0, 0, header, h}, head_surface);
-    out.fill_rect({header - 1, 0, 1, h}, line);
-    if (tracks_.size() < model_.tracks.size()) tracks_.resize(model_.tracks.size());
-    for (std::size_t k = 0; k < model_.tracks.size(); ++k) {
-        const float y = ruler + static_cast<float>(k) * track_height;
-        out.fill_rect({4, y + 8, 4, track_height - 16}, kind_colour(theme, model_.tracks[k].kind));
-        tracks_[k].set_text(model_.tracks[k].name);
-        tracks_[k].paint(ctx, {14, y + 12}, model_.tracks[k].muted ? text.with_alpha(0.45f) : text);
-    }
+    std::vector<std::size_t> chosen;
+    if (selected_)
+        if (const auto span = span_of(selected_->first, selected_->second)) chosen.push_back(*span);
+    lanes::paint(ctx, shown_, view(), gesture_, chosen, hovered_, labels_);
 }
 
 void TimelineEditor::semantics(SemanticsContext&, spec::SemanticNode& node) const {

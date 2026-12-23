@@ -22,7 +22,8 @@ std::vector<std::string> quoted(std::string_view line) {
     return found;
 }
 
-// "a/b/../c" → "a/c"; "./a" → "a".
+}  // namespace
+
 std::string normal(std::string_view path) {
     std::vector<std::string_view> parts;
     for (const auto part : std::views::split(path, '/')) {
@@ -38,8 +39,6 @@ std::string normal(std::string_view path) {
     }
     return joined;
 }
-
-}  // namespace
 
 std::vector<std::string> listed(std::string_view root_manifest) {
     std::vector<std::string> paths;

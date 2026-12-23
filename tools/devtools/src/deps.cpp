@@ -26,19 +26,6 @@ std::vector<toml::table*> dependency_tables(toml::table& data) {
     return out;
 }
 
-// A dependency entry: its name (dotted keys joined) and its value. A table that names no source holds names below it.
-void entries(const toml::table& table, const std::string& prefix, std::vector<std::pair<std::string, const toml::node*>>& out) {
-    for (const auto& [key, value] : table) {
-        const std::string name = prefix + std::string(key.str());
-        const auto* inner = value.as_table();
-        if (inner && !inner->contains("path") && !inner->contains("git") && !inner->contains("version") && !inner->contains("workspace")) {
-            entries(*inner, name + ".", out);
-            continue;
-        }
-        out.emplace_back(name, &value);
-    }
-}
-
 // The index just past the TOML value that starts at `at` in `line`: a string, an inline table or array (nested,
 // strings inside skipped), or a bare word.
 std::size_t value_end(std::string_view line, std::size_t at) {
@@ -80,6 +67,80 @@ constexpr std::array source_fields{std::string_view("path"), std::string_view("v
 
 }  // namespace
 
+const toml::table* table_at(const toml::table* data, std::string_view key) {
+    const auto* node = data ? data->get(key) : nullptr;
+    return node ? node->as_table() : nullptr;
+}
+
+const toml::table* table_at(const toml::table& data, std::string_view key) {
+    return table_at(&data, key);
+}
+
+std::string string_at(const toml::table* data, std::string_view key) {
+    const auto* node = data ? data->get(key) : nullptr;
+    return node ? node->value_or(std::string{}) : std::string{};
+}
+
+std::vector<std::string> strings_at(const toml::table* data, std::string_view key) {
+    std::vector<std::string> out;
+    const auto* node = data ? data->get(key) : nullptr;
+    if (const auto* list = node ? node->as_array() : nullptr)
+        for (const auto& item : *list)
+            if (auto text = item.value<std::string>())
+                out.push_back(*text);
+    return out;
+}
+
+std::string package_name(const toml::table& data) {
+    const auto* package = table_at(data, "package");
+    const std::string name = string_at(package, "name"), space = string_at(package, "namespace");
+    return space.empty() ? name : space + "." + name;
+}
+
+std::vector<std::pair<std::string, const toml::node*>> entries(const toml::table& table,
+                                                               std::string_view prefix) {
+    std::vector<std::pair<std::string, const toml::node*>> out;
+    for (const auto& [key, value] : table) {
+        const std::string name = std::string(prefix) + std::string(key.str());
+        const auto* inner = value.as_table();
+        if (inner && !inner->contains("path") && !inner->contains("git") &&
+            !inner->contains("version") && !inner->contains("workspace")) {
+            std::ranges::move(entries(*inner, name + "."), std::back_inserter(out));
+            continue;
+        }
+        out.emplace_back(name, &value);
+    }
+    return out;
+}
+
+std::set<std::string> features_on(const toml::table& data, const std::set<std::string>& asked,
+                                  bool defaults) {
+    const auto* table = table_at(data, "features");
+    std::vector<std::string> pending(asked.begin(), asked.end());
+    if (defaults)
+        for (auto& name : strings_at(table, "default"))
+            pending.push_back(std::move(name));
+    std::set<std::string> active;
+    while (!pending.empty()) {
+        const std::string feature = std::move(pending.back());
+        pending.pop_back();
+        if (feature.contains('/') || !active.insert(feature).second)
+            continue;
+        const toml::node* spec = table ? table->get(feature) : nullptr;
+        if (!spec)
+            continue;
+        if (const auto* list = spec->as_array()) {
+            for (const auto& item : *list)
+                if (auto text = item.value<std::string>())
+                    pending.push_back(*text);
+        } else if (const auto* inner = spec->as_table()) {
+            for (auto& name : strings_at(inner, "implies"))
+                pending.push_back(std::move(name));
+        }
+    }
+    return active;
+}
+
 std::expected<Rewritten, std::string> rewrite(std::string_view text, const std::function<std::optional<std::string>(const std::string&, const toml::node&)>& decide) {
     toml::table data;
     try {
@@ -92,7 +153,7 @@ std::expected<Rewritten, std::string> rewrite(std::string_view text, const std::
     Rewritten out;
     for (auto* table : dependency_tables(data)) {
         std::vector<std::pair<std::string, const toml::node*>> found;
-        entries(*table, "", found);
+        found = entries(*table);
         for (const auto& [name, node] : found) {
             const auto source = decide(name, *node);
             if (!source) continue;
@@ -146,7 +207,7 @@ Inherited resolve(toml::table& member, std::string_view member_path, const toml:
     if (const auto* space = root.get_as<toml::table>("workspace"))
         if (const auto* table = space->get_as<toml::table>("dependencies")) {
             std::vector<std::pair<std::string, const toml::node*>> found;
-            entries(*table, "", found);
+            found = entries(*table);
             for (const auto& [name, node] : found) sources.emplace(name, node);
         }
     const auto walk = [&](this const auto& self, toml::table& table, const std::string& prefix) -> void {

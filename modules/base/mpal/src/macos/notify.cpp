@@ -32,8 +32,7 @@ public:
     std::condition_variable                            changed;
     bool                                               asked = false, granted = false;
     std::string                                        refusal;
-    std::deque<Answer>                                 answers;
-    bool                                               stopped = false;  // `stop`: no more waiting
+    Answers answers;
     std::uint32_t                                      last = 0;
     std::map<std::string, std::uint32_t, std::less<>>  ids;         // a request's identifier → its id
     std::vector<objc::id>                              categories;  // each notification's choices, all registered
@@ -61,14 +60,6 @@ void call_block(void* block, A... args) {
     reinterpret_cast<void (*)(void*, A...)>(literal->invoke)(block, args...);
 }
 
-void push(Centre& centre, Answer answer) {
-    {
-        const std::scoped_lock lock(centre.mutex);
-        centre.answers.push_back(std::move(answer));
-    }
-    centre.changed.notify_all();
-}
-
 // userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:
 void received(void* self, void*, void*, void* response, void* completion) {
     if (auto centre = route(self)) {
@@ -81,8 +72,11 @@ void received(void* self, void*, void*, void* response, void* completion) {
             if (const auto found = centre->ids.find(identifier); found != centre->ids.end()) id = found->second;
         }
         if (id != 0) {
-            if (action == dismiss_action) push(*centre, {id, Answer::Kind::dismissed, {}});
-            else push(*centre, {id, Answer::Kind::chosen, action == default_action ? std::string("default") : action});
+            if (action == dismiss_action)
+                centre->answers.push({id, Answer::Kind::dismissed, {}});
+            else
+                centre->answers.push({id, Answer::Kind::chosen,
+                                      action == default_action ? std::string("default") : action});
         }
     }
     call_block(completion);
@@ -230,25 +224,16 @@ std::expected<void, Error> close(Centre& centre, std::uint32_t id) {
     void* one = array_of({identifier.raw()});
     objc::send(centre.centre, "removeDeliveredNotificationsWithIdentifiers:", one);
     objc::send(centre.centre, "removePendingNotificationRequestsWithIdentifiers:", one);
-    push(centre, {id, Answer::Kind::closed, {}});
+    centre.answers.push({id, Answer::Kind::closed, {}});
     return {};
 }
 
 std::expected<std::optional<Answer>, Error> next(Centre& centre, std::chrono::milliseconds wait) {
-    std::unique_lock lock(centre.mutex);
-    if (!centre.changed.wait_for(lock, wait, [&] { return centre.stopped || !centre.answers.empty(); }) || centre.stopped)
-        return std::optional<Answer>{};
-    Answer answer = std::move(centre.answers.front());
-    centre.answers.pop_front();
-    return std::optional(std::move(answer));
+    return centre.answers.next(wait);
 }
 
 void stop(Centre& centre) {
-    {
-        const std::scoped_lock lock(centre.mutex);
-        centre.stopped = true;
-    }
-    centre.changed.notify_all();
+    centre.answers.stop();
 }
 
 }  // namespace mcpplibs::mpal::native

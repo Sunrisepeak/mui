@@ -63,6 +63,10 @@ struct Verdict {
 [[nodiscard]] std::expected<std::vector<Verdict>, std::string> verdicts(std::string_view metrics, std::string_view samples_text,
                                                                          std::string_view ledger, const Context& context,
                                                                          std::vector<std::string>& skipped);
+// verdicts() over the samples in a file, with the metrics and the ledger of the tree at `root`.
+[[nodiscard]] std::expected<std::vector<Verdict>, std::string>
+verdicts_of(const std::filesystem::path& root, const std::filesystem::path& samples,
+            const Context& context, std::vector<std::string>& skipped);
 
 inline constexpr std::array supports{"none", "partial", "app-defined", "full"};
 

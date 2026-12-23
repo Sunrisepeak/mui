@@ -4,6 +4,7 @@ import std;
 import mcpplibs.os;
 import nlohmann.json;
 import mlibs.delivery;
+import mlibs.version;
 import omui.devtools.browser;
 import omui.devtools.cdp;
 import mlibs.devtools.run;
@@ -82,41 +83,13 @@ std::string shown(const json& argument) {
 std::optional<fs::path> newest(std::vector<fs::path> paths) {
     if (paths.empty())
         return std::nullopt;
-    // Version order: runs of digits compared as numbers, the rest as text.
-    const auto parts = [](const std::string& text) {
-        std::vector<std::pair<bool, std::string>> out;
-        for (std::size_t at = 0; at < text.size();) {
-            const bool digits = std::isdigit(static_cast<unsigned char>(text[at])) != 0;
-            std::size_t end = at;
-            while (end < text.size() &&
-                   (std::isdigit(static_cast<unsigned char>(text[end])) != 0) == digits)
-                ++end;
-            out.emplace_back(digits, text.substr(at, end - at));
-            at = end;
-        }
-        return out;
+    // `<version>/bin/<tool>`: by the version.
+    const auto version = [](const fs::path& tool) {
+        return os::fs::utf8(tool.parent_path().parent_path().filename());
     };
-    const auto less = [&](const fs::path& left, const fs::path& right) {
-        const auto a = parts(os::fs::utf8(left)), b = parts(os::fs::utf8(right));
-        for (std::size_t index = 0; index < std::min(a.size(), b.size()); ++index) {
-            if (a[index] == b[index])
-                continue;
-            if (a[index].first && b[index].first) {
-                const std::string x = a[index].second.substr(
-                    std::min(a[index].second.find_first_not_of('0'), a[index].second.size()));
-                const std::string y = b[index].second.substr(
-                    std::min(b[index].second.find_first_not_of('0'), b[index].second.size()));
-                if (x.size() != y.size())
-                    return x.size() < y.size();
-                if (x != y)
-                    return x < y;
-                continue;
-            }
-            return a[index].second < b[index].second;
-        }
-        return a.size() < b.size();
-    };
-    return *std::ranges::max_element(paths, less);
+    return *std::ranges::max_element(paths, [&](const fs::path& left, const fs::path& right) {
+        return mlibs::version::compare(version(left), version(right)) < 0;
+    });
 }
 
 std::expected<std::string, std::string>

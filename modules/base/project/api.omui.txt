@@ -1,5 +1,6 @@
 == mlibs.project
 namespace mlibs::project {
+  [[nodiscard]] std::optional<toml::table> read_toml(const std::filesystem::path& file, std::string& problem);
   struct Contribution {
     std::string frontend;
     std::string role;

@@ -88,6 +88,13 @@ namespace mlibs::devtools::consumer {
 }
 == mlibs.devtools.deps
 namespace mlibs::devtools::deps {
+  [[nodiscard]] const toml::table* table_at(const toml::table* data, std::string_view key);
+  [[nodiscard]] const toml::table* table_at(const toml::table& data, std::string_view key);
+  [[nodiscard]] std::string string_at(const toml::table* data, std::string_view key);
+  [[nodiscard]] std::vector<std::string> strings_at(const toml::table* data, std::string_view key);
+  [[nodiscard]] std::string package_name(const toml::table& data);
+  [[nodiscard]] std::vector<std::pair<std::string, const toml::node*>> entries(const toml::table& table, std::string_view prefix = {…});
+  [[nodiscard]] std::set<std::string> features_on(const toml::table& data, const std::set<std::string>& asked, bool defaults);
   struct Rewritten {
     std::string text;
     std::vector<std::string> changed;
@@ -283,6 +290,7 @@ namespace mlibs::devtools::lead {
     std::string said;
   };
   [[nodiscard]] std::expected<std::vector<Verdict>, std::string> verdicts(std::string_view metrics, std::string_view samples_text, std::string_view ledger, const Context& context, std::vector<std::string>& skipped);
+  [[nodiscard]] std::expected<std::vector<Verdict>, std::string> verdicts_of(const std::filesystem::path& root, const std::filesystem::path& samples, const Context& context, std::vector<std::string>& skipped);
   inline constexpr std::array supports{…};
   [[nodiscard]] std::string_view capability_verdict(std::span<const std::string> support);
   [[nodiscard]] std::expected<std::map<std::string, std::string>, std::string> pages(std::string_view metrics, std::string_view features, std::string_view ledger);
@@ -327,6 +335,7 @@ namespace mlibs::devtools::members {
     std::string path;
     std::vector<std::string> uses;
   };
+  std::string normal(std::string_view path);
   std::vector<std::string> listed(std::string_view root_manifest);
   std::vector<std::string> expanded(const std::filesystem::path& root);
   std::map<std::string, std::string> inherited(std::string_view root_manifest);

@@ -650,8 +650,8 @@ int lead_command(const cmd::ParsedArgs& options, const fs::path& root) {
     const fs::path ledger = root / lead::ledger_path;
     if (options.subcommand_name() == "verdict") {
         std::vector<std::string> skipped;
-        const auto judged = lead::verdicts(mcpplibs::os::fs::read(root / lead::metrics_path).value_or(""), mcpplibs::os::fs::read(fs::path(sub.positional(0))).value_or(""),
-                                           mcpplibs::os::fs::read(ledger).value_or(""), lead::context_here(root), skipped);
+        const auto judged =
+            lead::verdicts_of(root, fs::path(sub.positional(0)), lead::context_here(root), skipped);
         if (!judged) {
             std::cerr << run::program_name() << " lead verdict: " << judged.error() << '\n';
             return 2;

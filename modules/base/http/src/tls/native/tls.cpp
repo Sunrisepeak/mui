@@ -425,24 +425,23 @@ std::expected<Link, std::string> open(std::string_view address, Trust trust, Soc
     constexpr std::string_view scheme = "wss://";
     if (!address.starts_with(scheme))
         return std::unexpected(std::format("`{}` is no WebSocket's address under TLS: wss://HOST:PORT/PATH", address));
-    const std::string_view rest = address.substr(scheme.size());
-    const auto slash = rest.find('/');
-    const std::string host(rest.substr(0, slash)),
-        target(slash == std::string_view::npos ? std::string_view("/") : rest.substr(slash));
-    const auto at = mcpplibs::os::net::endpoint::parse(host);
-    if (!at)
-        return std::unexpected(
-            std::format("`{}` is no `HOST:PORT` of numbers ({})", host, at.error().message()));
-    return Link::opening([at = *at, host, target, trust = std::move(trust),
+    const auto where = socket_address(address.substr(scheme.size()));
+    if (!where)
+        return std::unexpected(where.error());
+    return Link::opening([at = where->at, host = where->host, target = where->target,
+                          trust = std::move(trust),
                           limits]() -> std::expected<Socket, std::string> {
         auto connection = mcpplibs::os::net::connect(at);
         if (!connection)
             return std::unexpected(
                 std::format("no connection to {}: {}", host, connection.error().message()));
         auto secured = connect(std::move(*connection), host.substr(0, host.rfind(':')), trust);
-        if (!secured) return std::unexpected(secured.error());
+        if (!secured)
+            return std::unexpected(secured.error());
         auto made = Socket::connect(std::move(*secured), target, host, std::chrono::seconds(10), limits);
-        if (!made) return std::unexpected(std::format("no WebSocket at {}{}: {}", host, target, made.error()));
+        if (!made)
+            return std::unexpected(
+                std::format("no WebSocket at {}{}: {}", host, target, made.error()));
         return made;
     });
 }

@@ -23,22 +23,37 @@ Link::~Link() {
     if (state_) shutdown();
 }
 
-std::expected<Link, std::string> Link::open(std::string_view address, SocketLimits limits) {
-    if (address.starts_with("wss://"))
-        return std::unexpected(std::format("`{}`: under TLS a connection is made by mlibs.http.tls, and given as a Link", address));
-    constexpr std::string_view scheme = "ws://";
-    if (!address.starts_with(scheme)) return std::unexpected(std::format("`{}` is no WebSocket's address: ws://HOST:PORT/PATH", address));
-    const std::string_view rest = address.substr(scheme.size());
+std::expected<SocketAddress, std::string> socket_address(std::string_view rest) {
     const auto slash = rest.find('/');
     const std::string host(rest.substr(0, slash)), target(slash == std::string_view::npos ? std::string_view("/") : rest.substr(slash));
     // An address of numbers: names are not looked up here.
     const auto at = mcpplibs::os::net::endpoint::parse(host);
     if (!at) return std::unexpected(std::format("`{}` is no `HOST:PORT` of numbers ({})", host, at.error().message()));
-    return opening([at = *at, host, target, limits]() -> std::expected<Socket, std::string> {
+    return SocketAddress{*at, host, target};
+}
+
+std::expected<Link, std::string> Link::open(std::string_view address, SocketLimits limits) {
+    if (address.starts_with("wss://"))
+        return std::unexpected(std::format("`{}`: under TLS a connection is made by "
+                                           "mlibs.http.tls, and given as a Link",
+                                           address));
+    constexpr std::string_view scheme = "ws://";
+    if (!address.starts_with(scheme))
+        return std::unexpected(
+            std::format("`{}` is no WebSocket's address: ws://HOST:PORT/PATH", address));
+    const auto where = socket_address(address.substr(scheme.size()));
+    if (!where)
+        return std::unexpected(where.error());
+    return opening([at = where->at, host = where->host, target = where->target,
+                    limits]() -> std::expected<Socket, std::string> {
         auto connection = mcpplibs::os::net::connect(at);
-        if (!connection) return std::unexpected(std::format("no connection to {}: {}", host, connection.error().message()));
+        if (!connection)
+            return std::unexpected(
+                std::format("no connection to {}: {}", host, connection.error().message()));
         auto made = Socket::connect(std::move(*connection), target, host, std::chrono::seconds(10), limits);
-        if (!made) return std::unexpected(std::format("no WebSocket at {}{}: {}", host, target, made.error()));
+        if (!made)
+            return std::unexpected(
+                std::format("no WebSocket at {}{}: {}", host, target, made.error()));
         return made;
     });
 }

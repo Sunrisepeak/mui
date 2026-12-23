@@ -878,9 +878,14 @@ std::string routes_json(std::span<const Route> routes, const SiteOptions& option
            "\n";
 }
 
+shell::Entry entry_of(const Route& route) {
+    return {route.path, route.source, route.title, route.language, route.headings};
+}
+
 Table table_of(std::span<const Route> routes, const SiteOptions& options) {
     Table table{options.title.empty() && !routes.empty() ? routes.front().title : options.title, options.url, options.languages, {}};
-    for (const Route& route : routes) table.routes.push_back({route.path, route.source, route.title, route.language, route.headings});
+    for (const Route& route : routes)
+        table.routes.push_back(entry_of(route));
     return table;
 }
 

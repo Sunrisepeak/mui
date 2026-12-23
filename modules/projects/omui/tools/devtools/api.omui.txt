@@ -63,6 +63,7 @@ namespace omui::devtools::cdp {
   };
   using Handler = std::function<Reply(const Arrived&)>;
   [[nodiscard]] Handler pages(std::filesystem::path directory);
+  [[nodiscard]] Reply current_file(const std::filesystem::path& directory, const Arrived& request);
   class Server {
     [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(Handler handler, std::uint16_t port = 0);
     ~Server();
@@ -88,6 +89,7 @@ namespace omui::devtools::cdp {
     [[nodiscard]] std::expected<json, std::string> call(std::string_view method, json params = json::object());
     void post(std::string_view method, json params = json::object());
     [[nodiscard]] std::expected<json, std::string> value(std::string_view expression);
+    [[nodiscard]] std::optional<std::string> wait_for(std::string_view expression, int tenths, std::string_view what);
     void on(Listener listener);
     void pump(std::chrono::milliseconds duration);
     [[nodiscard]] const std::string& version() const;
@@ -221,6 +223,14 @@ namespace omui::devtools::support {
   struct Removed {
     fs::path path;
     ~Removed();
+  };
+  class Logged {
+    Logged(const fs::path& program, std::vector<std::string> args, const fs::path& log, decltype(mcpplibs::os::process::spawn_options::env) env = {…});
+    ~Logged();
+    Logged(const Logged&) = delete;
+    Logged& operator=(const Logged&) = delete;
+    [[nodiscard]] bool started() const;
+    void end(std::chrono::seconds patience);
   };
   class Expect {
     explicit Expect(fs::path root) : root_(std::move(root));

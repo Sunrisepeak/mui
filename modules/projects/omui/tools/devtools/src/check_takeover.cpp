@@ -169,20 +169,12 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
     if (!chrome) return failed("no headless Chromium for the takeover's check");
     auto held = std::make_shared<Held>();
     auto server = cdp::Server::start([directory, held](const cdp::Arrived& request) -> cdp::Reply {
-        std::string name = mlibs::http::decoded(request.path).substr(request.path.starts_with("/") ? 1 : 0);
-        if (name.empty() || name.ends_with('/')) name += "index.html";
-        if (name.contains("..")) return {.status = 400, .body = "", .type = ""};
-        if (name.ends_with(".wasm")) {
+        if (mlibs::http::decoded(request.path).ends_with(".wasm")) {
             // The program waits for the document to be read (at most a minute: a check that stalls says so itself).
             std::unique_lock hold(held->lock);
             held->let.wait_for(hold, std::chrono::seconds(60), [&] { return held->through; });
         }
-        const auto bytes = mcpplibs::os::fs::read(directory / mcpplibs::os::fs::from_utf8(name));
-        if (!bytes) return {.status = 404, .body = "", .type = ""};
-        // A picture said to be what it is: one served as bytes of no kind is one the browser does not draw.
-        const std::size_t dot = name.rfind('.');
-        const std::string_view type = mlibs::http::media_type(dot == std::string::npos ? std::string_view{} : std::string_view(name).substr(dot));
-        return {.status = 200, .body = mlibs::delivery::gzip(*bytes, 6), .type = std::string(type), .headers = {{"Content-Encoding", "gzip"}, {"Cache-Control", "no-store"}}};
+        return cdp::current_file(directory, request);
     });
     if (!server) return failed(server.error());
     auto launched = cdp::Browser::launch(*chrome, {});
@@ -194,16 +186,6 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
             held->through = through;
         }
         held->let.notify_all();
-    };
-    // `ready` evaluated until it holds, or why it never did.
-    const auto wait = [&](std::string_view ready, int tenths, std::string_view what) -> std::optional<std::string> {
-        for (int attempt = 0; attempt < tenths; ++attempt) {
-            const auto held_true = page.value(ready);
-            if (!held_true) return held_true.error();
-            if (truthy(*held_true)) return std::nullopt;
-            page.pump(std::chrono::milliseconds(100));
-        }
-        return std::format("{} did not come", what);
     };
     std::string address = (*server)->url();
     if (address.ends_with('/')) address.pop_back();
@@ -218,8 +200,12 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
             if (const auto sized = page.call("Emulation.setDeviceMetricsOverride", {{"width", width}, {"height", 800}, {"deviceScaleFactor", 1}, {"mobile", false}}); !sized) problem = sized.error();
             if (const auto gone = page.call("Page.navigate", {{"url", address}}); problem.empty() && !gone) problem = gone.error();
             if (problem.empty())
-                if (const auto late = wait("document.readyState !== 'loading' && !!document.fonts && document.fonts.status === 'loaded' && !!document.querySelector('[data-omui=static] [data-omui-target]')", 300,
-                                           "the page's document");
+                if (const auto late =
+                        page.wait_for("document.readyState !== 'loading' && !!document.fonts && "
+                                      "document.fonts.status === 'loaded' && "
+                                      "!!document.querySelector('[data-omui=static] "
+                                      "[data-omui-target]')",
+                                      300, "the page's document");
                     late)
                     problem = *late;
             if (!problem.empty()) break;
@@ -249,7 +235,11 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
                 problem = taken.error();
                 break;
             }
-            if (const auto late = wait("window.omuiHasPresented === true && document.querySelectorAll('[data-omui=mirror] [data-omui-line]').length > 0", 900, "the program's first frame"); late) {
+            if (const auto late = page.wait_for("window.omuiHasPresented === true && "
+                                                "document.querySelectorAll('[data-omui=mirror] "
+                                                "[data-omui-line]').length > 0",
+                                                900, "the program's first frame");
+                late) {
                 problem = *late;
                 break;
             }
@@ -320,7 +310,9 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
                 page.post("Input.dispatchMouseEvent", {{"type", "mousePressed"}, {"x", x}, {"y", y}, {"button", "left"}, {"buttons", 1}, {"clickCount", 1}});
                 page.pump(std::chrono::milliseconds(60));
                 page.post("Input.dispatchMouseEvent", {{"type", "mouseReleased"}, {"x", x}, {"y", y}, {"button", "left"}, {"buttons", 0}, {"clickCount", 1}});
-                if (!wait(std::format("location.href === {}", json(led_to).dump()), 80, "the page the link leads to")) followed = 1;
+                if (!page.wait_for(std::format("location.href === {}", json(led_to).dump()), 80,
+                                   "the page the link leads to"))
+                    followed = 1;
             }
         }
     }
@@ -335,12 +327,18 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
             problem = gone.error();
             break;
         }
-        if (const auto late = wait("document.readyState !== 'loading' && !!document.querySelector('[data-omui=static] [data-omui-target]')", 300, "the page's document"); late) {
+        if (const auto late =
+                page.wait_for("document.readyState !== 'loading' && "
+                              "!!document.querySelector('[data-omui=static] [data-omui-target]')",
+                              300, "the page's document");
+            late) {
             problem = *late;
             break;
         }
         (void)page.value("(window.omuiLoad && typeof window.omuiLoad.start === 'function' && (window.omuiLoad.start(), true)) || false");
-        if (const auto late = wait("window.omuiHasPresented === true && !!window.omui", 900, "the program's first frame"); late) {
+        if (const auto late = page.wait_for("window.omuiHasPresented === true && !!window.omui",
+                                            900, "the program's first frame");
+            late) {
             problem = *late;
             break;
         }

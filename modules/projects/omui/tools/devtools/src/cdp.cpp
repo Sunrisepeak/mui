@@ -152,6 +152,27 @@ Server::~Server() {
     close();
 }
 
+Reply current_file(const std::filesystem::path& directory, const Arrived& request) {
+    std::string name =
+        mlibs::http::decoded(request.path).substr(request.path.starts_with("/") ? 1 : 0);
+    if (name.empty() || name.ends_with('/'))
+        name += "index.html";
+    if (name.contains(".."))
+        return {.status = 400, .body = "", .type = ""};
+    const auto bytes = os::fs::read(directory / os::fs::from_utf8(name));
+    if (!bytes)
+        return {.status = 404, .body = "", .type = ""};
+    // A picture said to be what it is: one served as bytes of no kind is one the browser does not
+    // draw.
+    const std::size_t dot = name.rfind('.');
+    const std::string_view type = mlibs::http::media_type(
+        dot == std::string::npos ? std::string_view{} : std::string_view(name).substr(dot));
+    return {.status = 200,
+            .body = mlibs::delivery::gzip(*bytes, 6),
+            .type = std::string(type),
+            .headers = {{"Content-Encoding", "gzip"}, {"Cache-Control", "no-store"}}};
+}
+
 Handler pages(fs::path directory) {
     struct Zipped {
         std::mutex lock;
@@ -388,6 +409,19 @@ std::expected<json, std::string> Browser::value(std::string_view expression) {
 void Browser::on(Listener listener) {
     const std::scoped_lock hold(state_->lock);
     state_->listeners.push_back(std::move(listener));
+}
+
+std::optional<std::string> Browser::wait_for(std::string_view expression, int tenths,
+                                             std::string_view what) {
+    for (int attempt = 0; attempt < tenths; ++attempt) {
+        const auto held = value(expression);
+        if (!held)
+            return held.error();
+        if (truthy(*held))
+            return std::nullopt;
+        pump(std::chrono::milliseconds(100));
+    }
+    return std::format("{} did not come", what);
 }
 
 void Browser::pump(std::chrono::milliseconds duration) {

@@ -6,24 +6,11 @@ import std;
 import mcpplibs.os;
 import tomlplusplus;
 import mlibs.xdef;
+import mlibs.project;
 
 namespace mlibs::xdef {
 
 namespace {
-
-std::optional<toml::table> parsed(const std::filesystem::path& file, std::string& problem) {
-    const auto text = mcpplibs::os::fs::read(file);
-    if (!text) {
-        problem = std::format("{}: cannot be read", mcpplibs::os::fs::utf8(file));
-        return std::nullopt;
-    }
-    try {
-        return toml::parse(*text);
-    } catch (const toml::parse_error& failure) {
-        problem = std::format("{}:{}: {}", mcpplibs::os::fs::utf8(file), failure.source().begin.line, failure.description());
-        return std::nullopt;
-    }
-}
 
 // The members a root manifest lists, `dir/*` as the children that hold a manifest.
 std::vector<std::filesystem::path> members(const std::filesystem::path& workspace, const toml::table& root) {
@@ -137,19 +124,20 @@ std::optional<std::filesystem::path> beside(const std::filesystem::path& workspa
     if (name.empty()) return std::nullopt;
     const auto checkout = directory_of(std::filesystem::absolute(workspace)).parent_path() / mcpplibs::os::fs::from_utf8(name);
     std::string problem;
-    const auto root = parsed(checkout / "mcpp.toml", problem);
+    const auto root = project::read_toml(checkout / "mcpp.toml", problem);
     if (!root) return std::nullopt;
     std::vector<std::filesystem::path> candidates = members(checkout, *root);
     if ((*root)["package"].as_table()) candidates.insert(candidates.begin(), checkout);
     for (const auto& candidate : candidates)
-        if (const auto manifest = parsed(candidate / "mcpp.toml", problem); manifest && (*manifest)["package"].as_table() && package_name(*manifest) == package)
+        if (const auto manifest = project::read_toml(candidate / "mcpp.toml", problem);
+            manifest && (*manifest)["package"].as_table() && package_name(*manifest) == package)
             return directory_of(candidate);
     return std::nullopt;
 }
 
 std::expected<Registry, std::string> Registry::read(const std::filesystem::path& workspace) {
     std::string problem;
-    const auto root = parsed(workspace / "mcpp.toml", problem);
+    const auto root = project::read_toml(workspace / "mcpp.toml", problem);
     if (!root) return std::unexpected(problem);
     Registry registry;
     std::map<std::string, std::string> owners;  // kind → its owner, for the one-owner rule
@@ -161,7 +149,7 @@ std::expected<Registry, std::string> Registry::read(const std::filesystem::path&
     for (const auto& member : packages) seen.insert(directory_of(member));
     for (std::size_t at = 0; at < packages.size(); ++at) {
         const auto member = packages[at];
-        auto manifest = parsed(member / "mcpp.toml", problem);
+        auto manifest = project::read_toml(member / "mcpp.toml", problem);
         if (!manifest) continue;  // a member that is not TOML is the lint's (toml)
         for (auto& reached : path_dependencies(workspace, member, *manifest))
             if (std::error_code error; seen.insert(reached).second && std::filesystem::exists(reached / "mcpp.toml", error)) packages.push_back(std::move(reached));

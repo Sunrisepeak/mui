@@ -10,6 +10,7 @@
 module mlibs.devtools.lint;
 
 import std;
+import mlibs.devtools.deps;
 import mcpplibs.os;
 import tomlplusplus;
 import :tree;
@@ -24,19 +25,6 @@ struct Source {
     std::string member, path;  // the deepest member that holds it; its path from the root
     std::string code;          // its text, comments and literals blanked
 };
-
-std::string package_name(const toml::table& data) {
-    const auto* package = data.get("package") ? data.get("package")->as_table() : nullptr;
-    if (!package) return {};
-    const std::string name = package->get("name") ? package->get("name")->value_or(std::string{}) : std::string{};
-    const auto space = package->get("namespace") ? package->get("namespace")->value<std::string>() : std::nullopt;
-    return space ? *space + "." + name : name;
-}
-
-const toml::table* table_at(const toml::table* data, std::string_view key) {
-    if (!data || !data->get(key)) return nullptr;
-    return data->get(key)->as_table();
-}
 
 // One fnmatch part: `*` any run, `?` one character.
 bool part_matches(std::string_view pattern, std::string_view text) {
@@ -68,7 +56,7 @@ bool path_matches(std::string_view path, std::string_view pattern) {
 
 std::vector<std::string> feature_globs(const toml::table& data, std::vector<std::string>* names = nullptr) {
     std::vector<std::string> globs;
-    if (const auto* features = table_at(&data, "features"))
+    if (const auto* features = deps::table_at(&data, "features"))
         for (const auto& [name, spec] : *features)
             if (const auto* table = spec.as_table())
                 if (const auto* list = table->get("sources") ? table->get("sources")->as_array() : nullptr)
@@ -129,24 +117,15 @@ std::vector<Source> member_sources(const Workspace& workspace) {
         if (member.data) by_depth.push_back(member.path);
     std::ranges::sort(by_depth, [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
     std::vector<Source> out;
-    std::error_code error;
-    for (auto it = fs::recursive_directory_iterator(workspace.root, fs::directory_options::skip_permission_denied, error);
-         it != fs::recursive_directory_iterator(); it.increment(error)) {
-        if (error) break;
-        const std::string name = mcpplibs::os::fs::generic_utf8(it->path().filename());
-        if (it->is_directory(error)) {
-            if (skipped_directory(it->path())) it.disable_recursion_pending();
+    for (const auto& rel : every_file(workspace.root)) {
+        if (!rel.ends_with(".cpp") && !rel.ends_with(".cppm"))
             continue;
-        }
-        if (!name.ends_with(".cpp") && !name.ends_with(".cppm")) continue;
-        const std::string rel = mcpplibs::os::fs::generic_utf8(it->path().lexically_relative(workspace.root));
         for (const auto& member : by_depth) {
             if (!rel.starts_with(member + "/")) continue;
             out.push_back({member, rel, {}});
             break;
         }
     }
-    std::ranges::sort(out, {}, &Source::path);
     // Reading and blanking: shared out among the machine's threads.
     std::atomic<std::size_t> next{0};
     {
@@ -173,7 +152,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
     std::map<std::string, std::string, std::less<>> owner, interface_owner;
     for (const auto& source : sources) {
         if (source.path.contains("/tests/")) continue;
-        const std::string package = package_name(*manifests[source.member]);
+        const std::string package = deps::package_name(*manifests[source.member]);
         for (const auto module : exported_modules(source.code)) {
             owner.try_emplace(std::string(module), package);
             if (source.path.ends_with(".cppm")) interface_owner.try_emplace(std::string(module), package);
@@ -189,7 +168,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
         // (tests are their own: a test's module is no interface)
         std::set<fs::path> taken;
         for (const Member* external : by_depth) {
-            const std::string package = package_name(*external->data);
+            const std::string package = deps::package_name(*external->data);
             std::error_code error;
             for (auto it = fs::recursive_directory_iterator(workspace.root / mcpplibs::os::fs::from_utf8(external->path), fs::directory_options::skip_permission_denied, error);
                  it != fs::recursive_directory_iterator(); it.increment(error)) {
@@ -211,20 +190,23 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
     std::map<std::tuple<std::string, bool, std::set<std::string>>, std::set<std::string>> reached;
     const auto reach = [&](const std::string& member, bool tests, const std::set<std::string>& features) {
         const toml::table& data = *manifests[member];
-        std::vector<const toml::table*> tables{table_at(&data, "dependencies")};
-        if (const auto* targets = table_at(&data, "target"))
-            for (const auto& [_, target] : *targets) tables.push_back(table_at(target.as_table(), "dependencies"));
-        for (const auto& feature : features_on(data, features, true)) tables.push_back(table_at(table_at(&data, "feature-deps"), feature));
+        std::vector<const toml::table*> tables{deps::table_at(&data, "dependencies")};
+        if (const auto* targets = deps::table_at(&data, "target"))
+            for (const auto& [_, target] : *targets)
+                tables.push_back(deps::table_at(target.as_table(), "dependencies"));
+        for (const auto& feature : deps::features_on(data, features, true))
+            tables.push_back(deps::table_at(deps::table_at(&data, "feature-deps"), feature));
         if (tests) {
-            tables.push_back(table_at(&data, "dev-dependencies"));
+            tables.push_back(deps::table_at(&data, "dev-dependencies"));
             // A test selected by target (mcpp#942) imports what its target's dev-dependencies give.
-            if (const auto* targets = table_at(&data, "target"))
-                for (const auto& [_, target] : *targets) tables.push_back(table_at(target.as_table(), "dev-dependencies"));
+            if (const auto* targets = deps::table_at(&data, "target"))
+                for (const auto& [_, target] : *targets)
+                    tables.push_back(deps::table_at(target.as_table(), "dev-dependencies"));
         }
-        std::set<std::string> names{package_name(data)};
+        std::set<std::string> names{deps::package_name(data)};
         for (const auto* table : tables) {
             if (!table) continue;
-            for (const auto& [key, node] : flatten(*table)) {
+            for (const auto& [key, node] : deps::entries(*table)) {
                 const auto* spec = node->as_table();
                 const auto at = spec ? dependency_at(workspace, member, key, *spec) : std::nullopt;
                 if (!at) continue;
@@ -249,7 +231,9 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
             const std::string within = source.path.substr(source.member.size() + 1);
             for (std::size_t at = 0; at < globs.size(); ++at)
                 if (path_matches(within, globs[at])) features.insert(names[at]);
-        } else if (const auto* test = table_at(manifests[source.member], "test")) {  // a package's own tests: its defaults and [test] features
+        } else if (const auto* test = deps::table_at(manifests[source.member],
+                                                     "test")) {  // a package's own tests: its
+                                                                 // defaults and [test] features
             if (const auto* list = test->get("features") ? test->get("features")->as_array() : nullptr)
                 for (const auto& item : *list)
                     if (auto one = item.value<std::string>()) features.insert(*one);
@@ -272,8 +256,10 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
     for (const auto* group : {&workspace.members, &workspace.externals})
         for (const auto& member : *group) {
             if (!member.data) continue;
-            const std::string package = package_name(*member.data);
-            const auto* metadata = table_at(table_at(table_at(&*member.data, "package"), "metadata"), "openmui");
+            const std::string package = deps::package_name(*member.data);
+            const auto* metadata =
+                deps::table_at(deps::table_at(deps::table_at(&*member.data, "package"), "metadata"),
+                               "openmui");
             const std::string module = metadata && metadata->get("primary-module") ? metadata->get("primary-module")->value_or(std::string{}) : std::string{};
             family[package] = module.empty() || module == "*" ? package : module;
         }
@@ -283,10 +269,13 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
         const Place at = workspace.place(member.path);
         const std::string_view own = at.repository ? std::string_view(at.path) : std::string_view(member.path);
         if (!own.starts_with("modules/") && !own.starts_with("components/")) continue;
-        const std::string name = package_name(*member.data);
+        const std::string name = deps::package_name(*member.data);
         std::set<std::string> listed;
         if (const auto* list = [&]() -> const toml::array* {
-                const auto* metadata = table_at(table_at(table_at(&*member.data, "package"), "metadata"), "openmui");
+                const auto* metadata =
+                    deps::table_at(deps::table_at(deps::table_at(&*member.data, "package"),
+                                                  "metadata"),
+                                   "openmui");
                 return metadata && metadata->get("reexports") ? metadata->get("reexports")->as_array() : nullptr;
             }())
             for (const auto& item : *list)

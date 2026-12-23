@@ -8,17 +8,15 @@ import mlibs.math;
 import mlibs.shape;
 import mlibs.xdef;
 import nlohmann.json;
+import :state;
 
 namespace mstudio::part {
 
 namespace {
 
-namespace shape = mlibs::shape;
 namespace geom = mlibs::geom;
 using Node = mlibs::json::Node;
 using Json = nlohmann::ordered_json;
-
-constexpr std::array<std::string_view, 4> kind_names{"point", "line", "arc", "circle"};
 
 // Reading: each problem noted where it is, and reading goes on.
 struct Reading : mlibs::json::Reader {
@@ -142,8 +140,7 @@ struct Reading : mlibs::json::Reader {
                         constraint.of[at_item] = *element;
                         if (!out.element(*element)) say(items[at_item], std::format("there is no element {}", *element));
                     }
-                const bool valued = constraint.relation == shape::Relation::distance || constraint.relation == shape::Relation::radius || constraint.relation == shape::Relation::angle;
-                if (valued) {
+                if (valued(constraint.relation)) {
                     if (const auto read = value(each["value"], std::format("`value` of a {}", relation))) constraint.value = *read;
                 } else if (each["value"]) {
                     say(each["value"], std::format("a {} takes no value", relation), "leave it out");
@@ -280,7 +277,7 @@ std::string step_text(const shape::Step& step, std::size_t at) {
     const shape::Sketch& sketch = std::get<shape::Sketch>(step.drawn);
     std::vector<Json> elements, constraints;
     for (const shape::Element& element : sketch.elements) {
-        Json one{{"id", element.id}, {"kind", kind_names[static_cast<std::size_t>(element.kind)]}};
+        Json one{{"id", element.id}, {"kind", kind_name(element.kind)}};
         const std::size_t ends = element.kind == shape::Kind::line ? 2 : element.kind == shape::Kind::arc ? 3 : element.kind == shape::Kind::circle ? 1 : 0;
         if (element.kind == shape::Kind::point) one["at"] = Json::array({number(element.at.x), number(element.at.y)});
         if (ends) one["of"] = Json(std::vector<shape::Id>(element.of.begin(), element.of.begin() + static_cast<std::ptrdiff_t>(ends)));
@@ -292,7 +289,7 @@ std::string step_text(const shape::Step& step, std::size_t at) {
     for (const shape::Constraint& constraint : sketch.constraints) {
         Json one{{"id", constraint.id}, {"relation", shape::name_of(constraint.relation)}};
         one["of"] = constraint.of[1] ? Json::array({constraint.of[0], constraint.of[1]}) : Json::array({constraint.of[0]});
-        if (constraint.relation == shape::Relation::distance || constraint.relation == shape::Relation::radius || constraint.relation == shape::Relation::angle) one["value"] = value_of(constraint.value);
+        if (valued(constraint.relation)) one["value"] = value_of(constraint.value);
         constraints.push_back(std::move(one));
     }
     std::string own = sketch.parameters.empty() ? std::string() : std::format(",\n      \"parameters\": {}", parameters_text(sketch.parameters));

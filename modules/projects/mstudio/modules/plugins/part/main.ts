@@ -189,15 +189,16 @@ operation("part.designer.sketch", (asked_: { of?: string }) => {
 
 operation("part.designer.drag", (asked_: { of: string; step: number; changes: { id: string; x: number; y: number; width: number; height: number }[]; view: { left: number; top: number } }) => {
   const part = part_of(asked_.of);
-  let undo: unknown;
+  let undo: Asked | undefined;
   const changed: Asked[] = [];
   for (const change of asked_.changes) {
     const element = Number(change.id.slice(1));
     const to = [round(asked_.view.left + change.x + change.width / 2), round(asked_.view.top - change.y - change.height / 2)];
     const answer = asked({ op: "part.edit", part, step: asked_.step, element, to });
-    undo = undo ?? answer.undo;
+    // One entry of the history: the part as it was before the first, in place of what the last left.
+    const back = answer.undo as Asked | undefined;
+    undo = undo && back ? { ...undo, was: back.was } : (undo ?? back);
     changed.push({ at: `${part}/steps/${asked_.step}/${element}`, property: "at", value: to });
   }
-  // The first change's undo is the part as it was before the drag: one entry of the history.
   return { changed, ...(undo ? { undo } : {}) };
 });

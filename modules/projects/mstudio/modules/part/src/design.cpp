@@ -20,8 +20,6 @@ using meng::agent::DesignNode;
 using meng::agent::DesignProperty;
 using meng::agent::ValueType;
 
-constexpr std::array<std::string_view, 4> kind_names{"point", "line", "arc", "circle"};
-
 std::vector<std::string> words_of(std::string_view address) {
     std::vector<std::string> out;
     if (address.empty()) return out;
@@ -34,24 +32,13 @@ std::uint32_t number_of(std::string_view text) {
     return read.ec == std::errc{} && read.ptr == text.data() + text.size() ? out : 0;
 }
 std::string element_label(const shape::Element& element) {
-    const std::string kind(kind_names[static_cast<std::size_t>(element.kind)]);
+    const std::string_view kind = kind_name(element.kind);
     return element.name.empty() ? std::format("{} {}", kind, element.id) : std::format("{} {} \"{}\"", kind, element.id, element.name);
 }
 std::string constraint_label(const shape::Constraint& constraint) {
     std::string out = std::format("{} {}", shape::name_of(constraint.relation), constraint.id);
     if (!constraint.value.parameter.empty()) out += " = " + constraint.value.parameter;
     else if (constraint.value.number != 0) out += std::format(" = {}", constraint.value.number);
-    return out;
-}
-std::string face_of(const shape::Step& step, const shape::Element& element) {
-    std::string name = element.name.empty() ? std::format("{}-{}", kind_names[static_cast<std::size_t>(element.kind)], element.id) : element.name;
-    return step.name.empty() ? name : step.name + "." + name;
-}
-std::vector<std::string> faces_listed(const Loaded& part) {
-    std::vector<std::string> out;
-    if (!part.made || part.made->region.contours.empty()) return out;
-    out = {"top", "bottom"};
-    out.insert(out.end(), part.made->region.parts.begin(), part.made->region.parts.end());
     return out;
 }
 
@@ -125,7 +112,7 @@ std::expected<std::vector<DesignNode>, std::string> Parts::children(std::string_
     if (found == state_->parts.end()) return no_node();
     const Loaded& part = found->second;
     if (!part.steps) return words.size() == 1 ? std::expected<std::vector<DesignNode>, std::string>(out) : no_node();
-    const std::vector<std::string> faces = faces_listed(part);
+    const std::vector<std::string> faces = faces_of(part);
     if (words.size() == 1) {
         out.push_back({words[0] + "/parameters", "parameters", "parameters", part.steps->parameters.size()});
         out.push_back({words[0] + "/steps", "steps", "steps", part.steps->steps.size()});
@@ -152,7 +139,7 @@ std::expected<std::vector<DesignNode>, std::string> Parts::children(std::string_
         if (number < 1 || number > part.steps->steps.size()) return no_node();
         if (const auto* sketch = std::get_if<shape::Sketch>(&part.steps->steps[number - 1].drawn)) {
             for (const shape::Element& element : sketch->elements)
-                out.push_back({std::format("{}/{}", address, element.id), std::string(kind_names[static_cast<std::size_t>(element.kind)]), element_label(element), 0});
+                out.push_back({std::format("{}/{}", address, element.id), std::string(kind_name(element.kind)), element_label(element), 0});
             for (const shape::Constraint& constraint : sketch->constraints) out.push_back({std::format("{}/{}", address, constraint.id), "constraint", constraint_label(constraint), 0});
         }
         return out;
@@ -211,7 +198,7 @@ std::expected<std::vector<DesignProperty>, std::string> Parts::properties(std::s
         return out;
     }
     if (words.size() == 3 && words[1] == "faces") {
-        const std::vector<std::string> faces = faces_listed(part);
+        const std::vector<std::string> faces = faces_of(part);
         if (!std::ranges::contains(faces, words[2])) return no_node();
         const std::string& face = words[2];
         out.push_back(property("name", ValueType::text, face));
@@ -221,11 +208,7 @@ std::expected<std::vector<DesignProperty>, std::string> Parts::properties(std::s
         if (face == "top" || face == "bottom") {
             out.push_back(measured("area", shape::area(*part.made), "mm²"));
         } else {
-            double length = 0;
-            for (const geom::Contour& contour : part.made->region.contours)
-                for (std::size_t edge = 0; edge < contour.edges.size(); ++edge)
-                    if (part.made->region.parts[contour.edges[edge].part] == face) length += geom::length(contour, edge);
-            out.push_back(measured("length", length, "mm"));
+            out.push_back(measured("length", length_of(part, face), "mm"));
             if (const auto radius = shape::radius(*part.made, face)) out.push_back(measured("radius", *radius, "mm"));
         }
         return out;
@@ -293,8 +276,7 @@ std::expected<std::vector<DesignProperty>, std::string> Parts::properties(std::s
     DesignProperty listed = property("of", ValueType::list, of);
     listed.values = "reference";
     out.push_back(std::move(listed));
-    const bool valued = constraint->relation == shape::Relation::distance || constraint->relation == shape::Relation::radius || constraint->relation == shape::Relation::angle;
-    if (valued) {
+    if (valued(constraint->relation)) {
         const auto written = write_request({{"op", "part.constrain"}, {"part", called}, {"step", number}, {"constraint", id}, {"value", value_place}});
         DesignProperty value = constraint->value.parameter.empty() ? property("value", ValueType::number, json_number(constraint->value.number), written)
                                                                    : property("value", ValueType::text, constraint->value.parameter, written);

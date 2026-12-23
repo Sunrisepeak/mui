@@ -26,7 +26,6 @@ using meng::agent::Answer;
 using meng::agent::Request;
 using mlibs::math::Vec2d;
 
-constexpr std::array<std::string_view, 4> kind_names{"point", "line", "arc", "circle"};
 // Where a project keeps what is made of it (D-422).
 constexpr std::string_view made_directory = "out/";
 
@@ -79,11 +78,6 @@ std::expected<void, std::string> write_file(const std::filesystem::path& path, s
 
 // ── what a part is, as answered ──
 
-std::string face_name(const shape::Step& step, const shape::Element& element) {
-    std::string name = element.name.empty() ? std::format("{}-{}", kind_names[static_cast<std::size_t>(element.kind)], element.id) : element.name;
-    return step.name.empty() ? name : step.name + "." + name;
-}
-
 // The dimensions that hold a face: those on the element that draws it, on its two ends together, or on a circle's middle
 // and it — each a constraint's address.
 std::vector<std::string> held_by(const Loaded& part, std::string_view face) {
@@ -95,8 +89,7 @@ std::vector<std::string> held_by(const Loaded& part, std::string_view face) {
         for (const shape::Element& element : sketch->elements) {
             if (element.kind == shape::Kind::point || face_name(step, element) != face) continue;
             for (const shape::Constraint& constraint : sketch->constraints) {
-                const bool valued = constraint.relation == shape::Relation::distance || constraint.relation == shape::Relation::radius || constraint.relation == shape::Relation::angle;
-                if (!valued) continue;
+                if (!valued(constraint.relation)) continue;
                 const auto names = [&](shape::Id id) { return std::ranges::contains(constraint.of, id); };
                 const bool ends = element.kind == shape::Kind::line && names(element.of[0]) && names(element.of[1]);
                 if (names(element.id) || ends) out.push_back(std::format("{}/steps/{}/{}", part.name, at + 1, constraint.id));
@@ -106,20 +99,6 @@ std::vector<std::string> held_by(const Loaded& part, std::string_view face) {
     return out;
 }
 
-std::vector<std::string> faces_of(const Loaded& part) {
-    std::vector<std::string> out;
-    if (!part.made) return out;
-    if (!part.made->region.contours.empty()) out = {"top", "bottom"};
-    out.insert(out.end(), part.made->region.parts.begin(), part.made->region.parts.end());
-    return out;
-}
-double length_of(const Loaded& part, std::string_view face) {
-    double out = 0;
-    for (const geom::Contour& contour : part.made->region.contours)
-        for (std::size_t edge = 0; edge < contour.edges.size(); ++edge)
-            if (part.made->region.parts[contour.edges[edge].part] == face) out += geom::length(contour, edge);
-    return out;
-}
 Json place(Vec2d at) { return Json::array({at.x, at.y}); }
 
 Json face_json(const Loaded& part, const std::string& face) {
@@ -168,7 +147,7 @@ Json summary(const Loaded& part) {
 }
 
 Json element_json(const shape::Element& element) {
-    Json out{{"id", element.id}, {"kind", kind_names[static_cast<std::size_t>(element.kind)]}};
+    Json out{{"id", element.id}, {"kind", kind_name(element.kind)}};
     if (element.kind == shape::Kind::point) out["at"] = place(element.at);
     else {
         const std::size_t ends = element.kind == shape::Kind::line ? 2 : element.kind == shape::Kind::arc ? 3 : 1;
@@ -183,7 +162,7 @@ Json constraint_json(const shape::Constraint& constraint) {
     Json out{{"id", constraint.id}, {"relation", shape::name_of(constraint.relation)}};
     out["of"] = constraint.of[1] ? Json::array({constraint.of[0], constraint.of[1]}) : Json::array({constraint.of[0]});
     if (!constraint.value.parameter.empty()) out["value"] = constraint.value.parameter;
-    else if (constraint.relation == shape::Relation::distance || constraint.relation == shape::Relation::radius || constraint.relation == shape::Relation::angle) out["value"] = constraint.value.number;
+    else if (valued(constraint.relation)) out["value"] = constraint.value.number;
     return out;
 }
 
@@ -622,7 +601,7 @@ void constrain(Files& state, const Request& request, Answer& answer, const Chang
         if (found == sketch->constraints.end()) return absent(answer, std::format("step {} has no constraint {}", *step + 1, *number));
         const auto value = value_in(request["value"]);
         if (!value) return wrong(answer, value.error());
-        if (found->relation != shape::Relation::distance && found->relation != shape::Relation::radius && found->relation != shape::Relation::angle)
+        if (!valued(found->relation))
             return wrong(answer, std::format("constraint {} is {}: it has no value", *number, shape::name_of(found->relation)));
         found->value = *value;
         if (!value->parameter.empty() && !std::ranges::contains(next.parameters, value->parameter, &shape::Parameter::name)) return wrong(answer, std::format("there is no parameter `{}`: set it with part.set", value->parameter));
@@ -641,9 +620,8 @@ void constrain(Files& state, const Request& request, Answer& answer, const Chang
         if (!id) return absent(answer, std::format("step {} has no element `{}`: part.read lists them", *step + 1, of[at].dump()));
         elements_of[at] = *id;
     }
-    const bool valued = *found == shape::Relation::distance || *found == shape::Relation::radius || *found == shape::Relation::angle;
     shape::Id made = 0;
-    if (valued) {
+    if (valued(*found)) {
         const auto value = value_in(request["value"]);
         if (!value) return wrong(answer, value.error());
         made = sketch->dimension(*found, *value, elements_of[0], elements_of[1]);

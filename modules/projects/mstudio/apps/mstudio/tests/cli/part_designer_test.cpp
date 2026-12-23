@@ -199,17 +199,21 @@ static UTest cases{"mstudio.part_designer", [] {
         const std::string before = read(project.document);
         const auto parsed = omui::parse_json(items);
         expect(fatal(parsed.has_value()));
-        omui::Value::List moved;
-        for (const omui::Value& each : *parsed->list())
-            if (each.get("id") && each.get("id")->as_string() == "p1") {
-                omui::Value item = each;
-                item.set("x", each.get("x")->as_double() + 10).set("y", each.get("y")->as_double() - 10);
-                moved.push_back(std::move(item));
-            }
-        expect(window.act("sketch.points", "transform", omui::Value{}.set("items", omui::Value(std::move(moved))).set("what", "move")).empty());
-        expect(read(project.document) != before) << "the hole's middle written where it was dragged";
-        expect(window.undo());
-        expect(read(project.document) == before);
+        // One hole's middle, then every one of them together: still one entry, taken back whole.
+        for (const bool every : {false, true}) {
+            omui::Value::List moved;
+            for (const omui::Value& each : *parsed->list())
+                if (each.get("id") && (every || each.get("id")->as_string() == "p1")) {
+                    omui::Value item = each;
+                    item.set("x", each.get("x")->as_double() + 10).set("y", each.get("y")->as_double() - 10);
+                    moved.push_back(std::move(item));
+                }
+            expect(!every || moved.size() > 1u) << moved.size();
+            expect(window.act("sketch.points", "transform", omui::Value{}.set("items", omui::Value(std::move(moved))).set("what", "move")).empty());
+            expect(read(project.document) != before) << "written where they were dragged";
+            expect(window.undo());
+            expect(read(project.document) == before) << (every ? "all of them" : "the one");
+        }
     };
 
     "a point with lines on it deleted: what stood on it goes too, said on the bar, all put back by one undo"_test = [] {

@@ -10,7 +10,7 @@ export const BEAT = 60 / 103.5;
 export const BAR = 4 * BEAT;
 /** How long each shot is, in bars: what `film.ts` cuts by. */
 export const BARS = {
-  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.2, light: 2.6, gone: 1.7, home: 3.2,
+  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.2, light: 2.6, gone: 1.7, home: 4,
 };
 
 // ── the word: stones ten times a person's height, the ı without its dot ──

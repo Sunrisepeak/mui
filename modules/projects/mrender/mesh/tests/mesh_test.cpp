@@ -591,20 +591,24 @@ static UTest cases{"mrender.mesh", [] {
         }
         for (const std::vector<Frame>& many : together) alike(many, "at once:");
     };
-    "a smooth shape drawn as flat faces does not shade itself where the light grazes it: a coarse ball lit with shadows is what it is without"_test = [] {
+    "a smooth shape drawn as flat faces does not shade itself where the light grazes it: balls lit with shadows are what they are without"_test = [] {
         // Eight rings of sixteen: its faces are far enough under the ball they stand for that a ray which starts on
         // one meets the next where the light comes nearly along them.
-        const geom::ClusteredMesh rough = *geom::clustered(geom::sphere(1, 8, 16), 16);
-        const geom::Bvh tree = geom::bvh_of(rough.mesh);
-        const std::array<const geom::ClusteredMesh*, 1> meshes{&rough};
-        const std::array<const geom::Bvh*, 1> trees{&tree};
+        const geom::ClusteredMesh rough = *geom::clustered(geom::sphere(1, 8, 16), 16), fine = *geom::clustered(geom::sphere(1, 48, 96), 32);
+        const geom::Bvh tree = geom::bvh_of(rough.mesh), finer = geom::bvh_of(fine.mesh);
+        const std::array<const geom::ClusteredMesh*, 2> meshes{&rough, &fine};
+        const std::array<const geom::Bvh*, 2> trees{&tree, &finer};
         const std::array<mesh::Material, 1> materials{{{{0.5f, 0.5f, 0.5f}, {}}}};
-        for (const bool sun : {true, false}) {
+        const scene::Light sun{.id = 2, .intensity = 2, .toward = math::normalized(math::Vec3{-1, -0.4f, -0.1f})};
+        const scene::Light lamp{.id = 2, .kind = scene::LightKind::point, .intensity = 2, .at = {3, 1.2f, 0.3f}, .range = 40};
+        // A lamp that is a ball: where the light grazes, part of it is under the surface's own horizon, and no ray goes
+        // there. (On the fine ball: the lift off a coarse one's faces would carry such a ray over it.)
+        scene::Light ball_lamp = lamp;
+        ball_lamp.radius = 0.8f;
+        for (const auto& [name, light, which] : {std::tuple{"sun", sun, 0u}, std::tuple{"lamp", lamp, 0u}, std::tuple{"ball lamp", ball_lamp, 1u}}) {
             scene::Scene world;
-            expect(fatal(world.add({.id = 1, .mesh = 0, .material = 0, .world = math::Mat4{}, .bounds = geom::bounds(rough.mesh)}).has_value()));
-            const scene::Light lamp = sun ? scene::Light{.id = 2, .intensity = 2, .toward = math::normalized(math::Vec3{-1, -0.4f, -0.1f})}
-                                          : scene::Light{.id = 2, .kind = scene::LightKind::point, .intensity = 2, .at = {3, 1.2f, 0.3f}, .range = 40};
-            expect(fatal(world.add(lamp).has_value()));
+            expect(fatal(world.add({.id = 1, .mesh = which, .material = 0, .world = math::Mat4{}, .bounds = geom::bounds(meshes[which]->mesh)}).has_value()));
+            expect(fatal(world.add(light).has_value()));
             scene::Extracted seen;
             scene::extract(world, Camera{}.view(), seen);
             const auto lit = [&](bool shadows) {
@@ -619,7 +623,7 @@ static UTest cases{"mrender.mesh", [] {
             const auto with = lit(true), without = lit(false);
             int darker = 0;
             for (std::size_t pixel = 0; pixel < with.size(); ++pixel) darker += with[pixel].x < without[pixel].x * 0.9f - 1e-4f;
-            expect(eq(darker, 0)) << (sun ? "sun" : "lamp") << "pixels it shades of its own" << darker;
+            expect(eq(darker, 0)) << name << "pixels it shades of its own" << darker;
         }
     };
     "a lamp that is a ball: half covered it gives half its light, and its shadow's edge is as soft as the ball is big and as far as what covers it is from the floor"_test = [] {

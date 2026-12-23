@@ -409,13 +409,16 @@ struct Raster {
 
     // Whether something is between a place and a lamp: toward its middle, or, of a lamp that is a ball, toward the
     // point of it that this pixel and this sample draw — one ray either way.
-    bool shaded_from(const Lamp& lamp, Vec3 lifted, Vec3 place, Vec3 along, float apart) noexcept {
+    bool shaded_from(const Lamp& lamp, Vec3 lifted, Vec3 place, Vec3 normal, Vec3 along, float apart) noexcept {
         if (!(lamp.radius > 0)) return hidden_from(lifted, along, apart);
         const int column = static_cast<int>(at_pixel % static_cast<std::uint64_t>(out.width)), row = static_cast<int>(at_pixel / static_cast<std::uint64_t>(out.width));
         const auto part = [](float value) { return value - std::floor(value); };
         // Unlike at the pixels about it, apart by where in the pixel the sample is, turned by the moment.
         const Vec2 draw{part(unevenly(column, row) + options.jitter.x + 0.5f + lamp.draw.x), part(unevenly(row + 31, column + 17) + options.jitter.y + 0.5f + lamp.draw.y)};
-        const Vec3 to = on_ball(lamp.at, lamp.radius, place, draw) - place;
+        Vec3 to = on_ball(lamp.at, lamp.radius, place, draw) - place;
+        // Of what is under the surface's own horizon the part across the ball's middle is asked: how much of the light
+        // the surface gets is the middle's to say, and a ray into the surface would only speckle where it grazes.
+        if (!(math::dot(to, normal) > 0)) to = on_ball(lamp.at, lamp.radius, place, {1 - draw.x, 1 - draw.y}) - place;
         const float far = math::length(to);
         return far > 0 && hidden_from(lifted, to * (1.0f / far), far);
     }
@@ -436,7 +439,7 @@ struct Raster {
             const float facing = math::dot(normal, along);
             if (!(facing > 0)) continue;
             if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, along, apart)) continue;
+            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, normal, along, apart)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
             light = light + lamp.colour * (lamp.physical ? facing * lamp.physical_share(apart, along) : facing * near * near);
         }
@@ -607,7 +610,7 @@ struct Raster {
             const float facing = math::dot(normal, along), coat_facing = coated > 0 ? math::dot(coat_normal, along) : 0.0f;
             if (!(facing > 0) && !(coat_facing > 0)) continue;
             if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, along, apart)) continue;
+            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, normal, along, apart)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
             const Vec3 arriving = lamp.colour * (lamp.physical ? lamp.physical_share(apart, along) : near * near);
             if (facing > 0) sent = sent + math::scaled(highlight(lamp, along, facing), arriving);

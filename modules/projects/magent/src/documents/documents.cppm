@@ -13,6 +13,7 @@
 //     rigs.change("rig.set", request, answer);
 export module meng.agent.documents;
 
+export import :files;
 import std;
 import meng.agent;
 import mlibs.json;
@@ -87,6 +88,8 @@ struct Files {
     // A text's value (its problem names `file`).
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> read(std::string_view text, std::string_view file) const;
 
+    // The directory's files of the kind.
+    [[nodiscard]] Folder folder() const;
     // The directory's texts by their file names; and those put in place of them: each read before any is written, one
     // not among them removed. Answers {"changed": […], "removed": […]}.
     [[nodiscard]] std::map<std::string, std::string> texts() const;

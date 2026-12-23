@@ -94,7 +94,7 @@ static UTest cases{"hanim.studio.sources", [] {
         std::filesystem::create_directories(directory, error);
         const auto file = directory / "bounce.animation.xdef.json";
         (void)mcpplibs::os::fs::write_atomic(file, bounce());
-        hanim::studio::DocumentWrites writes;
+        meng::agent::documents::Writes writes;
         hanim::studio::DocumentSources sources(directory, &writes);
         const auto began = std::chrono::steady_clock::now();
         for (int turn = 0; turn < 20; ++turn) {

@@ -17,6 +17,7 @@ export import :role;
 export import :host;
 export import :subject;
 == meng.agent.documents
+export import :files;
 namespace meng::agent::documents {
   struct Address {
     std::string stem;
@@ -48,12 +49,59 @@ namespace meng::agent::documents {
     [[nodiscard]] std::filesystem::path path(std::string_view file) const;
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> open(std::string_view stem) const;
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> read(std::string_view text, std::string_view file) const;
+    [[nodiscard]] Folder folder() const;
     [[nodiscard]] std::map<std::string, std::string> texts() const;
     [[nodiscard]] std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts) const;
     [[nodiscard]] std::uint64_t hash() const;
     void change(std::string_view operation, const Request& request, Answer& answer) const;
     [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const;
     [[nodiscard]] DesignProperty property(std::string_view node, std::string_view property, ValueType type, const mlibs::json::Node& value, bool optional = false, std::string values = {…}) const;
+  };
+}
+== meng.agent.documents:files
+namespace meng::agent::documents {
+  [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
+  class Writes {
+    Writes();
+    ~Writes();
+    Writes(const Writes&) = delete;
+    Writes& operator=(const Writes&) = delete;
+    void write(const std::filesystem::path& file, std::optional<std::string> text);
+    [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
+    [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
+    struct Waiting {
+      std::size_t files = 0;
+      std::string why;
+    };
+    [[nodiscard]] Waiting waiting() const;
+    void flush();
+    std::expected<void, std::string> settle(const std::filesystem::path& directory);
+    struct State;
+  };
+  [[nodiscard]] std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file);
+  std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text);
+  struct Folder {
+    std::filesystem::path directory;
+    std::function<bool(std::string_view name)> holds;
+    Writes* writes = nullptr;
+    std::optional<std::map<std::string, std::string>> fixed = {…};
+    [[nodiscard]] bool takes(std::string_view name) const;
+    [[nodiscard]] std::vector<std::string> names() const;
+    [[nodiscard]] std::map<std::string, std::string> texts() const;
+    [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
+    std::expected<void, std::string> put(std::string_view name, std::string_view text);
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts);
+    [[nodiscard]] std::uint64_t hash() const;
+  };
+  [[nodiscard]] std::uint64_t text_hash(std::string_view text);
+  template <class T> class Kept {
+    [[nodiscard]] T* find(std::string_view name, std::string_view text);
+    [[nodiscard]] bool has(std::string_view name) const;
+    T& keep(std::string_view name, std::string_view text, T value);
+    void drop(std::string_view name);
+  };
+  class FileHashes {
+    [[nodiscard]] std::optional<std::string> of(const std::filesystem::path& file);
   };
 }
 == meng.agent.remote

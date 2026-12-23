@@ -5,7 +5,6 @@ module omui.ui.canvas.design;
 import std;
 import openas;
 import mcpplibs.os;
-import mlibs.hash;
 import mlibs.json;
 import mlibs.log;
 import mlibs.ts;
@@ -560,9 +559,8 @@ std::vector<std::string> Behaviors::load() {
     if (!loaded_) loaded_.emplace();
     std::vector<std::string> names;
     for (const auto& [file, text] : texts()) {
-        const std::uint64_t hash = mlibs::hash::Fnv1a{}.str(text).value();
-        if (const auto last = loaded_->find(file); last != loaded_->end() && last->second == hash) continue;
-        loaded_->insert_or_assign(file, hash);
+        if (loaded_->find(file, text)) continue;
+        loaded_->keep(file, text, {});
         const auto data = evaluated(files_.directory, text, file);
         const auto why = data ? problems(*data, text, file) : std::optional(data.error());
         if (why) mlibs::log::warn("behaviours not loaded: {}", *why);

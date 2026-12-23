@@ -58,8 +58,8 @@ private:
     void check(const meng::agent::Request& request, meng::agent::Answer& answer) const;
 
     meng::agent::documents::Files files_;
-    // What `load` registered, by file: its text's hash. None: this process does not run them.
-    std::optional<std::map<std::string, std::uint64_t>> loaded_;
+    // What `load` registered, by file, while its text is the same. None: this process does not run them.
+    std::optional<meng::agent::documents::Kept<std::monostate>> loaded_;
 };
 
 }  // namespace omui::world::design

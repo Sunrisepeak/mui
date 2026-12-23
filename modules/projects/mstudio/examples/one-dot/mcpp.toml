@@ -6,7 +6,7 @@
 #   mcpp test                      both read, and moments of them drawn without a window
 [package]
 namespace   = "mstudio.example"
-name        = "one-dot"
+name        = "one_dot"
 version     = "0.1.0"
 description = "One Dot: a short film made in code, as a Meng Studio project"
 license     = "Apache-2.0"
@@ -15,7 +15,7 @@ license     = "Apache-2.0"
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: Meng Studio's example one-dot, a film"
 kind = "example"
-agent = { part = "meng.video.tool" }  # an agent checks and renders it by the subject `video`, or `mstudio`
+agent = { library = "a film: its code is read, checked and rendered by the subjects `video` (meng.video.tool) and `mstudio`" }
 domains = ["hanim", "meng.video", "meng.audio"]
 
 # What it starts from, by name: `mstudio render film`.

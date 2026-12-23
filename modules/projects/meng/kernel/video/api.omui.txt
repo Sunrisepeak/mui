@@ -4,6 +4,10 @@ export import :picture;
 export import :encode;
 export import :card;
 export import :description;
+namespace meng::video {
+  [[nodiscard]] std::string_view typescript() noexcept;
+  [[nodiscard]] std::string_view typescript_types() noexcept;
+}
 == meng.video:card
 namespace meng::video {
   [[nodiscard]] bool card_flash(const Timing& timing, std::int64_t index) noexcept;

@@ -129,6 +129,7 @@ namespace mrender {
     void invalidate() noexcept;
     [[nodiscard]] bool full() const noexcept;
     [[nodiscard]] std::span<const Rect> rects() const noexcept;
+    [[nodiscard]] Rect drawn(std::uint32_t node) const noexcept;
     std::int32_t merge_gap = 16;
   };
 }

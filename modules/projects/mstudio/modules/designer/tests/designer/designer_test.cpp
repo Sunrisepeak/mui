@@ -658,8 +658,7 @@ static UTest cases{"designer", [] {
         const auto dir = scratch_dir("designer-film");
         std::error_code error;
         std::filesystem::remove_all(dir / ".omui", error);
-        // Its words are as wide as they are (not stretched over the column): something the camera can come near.
-        const std::string doc = R"j({"omui": "0.1", "view": {"root": {"type": "column", "props": {"align": "start"}, "children": [
+        const std::string doc = R"j({"omui": "0.1", "view": {"root": {"type": "column", "children": [
   {"type": "text", "id": "hello", "props": {"text": "one"}}]}}}
 )j";
         write(dir / "logic" / "side.stub", doc);
@@ -719,10 +718,11 @@ static UTest cases{"designer", [] {
         expect(refilmed.get("steps")->as_int() == 2 && refilmed.get("frames")->as_int() == 13) << "0.3 s and 1 s at 10 a second: " << refilmed.json();
         expect(fatal(StubTwin::cameras.size() == 9)) << "the last shot's frames through the camera, its first still the whole window";
         const Rect first_move = StubTwin::cameras.front(), landed = StubTwin::cameras.back();
-        // Where it lands: on the node as the person's window lays it out (the same design), with 16 px around it — the
-        // window's shape, inside the window, as near as that fits.
-        const Rect node = h.runtime().drawn_bounds(h.runtime().find("side/hello"));
-        expect(node.width < 160) << "a node the camera can come near: " << node.width;
+        // Where it lands: on what the node draws in the person's window (the same design), with 16 px around it — the
+        // window's shape, inside the window, as near as that fits. The text is stretched over its column: its words
+        // are approached, not its box.
+        const Rect node = h.runtime().ink_bounds(h.runtime().find("side/hello"));
+        expect(h.runtime().drawn_bounds(h.runtime().find("side/hello")).width > 319 && node.width < 160) << "stretched, its words narrow: " << node.width;
         expect(std::abs(landed.width / landed.height - 320.0f / 240.0f) < 0.01f) << "the window's shape: " << landed.width << "x" << landed.height;
         expect(landed.x > -0.01f && landed.y > -0.01f && landed.x + landed.width < 320.01f && landed.y + landed.height < 240.01f) << "never past the window";
         expect(landed.x <= std::max(0.0f, node.x) + 0.5f && landed.y <= std::max(0.0f, node.y) + 0.5f && landed.x + landed.width >= node.x + node.width - 0.5f &&

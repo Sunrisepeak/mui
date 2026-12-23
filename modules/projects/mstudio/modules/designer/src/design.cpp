@@ -807,7 +807,7 @@ private:
             else if (shot.node) {
                 const NodeId framed = shown.runtime().reveal(*shot.node);
                 if (!shown.runtime().valid(framed)) return std::unexpected(std::format("the camera's node {} is not in step {}", *shot.node, index + 1));
-                const Rect box = shown.runtime().drawn_bounds(framed);
+                const Rect box = shown.runtime().ink_bounds(framed);  // what it draws: a stretched text's words
                 constexpr float margin = 16;
                 target = {box.x - margin, box.y - margin, box.width + 2 * margin, box.height + 2 * margin};
             }

@@ -21,6 +21,7 @@ import omui.core;
 import omui.view;
 import omui.ui.base;
 import omui.host.headless;
+import mstudio.cli;
 import mstudio.editors;
 import mstudio.project;
 import mstudio.project.worlds;
@@ -404,6 +405,32 @@ Trace run(const Variant& variant) {
     return out;
 }
 
+// One session of the list in the workbench, recorded as a window's is: the record it left.
+fs::path session_of(const Variant& variant, std::string_view under) {
+    const std::vector<agent::Requested> list = the_list();
+    fs::path record;
+    {
+        Desk desk(variant, fresh_project(under), true);
+        record = desk.project->record();
+        for (const agent::Requested& one : list) {
+            (void)desk.ask(one);
+            for (int frame = 0; frame < frames_a_request; ++frame) (void)desk.window.step();
+        }
+    }
+    expect(fatal(!record.empty())) << "the session is recorded";
+    return record;
+}
+
+// A record's text but for when the session began.
+std::string but_for_began(const fs::path& record) {
+    std::string text(mcpplibs::os::fs::read(record).value_or(""));
+    const std::size_t at = text.find("\"began\":\"");
+    expect(fatal(at != std::string::npos)) << "a record says when it began";
+    const std::size_t end = text.find('"', at + 9);
+    text.erase(at, end - at + 1);
+    return text;
+}
+
 // The list played in one of the four ways, once for every case that reads it.
 const Trace& played(std::size_t variant) {
     static std::array<std::optional<Trace>, variants.size()> traces;
@@ -531,6 +558,23 @@ static UTest cases{"mstudio.acts_correct", [] {
                 expect(*step.at_the_next_frame) << std::format("{} in `{}`: its place's pixels are as they were at the frame after it", said_of(number), variants[variant].name);
             }
         expect(seen >= 40u) << seen << " changes looked at";
+    };
+
+    "a session worked with the participants off and one with them shown give the same record, and the same film"_test = [] {
+        const fs::path shown = session_of(variants[0], "session-shown"), hidden = session_of(variants[off], "session-off");
+        const std::string one = but_for_began(shown), two = but_for_began(hidden);
+        expect(one == two) << std::format("the records differ but for when they began:{}", first_apart(one, two));
+        const auto filmed = [](const fs::path& record) {
+            const fs::path film = temp_dir() / "acts-correct" / std::format("{}.webp", record.parent_path().parent_path().parent_path().parent_path().filename().string());
+            std::ostringstream out, err;
+            const std::vector<std::string> arguments{"mstudio", "work", "film", mcpplibs::os::fs::utf8(record), "--size", "640x400", "--fps", "5", "--out", mcpplibs::os::fs::utf8(film)};
+            const int code = mstudio::cli::run(arguments, out, err);
+            expect(fatal(code == 0)) << out.str() << err.str();
+            return std::string(mcpplibs::os::fs::read(film).value_or(""));
+        };
+        const std::string full = filmed(shown), dark = filmed(hidden);
+        expect(full.size() > 1000u) << full.size() << " bytes";
+        expect(full == dark) << std::format("the films differ: {} and {} bytes", full.size(), dark.size());
     };
 
     "a still picture of a document taken while motions run has nothing of them"_test = [] {

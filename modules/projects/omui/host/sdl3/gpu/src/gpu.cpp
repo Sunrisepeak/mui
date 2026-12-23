@@ -80,7 +80,8 @@ struct Ending final : GpuEnding {
 };
 
 std::unique_ptr<GpuEnding> end(std::unique_ptr<mlibs::rhi::Device> device, std::unique_ptr<GpuRenderer> renderer) {
-    return std::make_unique<Ending>(mrender::rhi::sdl::end_async(std::move(device), [gone = std::move(renderer)]() mutable { gone.reset(); }));
+    std::packaged_task<void()> before([gone = std::move(renderer)]() mutable { gone.reset(); });
+    return std::make_unique<Ending>(mrender::rhi::sdl::end_async(std::move(device), std::move(before)));
 }
 
 mlibs::rhi::Result<std::unique_ptr<GpuRenderer>> renderer(mlibs::rhi::Device& device) {

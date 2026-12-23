@@ -150,6 +150,8 @@ std::expected<Located, std::string> locate(const Node& root, const std::string& 
     return Located{std::move(pointer), section == "states" ? "state" : section == "vars" ? "var" : "action"};
 }
 
+constexpr auto in_file = [](const Node& root, const documents::Address& at) { return locate(root, at.stem, at.inside); };
+
 // ── names in expressions ──
 
 // An expression's words: names, strings with their quotes, operators.
@@ -535,7 +537,9 @@ std::string behavior_said(const std::string& name, const Node& behavior, const s
 // ── the subject ──
 
 Behaviors::Behaviors(std::filesystem::path directory)
-    : files_{.name = "behavior",
+    : Designed({.name = "behavior", .interface_name = "omui.behavior@1", .capabilities = {.observation = true, .control = true}, .operations = catalog,
+                .listing = design::listing, .guide = design::guide},
+               {.name = "behavior",
              .suffix = suffix,
              .directory = std::filesystem::absolute(directory),
              .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<documents::Located, std::string> {
@@ -553,7 +557,7 @@ Behaviors::Behaviors(std::filesystem::path directory)
                  return std::move(data->json);
              },
              .one_or_list = one_or_list,
-             .steps = lower} {}
+             .steps = lower}) {}
 
 std::vector<std::string> Behaviors::load() {
     if (!loaded_) loaded_.emplace();
@@ -612,29 +616,27 @@ std::expected<std::vector<DesignNode>, std::string> Behaviors::children(std::str
         }
         return out;
     }
-    const documents::Address place = documents::split(address);
-    const auto document = files_.open(place.stem);
-    if (!document) return std::unexpected(document.error());
-    const Node root = document->root();
-    const auto located = locate(root, place.stem, place.inside);
-    if (!located) return std::unexpected(located.error());
-    const Node node = root.at(located->pointer);
+    const auto opened = files_.node(address, in_file);
+    if (!opened) return std::unexpected(opened.error());
+    const auto& [place, document, located] = *opened;
+    const Node root = document.root();
+    const Node node = root.at(located.pointer);
     const auto add = [&](std::string_view name, std::string_view kind, std::string label, std::size_t children = 0) {
         out.push_back({.address = std::format("{}/{}", address, name), .kind = std::string(kind), .label = std::move(label), .children = children});
     };
-    if (located->kind == "file") {
+    if (located.kind == "file") {
         for (const auto& [name, behavior] : root.members()) add(name, "behavior", std::format("{} ({} transitions)", name, transitions_of(behavior, "").size()), sections.size());
-    } else if (located->kind == "behavior") {
-        for (const std::string_view section : sections) add(section, section, std::string(section), section == "transitions" ? transitions_of(node, located->pointer).size() : node[section].size());
-    } else if (located->kind == "states" || located->kind == "state") {
-        const Node inside = located->kind == "states" ? node : node["states"];
+    } else if (located.kind == "behavior") {
+        for (const std::string_view section : sections) add(section, section, std::string(section), section == "transitions" ? transitions_of(node, located.pointer).size() : node[section].size());
+    } else if (located.kind == "states" || located.kind == "state") {
+        const Node inside = located.kind == "states" ? node : node["states"];
         for (const auto& [name, state] : inside.members()) add(name, "state", state["parallel"].boolean().value_or(false) ? name + " (parallel)" : name, state["states"].size());
-    } else if (located->kind == "transitions") {
+    } else if (located.kind == "transitions") {
         std::size_t index = 0;
-        for (const Transition& one : transitions_of(node, located->pointer)) add(std::to_string(index++), "transition", transition_label(one));
-    } else if (located->kind == "vars") {
+        for (const Transition& one : transitions_of(node, located.pointer)) add(std::to_string(index++), "transition", transition_label(one));
+    } else if (located.kind == "vars") {
         for (const auto& [name, type] : node.members()) add(name, "var", std::format("{}: {}", name, type.text().value_or("?")));
-    } else if (located->kind == "actions") {
+    } else if (located.kind == "actions") {
         for (const auto& [name, action] : node.members()) add(name, "action", name);
     }
     return out;  // a transition, a variable, an action: nothing inside
@@ -663,13 +665,11 @@ std::vector<agent::NodeKind> Behaviors::kinds() const {
 }
 
 std::expected<std::vector<DesignProperty>, std::string> Behaviors::properties(std::string_view address) {
-    const documents::Address place = documents::split(address);
-    const auto document = files_.open(place.stem);
-    if (!document) return std::unexpected(document.error());
-    const Node root = document->root();
-    const auto located = locate(root, place.stem, place.inside);
-    if (!located) return std::unexpected(located.error());
-    const Node node = root.at(located->pointer);
+    const auto opened = files_.node(address, in_file);
+    if (!opened) return std::unexpected(opened.error());
+    const auto& [place, document, located] = *opened;
+    const Node root = document.root();
+    const Node node = root.at(located.pointer);
     std::vector<DesignProperty> out;
     const auto add = [&](std::string_view property, ValueType type, const Node& value, bool optional = true, std::string values = {}) {
         out.push_back(files_.property(address, property, type, value, optional, std::move(values)));
@@ -684,22 +684,22 @@ std::expected<std::vector<DesignProperty>, std::string> Behaviors::properties(st
         for (const auto& [name, state] : node["states"].members()) names += (names.empty() ? "" : " ") + name;
         return names;
     };
-    if (located->kind == "behavior" || located->kind == "state" || located->kind == "var" || located->kind == "action") add_said("name", ValueType::text, place.inside.back());
-    if (located->kind == "behavior") {
+    if (located.kind == "behavior" || located.kind == "state" || located.kind == "var" || located.kind == "action") add_said("name", ValueType::text, place.inside.back());
+    if (located.kind == "behavior") {
         add("doc", ValueType::text, node["doc"]);
         add("initial", ValueType::choice, node["initial"], true, child_names());
         add("priority", ValueType::integer, node["priority"]);
-    } else if (located->kind == "state") {
+    } else if (located.kind == "state") {
         add("doc", ValueType::text, node["doc"]);
         add("initial", ValueType::choice, node["initial"], true, child_names());
         add("parallel", ValueType::boolean, node["parallel"]);
         add("entry", ValueType::json, node["entry"]);
         add("exit", ValueType::json, node["exit"]);
         add("at", ValueType::vector, node["at"]);
-    } else if (located->kind == "transition") {
+    } else if (located.kind == "transition") {
         const std::string at = "/" + escape(place.inside.front());
         const auto all = transitions_of(root.at(at), at);
-        const auto one = std::ranges::find(all, located->pointer, &Transition::pointer);
+        const auto one = std::ranges::find(all, located.pointer, &Transition::pointer);
         add_said("from", ValueType::reference, one->from, "state");
         std::string events;
         for (const std::string_view event : world::behavior_events()) events += (events.empty() ? "" : " ") + std::string(event);
@@ -707,9 +707,9 @@ std::expected<std::vector<DesignProperty>, std::string> Behaviors::properties(st
         add("to", ValueType::reference, node["to"], true, "state");
         add("when", ValueType::text, node["when"]);
         add("do", ValueType::json, node["do"]);
-    } else if (located->kind == "var") {
+    } else if (located.kind == "var") {
         add("type", ValueType::text, node, false);
-    } else if (located->kind == "action") {
+    } else if (located.kind == "action") {
         add("doc", ValueType::text, node["doc"]);
         add("when", ValueType::text, node["when"]);
         add("args", ValueType::json, node["args"]);

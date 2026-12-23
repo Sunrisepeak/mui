@@ -37,6 +37,11 @@ namespace meng::agent::documents {
     void step(std::string before, std::string_view after);
     [[nodiscard]] std::optional<std::string> before(std::string_view text) const;
   };
+  template <class Found> struct Opened {
+    Address address;
+    mlibs::json::Document document;
+    Found located;
+  };
   struct Files {
     std::string_view name;
     std::string_view suffix;
@@ -48,6 +53,7 @@ namespace meng::agent::documents {
     std::function<std::expected<std::vector<std::string>, std::string>(std::string_view verb, const mlibs::json::Node& asked, const mlibs::json::Node& root)> steps = {…};
     [[nodiscard]] std::filesystem::path path(std::string_view file) const;
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> open(std::string_view stem) const;
+    template <class Find> [[nodiscard]] auto node(std::string_view address, const Find& find) const -> std::expected<Opened<typename std::invoke_result_t<const Find&, const mlibs::json::Node&, const Address&>::value_type>, std::string>;
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> read(std::string_view text, std::string_view file) const;
     [[nodiscard]] Folder folder() const;
     [[nodiscard]] std::map<std::string, std::string> texts() const;
@@ -56,6 +62,16 @@ namespace meng::agent::documents {
     void change(std::string_view operation, const Request& request, Answer& answer) const;
     [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const;
     [[nodiscard]] DesignProperty property(std::string_view node, std::string_view property, ValueType type, const mlibs::json::Node& value, bool optional = false, std::string values = {…}) const;
+  };
+  class Designed : public Carded<DesignSubject>, public Sources {
+    Designed(const Card& card, Files files) : Carded<DesignSubject>(card), files_(std::move(files));
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    [[nodiscard]] Design* design() noexcept override;
+    [[nodiscard]] Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override;
+    [[nodiscard]] std::string state() override;
   };
 }
 == meng.agent.documents:files
@@ -704,6 +720,11 @@ namespace meng::agent {
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const;
   };
   [[nodiscard]] std::expected<Request, std::string> parse_request(std::string_view line);
+  [[nodiscard]] std::expected<std::optional<std::array<double, 3>>, std::string> triple_of(const mlibs::json::Node& node, std::string_view name);
+  template <class Vec> [[nodiscard]] std::expected<std::optional<Vec>, std::string> vector_of(const mlibs::json::Node& node, std::string_view name);
+  template <class Vec> [[nodiscard]] std::expected<std::optional<Vec>, std::string> vector_of(const Request& request, std::string_view name);
+  template <class Vec> [[nodiscard]] std::string vector_json(const Vec& value);
+  [[nodiscard]] std::string listed_within(std::string head, std::size_t count, std::optional<std::int64_t> budget, const std::function<std::string(std::size_t)>& item);
   class Answer {
     Answer(Reply reply, std::string re);
     void data(std::string_view json);
@@ -733,6 +754,7 @@ namespace meng::agent {
     [[nodiscard]] Answer later();
     [[nodiscard]] bool deferred() const noexcept;
   };
+  void answer_within(Answer& answer, std::optional<std::int64_t> budget, std::string_view data, std::string_view left_out);
 }
 == meng.agent:facts
 namespace meng::agent {
@@ -1129,6 +1151,24 @@ namespace meng::agent {
   class DesignSubject : public Subject, public Design {
     [[nodiscard]] Design* design() noexcept override;
   };
+  struct Card {
+    std::string_view name, interface_name;
+    Capabilities capabilities;
+    std::span<const meng::agent::control::CatalogEntry> operations;
+    std::string_view listing = {…};
+    meng::agent::control::Guide guide = {…};
+  };
+  template <class Base = Subject> class Carded : public Base {…};
+  struct StepLimits {
+    std::int64_t keep = 3600;
+    std::int64_t every = 60;
+    std::int64_t most_steps = 3600;
+  };
+  struct Rewound {
+    template <class Self> [[nodiscard]] std::int64_t frame(this const Self& self) noexcept;
+    template <class Self> [[nodiscard]] std::int64_t earliest(this const Self& self) noexcept;
+  };
+  [[nodiscard]] constexpr Capabilities stepped_world(bool causes = false) noexcept;
   class CatalogSubject final : public Subject {
     CatalogSubject(std::string_view name, std::string_view interface_name, std::span<const meng::agent::control::CatalogEntry> operations, meng::agent::control::Guide guide = {…}, std::string_view listing = {…}) : name_(name), interface_(interface_name), operations_(operations), guide_(guide), listing_(listing);
     [[nodiscard]] std::string_view name() const noexcept override;

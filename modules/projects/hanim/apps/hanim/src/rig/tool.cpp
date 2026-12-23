@@ -247,6 +247,8 @@ std::optional<std::string> inside_of(const Located& located) {
     return std::nullopt;
 }
 
+constexpr auto in_rig = [](const Node& root, const documents::Address& at) { return locate(root, at.stem, at.inside); };
+
 DesignProperty ranged(DesignProperty property, std::optional<double> minimum, std::optional<double> maximum, std::string unit = {}) {
     property.minimum = minimum;
     property.maximum = maximum;
@@ -510,7 +512,9 @@ void key(const documents::Files& rigs, const Request& request, Answer& answer) {
 }  // namespace
 
 Rigs::Rigs(std::filesystem::path directory)
-    : files_{.name = "rig",
+    : Designed({.name = "rig", .interface_name = "hanim.rig@1", .capabilities = {.observation = true, .control = true}, .operations = catalog,
+                .listing = tool::listing, .guide = tool::guide},
+               {.name = "rig",
              .suffix = suffix,
              .directory = std::move(directory),
              .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<documents::Located, std::string> {
@@ -521,7 +525,7 @@ Rigs::Rigs(std::filesystem::path directory)
              .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
                  if (auto checked = skeleton::rig::read(text, file); !checked) return checked.error().text();
                  return std::nullopt;
-             }} {}
+             }}) {}
 
 void Rigs::operate(std::string_view operation, const Request& request, Answer& answer) {
     if (std::ranges::contains(std::array<std::string_view, 5>{"rig.set", "rig.insert", "rig.remove", "rig.move", "rig.edit"}, operation)) return files_.change(operation, request, answer);
@@ -548,37 +552,35 @@ std::expected<std::vector<DesignNode>, std::string> Rigs::children(std::string_v
         }
         return out;
     }
-    const documents::Address place = documents::split(address);
-    const auto document = files_.open(place.stem);
-    if (!document) return std::unexpected(document.error());
-    const Node root = document->root();
-    const auto located = locate(root, place.stem, place.inside);
-    if (!located) return std::unexpected(located.error());
+    const auto opened = files_.node(address, in_rig);
+    if (!opened) return std::unexpected(opened.error());
+    const auto& [place, document, located] = *opened;
+    const Node root = document.root();
     const std::string base(address);
-    const Node node = root.at(located->pointer);
-    if (located->kind == "rig") {
+    const Node node = root.at(located.pointer);
+    if (located.kind == "rig") {
         for (const std::string_view section : sections)
             out.push_back({.address = std::format("{}/{}", base, section), .kind = std::string(section), .label = std::string(section), .children = node[section].size()});
         return out;
     }
-    if (std::ranges::contains(sections, located->kind)) {
+    if (std::ranges::contains(sections, located.kind)) {
         for (const Node& item : node.items()) {
             const std::string name = item["name"].text().value_or("?");
             std::string label = name;
             std::size_t inside = 0;
-            if (located->kind == "bones" && item["parent"]) label += " ← " + item["parent"].text().value_or("?");
-            if (located->kind == "slots") label += std::format(" on {}{}", item["bone"].text().value_or("?"), item["attachment"] ? " ▸ " + item["attachment"].text().value_or("") : std::string());
-            if (located->kind == "skins") inside = item["attachments"].size();
-            if (located->kind == "clips") {
+            if (located.kind == "bones" && item["parent"]) label += " ← " + item["parent"].text().value_or("?");
+            if (located.kind == "slots") label += std::format(" on {}{}", item["bone"].text().value_or("?"), item["attachment"] ? " ▸ " + item["attachment"].text().value_or("") : std::string());
+            if (located.kind == "skins") inside = item["attachments"].size();
+            if (located.kind == "clips") {
                 for (const std::string_view list : track_lists) inside += item[list].size();
                 if (const auto duration = item["duration"].number()) label += std::format(" ({} s)", *duration);
             }
-            if (located->kind == "ik") label += " → " + item["target"].text().value_or("?");
-            out.push_back({.address = std::format("{}/{}", base, name), .kind = std::string(item_kind(located->kind)), .label = std::move(label), .children = inside});
+            if (located.kind == "ik") label += " → " + item["target"].text().value_or("?");
+            out.push_back({.address = std::format("{}/{}", base, name), .kind = std::string(item_kind(located.kind)), .label = std::move(label), .children = inside});
         }
         return out;
     }
-    if (located->kind == "skin") {
+    if (located.kind == "skin") {
         const auto items = node["attachments"].items();
         for (std::size_t index = 0; index < items.size(); ++index)
             out.push_back({.address = std::format("{}/{}", base, index),
@@ -587,7 +589,7 @@ std::expected<std::vector<DesignNode>, std::string> Rigs::children(std::string_v
                            .children = 0});
         return out;
     }
-    if (located->kind == "clip") {
+    if (located.kind == "clip") {
         for (const std::string_view list : track_lists) {
             const auto items = node[list].items();
             for (std::size_t index = 0; index < items.size(); ++index)
@@ -631,19 +633,17 @@ std::vector<agent::NodeKind> Rigs::kinds() const {
 }
 
 std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::string_view address) {
-    const documents::Address place = documents::split(address);
-    const auto document = files_.open(place.stem);
-    if (!document) return std::unexpected(document.error());
-    const Node root = document->root();
-    const auto located = locate(root, place.stem, place.inside);
-    if (!located) return std::unexpected(located.error());
-    const Node node = root.at(located->pointer);
+    const auto opened = files_.node(address, in_rig);
+    if (!opened) return std::unexpected(opened.error());
+    const auto& [place, document, located] = *opened;
+    const Node root = document.root();
+    const Node node = root.at(located.pointer);
     const Node rig = root["rig"];
     std::vector<DesignProperty> out;
     const auto add = [&](std::string_view name, ValueType type, bool optional = true, std::string values = {}) {
         out.push_back(files_.property(address, name, type, node.at(std::format("/{}", name)), optional, std::move(values)));
     };
-    const std::string kind = located->kind;
+    const std::string kind = located.kind;
     if (kind == "bone") {
         add("name", ValueType::text, false);
         add("parent", ValueType::reference, true, "bone");
@@ -736,15 +736,15 @@ std::expected<std::vector<DesignProperty>, std::string> Rigs::properties(std::st
         add("at", ValueType::vector);
         add("doc", ValueType::text);
     } else if (kind == "track") {
-        if (located->list == "bones") {
+        if (located.list == "bones") {
             add("bone", ValueType::reference, false, "bone");
             add("channel", ValueType::choice, false, "translate scale shear rotate");
             add("keys", ValueType::json, false);
-        } else if (located->list == "slots") {
+        } else if (located.list == "slots") {
             add("slot", ValueType::reference, false, "slot");
             add("attachment", ValueType::json);
             add("colour", ValueType::json);
-        } else if (located->list == "deforms") {
+        } else if (located.list == "deforms") {
             add("slot", ValueType::reference, false, "slot");
             add("attachment", ValueType::text, false);
             add("keys", ValueType::json, false);

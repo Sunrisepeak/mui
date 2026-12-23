@@ -49,7 +49,7 @@ struct Options {
     std::int64_t most_steps = 1800;  // a request's most
 };
 
-class Air final : public meng::agent::Subject {
+class Air final : public meng::agent::Carded<> {
 public:
     explicit Air(Field initial, Options options = {});
 
@@ -61,14 +61,6 @@ public:
     [[nodiscard]] std::int64_t frame() const noexcept { return timeline_.frame(); }
 
     // ── the air as a subject ──────────────────────────────────────────────
-    [[nodiscard]] std::string_view name() const noexcept override { return "air"; }
-    [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.field.air@0.1"; }
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
-        return {.observation = true, .budget = true, .control = true, .time = true, .causes = true, .provenance = false, .preview = true, .history = false};
-    }
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
-    [[nodiscard]] std::string_view listing() const noexcept override { return meng::field::agent::listing; }
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::field::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return timeline_.state().field.state_hash(); }
     // Where its record of changes stands: the frame the air is at (`air.explain` answers the same).
     [[nodiscard]] std::string recorded_at() const override { return std::format("{{\"frame\":{}}}", timeline_.frame()); }

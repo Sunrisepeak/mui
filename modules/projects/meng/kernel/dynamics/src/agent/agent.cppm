@@ -32,7 +32,7 @@ struct Options {
     std::int64_t most_steps = 3600;  // a request's most
 };
 
-class Body final : public meng::agent::Subject {
+class Body final : public meng::agent::Carded<> {
 public:
     explicit Body(const mlibs::dynamics::SoftBody& initial, Options options = {});
 
@@ -42,14 +42,6 @@ public:
     [[nodiscard]] std::int64_t frame() const noexcept { return timeline_.frame(); }
 
     // ── the body as a subject ─────────────────────────────────────────────
-    [[nodiscard]] std::string_view name() const noexcept override { return "body"; }
-    [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.dynamics.body@0.1"; }
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
-        return {.observation = true, .budget = true, .control = true, .time = true, .causes = false, .provenance = false, .preview = true, .history = false};
-    }
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
-    [[nodiscard]] std::string_view listing() const noexcept override { return meng::dynamics::agent::listing; }
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::dynamics::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return hash_of(timeline_.state()); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 

@@ -65,6 +65,14 @@ private:
     std::map<std::uint64_t, std::string> steps_;  // by the hash of what each became
 };
 
+// A designed node opened: its address split, its file read, and where the kind finds it there.
+template <class Found>
+struct Opened {
+    Address               address;
+    mlibs::json::Document document;
+    Found                 located;
+};
+
 struct Files {
     std::string_view      name;       // the operations' prefix: "machine" for machine.set …
     std::string_view      suffix;     // a document's file name ends so: ".machine.xdef.json"
@@ -85,6 +93,18 @@ struct Files {
     [[nodiscard]] std::filesystem::path path(std::string_view file) const;
     // A document of the directory by its stem, its value read.
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> open(std::string_view stem) const;
+    // The node at `address`: its document opened, and `find` — the kind's own, of the root and the split address —
+    // says where in it.
+    template <class Find>
+    [[nodiscard]] auto node(std::string_view address, const Find& find) const
+        -> std::expected<Opened<typename std::invoke_result_t<const Find&, const mlibs::json::Node&, const Address&>::value_type>, std::string> {
+        Address split_address = split(address);
+        auto    document = open(split_address.stem);
+        if (!document) return std::unexpected(std::move(document.error()));
+        auto located = find(document->root(), std::as_const(split_address));
+        if (!located) return std::unexpected(std::move(located.error()));
+        return Opened<typename decltype(located)::value_type>{std::move(split_address), std::move(*document), std::move(*located)};
+    }
     // A text's value (its problem names `file`).
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> read(std::string_view text, std::string_view file) const;
 
@@ -106,6 +126,26 @@ struct Files {
     // A node's property, written by `<name>.set`; a duration is in seconds, zero or more.
     [[nodiscard]] DesignProperty property(std::string_view node, std::string_view property, ValueType type, const mlibs::json::Node& value, bool optional = false,
                                           std::string values = {}) const;
+};
+
+// A subject that is its directory's files of one kind (`machine`, `rig`, `behavior`): its state is their hash, it is
+// designed when it has a directory, and its sources are their texts. What it operates and what its nodes are is the
+// kind's own.
+class Designed : public Carded<DesignSubject>, public Sources {
+public:
+    Designed(const Card& card, Files files) : Carded<DesignSubject>(card), files_(std::move(files)) {}
+    // Its directory's texts hashed (none: its state is the files it is given).
+    [[nodiscard]] std::uint64_t state_hash() const override { return files_.hash(); }
+    [[nodiscard]] Design* design() noexcept override { return files_.directory.empty() ? nullptr : this; }
+    [[nodiscard]] Sources* sources() noexcept override { return this; }
+    [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const override { return files_.place_of(request); }
+    // Each text read before any is written.
+    [[nodiscard]] std::map<std::string, std::string> texts() override { return files_.texts(); }
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override { return files_.apply(texts); }
+    [[nodiscard]] std::string state() override { return std::format("{:016x}", files_.hash()); }
+
+protected:
+    Files files_;
 };
 
 }  // namespace meng::agent::documents

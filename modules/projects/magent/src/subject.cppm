@@ -136,6 +136,56 @@ public:
     [[nodiscard]] Design* design() noexcept override { return this; }
 };
 
+// What a subject says of itself that stays: what it is called and speaks, what it can, and its catalog (ops-gen's).
+struct Card {
+    std::string_view                                    name, interface_name;
+    Capabilities                                        capabilities;
+    std::span<const meng::agent::control::CatalogEntry> operations;
+    std::string_view                                    listing = {};
+    meng::agent::control::Guide                         guide = {};
+};
+
+// A subject (or a designed one: `Base`) that says its card.
+template <class Base = Subject>
+class Carded : public Base {
+public:
+    explicit Carded(const Card& card) : card_(card) {}
+    [[nodiscard]] std::string_view name() const noexcept override { return card_.name; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return card_.interface_name; }
+    [[nodiscard]] Capabilities capabilities() const noexcept override { return card_.capabilities; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return card_.operations; }
+    [[nodiscard]] std::string_view listing() const noexcept override { return card_.listing; }
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return card_.guide; }
+
+private:
+    Card card_;
+};
+
+// What a subject stepped in frames keeps of its past, and how far one request goes.
+struct StepLimits {
+    std::int64_t keep = 3600;        // steps of history kept
+    std::int64_t every = 60;         // a checkpoint every this many steps
+    std::int64_t most_steps = 3600;  // a request's most
+};
+
+// Where a subject over its world's history is in its frames: of its `history_` (mlibs.simulation's Rewind), the frame
+// now and the earliest one still kept. The subject names this its friend.
+struct Rewound {
+    template <class Self>
+    [[nodiscard]] std::int64_t frame(this const Self& self) noexcept {
+        return self.history_.frame();
+    }
+    template <class Self>
+    [[nodiscard]] std::int64_t earliest(this const Self& self) noexcept {
+        return self.history_.earliest();
+    }
+};
+
+// What a world stepped in frames can: observed within a budget, changed, stepped and sought, a branch run ahead.
+[[nodiscard]] constexpr Capabilities stepped_world(bool causes = false) noexcept {
+    return {.observation = true, .budget = true, .control = true, .time = true, .causes = causes, .provenance = false, .preview = true, .history = false};
+}
+
 // A catalog alone, as a subject that runs nothing: what a program carries of a subject it reaches elsewhere — a
 // running application's interface (`ui`), reached through a command. The catalog's entries, guide and listing
 // outlive it.

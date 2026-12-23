@@ -9,28 +9,17 @@ import mlibs.math;
 namespace meng::particles::agent {
 namespace {
 
-std::string triple(Vec3 value) { return std::format("[{},{},{}]", value.x, value.y, value.z); }
-
-// `[x, y, z]`, three finite numbers.
-std::expected<std::optional<Vec3>, std::string> vector_of(const meng::agent::Request& request, std::string_view name) {
-    const auto node = request[name];
-    if (!node) return std::nullopt;
-    const auto parts = node.items();
-    std::array<double, 3> values{};
-    for (std::size_t index = 0; index < 3; ++index) {
-        const auto value = parts.size() == 3 ? parts[index].number() : std::nullopt;
-        if (!value || !std::isfinite(*value)) return std::unexpected(std::format("`{}` is [x, y, z], three numbers", name));
-        values[index] = *value;
-    }
-    return Vec3{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
-}
+using meng::agent::vector_json;
+using meng::agent::vector_of;
 
 constexpr std::int64_t most_listed = 1024, most_emitted = 4096;
 
 }  // namespace
 
-Scene::Scene(Cloud cloud, std::span<const Surface> world, Options options)
-    : options_(options), stepping_{.surfaces = world}, history_(stepping_, std::move(cloud), options.keep, options.every),
+Scene::Scene(Cloud cloud, std::span<const Surface> world, meng::agent::StepLimits options)
+    : Carded<>({.name = "particles", .interface_name = "meng.particles@0.1", .capabilities = meng::agent::stepped_world(), .operations = catalog,
+                .listing = meng::particles::agent::listing, .guide = meng::particles::agent::guide}),
+      options_(options), stepping_{.surfaces = world}, history_(stepping_, std::move(cloud), options.keep, options.every),
       temperature_(history_.world().program().channel("temperature")) {}
 
 std::expected<void, std::string> Scene::Stepping::advance(Cloud& world, std::span<const Input> emissions) {
@@ -65,8 +54,8 @@ std::string Scene::particle_json(const Cloud& cloud, std::size_t particle) const
     const auto& materials = cloud.program().materials();
     const auto material = cloud.material(particle);
     std::string out = std::format("{{\"id\":{},\"material\":\"{}\",\"at\":{},\"velocity\":{},\"age\":{},\"left\":{}", cloud.ids()[particle],
-                                  material < materials.size() ? materials[material].name : std::string("?"), triple(cloud.at()[particle]),
-                                  triple(cloud.velocity()[particle]), cloud.ages()[particle], cloud.lives()[particle] - cloud.ages()[particle]);
+                                  material < materials.size() ? materials[material].name : std::string("?"), vector_json(cloud.at()[particle]),
+                                  vector_json(cloud.velocity()[particle]), cloud.ages()[particle], cloud.lives()[particle] - cloud.ages()[particle]);
     if (temperature_) out += std::format(",\"kelvin\":{}", cloud.value(*temperature_, particle));
     return out + "}";
 }
@@ -84,16 +73,11 @@ std::string Scene::observed(const Cloud& cloud, std::optional<std::int64_t> budg
     // Fastest first (at one speed, in the cloud's order).
     std::vector<Landed> struck(cloud.landed().begin(), cloud.landed().end());
     std::ranges::stable_sort(struck, std::ranges::greater{}, &Landed::speed);
-    std::size_t shown = 0;
-    for (; shown < struck.size(); ++shown) {
-        const Landed& one = struck[shown];
-        const std::string next = std::format("{}{{\"id\":{},\"material\":\"{}\",\"speed\":{},\"at\":{},\"normal\":{}}}", shown ? "," : "", one.particle,
-                                             one.material < materials.size() ? materials[one.material].name : std::string("?"), one.speed, triple(one.at), triple(one.normal));
-        // What closes the answer (`],"more":N}`) still has to fit.
-        if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
-        out += next;
-    }
-    return out + std::format("],\"more\":{}}}", struck.size() - shown);
+    return meng::agent::listed_within(std::move(out), struck.size(), budget, [&](std::size_t index) {
+        const Landed& one = struck[index];
+        return std::format("{{\"id\":{},\"material\":\"{}\",\"speed\":{},\"at\":{},\"normal\":{}}}", one.particle,
+                           one.material < materials.size() ? materials[one.material].name : std::string("?"), one.speed, vector_json(one.at), vector_json(one.normal));
+    });
 }
 
 void Scene::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
@@ -106,14 +90,14 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
     const std::string no_most = std::format("`most` is 1 … {}", most_listed);
     // An emission from the request: `at` and `material` (needed, or neither when not), the rest optional.
     const auto emission_of = [&](bool needed) -> std::expected<std::optional<Emission>, std::string> {
-        const auto at = vector_of(request, "at");
+        const auto at = vector_of<Vec3>(request, "at");
         if (!at) return std::unexpected(at.error());
         const auto material_name = request["material"].text();
         if (!*at && !material_name && !needed) return std::nullopt;
         if (!*at || !material_name) return std::unexpected(std::string("`at` ([x, y, z]) and `material` (a material's name) together"));
         const auto material = history_.world().program().material(*material_name);
         if (!material) return std::unexpected(std::format("no material `{}` in the world's definition of matter", *material_name));
-        const auto velocity = vector_of(request, "velocity");
+        const auto velocity = vector_of<Vec3>(request, "velocity");
         if (!velocity) return std::unexpected(velocity.error());
         const double life = request["life"].number().value_or(1), size = request["size"].number().value_or(0.02), spread = request["spread"].number().value_or(0);
         if (!std::isfinite(life) || life <= 0) return std::unexpected(std::string("`life` is seconds above 0"));
@@ -132,10 +116,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
 
     if (operation == "particles.observe") {
         const auto budget = request["budget"].integer();
-        const std::string seen = observed(history_.world(), budget);
-        if (budget && seen.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
-            return invalid(std::format("`budget` {}: the least this answers, with every strike left out, is {} bytes", *budget, seen.size()));
-        return answer.data(seen);
+        return meng::agent::answer_within(answer, budget, observed(history_.world(), budget), "every strike");
     }
     if (operation == "particles.list") {
         const std::int64_t first = request["first"].integer().value_or(0);
@@ -148,7 +129,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         return answer.data(out + std::format("],\"more\":{}}}", history_.world().size() - to));
     }
     if (operation == "particles.near") {
-        const auto at = vector_of(request, "at");
+        const auto at = vector_of<Vec3>(request, "at");
         if (!at || !*at) return invalid("`at` is [x, y, z], three numbers");
         const double radius = request["radius"].number().value_or(1);
         if (!std::isfinite(radius) || radius <= 0) return invalid("`radius` is metres above 0");

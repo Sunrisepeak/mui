@@ -109,7 +109,8 @@ struct Studio::Impl {
     std::map<std::string, Viewed, std::less<>> viewed;
     std::vector<std::string> drawn_apart;
     std::unique_ptr<PictureThread> apart;
-    void take_pictures();
+    // What was drawn since, each to the view that asked it: whether there were pictures, and boxes.
+    std::pair<bool, bool> take_pictures();
     [[nodiscard]] bool drawn_elsewhere(const meng::agent::Subject* subject) const;
     // A view, asked for this moment of this document now; whether it has asked for it long enough (else `settled` tells);
     // what it wants next asked of the thread, once.
@@ -881,7 +882,10 @@ void Studio::shows_in(omui::Runtime* runtime, std::filesystem::path project) {
     if (impl_->apart)
         impl_->apart->tells(runtime ? std::function<void()>([this, queue = &runtime->queue(), still = std::weak_ptr<int>(impl_->alive)] {
             queue->post([this, still] {
-                if (!still.expired()) settled.set(settled.peek() + 1);
+                if (still.expired()) return;
+                const auto [pictures, boxes] = impl_->take_pictures();
+                if (pictures) settled.set(settled.peek() + 1);
+                if (boxes) boxes_found.set(boxes_found.peek() + 1);
             });
         }) : std::function<void()>());
     impl_->dress();
@@ -1192,11 +1196,13 @@ void Studio::draws_apart(std::vector<std::string> subjects, std::function<std::u
     impl_->viewed.clear();
 }
 
-void Studio::Impl::take_pictures() {
+std::pair<bool, bool> Studio::Impl::take_pictures() {
+    std::pair<bool, bool> out;
     for (DrawnPicture& one : apart->take()) {
         const auto place = viewed.find(one.asked.view);
         if (place == viewed.end() || place->second.subject != one.asked.subject || place->second.of != one.asked.of) continue;  // shows another by now
         Viewed& view = place->second;
+        (one.asked.boxes ? out.second : out.first) = true;
         if (view.asked == one.asked) view.asked.reset();
         if (one.surface && !one.pending && !one.asked.boxes) {
             const double cost = one.seconds / std::max(1.0, static_cast<double>(one.surface->width()) * one.surface->height());
@@ -1205,6 +1211,7 @@ void Studio::Impl::take_pictures() {
         }
         view.last = std::move(one);
     }
+    return out;
 }
 
 bool Studio::Impl::drawn_elsewhere(const meng::agent::Subject* subject) const {
@@ -1212,7 +1219,6 @@ bool Studio::Impl::drawn_elsewhere(const meng::agent::Subject* subject) const {
 }
 
 Studio::Impl::Viewed& Studio::Impl::viewed_by(std::string_view view, const meng::agent::Subject& subject, std::string_view of, double time, double scale) {
-    take_pictures();
     Viewed& held = viewed[std::string(view)];
     if (held.subject != subject.name() || held.of != of) {
         if (held.standing) services->cancel(held.standing);
@@ -1296,14 +1302,14 @@ std::vector<meng::agent::DesignBox> Studio::boxes(std::string_view view, std::st
     };
     if (!impl_->drawn_elsewhere(subject)) return here();
     if (!subject->design()->facets().space) return {};
-    (void)settled.get();
+    (void)boxes_found.get();
     const std::string name = std::format("{}/boxes", view);
     Impl::Viewed& held = impl_->viewed_by(name, *subject, of, time, 1);
     const DrawnPicture* const last = held.last ? &*held.last : nullptr;
     const bool now = last && last->asked.time == time;
     if (now && last->asked.saved && last->asked.state == held.state) return last->boxes;
     if (last && last->why.empty() && last->seconds < boxes_here) return here();
-    if (!last || impl_->stood(held, name, settled))
+    if (!last || impl_->stood(held, name, boxes_found))
         impl_->ask_apart(held, {.view = name, .subject = held.subject, .of = held.of, .time = time, .scale = 1, .state = held.state, .boxes = true});
     // Meanwhile those of the picture shown: the one before, where it is drawn apart too.
     return now && !impl_->services->device() ? last->boxes : std::vector<meng::agent::DesignBox>{};

@@ -190,7 +190,7 @@ public:
     // once one is drawn.
     [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of, double time, std::string_view subject = {});
     // Where a document's nodes are in its picture at a moment (the facet `space`), for a view. Of a subject drawn apart
-    // those that take long are found there, once the moment has stood (`settled` tells).
+    // those that take long are found there, once the moment has stood (`boxes_found` tells).
     [[nodiscard]] std::vector<meng::agent::DesignBox> boxes(std::string_view view, std::string_view of, double time, std::string_view subject = {});
     // The subjects whose pictures a live window has drawn on a thread of their own, by what `make` gives, called there once.
     // Where every frame is a function of what is asked — a film, a picture of the window, a test — they are drawn where
@@ -216,6 +216,7 @@ public:
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
     // Told once what was drawn for speed (`Drawing::sharp`, a picture read while the design changed) can be had whole.
     omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
+    omui::Signal<std::uint64_t> boxes_found = omui::signal<std::uint64_t>(0);
     // A document a preview plays (run mode) and the moment it is at: a time editor's playhead follows it while the
     // preview that plays it is there.
     struct Running {

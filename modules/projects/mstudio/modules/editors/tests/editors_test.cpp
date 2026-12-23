@@ -402,6 +402,182 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.press("outline.outline.menu.remove") && !desk.poster.text().contains("sun")) << desk.poster.text();
     };
 
+    test("the outline dragged and copied: a node moved where the line or the outline says, the chosen as one; a copy beside it, or pasted where one would be put in; each undone as one") = [] {
+        Desk desk;
+        desk.govern(governed());
+        const std::string first = desk.poster.text();
+        const auto at = [&](std::string_view address) { return static_cast<std::ptrdiff_t>(desk.poster.text().find(std::format("\"id\":\"{}\"", address))); };
+        const auto hand = [&](omui::PointerKind kind, omui::Point where) {
+            omui::PointerEvent event{.kind = kind, .position = where};
+            if (kind != omui::PointerKind::move) event.button = omui::MouseButton::left;
+            if (kind != omui::PointerKind::up) event.buttons = 1;
+            desk.headless.step({event});
+        };
+        // A row dragged onto another, `part` of the way down it.
+        const auto carry = [&](std::string_view from, std::string_view to, float part) {
+            const omui::Rect source = desk.bounds(from), target = desk.bounds(to);
+            const omui::Point start{source.x + source.width / 2, source.y + source.height / 2}, end{target.x + target.width / 2, target.y + target.height * part};
+            hand(omui::PointerKind::move, start);
+            hand(omui::PointerKind::down, start);
+            hand(omui::PointerKind::move, {(start.x + end.x) / 2, (start.y + end.y) / 2});
+            hand(omui::PointerKind::move, end);
+            hand(omui::PointerKind::up, end);
+            desk.headless.settle();
+        };
+        const auto undo = [&] {
+            desk.headless.key(omui::Key::z, omui::Modifiers{omui::Modifier::ctrl});
+            desk.headless.settle();
+        };
+        using Chosen = std::vector<std::string>;
+        // Into another layer: its address is another, and it is chosen there.
+        carry("outline.outline/ground.house", "outline.outline/sky", 0.5f);
+        expect(desk.studio->selection.peek() == Chosen{"sky/house"}) << desk.headless.text("workbench.told");
+        expect(at("house") < at("ground")) << desk.poster.text();
+        undo();
+        expect(fatal(desk.poster.text() == first));
+        // Before a shape, and a layer before a layer.
+        carry("outline.outline/sky.sun", "outline.outline/ground.field", 0.2f);
+        expect(desk.studio->selection.peek() == Chosen{"ground/sun"} && at("ground") < at("sun") && at("sun") < at("field")) << desk.poster.text();
+        undo();
+        carry("outline.outline/ground", "outline.outline/sky", 0.1f);
+        expect(at("ground") < at("sky")) << desk.poster.text();
+        undo();
+        expect(fatal(desk.poster.text() == first));
+        // Onto what is inside it: nowhere. Where the design takes none: said, nothing changed.
+        carry("outline.outline/ground", "outline.outline/ground.field", 0.2f);
+        expect(desk.poster.text() == first);
+        carry("outline.outline/sky", "outline.outline/ground.field", 0.2f);
+        expect(desk.poster.text() == first && !desk.headless.text("workbench.told").empty()) << "a layer goes into no layer";
+        // Several chosen are one edit.
+        expect(desk.studio->ask(R"({"op":"select","subject":"poster","at":["ground/field","ground/house"]})").done);
+        desk.headless.settle();
+        carry("outline.outline/ground.house", "outline.outline/sky", 0.5f);
+        expect(desk.studio->selection.peek() == Chosen{"sky/field", "sky/house"}) << desk.headless.text("workbench.told");
+        expect(at("sun") < at("field") && at("field") < at("house") && at("house") < at("ground")) << desk.poster.text();
+        undo();
+        expect(fatal(desk.poster.text() == first)) << "taken back whole";
+        // A copy beside the original, with a name of its own.
+        expect(desk.press("outline.outline/sky.sun"));
+        desk.headless.key(omui::Key::d, omui::Modifiers{omui::Modifier::ctrl});
+        desk.headless.settle();
+        const Chosen copy = desk.studio->selection.peek();
+        expect(fatal(copy.size() == 1u && copy.front() != "sky/sun" && copy.front().starts_with("sky/"))) << desk.headless.text("workbench.told");
+        expect(at("sun") < at(copy.front().substr(4)) && at(copy.front().substr(4)) < at("ground")) << desk.poster.text();
+        undo();
+        expect(fatal(desk.poster.text() == first));
+        // Nothing copied yet; then copied, and pasted beside what is chosen, in what takes it.
+        desk.headless.key(omui::Key::v, omui::Modifiers{omui::Modifier::ctrl});
+        desk.headless.settle();
+        expect(desk.headless.text("workbench.told") == "Nothing is copied yet.") << desk.headless.text("workbench.told");
+        expect(desk.press("outline.outline/sky.sun"));
+        desk.headless.key(omui::Key::c, omui::Modifiers{omui::Modifier::ctrl});
+        expect(desk.press("outline.outline/ground.field"));
+        desk.headless.key(omui::Key::v, omui::Modifiers{omui::Modifier::ctrl});
+        desk.headless.settle();
+        const Chosen pasted = desk.studio->selection.peek();
+        expect(fatal(pasted.size() == 1u && pasted.front().starts_with("ground/"))) << desk.headless.text("workbench.told");
+        // (Named within its layer: the name may be the original's.)
+        const auto in_ground = static_cast<std::ptrdiff_t>(desk.poster.text().find(std::format("\"id\":\"{}\"", pasted.front().substr(7)), static_cast<std::size_t>(at("ground"))));
+        expect(at("field") < in_ground && in_ground < at("house")) << desk.poster.text();
+        undo();
+        // What was copied taken out since: said.
+        expect(desk.press("outline.outline/sky.sun"));
+        desk.headless.key(omui::Key::delete_);
+        desk.headless.settle();
+        desk.headless.key(omui::Key::v, omui::Modifiers{omui::Modifier::ctrl});
+        desk.headless.settle();
+        expect(desk.headless.text("workbench.told") == "It is no longer there.") << desk.headless.text("workbench.told");
+        undo();
+        // From the row's own menu, a layer with what it holds.
+        const omui::Rect row = desk.bounds("outline.outline/ground");
+        const omui::Point press{row.x + row.width / 2, row.y + row.height / 2};
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = press, .button = omui::MouseButton::right, .buttons = 2}});
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = press, .button = omui::MouseButton::right}});
+        desk.headless.settle();
+        expect(desk.headless.save_png(pictures() / "copy-menu.png").has_value());
+        expect(desk.press("outline.outline.menu.duplicate"));
+        const Chosen layer = desk.studio->selection.peek();
+        expect(layer.size() == 1u && layer.front() != "ground" && !layer.front().contains('/')) << desk.headless.text("workbench.told");
+        undo();
+        expect(desk.poster.text() == first);
+        // On its way, light and dark.
+        const omui::Rect source = desk.bounds("outline.outline/ground.house"), onto = desk.bounds("outline.outline/sky.sun");
+        hand(omui::PointerKind::move, {source.x + 60, source.y + source.height / 2});
+        hand(omui::PointerKind::down, {source.x + 60, source.y + source.height / 2});
+        hand(omui::PointerKind::move, {onto.x + 60, onto.y + onto.height * 0.2f});
+        expect(desk.headless.save_png(pictures() / "row-carried.png").has_value());
+        expect(desk.studio->ask(R"({"op":"workbench.settings.set","name":"window.appearance","value":"dark"})").done);
+        desk.headless.settle();
+        expect(desk.headless.save_png(pictures() / "row-carried-dark.png").has_value());
+        desk.headless.key(omui::Key::escape);
+        hand(omui::PointerKind::up, {onto.x + 60, onto.y + onto.height * 0.2f});
+        desk.headless.settle();
+        expect(desk.poster.text() == first) << "given up";
+    };
+
+    test("an area's head dragged onto another area: a side of it or among its tabs; a tab out of its group; Escape gives up") = [] {
+        Desk desk;
+        desk.govern(governed());
+        const auto areas = [&] {
+            std::string out;
+            for (const mstudio::Area* area : mstudio::areas_of(desk.workbench.layout())) out += (out.empty() ? "" : " ") + area->id;
+            return out;
+        };
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"history","beside":"preview","side":"bottom","id":"past"})").done);
+        desk.headless.settle();
+        const auto hand = [&](omui::PointerKind kind, omui::Point where) {
+            omui::PointerEvent event{.kind = kind, .position = where};
+            if (kind != omui::PointerKind::move) event.button = omui::MouseButton::left;
+            if (kind != omui::PointerKind::up) event.buttons = 1;
+            desk.headless.step({event});
+        };
+        // A point of an area, in its shares.
+        const auto in = [&](std::string_view id, float x, float y) {
+            const omui::Rect box = desk.bounds(id);
+            return omui::Point{box.x + box.width * x, box.y + box.height * y};
+        };
+        // From a place in a head (its empty stretch, or a tab) to a place of an area.
+        const auto carry = [&](omui::Point from, omui::Point to) {
+            hand(omui::PointerKind::move, from);
+            hand(omui::PointerKind::down, from);
+            hand(omui::PointerKind::move, to);
+            hand(omui::PointerKind::up, to);
+            desk.headless.settle();
+        };
+        const auto head = [&](std::string_view id) {
+            const omui::Rect box = desk.bounds(std::format("area.{}.head", id));
+            return omui::Point{box.x + box.width * 0.55f, box.y + box.height / 2};
+        };
+        // To the left of the outline.
+        carry(head("past"), in("area.outline", 0.08f, 0.5f));
+        expect(desk.bounds("area.past").x < desk.bounds("area.outline").x) << areas();
+        expect(desk.studio->ask(R"({"op":"undo"})").done);
+        desk.headless.settle();
+        // Its five places as it is carried, light and dark; given up, nothing moves.
+        const std::string before = areas();
+        const omui::Point start = head("past");
+        hand(omui::PointerKind::move, start);
+        hand(omui::PointerKind::down, start);
+        hand(omui::PointerKind::move, in("area.preview", 0.5f, 0.85f));
+        expect(desk.headless.save_png(pictures() / "head-carried.png").has_value());
+        expect(desk.studio->ask(R"({"op":"workbench.settings.set","name":"window.appearance","value":"dark"})").done);
+        desk.headless.settle();
+        hand(omui::PointerKind::move, in("area.outline", 0.5f, 0.5f));
+        expect(desk.headless.save_png(pictures() / "head-carried-dark.png").has_value());
+        desk.headless.key(omui::Key::escape);
+        hand(omui::PointerKind::up, in("area.outline", 0.5f, 0.5f));
+        desk.headless.settle();
+        expect(areas() == before) << areas();
+        // Among the tabs of another, then a tab of them out to a side of its own group.
+        carry(head("past"), in("area.preview", 0.5f, 0.5f));
+        expect(desk.bounds("tab.past").width > 0 && desk.bounds("tab.preview").width > 0) << areas();
+        const omui::Rect tab = desk.bounds("tab.preview");
+        carry({tab.x + tab.width / 2, tab.y + tab.height / 2}, in("area.past", 0.92f, 0.5f));
+        expect(desk.bounds("tab.past").width == 0 && desk.bounds("area.preview").x > desk.bounds("area.past").x) << areas();
+        // A press that does not travel is a press: the head's button does what it did.
+        expect(desk.press("area.outline.more") && desk.bounds("area.outline.more.close").width > 0);
+    };
+
     test("in a low area the picture gives way, and what plays it stays in sight") = [] {
         Desk desk;
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);

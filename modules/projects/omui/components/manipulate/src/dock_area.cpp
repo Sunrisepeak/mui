@@ -52,7 +52,10 @@ void DockArea::paint_over(PaintContext& ctx) const {
 bool DockArea::on_event(EventContext& ctx, const InputEvent& e) {
     if (const auto* k = std::get_if<KeyEvent>(&e)) {
         if (!carried_ || !carried_->going || k->key != Key::escape || k->kind != KeyKind::down) return false;
-        let_go();
+        // Given up: nothing is said, and the release that follows is no press.
+        if (carried_->over) show(carried_->over, {});
+        carried_->over = {}, carried_->side.clear();
+        carried_->left = true;
         return true;
     }
     const auto* p = std::get_if<PointerEvent>(&e);
@@ -70,6 +73,7 @@ bool DockArea::on_event(EventContext& ctx, const InputEvent& e) {
         return true;
     }
     if (p->kind == PointerKind::move) {
+        if (carried_->left) return true;
         const float slop = p->type == PointerType::touch ? platform_conventions().touch_slop : dock_slop;
         if (!carried_->going) {
             if (std::hypot(p->position.x - carried_->at.x, p->position.y - carried_->at.y) <= slop) return false;

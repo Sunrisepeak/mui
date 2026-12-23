@@ -87,6 +87,7 @@ private:
         std::vector<std::string> keys;      // what is on its way; empty: a press still
         std::string              onto, where;  // where it would go (`where` empty: nowhere)
         std::uint64_t            opening = 0, scrolling = 0;  // the timers of a rest on a closed row, and of the edges
+        bool                     left = false;  // given up (Escape): the release is nothing
     };
     // A row's own yes or no (`drag`, `into`, `beside`).
     [[nodiscard]] bool flag(std::string_view key, std::string_view field, bool unsaid) const;
@@ -95,7 +96,8 @@ private:
     [[nodiscard]] std::vector<std::string> carried_with(const std::string& key) const;
     void aim();      // where what is carried would go now
     void near_edge();  // the rows moved under it, a step at a time, while it is near the top or the bottom
-    void settle();   // the drag over: its timers and the pointer let go
+    void stop_timers();
+    void settle();   // the press over: its timers and the pointer let go
 
     std::optional<Carried>                          carried_;
     Model*                                          model_ = nullptr;

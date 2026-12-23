@@ -680,6 +680,143 @@ static UTest cases{"ui.base.more", [] {
         expect(it[0].states.has(State::selected) && it[4].states.has(State::selected) && !it[1].states.has(State::selected));
     };
 
+    "tree view: a row dragged says where it would go — before, into or after a row, never into itself — the chosen going with it; rested on a closed row opens, Escape gives up; drop says the same"_test = [] {
+        Headless h(options({260, 200}));
+        const auto row = [](std::string key, std::string parent, bool drag, bool into) {
+            return Value{}.set("key", key).set("parent", parent).set("label", key).set("drag", drag).set("into", into);
+        };
+        // a holds a1 and a2 and takes others; b a leaf; c takes others, empty; d stays where it is.
+        auto rows = signal(Value(Value::List{row("a", "", true, true), row("a1", "a", true, false), row("a2", "a", true, false), row("b", "", true, false),
+                                             row("c", "", true, true), row("d", "", false, false)}));
+        auto open = signal(std::vector<std::string>{});
+        auto chosen = signal(std::vector<std::string>{});
+        auto last = signal(std::string());
+        std::vector<std::string> said;
+        h.mount("main", column({.padding = 0}, {tree_view({.id = "moved", .expanded = open, .multiple = true, .rows = rows, .selected = chosen, .value = last,
+                                                           .on_dropped = [&](std::string key, std::string onto, std::string where) { said.push_back(std::format("{} {} {}", key, where, onto)); },
+                                                           .width = Dim(260.0f), .height = Dim(200.0f)})}));
+        h.settle();
+        const auto tree = h.runtime().screen_bounds(h.runtime().find("main/moved"));
+        // A point in the row at a line (0 at the top), `part` of the way down it.
+        const auto in = [&](int line, float part) { return Point{tree.x + 90, tree.y + 6 + (static_cast<float>(line) + part) * 30}; };
+        const auto at = [&](PointerKind kind, Point where) {
+            PointerEvent e;
+            e.kind = kind, e.position = where, e.clicks = 1;
+            e.button = kind == PointerKind::move ? MouseButton::none : MouseButton::left;
+            h.step({e});
+        };
+        const auto carry = [&](int from, Point to) {
+            said.clear();
+            at(PointerKind::move, in(from, 0.5f));
+            at(PointerKind::down, in(from, 0.5f));
+            at(PointerKind::move, to);
+            at(PointerKind::up, to);
+            h.settle();
+        };
+        using Said = std::vector<std::string>;
+        // The lines: a, b, c, d.
+        carry(1, in(0, 0.1f));
+        expect(said == Said{"b before a"}) << std::format("{}", said);
+        expect(chosen.peek().empty()) << "a drag is no press: nothing chosen";
+        carry(1, in(0, 0.5f));
+        expect(said == Said{"b into a"}) << std::format("{}", said);
+        carry(1, in(2, 0.9f));
+        expect(said == Said{"b after c"}) << std::format("{}", said);
+        carry(2, in(3, 0.3f));
+        expect(said == Said{"c before d"}) << "one that stays can still have others beside it: " << std::format("{}", said);
+        carry(1, in(5, 0.5f));
+        expect(said == Said{"b into "}) << "below the last row, the end of the top: " << std::format("{}", said);
+        carry(1, in(1, 0.9f));
+        expect(said.empty()) << "onto itself, nowhere";
+        carry(3, in(0, 0.5f));
+        expect(said.empty() && last.peek() != "d") << "what does not drag is not carried";
+        // Into itself: opened, a's own rows take it nowhere.
+        open.set({"a"});
+        h.settle();
+        carry(0, in(1, 0.2f));
+        expect(said.empty()) << std::format("a into its own: {}", said);
+        open.set({});
+        h.settle();
+        // Rested on a closed row, it opens; then its rows are there to go beside.
+        said.clear();
+        at(PointerKind::move, in(1, 0.5f));
+        at(PointerKind::down, in(1, 0.5f));
+        at(PointerKind::move, in(0, 0.5f));
+        h.advance(seconds(0.8));
+        h.settle();
+        expect(open.peek() == Said{"a"}) << "rested on, a opened";
+        at(PointerKind::move, in(2, 0.8f));
+        expect(h.save_png(scratch_dir("ui-base-tree") / "drag-line.png").has_value());
+        at(PointerKind::move, in(4, 0.5f));
+        expect(h.save_png(scratch_dir("ui-base-tree") / "drag-into.png").has_value());
+        h.runtime().set_theme(Theme::dark());
+        h.settle();
+        expect(h.save_png(scratch_dir("ui-base-tree") / "drag-into-dark.png").has_value());
+        at(PointerKind::move, in(2, 0.8f));
+        expect(h.save_png(scratch_dir("ui-base-tree") / "drag-line-dark.png").has_value());
+        h.runtime().set_theme(Theme::light());
+        at(PointerKind::up, in(2, 0.8f));
+        h.settle();
+        expect(said == Said{"b after a2"}) << std::format("{}", said);
+        // Escape gives it up: nothing said, and letting go presses nothing.
+        said.clear();
+        const std::string before = last.peek();
+        at(PointerKind::move, in(3, 0.5f));
+        at(PointerKind::down, in(3, 0.5f));
+        at(PointerKind::move, in(0, 0.1f));
+        h.key(Key::escape);
+        at(PointerKind::move, in(4, 0.5f));
+        at(PointerKind::up, in(4, 0.5f));
+        h.settle();
+        expect(said.empty() && last.peek() == before) << "given up";
+        // A press that does not travel is a press still.
+        at(PointerKind::move, in(3, 0.5f));
+        at(PointerKind::down, in(3, 0.5f));
+        at(PointerKind::up, in(3, 0.5f));
+        h.settle();
+        expect(last.peek() == "b") << "pressed: " << last.peek();
+        // The chosen go with a chosen one: nothing of them is a place for the others.
+        open.set({});
+        chosen.set({"b", "c"});
+        h.settle();
+        carry(1, in(2, 0.5f));
+        expect(said.empty()) << std::format("onto one that goes along: {}", said);
+        carry(1, in(0, 0.1f));
+        expect(said == Said{"b before a"} && chosen.peek().size() == 2) << "the choice kept: " << std::format("{}", said);
+        // An agent says it as the hand does.
+        const auto drop = [&](std::string key, std::string onto, std::string where) {
+            said.clear();
+            return act(h, "main/moved", "drop", Value{}.set("key", key).set("onto", onto).set("where", where));
+        };
+        expect(drop("a1", "c", "into") == 0 && said == Said{"a1 into c"}) << std::format("{}", said);
+        expect(drop("d", "c", "into") != 0 && said.empty()) << "it is not dragged";
+        expect(drop("a", "a1", "after") != 0) << "into itself";
+        expect(drop("a", "c", "under") != 0 && drop("a", "", "before") != 0) << "no such place";
+        expect(items(h, "main/moved")[0].value.get("draggable") != nullptr) << "a reader is told what drags";
+    };
+
+    "tree view: a drag near the bottom scrolls the rows under it"_test = [] {
+        Headless h(options({260, 120}));
+        Value::List many;
+        for (int i = 0; i < 40; ++i) many.push_back(Value{}.set("key", std::format("r{}", i)).set("label", std::format("row {}", i)).set("drag", true));
+        h.mount("main", column({.padding = 0}, {tree_view({.id = "long", .rows = Value(std::move(many)), .width = Dim(260.0f), .height = Dim(120.0f)})}));
+        h.settle();
+        const auto tree = h.runtime().screen_bounds(h.runtime().find("main/long"));
+        const auto at = [&](PointerKind kind, Point where) {
+            PointerEvent e;
+            e.kind = kind, e.position = where, e.clicks = 1;
+            e.button = kind == PointerKind::move ? MouseButton::none : MouseButton::left;
+            h.step({e});
+        };
+        at(PointerKind::move, {tree.x + 90, tree.y + 20});
+        at(PointerKind::down, {tree.x + 90, tree.y + 20});
+        at(PointerKind::move, {tree.x + 90, tree.y + 110});
+        h.advance(seconds(1.0));
+        h.settle();
+        expect(items(h, "main/long")[0].states.has(State::offscreen)) << "scrolled on while it rests there";
+        at(PointerKind::up, {tree.x + 90, tree.y + 110});
+    };
+
     "data grid: a model's rows in columns; sorted by a header (ascending, descending, none); rows chosen one or several; each row and header an item of its own"_test = [] {
         Headless h(options({480, 300}));
         Model& people = h.runtime().model("people");

@@ -26,6 +26,7 @@ private:
         NodeId      over;
         std::string side;  // empty: nowhere
         bool        going = false;
+        bool        left = false;  // given up (Escape): the release is nothing
     };
     void aim(Point window);
     void show(NodeId area, const std::string& side);

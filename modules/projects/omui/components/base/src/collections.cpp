@@ -92,9 +92,7 @@ std::vector<std::string> strings_of(const Value& v) {
 // ── tree view ──
 
 TreeView::~TreeView() {
-    if (!attached() || !carried_) return;
-    if (carried_->opening) services().cancel(carried_->opening);
-    if (carried_->scrolling) services().cancel(carried_->scrolling);
+    if (attached()) stop_timers();
 }
 
 void TreeView::bind_model() {
@@ -360,7 +358,11 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
     }
     if (const auto* k = std::get_if<KeyEvent>(&e)) {
         if (!carried_ || carried_->keys.empty() || k->key != Key::escape || k->kind != KeyKind::down) return false;
-        settle();
+        // Given up: nothing is said, and the release that follows is no press.
+        stop_timers();
+        carried_->keys.clear(), carried_->onto.clear(), carried_->where.clear();
+        carried_->left = true;
+        ctx.repaint();
         return true;
     }
     const auto* p = std::get_if<PointerEvent>(&e);
@@ -369,6 +371,7 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
         if (p->kind == PointerKind::cancel || p->kind == PointerKind::down) {
             settle();
         } else if (p->kind == PointerKind::move) {
+            if (carried_->left) return true;
             carried_->at = ctx.local;
             if (carried_->keys.empty() && std::hypot(ctx.local.x - carried_->from.x, ctx.local.y - carried_->from.y) > tree_slop) {
                 carried_->keys = carried_with(carried_->key);
@@ -382,6 +385,7 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
         } else if (p->kind == PointerKind::up) {
             const Carried was = *carried_;
             settle();
+            if (was.left) return true;
             if (!was.keys.empty()) {  // let go: said; else a press, and what a press does
                 if (!was.where.empty()) (void)services().perform(node(), "drop", Value{}.set("key", was.key).set("onto", was.onto).set("where", was.where));
                 return true;
@@ -503,10 +507,15 @@ void TreeView::near_edge() {
     });
 }
 
+void TreeView::stop_timers() {
+    if (!carried_) return;
+    if (carried_->opening) services().cancel(std::exchange(carried_->opening, 0));
+    if (carried_->scrolling) services().cancel(std::exchange(carried_->scrolling, 0));
+}
+
 void TreeView::settle() {
     if (!carried_) return;
-    if (carried_->opening) services().cancel(carried_->opening);
-    if (carried_->scrolling) services().cancel(carried_->scrolling);
+    stop_timers();
     carried_.reset();
     services().release_pointer();
     services().invalidate_paint(node());

@@ -113,7 +113,7 @@ struct Studio::Impl {
     std::map<std::string, Viewed, std::less<>> viewed;
     std::vector<std::string> drawn_apart;
     std::unique_ptr<PictureThread> apart;
-    std::optional<KeptPictures> kept;
+    std::optional<KeptPictures> kept_pictures;
     // What was drawn since, each to the view that asked it: whether there were pictures, and boxes.
     std::pair<bool, bool> take_pictures();
     [[nodiscard]] bool drawn_elsewhere(const meng::agent::Subject* subject) const;
@@ -1216,8 +1216,8 @@ constexpr double whole_within = 1.0 / 15, stands = 0.3, boxes_here = 1.0 / 30;
 
 void Studio::draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make, std::filesystem::path kept) {
     impl_->drawn_apart = std::move(subjects);
-    impl_->kept = kept.empty() ? std::nullopt : std::optional(KeptPictures(std::move(kept)));
-    impl_->apart = make ? std::make_unique<PictureThread>(std::move(make), impl_->kept) : nullptr;
+    impl_->kept_pictures = kept.empty() ? std::nullopt : std::optional(KeptPictures(std::move(kept)));
+    impl_->apart = make ? std::make_unique<PictureThread>(std::move(make), impl_->kept_pictures) : nullptr;
     impl_->viewed.clear();
 }
 
@@ -1287,7 +1287,7 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
     (void)settled.get();  // the view reading it reads again when another is there
     Impl::Viewed& held = impl_->viewed_by(view, *subject, of, time, scale);
     // Opened again on what it showed: that picture, until it is drawn.
-    if (!held.last && !held.asked && impl_->kept) held.last = impl_->kept->find({.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state});
+    if (!held.last && !held.asked && impl_->kept_pictures) held.last = impl_->kept_pictures->find({.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state});
     // What was drawn last is of what is asked, or not; whole, or not.
     const DrawnPicture* const last = held.last ? &*held.last : nullptr;
     const bool same = last && last->asked.saved && last->asked.state == held.state && last->asked.time == time;

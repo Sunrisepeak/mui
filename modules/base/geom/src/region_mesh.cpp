@@ -435,22 +435,27 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
             const Vec2d tail = places[static_cast<std::size_t>(wall.from)], head = places[static_cast<std::size_t>(wall.to)], way = head - tail;
             const double long_ = std::sqrt(way.x * way.x + way.y * way.y);
             const Vec2d out{way.y / long_, -way.x / long_};  // to the right of the way, where matter is not
+            // The step runs along its edge from `begin` to `end`; the wall, matter to its left, may run against it.
+            const bool against = wall.from != step.from;
+            const double tail_at = against ? step.end : step.begin, head_at = against ? step.begin : step.end;
             // At each end the edge's own way out, turned to the same side as the step's.
-            const auto normal = [&](Vec2d place) {
+            const auto normal = [&](Vec2d place, double along) {
                 Vec2d outward = out;
                 if (rim.edge.kind == Edge::Kind::arc) {
                     outward = (place - rim.edge.first) * (1 / rim.radius);
                 } else if (rim.edge.kind != Edge::Kind::line) {
-                    const Vec2d tangent = direction_at(rim.from, rim.edge, place == tail ? step.begin : step.end);
+                    const Vec2d tangent = direction_at(rim.from, rim.edge, along);
                     const double size = std::sqrt(tangent.x * tangent.x + tangent.y * tangent.y);
                     if (size > 0) outward = {tangent.y / size, -tangent.x / size};
                 }
                 if (outward.x * out.x + outward.y * out.y < 0) outward = outward * -1.0;
                 return Vec3{static_cast<float>(outward.x), static_cast<float>(outward.y), 0};
             };
-            const Vec3 one = normal(tail), other = normal(head);
-            const Vec4 tangent{static_cast<float>(way.x / long_), static_cast<float>(way.y / long_), 0, 1};
-            const float u0 = static_cast<float>(step.begin), u1 = static_cast<float>(step.end);
+            const Vec3 one = normal(tail, tail_at), other = normal(head, head_at);
+            // The way u rises, and the bitangent up the wall either way.
+            const float turn = against ? -1.0f : 1.0f;
+            const Vec4 tangent{turn * static_cast<float>(way.x / long_), turn * static_cast<float>(way.y / long_), 0, turn};
+            const float u0 = static_cast<float>(tail_at), u1 = static_cast<float>(head_at);
             for (std::size_t level = 0; level + 1 < cuts.up.size(); ++level) {
                 const double low = cuts.up[level] * thickness, high = cuts.up[level + 1] * thickness;
                 const float v0 = static_cast<float>(1 - cuts.up[level]), v1 = static_cast<float>(1 - cuts.up[level + 1]);

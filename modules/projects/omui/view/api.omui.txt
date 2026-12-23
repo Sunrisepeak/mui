@@ -1389,6 +1389,7 @@ namespace omui {
     [[nodiscard]] bool time_paused() const override;
     [[nodiscard]] Rect bounds(NodeId node) const override;
     [[nodiscard]] Rect drawn_bounds(NodeId node) const override;
+    [[nodiscard]] Rect ink_bounds(NodeId node) const;
     [[nodiscard]] std::optional<Point> pointer() const override;
     void watch_pointer(NodeId node) override;
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> text_selection(NodeId node) const override;

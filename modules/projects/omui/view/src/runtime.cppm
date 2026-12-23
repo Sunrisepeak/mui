@@ -890,6 +890,11 @@ public:
     // of ink (transparent controls still have a frame). Before first paint or
     // in a layout-only pipeline, visual layout transforms are the fallback.
     [[nodiscard]] Rect drawn_bounds(NodeId node) const override;
+    // What a node draws in the last frame's list, in window coordinates: the bounds of its own drawing and its
+    // children's, clipped as drawn and kept to its box — a stretched text is as wide as its words (measured glyph by
+    // glyph where the program draws pixels, an em box around each otherwise), what a scroll view cuts off does not
+    // count. Nothing drawn, or no frame yet: its drawn box (drawn_bounds). A film's camera comes to this.
+    [[nodiscard]] Rect ink_bounds(NodeId node) const;
     [[nodiscard]] std::optional<Point> pointer() const override;
     void watch_pointer(NodeId node) override;
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> text_selection(NodeId node) const override;

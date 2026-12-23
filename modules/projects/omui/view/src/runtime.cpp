@@ -898,6 +898,19 @@ Rect Runtime::drawn_bounds(NodeId node) const {
     if (impl_->presentation_epoch != 0) return n.presented_epoch == impl_->presentation_epoch ? n.presented_bounds : Rect{};
     return n.world.map({0, 0, n.frame.width, n.frame.height});
 }
+Rect Runtime::ink_bounds(NodeId node) const {
+    if (!valid(node)) return {};
+    Impl& d = *impl_;
+    const Rect box = drawn_bounds(node);
+    const std::scoped_lock guard(d.motion_glyph_mutex);
+    if (d.morphs && !d.motion_glyphs) d.motion_glyphs = d.morphs->glyphs(*d.fonts);
+    // What each command can touch is mrender's to say: the damage's walk (transforms, clips, an effect's reach).
+    mrender::DamageTracker walk;
+    walk.update(d.list, static_cast<std::int32_t>(std::ceil(d.size.width)), static_cast<std::int32_t>(std::ceil(d.size.height)), 1,
+                {.images = &d.images, .glyphs = d.motion_glyphs.get()});
+    const Rect ink = walk.drawn(d.at(node).index).intersection(box);  // the list names nodes by their marker
+    return ink.empty() ? box : ink;
+}
 std::vector<PointerFocus> Runtime::pointers_and_focuses() const {
     const Impl& d = *impl_;
     const auto of = [&](const Impl::ParticipantInput& in, bool system) {

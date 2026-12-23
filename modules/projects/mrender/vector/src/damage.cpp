@@ -242,6 +242,14 @@ void DamageTracker::build(const DisplayList& list, float scale, std::int32_t wid
     std::ranges::sort(out, {}, &Segment::key);
 }
 
+Rect DamageTracker::drawn(std::uint32_t node) const noexcept {
+    Rect all;
+    // The first of a list's segments is what lies outside every node (order 0), not a node.
+    for (const Segment& segment : previous_)
+        if (segment.order != 0 && segment.node == node) all = all.united(segment.subtree);
+    return all;
+}
+
 void DamageTracker::add(const Rect& r) {
     if (!r.empty()) rects_.push_back(r);
 }

@@ -43,13 +43,14 @@ Vec3 along_of(const Rays& rays, float x, float y) noexcept {
     const Vec3 along{way.x / way.w, way.y / way.w, way.z / way.w};
     return along.z < 0 ? along : Vec3{0, 0, 0};
 }
-std::optional<Met> on_square(Vec3 along, const Placed& placed) noexcept {
+// `length`: that of `along`.
+std::optional<Met> on_square(Vec3 along, float length, const Placed& placed) noexcept {
     if (!(along.z < 0)) return std::nullopt;
     const float reach = placed.middle.z / along.z;
     const float right = along.x * reach - placed.middle.x, up = along.y * reach - placed.middle.y;
     // Turned back by the particle's turn.
     const float u = (right * placed.cos_turn + up * placed.sin_turn) / placed.half, v = (up * placed.cos_turn - right * placed.sin_turn) / placed.half;
-    return Met{{u, v}, math::length(along) * reach};
+    return Met{{u, v}, length * reach};
 }
 
 // A round spot: whole to half its radius, then down to nothing at its edge (smoothly).
@@ -158,6 +159,7 @@ Reach reach_of(const Placed& one, const Batch& batch, const Mat4& to_clip, int w
 // behind them is along that way (below 0: not yet asked; 0: there is none).
 struct Seen {
     Vec3  along;
+    float length = 0;  // of `along`
     float surface = -1;
     bool  asked = false;
 };
@@ -202,8 +204,8 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
                 for (int x = reach.first_x; x <= reach.last_x; ++x) {
                     const float middle_x = static_cast<float>(x) + 0.5f, middle_y = static_cast<float>(y) + 0.5f;
                     Seen& here = seen[static_cast<std::size_t>(y - top) * static_cast<std::size_t>(frame.width) + static_cast<std::size_t>(x)];
-                    if (!here.asked) here.along = along_of(rays, middle_x, middle_y), here.asked = true;
-                    const std::optional<Met> met = on_square(here.along, one);
+                    if (!here.asked) here.along = along_of(rays, middle_x, middle_y), here.length = math::length(here.along), here.asked = true;
+                    const std::optional<Met> met = on_square(here.along, here.length, one);
                     if (!met) continue;
                     const Shape shape = shape_at(batch, met->at, reach.footprint);
                     if (!(shape.cover > 0)) continue;
@@ -251,7 +253,8 @@ std::optional<Picked> pick(std::span<const Batch> batches, const scene::View& vi
     // The nearest last: the list is farthest first.
     for (auto one = placed.rbegin(); one != placed.rend(); ++one) {
         const Batch& batch = batches[one->batch];
-        const std::optional<Met> met = on_square(along_of(rays, x, y), *one);
+        const Vec3 along = along_of(rays, x, y);
+        const std::optional<Met> met = on_square(along, math::length(along), *one);
         if (!met) continue;
         const float across_pixels = 2 * one->half * pixels_a_unit / one->distance;
         const float footprint = batch.sprite && across_pixels > 0 ? static_cast<float>(batch.sprite->width) / across_pixels : 1;

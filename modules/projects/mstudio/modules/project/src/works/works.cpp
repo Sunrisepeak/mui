@@ -297,6 +297,7 @@ struct Works::State {
         std::vector<std::string> out;
         for (const Found& found : found_in(project)) {
             const Read& read_one = of(found);
+            if (read_one.idle()) continue;
             std::vector<std::string> by;
             for (const std::string& actor : read_one.actors) by.push_back(std::format("{}:{}", quoted_json(actor), read_one.count_of(actor)));
             out.push_back(std::format(R"({{"name":{},"kind":"{}","began":{},"seconds":{:.1f},"acts":{},"by":{{{}}}{}}})", quoted_json(read_one.name), read_one.record ? "record" : "list",
@@ -670,6 +671,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Works::children
     if (address.empty()) {
         for (const Found& found : found_in(state.project)) {
             const Read& read = state.of(found);
+            if (read.idle()) continue;
             out.push_back({.address = read.name, .kind = read.record ? "record" : "list",
                            .label = read.problem.empty() ? std::format("{} · {}", read.name, acts_counted(read.acts.size())) : std::format("{}: {}", read.name, read.problem), .children = read.actors.size()});
         }

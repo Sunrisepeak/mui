@@ -33,7 +33,6 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 [dependencies]
 meng.agent      = { path = "../../../../magent", features = ["host"] }
 mlibs.image      = { path = "../../../../../base/image" }
-mlibs.signal     = { path = "../../../../../base/signal" }
 mlibs.xdef.tool  = { path = "../../../../../base/xdef/tool" }
 openlifa.openas  = "0.2.8"
 meng.video    = { path = ".." }

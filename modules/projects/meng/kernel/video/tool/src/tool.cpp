@@ -8,7 +8,6 @@ import mlibs.json;
 import mlibs.names;
 import meng.agent;
 import mlibs.image;
-import mlibs.signal;
 import mlibs.xdef.tool;
 import mlibs.ts;
 import meng.audio;
@@ -98,23 +97,6 @@ public:
 private:
     std::array<std::uint8_t, 4> pixel_{0, 0, 0, 255};
 };
-
-// A recording to lay under a film: a WAV, or the sound of a WebM (Opus).
-std::expected<vid::Heard, std::string> recording(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::string("cannot be read"));
-    const std::string bytes{std::istreambuf_iterator<char>(in), {}};
-    const auto view = std::as_bytes(std::span(bytes.data(), bytes.size()));
-    if (bytes.starts_with("RIFF")) {
-        auto read = mlibs::signal::read_wav(view);
-        if (!read) return std::unexpected(read.error());
-        return vid::Heard{static_cast<std::int32_t>(read->rate), read->channels, std::move(read->samples)};
-    }
-    auto read = vid::decode_webm(view);
-    if (!read) return std::unexpected(std::format("neither a WAV nor a WebM: {}", read.error()));
-    if (read->samples.empty()) return std::unexpected(std::string("it has no sound"));
-    return vid::Heard{read->rate, read->channels, std::move(read->samples)};
-}
 
 struct Loaded {
     vid::Description      d;
@@ -408,7 +390,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
         if (l->d.audio) encoders.push_back(vid::wav_encoder("audio.wav"));
     }
     const auto t0 = std::chrono::steady_clock::now();
-    auto track = vid::soundtrack(l->d, l->base, reader(sources), recording);
+    auto track = vid::soundtrack(l->d, l->base, reader(sources), vid::read_sound);
     if (!track) {
         report.set("ok", false).set("problems", problems_value(track.error()));
         return print(out, report, 1);
@@ -478,7 +460,7 @@ int check_video(const meng::agent::Arguments& p, std::ostream& out, std::ostream
     auto l = load(p, report, out, err, sources);
     if (!l) return l.error();
     // And its sound: the piece, the bank and the cues, as `render` takes them.
-    if (const auto track = vid::soundtrack(l->d, l->base, reader(sources), recording); !track) {
+    if (const auto track = vid::soundtrack(l->d, l->base, reader(sources), vid::read_sound); !track) {
         report.set("ok", false).set("problems", problems_value(track.error()));
         return print(out, report, 1);
     }

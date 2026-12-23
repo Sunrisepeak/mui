@@ -9,6 +9,7 @@ import std;
 import mlibs.quote;
 import mcpplibs.os;
 import mlibs.i18n;
+import mlibs.signal;
 import mlibs.json;
 import mlibs.image;
 import mlibs.xdef;
@@ -355,23 +356,63 @@ private:
     work::Film& film_;
 };
 
-// As a WebM, with the sound its cut states (its music, its cues), if any.
-std::expected<std::vector<fs::path>, std::string> as_webm(work::Film& film, const Given& of, const fs::path& file, int fps, int quality) {
+// What a film of work is heard with (`--sound`): what the cut states, that and what the acts sound like, or nothing.
+enum class Sound { cut, acts, none };
+
+// What was made of a film's sound, for its record.
+struct Heard {
+    std::vector<work::ActSound> acts;
+    double                      loudness = -std::numeric_limits<double>::infinity();  // LUFS, integrated
+    float                       peak = 0;                                             // the true peak, 1 full scale
+    bool                        any = false;                                          // a sound track
+};
+
+// The sound of the film: its cut's audio tracks and `sound:` clips, and the acts' (their bank, which the cut's clips may cue
+// from too). No louder than −16 LUFS and under −1.5 dBTP, so that a decibel a lossy code adds stays a decibel below full.
+std::expected<std::vector<float>, std::string> sound_of(const Given& of, Sound sound, vid::Description& description, Heard& heard) {
+    const bool stated = !of.cut_file.empty() && std::ranges::any_of(of.cut.tracks, [](const hanim::timeline::Track& one) {
+        return !one.muted && (one.kind == hanim::timeline::Kind::audio ? !one.clips.empty() : std::ranges::any_of(one.clips, [](const hanim::timeline::Clip& clip) { return clip.source.starts_with("sound:"); }));
+    });
+    if (sound == Sound::none || (sound == Sound::cut && !stated)) return std::vector<float>{};
+    if (sound == Sound::acts) {
+        omui::Theme theme = of.look.theme == "dark" ? omui::Theme::dark_theme() : omui::Theme::light();
+        if (!of.look.acts.is_null())
+            if (const auto over = omui::put_acts(theme, of.look.acts); !over) return std::unexpected(std::format("the motions of acts: {}: {}", over.error().front().pointer, over.error().front().message));
+        if (const auto put = work::put_cut_acts(theme, of.cut, of.look, of.seen); !put) return std::unexpected(put.error());
+        heard.acts = work::act_sounds(of.seen, theme, of.cut);
+    }
+    description.audio = heard.any = true;
+    constexpr std::string_view bank = "mstudio.acts.json";  // the acts' bank, handed to the reader below
+    description.sounds = bank;
+    for (const work::ActSound& one : heard.acts) description.cues.push_back({.sound = one.sound, .at = one.at, .gain = one.gain, .pan = one.pan});
+    if (stated) description.timeline = utf8(of.cut_file.filename());
+    auto track = vid::soundtrack(description, stated ? of.cut_file.parent_path() : of.work.project, [&](const fs::path& data) -> std::expected<std::string, std::string> {
+        if (data.filename() == bank) return std::string(work::act_bank());
+        auto text = os::fs::read(data);
+        if (!text) return std::unexpected(text.error().message());
+        return std::string(*text);
+    }, vid::read_sound);
+    if (!track) return std::unexpected(std::format("its sound: {}", to_text(track.error())));
+    const auto measured = [&] { return mlibs::signal::Audio{.samples = *track, .rate = static_cast<double>(description.rate), .channels = 2}; };
+    constexpr double loudest = -16;
+    constexpr float ceiling = 0.84f;
+    float gain = 1;
+    if (const double loudness = mlibs::signal::integrated_loudness(measured()); std::isfinite(loudness) && loudness > loudest)
+        gain = static_cast<float>(std::pow(10.0, (loudest - loudness) / 20));
+    if (const float peak = mlibs::signal::true_peak(measured()); peak * gain > ceiling) gain = ceiling / peak;
+    for (float& sample : *track) sample *= gain;
+    heard.loudness = mlibs::signal::integrated_loudness(measured()), heard.peak = mlibs::signal::true_peak(measured());
+    return std::move(*track);
+}
+
+// As a WebM, with its sound (sound_of), if any.
+std::expected<std::vector<fs::path>, std::string> as_webm(work::Film& film, const Given& of, const fs::path& file, int fps, int quality, Sound sound, Heard& heard) {
     const auto first = film.frame(0);
     if (!first) return std::unexpected(first.error());
     vid::Description description;
     description.width = (*first)->width(), description.height = (*first)->height(), description.fps = {fps, 1}, description.frames = static_cast<std::int64_t>(film.count());
-    std::vector<float> track;
-    if (std::ranges::any_of(of.cut.tracks, [](const hanim::timeline::Track& one) { return one.kind == hanim::timeline::Kind::audio && !one.clips.empty(); }) && !of.cut_file.empty()) {
-        description.audio = true, description.timeline = utf8(of.cut_file.filename());
-        auto sound = vid::soundtrack(description, of.cut_file.parent_path(), [](const fs::path& data) -> std::expected<std::string, std::string> {
-            auto text = os::fs::read(data);
-            if (!text) return std::unexpected(text.error().message());
-            return std::string(*text);
-        });
-        if (!sound) return std::unexpected(std::format("its sound: {}", to_text(sound.error())));
-        track = std::move(*sound);
-    }
+    const auto track = sound_of(of, sound, description, heard);
+    if (!track) return std::unexpected(track.error());
     vid::Format format = description.format();
     if (!description.audio) format.channels = 0;
     std::error_code error;
@@ -380,7 +421,7 @@ std::expected<std::vector<fs::path>, std::string> as_webm(work::Film& film, cons
     std::array<vid::Encoder*, 1> encoders{encoder.get()};
     vid::DirectoryOutput output(file.parent_path());
     Frames frames(film);
-    if (const auto done = vid::encode(format, frames, track, encoders, output); !done) return std::unexpected(done.error());
+    if (const auto done = vid::encode(format, frames, *track, encoders, output); !done) return std::unexpected(done.error());
     return std::vector{file};
 }
 
@@ -658,9 +699,13 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
     int fps = webm ? 60 : 10, quality = webm ? 24 : 80;
     if (const auto read = number(arguments, "fps", fps, 1, 60); !read) return failed(err, "film", read.error());
     if (const auto read = number(arguments, "quality", quality, 0, webm ? 63 : 100); !read) return failed(err, "film", read.error());
+    const std::string named = arguments.value("sound").value_or("cut");
+    if (!webm && arguments.value("sound") && named != "none") return failed(err, "film", {std::format("a WebP carries no sound: `--sound {}` needs `--out <name>.webm`", named), 2});
+    const Sound sound = named == "acts" ? Sound::acts : named == "none" ? Sound::none : Sound::cut;
+    Heard heard;
     auto film = work::film(of->work, of->seen, of->cut, of->look, {fps, 1}, of->opens);
     if (!film) return failed(err, "film", {film.error()});
-    const auto files = webm ? as_webm(**film, *of, file, fps, quality) : as_webp(**film, file, fps, quality);
+    const auto files = webm ? as_webm(**film, *of, file, fps, quality, sound, heard) : as_webp(**film, file, fps, quality);
     tell(*of, err, "film");
     if (!files) return failed(err, "film", {files.error()});
     std::string said;
@@ -671,9 +716,16 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
         said += std::format(R"({}{{"out":{},"bytes":{}}})", said.empty() ? "" : ",", mlibs::quote::json(utf8(one)), size);
         bytes += size;
     }
-    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{},"drawn_on":{}}})", said, bytes, (*film)->count(), fps,
+    // The sound, where there is one: how loud, how near full, and what the acts are heard to do, each at its sample.
+    std::string sounded = "null";
+    if (heard.any) {
+        std::string acts;
+        for (const work::ActSound& one : heard.acts) acts += std::format(R"({}{{"sample":{},"sound":{}}})", acts.empty() ? "" : ",", std::llround(one.at * 48000), mlibs::quote::json(one.sound));
+        sounded = std::format(R"({{"lufs":{},"peak":{:.3f},"acts":[{}]}})", std::isfinite(heard.loudness) ? std::format("{:.1f}", heard.loudness) : std::string("null"), heard.peak, acts);
+    }
+    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{},"drawn_on":{},"sound":{}}})", said, bytes, (*film)->count(), fps,
                        mlibs::time::to_seconds(of->cut.duration()), of->look.window.width, of->look.window.height, of->look.scale, of->look.shown, of->seen.acts.size(), of->work.record.requests.size(),
-                       mlibs::quote::json(of->drawing->on()))
+                       mlibs::quote::json(of->drawing->on()), sounded)
         << '\n';
     return 0;
 }

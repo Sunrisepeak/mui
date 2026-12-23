@@ -30,9 +30,9 @@ mstudio work cut WORK [--out F] [--rules F] [--size WxH]
                                          timeline@1 to go on from — what is seen, how fast, the camera, the words
 mstudio work still WORK --at T [--out F] a moment of its film, to the pixel
 mstudio work film WORK [--out F] [--shown full|pointer|marks|off] [--acts F] [--pace P] [--size WxH]
-                  [--scale S] [--theme light|dark] [--language TAG] [--fps N]
+                  [--scale S] [--theme light|dark] [--language TAG] [--fps N] [--sound acts|cut|none]
                                          the work played again on a copy of the project and made a film (WebP, or a
-                                         WebM with its cut's sound): the pointer has come as each thing is done
+                                         WebM with sound): the pointer has come as each thing is done
 mstudio serve                            these operations for a program that starts this one, a request a line: what was
                                          played of recorded work is kept between them
 mstudio design sync [--dir DIR]          Live Design's history carried into git as design/<branch>, the work tree untouched
@@ -71,6 +71,10 @@ cut: [title, { work: "making/bench.timeline.xdef.json", start: 12, seconds: 6, w
 ```
 
 The work is a record, a list or a cut, drawn by the same `Film` as `mstudio work film`, onwards, on a copy of its project: the frames are that film's own, byte for byte. `with` says how it is shown (`size`, `scale`, `theme`, `language`, `shown`, `pace`); a member or a value it does not know is refused at its place, before anything is played. The window is a cut's own, else 1152 wide in the film's shape, drawn at the film's pixels.
+
+## What a film of work is heard with
+
+A WebM carries what its cut states (`--sound cut`, the default): the recordings and scores of its audio tracks and its `sound:` clips, a clip at its place, level and fades. `--sound acts` adds what the participants do: each act whose motion names a sound (omui's table of acts, `ActMotion::sound`) is heard at its moment in the film from a small bank ([`sounds/acts.ts`](sounds/acts.ts): short, quiet, dry, one key), softer where the camera is far and a little to the side it is done at; the same sound within 80 ms is one, and what the cut skips makes none. `--sound none` gives no sound track. The whole is no louder than −16 LUFS with its true peak under −1.5 dBTP, and the report says both, and each act's sound at its sample. A WebP carries no sound.
 
 It offers itself to meng (`[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }`): `meng studio …` runs it.
 

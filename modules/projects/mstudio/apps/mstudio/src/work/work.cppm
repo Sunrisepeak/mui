@@ -65,6 +65,7 @@ struct Done {
     std::size_t             asked = 0;  // by which request
     // Where each of its places was, in the window: as it began, and once it was done (NaN: not shown).
     std::vector<omui::Rect> before, places;
+    std::string             role;  // its participant's as it did it
 };
 struct Seen {
     std::vector<Done> acts;
@@ -82,6 +83,23 @@ struct Seen {
 // Its first cut: what happened at the record's pace and long enough to be seen and read, the stretches where nothing
 // did pressed, the camera at what changed, the intents as captions.
 [[nodiscard]] hanim::timeline::Timeline first(const Seen& seen, const omui::Theme& theme, const Look& look, const hanim::timeline::Direction& rules = {}, double after = 1.5);
+
+// The theme with the acts a cut shows otherwise moved as its track `acts` says: each one seen while a clip of it lasts,
+// under its own number in the theme's table. True when it put any.
+[[nodiscard]] std::expected<bool, std::string> put_cut_acts(omui::Theme& theme, const hanim::timeline::Timeline& cut, const Look& look, const Seen& seen);
+
+// What the acts sound like in a film (sounds/acts.ts, the names the theme's motions give them): the bank as meng.audio reads
+// it.
+[[nodiscard]] std::string_view act_bank();
+// An act heard: the sound its motion names, at its moment in the film.
+struct ActSound {
+    double      at = 0;  // seconds into the film
+    std::string sound;
+    float       gain = 1, pan = 0;
+};
+// What a film of `seen` by `cut` is heard to do, in time: nothing where the cut skips the act or its motion names no sound;
+// the same sound again within 80 ms is one; quieter where the camera is far, a little to the side of the picture it is on.
+[[nodiscard]] std::vector<ActSound> act_sounds(const Seen& seen, const omui::Theme& theme, const hanim::timeline::Timeline& cut);
 
 // A film of it at `rate`, a frame at a time, onwards: those passed over are stepped and not drawn. `work` and `seen` stay
 // with whoever asks for it.

@@ -64,6 +64,7 @@ mrender.film     = { path = "../../../mrender/film" }     # what the project's a
 mrender.rhi.sdl  = { path = "../../../mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.image      = { path = "../../../../base/image" }
+mlibs.signal     = { path = "../../../../base/signal" }  # a film of work's loudness and true peak
 mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its window speaks
 "mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the project a file is in
 mlibs.xdef       = { path = "../../../../base/xdef" }

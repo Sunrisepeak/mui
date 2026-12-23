@@ -243,7 +243,7 @@ UTest cases{"mstudio.project.works", [] {
         expect(fatal(part.has_value()));
         const double in = mlibs::time::to_seconds(part->tracks.front().clips.front().in);
         expect(part->tracks.front().clips.front().at == 0 && in >= 3.9 && in <= 4.1) << in;
-        expect(open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"none","from":100,"to":101}})", work.record)).code == "nothing_to_show");
+        expect(open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"none","from":100,"to":101}})", work.record)).code == openas::error_code::invalid_argument);
     };
 
     "a cut is made at once from the record alone, with no camera; its undo takes it away"_test = [] {
@@ -263,7 +263,7 @@ UTest cases{"mstudio.project.works", [] {
         expect(made->tracks.front().name == "work" && made->tracks.front().clips.front().source.ends_with(std::format("{}.requests.jsonl", work.record)));
 
         const auto again = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
-        expect(!again.done && again.code == "exists") << again.code << again.text;
+        expect(!again.done && again.code == openas::error_code::refused) << again.code << again.text;
 
         const auto undone = open.studio().ask(R"({"op":"undo"})");
         expect(undone.done) << undone.text;
@@ -353,15 +353,15 @@ UTest cases{"mstudio.project.works", [] {
         const auto cancelled = open.studio().ask(R"({"op":"work.cancel","job":1})");
         expect(cancelled.done && cancelled.data.contains(R"("state":"cancelled")")) << cancelled.text << cancelled.data;
         expect(stand->ended == ended + 1) << "its process ended";
-        expect(!there(work.directory / "boards" / "first.webp"));
+        expect(!there(work.directory / "out" / "first.webp"));
         expect(!open.studio().ask(R"({"op":"work.cancel","job":1})").done) << "it runs no more";
 
         stand->films_end = true;
-        expect(open.studio().ask(R"({"op":"work.film","cut":"first","out":"boards/again.webm","fps":30})").done);
+        expect(open.studio().ask(R"({"op":"work.film","cut":"first","out":"out/again.webm","fps":30})").done);
         open.pump();
         const auto made = open.studio().ask(R"({"op":"work.job","job":2})");
         expect(made.data.contains(R"("state":"done")")) << made.data;
-        expect(there(work.directory / "boards" / "again.webm"));
+        expect(there(work.directory / "out" / "again.webm"));
         expect(!open.studio().ask(R"({"op":"work.film","cut":"first","out":"../outside.webm"})").done);
     };
 

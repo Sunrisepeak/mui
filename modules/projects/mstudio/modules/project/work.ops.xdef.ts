@@ -83,7 +83,7 @@ export default defineOps({
       summary: "A cut made into a film by another process (a WebM with the cut's sound when `out` ends in `.webm`, else an animated WebP): a job, answered at once with its number; work.job says how it goes, work.cancel ends it and leaves no file",
       params: [
         cut,
-        { name: "out", type: "string", doc: "the film's file, in the project (boards/<cut>.webp)", optional: true },
+        { name: "out", type: "string", doc: "the film's file, in the project (out/<cut>.webp)", optional: true },
         { name: "fps", type: "integer", doc: "frames a second (10; a WebM 60)", optional: true },
       ],
       result: "json",

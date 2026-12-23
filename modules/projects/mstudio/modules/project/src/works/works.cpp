@@ -5,6 +5,7 @@ module mstudio.project.works;
 import std;
 import meng.agent;
 import meng.agent.control;
+import meng.agent.documents;
 import mlibs.json;
 import mlibs.hash;
 import mlibs.image;
@@ -13,6 +14,7 @@ import omui.view;
 import omui.ui.base;
 import mstudio;
 import mcpplibs.os;
+import openas;
 import :record;
 
 namespace mstudio::work {
@@ -280,17 +282,17 @@ struct Works::State {
         const std::string none = ways({{"cut a record", see_records}});
         Cut out{.file = cut_file(name), .text = {}, .timeline = {}};
         const auto text = cut_name(name) ? text_of(out.file) : std::nullopt;
-        if (!text) return refuse(answer, "no_such_cut", std::format("the project has no timeline `{}{}`", name, cut_suffix), none), std::nullopt;
+        if (!text) return refuse(answer, openas::error_code::not_found, std::format("the project has no timeline `{}{}`", name, cut_suffix), none), std::nullopt;
         out.text = *text;
         auto read_cut = timeline::read_timeline(out.text, utf8(out.file.filename()));
         if (!read_cut)
-            return refuse(answer, "invalid_cut", std::format("{}{}: {}: {}", name, cut_suffix, read_cut.error().front().at, read_cut.error().front().message)), std::nullopt;
+            return refuse(answer, openas::error_code::invalid_argument, std::format("{}{}: {}: {}", name, cut_suffix, read_cut.error().front().at, read_cut.error().front().message)), std::nullopt;
         out.timeline = std::move(*read_cut);
         const auto record = record_of(out.timeline, project);
         if (record)
             for (const Found& found : found_in(project))
                 if (found.file.lexically_normal() == *record) return std::pair{std::move(out), &of(found)};
-        return refuse(answer, "not_of_work", std::format("`{}` is no cut of work: its track `work` names no record or list of the project", name), none), std::nullopt;
+        return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no cut of work: its track `work` names no record or list of the project", name), none), std::nullopt;
     }
 
     void list(agent::Answer& answer) {
@@ -317,7 +319,7 @@ struct Works::State {
                 if (found.record) read_one = &of(found);
                 break;
             }
-        if (!read_one) return refuse(answer, "no_such_record", "the project has no such session on record", ways({{"see the records", see_records}}));
+        if (!read_one) return refuse(answer, openas::error_code::not_found, "the project has no such session on record", ways({{"see the records", see_records}}));
         const auto found_last = read_one->last.find(participant);
         const bool acted = found_last != read_one->last.end();
         // From a moment given (when they left), else from their last act.
@@ -338,36 +340,36 @@ struct Works::State {
     void cut(const agent::Request& request, agent::Answer& answer) {
         const std::string record = request["record"].text().value_or("");
         const Read* const of_record = named(record);
-        if (!of_record) return refuse(answer, "no_such_record", std::format("the project has no record or list `{}`", record), ways({{"see the records", see_records}}));
-        if (!of_record->problem.empty()) return refuse(answer, "invalid_record", std::format("`{}` does not read: {}", record, of_record->problem));
+        if (!of_record) return refuse(answer, openas::error_code::not_found, std::format("the project has no record or list `{}`", record), ways({{"see the records", see_records}}));
+        if (!of_record->problem.empty()) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` does not read: {}", record, of_record->problem));
         const std::string name = request["name"].text().value_or(record);
         // (The passing one is looked at and thrown away: made again over what is there.)
         const bool passing = name == passing_cut;
-        if (!passing && !cut_name(name)) return refuse(answer, "invalid_name", std::format("`{}` is no cut's name: letters, digits, `-` and `_`", name));
+        if (!passing && !cut_name(name)) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no cut's name: letters, digits, `-` and `_`", name));
         const fs::path file = cut_file(name);
         Stretch stretch;
         if (request["from"]) stretch.from = request["from"].number();
         if (request["to"]) stretch.to = request["to"].number();
         if (stretch.from.value_or(0) < 0 || (stretch.to && *stretch.to <= stretch.from.value_or(0)))
-            return refuse(answer, "invalid_argument", "`from` and `to` are seconds into the record, `to` after `from`");
+            return refuse(answer, openas::error_code::invalid_argument, "`from` and `to` are seconds into the record, `to` after `from`");
         const double within = request["within"] ? request["within"].number().value_or(-1) : 0;
-        if (request["within"] && !(within >= 1)) return refuse(answer, "invalid_argument", "`within` is the film's length at most, in seconds: 1 or more");
+        if (request["within"] && !(within >= 1)) return refuse(answer, openas::error_code::invalid_argument, "`within` is the film's length at most, in seconds: 1 or more");
         std::error_code error;
         if (!passing && fs::exists(file, error))
-            return refuse(answer, "exists", std::format("a cut `{}` is there already: open it in the timeline editor, or name another (`name`)", name),
+            return refuse(answer, openas::error_code::refused, std::format("a cut `{}` is there already: open it in the timeline editor, or name another (`name`)", name),
                           ways({{"cut it under another name", std::format(R"({{"op":"work.cut","record":{},"name":{}}})", quoted_json(record), quoted_json(name + "-2"))}}));
         timeline::Direction rules;
         if (const auto asked = request["rules"].text()) {
             const fs::path direction = project / path_of(*asked);
-            if (!fs::is_regular_file(direction, error)) return refuse(answer, "no_such_file", std::format("the project has no `{}`", *asked));
+            if (!agent::documents::below(*asked) || !fs::is_regular_file(direction, error)) return refuse(answer, openas::error_code::not_found, std::format("the project has no `{}`", *asked));
             const auto snapshot = declared_snapshot(direction, "direction");
-            if (!snapshot) return refuse(answer, "invalid_rules", snapshot.error().empty() ? std::format("{} does not read", *asked) : snapshot.error().front().message);
+            if (!snapshot) return refuse(answer, openas::error_code::invalid_argument, snapshot.error().empty() ? std::format("{} does not read", *asked) : snapshot.error().front().message);
             auto read_rules = timeline::read_direction(*snapshot, *asked);
-            if (!read_rules) return refuse(answer, "invalid_rules", std::format("{}: {}", *asked, read_rules.error().front().message));
+            if (!read_rules) return refuse(answer, openas::error_code::invalid_argument, std::format("{}: {}", *asked, read_rules.error().front().message));
             rules = std::move(*read_rules);
         }
         const std::vector<Shown> acts = shown_of(*of_record, stretch);
-        if (acts.empty()) return refuse(answer, "nothing_to_show", std::format("nothing was done in that stretch of `{}`", record), ways({{"see the records", see_records}}));
+        if (acts.empty()) return refuse(answer, openas::error_code::invalid_argument, std::format("nothing was done in that stretch of `{}`", record), ways({{"see the records", see_records}}));
         const std::vector<timeline::Happening> happened = bursts(acts, 0);
         const double length = (stretch.to ? std::min(*stretch.to, of_record->length) : of_record->length) + 1.5;
         timeline::Timeline made = timeline::first_cut(happened, length, 1152, 648, rules);
@@ -381,12 +383,12 @@ struct Works::State {
                 for (timeline::Clip& clip : track.clips) clip.source = source;
         if (stretch.from || stretch.to) {
             auto part = stretch_of(std::move(made), stretch);
-            if (!part) return refuse(answer, "failed", part.error());
+            if (!part) return refuse(answer, openas::error_code::failed, part.error());
             made = std::move(*part);
         }
         made = no_longer_than(std::move(made), within);
         const Written written{.name = name + std::string(cut_suffix), .before = text_of(file), .after = timeline::write_timeline(made)};
-        if (const auto wrong = write(project, {&written, 1})) return refuse(answer, "failed", *wrong);
+        if (const auto wrong = write(project, {&written, 1})) return refuse(answer, openas::error_code::failed, *wrong);
         // The passing cut is no change of the work: nothing to take back, and it is taken away by what it holds (`hash`).
         if (!passing) {
             answer.changed(name, {}, written.before ? "set" : "insert");
@@ -404,7 +406,7 @@ struct Works::State {
         auto& [cut_read, record] = *of_cut;
         const std::int64_t number = request["act"].integer().value_or(0);
         if (number < 1 || std::cmp_greater(number, record->acts.size()))
-            return refuse(answer, "no_such_act", std::format("`{}` has acts #1 to #{}, not #{}", record->name, record->acts.size(), number),
+            return refuse(answer, openas::error_code::not_found, std::format("`{}` has acts #1 to #{}, not #{}", record->name, record->acts.size(), number),
                           ways({{"see its acts", std::format(R"({{"op":"tree","subject":"work","at":{},"depth":2}})", quoted_json(record->name))}}));
         const Done& done = record->acts[static_cast<std::size_t>(number - 1)];
 
@@ -415,15 +417,15 @@ struct Works::State {
         if (const auto reversed = request["reversed"].boolean()) fields.push_back(std::format(R"("reversed":{})", *reversed));
         if (const auto sound = request["sound"].text()) fields.push_back(std::format(R"("sound":{})", quoted_json(*sound)));
         const bool hidden = request["hidden"].boolean().value_or(false);
-        if (hidden && !fields.empty()) return refuse(answer, "invalid_argument", "an act that is hidden moves no way: give `hidden`, or how it moves");
+        if (hidden && !fields.empty()) return refuse(answer, openas::error_code::invalid_argument, "an act that is hidden moves no way: give `hidden`, or how it moves");
         const std::string entry = hidden ? std::string(R"("none")") : fields.empty() ? std::string() : std::format("{{{}}}", joined(fields, ","));
         const std::string key = std::format("#{}", number);
         if (!entry.empty()) {
             const auto table = omui::parse_json(std::format("{{{}:{}}}", quoted_json(key), entry));
             omui::Theme theme = omui::Theme::light();
-            if (!table) return refuse(answer, "invalid_argument", "what is given does not read as a motion");
+            if (!table) return refuse(answer, openas::error_code::invalid_argument, "what is given does not read as a motion");
             if (const auto put = omui::put_acts(theme, *table); !put)
-                return refuse(answer, "invalid_argument", std::format("{}: {}", put.error().front().pointer, put.error().front().message));
+                return refuse(answer, openas::error_code::invalid_argument, std::format("{}: {}", put.error().front().pointer, put.error().front().message));
         }
 
         // The table that holds while the act is seen: the one its track `acts` names there, else the cut's own, on a new
@@ -439,9 +441,8 @@ struct Works::State {
         bool clip_added = false;
         if (holding) {
             table_name = holding->source;
-            const fs::path inside = path_of(table_name).lexically_normal();
-            if (!table_name.ends_with(".json") || inside.is_absolute() || (!inside.empty() && *inside.begin() == ".."))
-                return refuse(answer, "read_only", std::format("the acts seen there move as `{}` says, which is not a table this writes (a `{}` of the project): change it there", table_name, table_suffix));
+            if (!table_name.ends_with(".json") || !agent::documents::below(table_name))
+                return refuse(answer, openas::error_code::refused, std::format("the acts seen there move as `{}` says, which is not a table this writes (a `{}` of the project): change it there", table_name, table_suffix));
         } else if (!entry.empty()) {
             const mlibs::time::Flicks duration = cut_timeline.duration();
             mlibs::time::Flicks from = 0, to = duration;
@@ -464,7 +465,7 @@ struct Works::State {
         bool had = false;
         if (old_table) {
             const auto parsed = mlibs::json::Document::parse(*old_table, table_name);
-            if (!parsed) return refuse(answer, "invalid_table", std::format("{}: {}", table_name, parsed.error().message));
+            if (!parsed) return refuse(answer, openas::error_code::invalid_argument, std::format("{}: {}", table_name, parsed.error().message));
             for (const auto& [member, value] : parsed->root().members())
                 if (member != "$format" && member != "acts") members.push_back(std::format("{}:{}", quoted_json(member), value.dump()));
             for (const auto& [member, value] : parsed->root()["acts"].members()) {
@@ -472,15 +473,15 @@ struct Works::State {
                 else had = true;
             }
         }
-        if (entry.empty() && !had) return refuse(answer, "nothing_to_change", std::format("`{}` shows act {} as the theme has it already", name, key));
+        if (entry.empty() && !had) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` shows act {} as the theme has it already", name, key));
         if (!entry.empty()) entries.push_back(std::format("{}:{}", quoted_json(key), entry));
         members.push_back(std::format(R"("acts":{{{}}})", joined(entries, ",")));
         written.push_back({.name = table_name, .before = old_table, .after = std::format("{{{}}}\n", joined(members, ","))});
         if (clip_added) {
-            if (const std::vector<std::string> broken = timeline::check(cut_timeline); !broken.empty()) return refuse(answer, "invalid_cut", broken.front());
+            if (const std::vector<std::string> broken = timeline::check(cut_timeline); !broken.empty()) return refuse(answer, openas::error_code::invalid_argument, broken.front());
             written.push_back({.name = name + std::string(cut_suffix), .before = cut_read.text, .after = timeline::write_timeline(cut_timeline)});
         }
-        if (const auto failed = write(project, written)) return refuse(answer, "failed", *failed);
+        if (const auto failed = write(project, written)) return refuse(answer, openas::error_code::failed, *failed);
         answer.changed(std::format("{}/{}", name, key), "shown", entry.empty() ? "remove" : "set", entry);
         answer.undo(restore_request(written));
         answer.data(std::format(R"({{"cut":{},"act":{},"table":{},"entry":{}}})", quoted_json(name), number, quoted_json(table_name), entry.empty() ? std::string("null") : entry));
@@ -492,13 +493,13 @@ struct Works::State {
         for (const mlibs::json::Node& one : request["files"].items()) {
             const std::string name = one["file"].text().value_or("");
             const bool ours = path_of(name).filename() == path_of(name) && (name.ends_with(cut_suffix) || name.ends_with(table_suffix));
-            if (!ours) return refuse(answer, "invalid_argument", std::format("`{}` is no cut or table of acts of the project", name));
+            if (!ours) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no cut or table of acts of the project", name));
             const auto now = text_of(project / path_of(name));
             if (left_of(now) != one["left"].text().value_or(""))
-                return refuse(answer, "conflict", std::format("`{}` has changed since: it is left as it is", name));
+                return refuse(answer, openas::error_code::stale, std::format("`{}` has changed since: it is left as it is", name));
             files.push_back({.name = name, .before = now, .after = one["text"].text()});
         }
-        if (const auto failed = write(project, files)) return refuse(answer, "failed", *failed);
+        if (const auto failed = write(project, files)) return refuse(answer, openas::error_code::failed, *failed);
         const bool passing = std::ranges::all_of(files, [](const Written& file) { return file.name.starts_with(std::format("{}.", passing_cut)); });
         if (!passing) {
             for (const Written& file : files) answer.changed(file.name, {}, !file.after ? "remove" : !file.before ? "insert" : "set");
@@ -519,17 +520,17 @@ struct Works::State {
         const std::string name = request["cut"].text().value_or("");
         const auto of_cut = work_cut(name, answer);
         if (!of_cut) return;
-        const std::string asked_out = request["out"].text().value_or(std::format("boards/{}.webp", name));
-        const fs::path out = path_of(asked_out).lexically_normal();
-        if (out.empty() || out.is_absolute() || *out.begin() == ".." || (out.extension() != ".webp" && out.extension() != ".webm"))
-            return refuse(answer, "invalid_argument", std::format("`{}` is no film's file: a `.webp` or `.webm` in the project", asked_out));
+        const std::string asked_out = request["out"].text().value_or(std::format("out/{}.webp", name));
+        const fs::path out = path_of(asked_out);
+        if (!agent::documents::below(asked_out) || (out.extension() != ".webp" && out.extension() != ".webm"))
+            return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no film's file: a `.webp` or `.webm` in the project", asked_out));
         for (const Job& job : jobs)
             if (job.state == JobState::running && job.out == utf8(out))
-                return refuse(answer, "busy", std::format("job {} is making `{}`", job.number, job.out), ways({{"end it", std::format(R"({{"op":"work.cancel","job":{}}})", job.number)}}));
+                return refuse(answer, openas::error_code::refused, std::format("job {} is making `{}`", job.number, job.out), ways({{"end it", std::format(R"({{"op":"work.cancel","job":{}}})", job.number)}}));
         std::string line = std::format(R"({{"op":"mstudio.work.film","work":{},"dir":{},"out":{})", path_json(of_cut->first.file), path_json(project), path_json(project / out));
         std::int64_t frames_a_second = out.extension() == ".webm" ? 60 : 10;
         if (const auto rate = request["fps"].integer()) {
-            if (*rate < 1 || *rate > 120) return refuse(answer, "invalid_argument", "`fps` is from 1 to 120");
+            if (*rate < 1 || *rate > 120) return refuse(answer, openas::error_code::invalid_argument, "`fps` is from 1 to 120");
             line += std::format(R"(,"fps":{})", *rate);
             frames_a_second = *rate;
         }
@@ -540,7 +541,7 @@ struct Works::State {
         const Need need{.width = static_cast<std::uint32_t>(shown.width), .height = static_cast<std::uint32_t>(shown.height),
                         .frames = static_cast<std::size_t>(std::ceil(mlibs::time::to_seconds(shown.duration()) * static_cast<double>(frames_a_second)))};
         auto asked = start(processes, project, need, line);
-        if (!asked) return refuse(answer, "unavailable", "no process could be started to make the film");
+        if (!asked) return refuse(answer, openas::error_code::failed, "no process could be started to make the film");
         jobs.push_back({.number = static_cast<std::int64_t>(jobs.size() + 1), .cut = name, .out = utf8(out), .state = JobState::running, .error = {}, .wrote = {}, .started = Clock::now(), .seconds = 0, .asked = std::move(asked)});
         answer.next(ways({{"see how it goes", std::format(R"({{"op":"work.job","job":{}}})", jobs.back().number)}}));
         answer.data(job_json(jobs.back()));
@@ -551,7 +552,7 @@ struct Works::State {
         const std::int64_t number = request["job"].integer().value_or(0);
         for (Job& job : jobs)
             if (job.number == number) return &job;
-        refuse(answer, "no_such_job", std::format("there is no job {}", number), ways({{"see the jobs", R"({"op":"work.job"})"}}));
+        refuse(answer, openas::error_code::not_found, std::format("there is no job {}", number), ways({{"see the jobs", R"({"op":"work.job"})"}}));
         return nullptr;
     }
 
@@ -611,14 +612,14 @@ void Works::operate(std::string_view operation, const meng::agent::Request& requ
     if (operation == "work.cancel") {
         Job* const job = state.job_of(request, answer);
         if (!job) return;
-        if (job->state != JobState::running) return refuse(answer, "not_running", std::format("job {} is {}", job->number, job_state_name(job->state)));
+        if (job->state != JobState::running) return refuse(answer, openas::error_code::refused, std::format("job {} is {}", job->number, job_state_name(job->state)));
         job->state = JobState::cancelled;
         job->seconds = std::chrono::duration<double>(Clock::now() - job->started).count();
         job->asked.reset();  // its process ends with it; a film is written whole or not at all
         answer.data(state.job_json(*job));
         return answer.result();
     }
-    refuse(answer, "unknown_operation", std::format("`work` has no operation `{}`", operation));
+    refuse(answer, openas::error_code::not_found, std::format("`work` has no operation `{}`", operation));
 }
 
 void Works::poll() { state_->poll(); }

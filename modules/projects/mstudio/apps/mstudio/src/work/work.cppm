@@ -45,6 +45,9 @@ struct Look {
     std::string shown = "full";     // how much of what participants do (omui's agent_presence: full, pointer, marks, off)
     double      pace = 1;           // how fast their motions are
     omui::Value acts;               // motions put over the theme's (omui's put_acts); null: the theme's
+    // The tables a cut's track `acts` names, by the names there: a clip's is put over the others for the acts shown while
+    // it lasts, one act alone by its number (`#12`).
+    std::map<std::string, omui::Value, std::less<>> tables;
 };
 
 // The program's: what opens a project's copy — its domains and its plugins.

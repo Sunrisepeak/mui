@@ -348,13 +348,52 @@ UTest cases{"meng.video", [] {
         // Written back, it says its timeline and no length.
         const std::string text = video::write_description(*by_timeline);
         expect(text.contains("\"timeline\": \"show/main.show.timeline.xdef.json\"") && !text.contains("\"frames\"")) << text;
-        // Music placed in clips is not played yet: refused, with the way.
+        // The score begun half a second in: laid, and heard from its sample on as it is heard from the start.
         std::ofstream(dir / "show" / "later.show.timeline.xdef.json") << R"({"$format": "timeline@1", "timeline": {"name": "show", "rate": 30, "sample_rate": 48000,
   "tracks": [{"name": "music", "kind": "audio", "clips": [{"name": "score", "source": "score.music.xdef.json", "at": "15f", "length": "60f"}]}]}})";
         auto later = *by_timeline;
         later.timeline = "show/later.show.timeline.xdef.json";
-        const auto refused = video::with_timeline(later, dir);
-        expect(!refused.has_value() && refused.error().front().message.contains("placed in clips")) << (refused ? std::string("taken") : refused.error().front().text());
+        const auto placed = video::with_timeline(later, dir);
+        expect(fatal(placed.has_value())) << (placed ? std::string() : placed.error().front().text());
+        expect(placed->music.empty() && placed->laid.size() == 1 && placed->laid[0].at == 0.5 && placed->laid[0].from == 0 && placed->laid[0].to == 2);
+        const auto heard = video::soundtrack(later, dir);
+        const auto alone = video::read_description(R"({"$format": "video@1", "video": {"width": 64, "height": 36, "fps": 30, "frames": 75, "from": {"card": "sync"},
+  "audio": {"music": "show/score.music.xdef.json"}}})", "t");
+        const auto from_the_start = video::soundtrack(*alone, dir);
+        expect(fatal(heard.has_value() && from_the_start.has_value())) << (heard ? std::string() : heard.error().front().text());
+        const std::size_t half = 2 * 24000;
+        expect(std::ranges::all_of(std::span(*heard).first(half), [](float sample) { return sample == 0; })) << "nothing before it begins";
+        expect(std::ranges::any_of(std::span(*from_the_start).first(2 * 48000), [](float sample) { return sample != 0; }));
+        expect(std::ranges::equal(std::span(*heard).subspan(half), std::span(*from_the_start).first(heard->size() - half))) << "the same samples, half a second on";
+    };
+
+    "a recording a timeline lays is heard from its exact sample, from its point in the piece, at its level, faded as it says; another speed is refused at its clip"_test = [] {
+        const auto dir = scratch_dir("video-clip");
+        // Three seconds, every sample its own value: which sample is heard where is read off the value.
+        std::vector<float> samples(2 * 3 * 48000);
+        for (std::size_t at = 0; at < samples.size(); ++at) samples[at] = 0.25f + 0.25f * static_cast<float>(at / 2) / static_cast<float>(3 * 48000);
+        const auto bytes = mlibs::signal::write_wav(samples, 48000, 2, true);
+        std::ofstream(dir / "piece.wav", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        const auto track_of = [&](std::string_view clip) {
+            std::ofstream(dir / "cut.timeline.xdef.json") << std::format(R"({{"$format": "timeline@1", "timeline": {{"name": "cut", "rate": 30, "sample_rate": 48000,
+  "tracks": [{{"name": "music", "kind": "audio", "clips": [{}]}}]}}}})", clip);
+            const auto read = video::read_description(R"({"$format": "video@1", "video": {"width": 64, "height": 36, "fps": 30, "frames": 90, "from": {"card": "sync"},
+  "audio": {"timeline": "cut.timeline.xdef.json"}}})", "t");
+            expect(fatal(read.has_value())) << (read ? std::string() : read.error().front().text());
+            return video::soundtrack(*read, dir);
+        };
+        // 45 frames (1.5 s) in, from 0.5 s of the piece, a second of it, at half the level, faded in and out over 6 frames.
+        const auto heard = track_of(R"({"name": "a", "source": "piece.wav", "at": "45f", "in": "15f", "length": "30f", "level": 0.5, "fade": {"in": "6f", "out": "6f"}})");
+        expect(fatal(heard.has_value())) << (heard ? std::string() : heard.error().front().text());
+        const auto left = [&](std::size_t sample) { return (*heard)[2 * sample]; };
+        const auto piece = [&](std::size_t sample) { return samples[2 * sample]; };
+        expect(left(71999) == 0 && left(72000 + 48000) == 0) << "from sample 72000, for a second";
+        expect(eq(left(72000 + 24000), 0.5f * piece(24000 + 24000))) << "its middle: the piece's sample 0.5 s on, at half";
+        expect(std::abs(left(72000 + 4800) - 0.5f * piece(24000 + 4800) * 0.5f) < 1e-6f) << "half way through the fade in: " << left(72000 + 4800);
+        expect(std::abs(left(72000 + 48000 - 1 - 4800) - 0.5f * piece(24000 + 48000 - 1 - 4800) * 0.5f) < 1e-6f) << "half way through the fade out";
+        const auto quick = track_of(R"({"name": "a", "source": "piece.wav", "at": "0f", "length": "30f", "speed": 2})");
+        expect(fatal(!quick.has_value()));
+        expect(quick.error().front().at == "/timeline/tracks/0/clips/0/speed" && quick.error().front().message.contains("own speed")) << quick.error().front().text();
     };
 
     "a film cut from shots: each opened when it is come to, its frames in place, a dissolve the light of two; written back as itself"_test = [] {

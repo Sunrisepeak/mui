@@ -72,7 +72,8 @@ struct Shot {
     double      start = 0, seconds = 0, dissolve = 0;
     bool operator==(const Shot&) const = default;
 };
-// A recording laid under the film: from `from` in it (`to`: until there, 0 its end), heard from `at` on, its ends faded.
+// A piece laid under the film, a recording or a score: from `from` in it (`to`: until there, 0 its end), heard from `at`
+// on, its ends faded.
 struct Laid {
     std::string file;
     double      at = 0, from = 0, to = 0, fade_in = 0, fade_out = 0;
@@ -106,9 +107,9 @@ struct Description {
     std::vector<SoundCue>              cues;
     std::vector<Laid>                  laid;
     bool                               beeps = false;
-    // The sound a timeline states (hanim.timeline, relative to the description): its audio track's music, each of its
-    // `sound:<name>` clips a cue of `sounds` at the clip's start — a show's, as its director wrote it. Taken out
-    // into `music` and `cues` by with_timeline; the video as long as the timeline when it says no length.
+    // The sound a timeline states (hanim.timeline, relative to the description): its audio tracks' pieces, each of its
+    // `sound:<name>` clips a cue of `sounds` at the clip's start — a show's, as its director wrote it. Taken out into
+    // `music`, `laid` and `cues` by with_timeline; the video as long as the timeline when it says no length.
     std::string                        timeline;
 
     [[nodiscard]] Format format() const;
@@ -125,9 +126,10 @@ struct Description {
 // refused with the way to its snapshot.
 using DataReader = std::function<std::expected<std::string, std::string>(const std::filesystem::path&)>;
 
-// The description with its timeline's sound written out (`timeline`: its music and its cues, the file read through
-// `read` relative to `base`), and as long as the timeline when it gave no length. A timeline whose music is placed in
-// clips (started later, from a point in the piece, faded) is refused for now: its music is one piece from 0.
+// The description with its timeline's sound written out (`timeline`: its music, what it lays and its cues, the file read
+// through `read` relative to `base`), and as long as the timeline when it gave no length. A clip of an audio track is a
+// cue (`sound:<name>`), or a piece: a score under the whole timeline is the music; any other — begun later, from a point
+// in the piece, at a level, faded — is laid, a score or a recording. Another speed than 1 is refused at its clip.
 [[nodiscard]] std::expected<Description, std::vector<mlibs::json::Problem>> with_timeline(Description description, const std::filesystem::path& base,
                                                                             const DataReader& read = {});
 
@@ -136,7 +138,8 @@ using DataReader = std::function<std::expected<std::string, std::string>(const s
 // sounds play, through meng.audio's mixer and its limiter; then the
 // card's beeps. Stereo, format().samples() long; empty without `audio`.
 // Files are read relative to `base`; a timeline's sound written out first (with_timeline).
-// What is laid under it goes over the mix, held under the same ceiling; a WAV is read here, another file by `sound`.
+// What is laid under it goes over the mix, held under the same ceiling; a WAV is read here, a score (declared data) played,
+// another recording read by `sound`.
 struct Heard {
     std::int32_t       rate = 0, channels = 0;
     std::vector<float> samples;  // interleaved

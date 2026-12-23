@@ -7,6 +7,7 @@ import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import meng.agent;
+import mlibs.i18n;
 import mlibs.json;
 import openas;
 import omui.host.headless;
@@ -249,6 +250,22 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         expect(read(document).contains(R"("name": "hand_l-reach", "joint": "hand_l", "to": [)")) << read(document);
         expect(window.get("walker_world_figure_reaches_hand_l-reach/constraint.name", "text").contains("hand_l reaches for")) << window.get("walker_world_figure_reaches_hand_l-reach/constraint.name", "text");
         expect(window.studio->ask(R"({"op":"undo"})").done && read(document) == before);
+    };
+
+    "the designer in Chinese, the language changed while it is open, and back; the picture kept"_test = [] {
+        const Project project("language");
+        Window window(project);
+        expect(fatal(window.choose("lower").empty())) << window.choose("lower");
+        expect(eq(window.get("child", "text"), std::string("Add child")));
+        const auto speak = [&](std::string_view language) {
+            omui::languages().request({*mlibs::i18n::Locale::parse(language)});
+            window.headless.settle();
+        };
+        speak("zh-Hans");
+        expect(eq(window.get("child", "text"), std::string("加子骨骼")));
+        expect(window.headless.save_png(std::filesystem::temp_directory_path() / "mstudio-skeleton-designer" / "designer-zh.png").has_value());
+        speak("en");
+        expect(eq(window.get("child", "text"), std::string("Add child"))) << "and back";
     };
 
     "mstudio plugin check passes on the designer as it is in the repository"_test = [] {

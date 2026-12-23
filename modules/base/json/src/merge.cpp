@@ -17,15 +17,18 @@ bool same(const Node& one, const Node& other) {
 std::string child(std::string_view pointer, std::string_view key) { return std::format("{}/{}", pointer, escape(key)); }
 std::string child(std::string_view pointer, std::size_t index) { return std::format("{}/{}", pointer, index); }
 
-// An array whose elements are all objects with a distinct string member `key`: their keys in order.
+// An array whose elements are all objects with a distinct member `key`, a string or a number: their keys in order, as
+// written (`"a"`, `3`).
 std::optional<std::vector<std::string>> keyed(const Node& array, std::string_view key) {
     if (!array || !array.is_array()) return std::nullopt;
     std::vector<std::string> out;
     std::set<std::string> seen;
     for (const Node& item : array.items()) {
-        const auto name = item.is_object() ? item[key].text() : std::nullopt;
-        if (!name || !seen.insert(*name).second) return std::nullopt;
-        out.push_back(*name);
+        const Node named = item.is_object() ? item[key] : Node{};
+        if (!named || (!named.is_string() && !named.is_number())) return std::nullopt;
+        std::string name = named.dump();
+        if (!seen.insert(name).second) return std::nullopt;
+        out.push_back(std::move(name));
     }
     return out;
 }
@@ -33,6 +36,18 @@ std::optional<std::vector<std::string>> keyed(const Node& array, std::string_vie
 Node element(const Node& array, const std::vector<std::string>& keys, std::string_view name) {
     const auto found = std::ranges::find(keys, name);
     return found == keys.end() ? Node{} : array[static_cast<std::size_t>(found - keys.begin())];
+}
+
+// What a side changed of an array, as one run: base's elements `from` to `until` are its elements `from` to `end`.
+struct Run {
+    std::size_t from = 0, until = 0, end = 0;
+};
+Run run_of(const Node& base, const Node& side) {
+    const std::size_t shared = std::min(base.size(), side.size());
+    std::size_t before = 0, after = 0;
+    while (before < shared && same(base[before], side[before])) ++before;
+    while (after < shared - before && same(base[base.size() - 1 - after], side[side.size() - 1 - after])) ++after;
+    return {.from = before, .until = base.size() - after, .end = side.size() - after};
 }
 
 struct Merger {
@@ -56,6 +71,7 @@ struct Merger {
                 for (std::size_t index = 0; index < ours.size(); ++index) value(child(pointer, index), base[index], ours[index], theirs[index]);
                 return;
             }
+            if (base && base.is_array() && !same(base, ours) && by_place(pointer, base, ours, theirs)) return;
         }
         if (same(base, ours)) {  // ours as it was: theirs is taken
             if (!theirs) out.edits.push_back({.kind = Edit::Kind::remove, .pointer = pointer, .index = 0, .value = {}});
@@ -74,6 +90,25 @@ struct Merger {
             for (const auto& [name, member] : base.members())
                 if (!std::ranges::contains(names, name)) names.push_back(name);
         for (const std::string& name : names) value(child(pointer, name), base ? base[name] : Node{}, ours[name], theirs[name]);
+    }
+
+    // Arrays without keys, of other lengths: theirs' run put in where ours left those elements alone. False: the runs
+    // meet, or both put something in at one place.
+    bool by_place(const std::string& pointer, const Node& base, const Node& ours, const Node& theirs) {
+        const Run mine = run_of(base, ours), yours = run_of(base, theirs);
+        const bool before = yours.until <= mine.from, after = yours.from >= mine.until;
+        if (before == after) return false;
+        const std::size_t at = before ? yours.from : yours.from - mine.until + mine.end;  // where the run is in ours
+        const std::size_t there = yours.until - yours.from, wanted = yours.end - yours.from;
+        if (there == wanted) {
+            for (std::size_t index = 0; index < there; ++index)
+                value(child(pointer, at + index), base[yours.from + index], ours[at + index], theirs[yours.from + index]);
+            return true;
+        }
+        for (std::size_t index = 0; index < there; ++index) out.edits.push_back({.kind = Edit::Kind::remove, .pointer = child(pointer, at), .index = 0, .value = {}});
+        for (std::size_t index = 0; index < wanted; ++index)
+            out.edits.push_back({.kind = Edit::Kind::insert, .pointer = pointer, .index = at + index, .value = theirs[yours.from + index].dump()});
+        return true;
     }
 
     void by_key(const std::string& pointer, const Node& base, const Node& ours, const Node& theirs, const std::vector<std::string>& was,

@@ -82,7 +82,7 @@ static UTest cases{"mstudio.part service", [] {
         expect(close_to(*measured["between_middles"].number(), 100) && close_to(*measured["distance"].number(), 92)) << measured.text;
         const double face = 120 * 80 - 4 * pi * 16;
         expect(close_to(*measured["area"].number(), face) && close_to(*measured["volume"].number(), 3 * face)) << measured.text;
-        expect(std::filesystem::file_size(directory / "exports" / "plate.stl") > 84u);
+        expect(std::filesystem::file_size(directory / "out" / "plate.stl") > 84u);
         const auto read = told(session, R"({"op":"part.read","part":"plate"})");
         std::set<std::string> faces;
         for (const auto& each : read["faces"].items()) faces.insert(each.text().value_or(""));
@@ -99,7 +99,7 @@ static UTest cases{"mstudio.part service", [] {
         part::Parts parts(directory);
         agent::SubjectSession session({&parts});
         plate(session);
-        const std::string before = read_file(directory / "plate.part.xdef.json");
+        const std::string before = read_file(directory / "data" / "plate.part.xdef.json");
         const auto wider = told(session, R"({"op":"part.set","part":"plate","parameter":"width","value":150})");
         expect(close_to(*wider["area"].number(), 150 * 80 - 4 * pi * 16)) << wider.text;
         // The holes are held where drawn, the right side moves: their names stay.
@@ -108,7 +108,7 @@ static UTest cases{"mstudio.part service", [] {
         told(session, R"({"op":"part.set","part":"plate","parameter":"hole-radius","value":5})");
         expect(close_to(*told(session, R"({"op":"part.measure","part":"plate","face":"hole-3"})")["face"]["radius"].number(), 5));
         told(session, R"({"op":"undo"})"), told(session, R"({"op":"undo"})");
-        expect(read_file(directory / "plate.part.xdef.json") == before) << "byte for byte";
+        expect(read_file(directory / "data" / "plate.part.xdef.json") == before) << "byte for byte";
     };
 
     "what cannot all hold is refused by number with the way out; an open outline is told, not refused"_test = [] {
@@ -116,11 +116,11 @@ static UTest cases{"mstudio.part service", [] {
         part::Parts parts(directory);
         agent::SubjectSession session({&parts});
         plate(session);
-        const std::string before = read_file(directory / "plate.part.xdef.json");
+        const std::string before = read_file(directory / "data" / "plate.part.xdef.json");
         // The rectangle's corners 1 and 2 are already "width" apart.
         const auto refused = ask(session, R"({"op":"part.constrain","part":"plate","step":1,"relation":"distance","of":[1,2],"value":100})");
         expect(refused.error == "invalid-argument" && refused.text.contains("cannot all hold") && refused.text.contains("plate/steps/1/") && refused.text.contains("part.remove")) << refused.text;
-        expect(read_file(directory / "plate.part.xdef.json") == before) << "nothing changed";
+        expect(read_file(directory / "data" / "plate.part.xdef.json") == before) << "nothing changed";
         told(session, R"({"op":"part.make","part":"open"})");
         const auto lines = told(session, R"({"op":"part.draw","part":"open","shape":"elements","elements":[{"kind":"point","as":"a","at":[0,0]},{"kind":"point","as":"b","at":[10,0]},{"kind":"point","as":"c","at":[10,8]},
                                           {"kind":"line","of":["a","b"]},{"kind":"line","of":["b","c"]}]})");
@@ -132,13 +132,59 @@ static UTest cases{"mstudio.part service", [] {
         told(session, R"({"op":"part.draw","part":"open","shape":"polygon","points":[[60,0],[70,0],[65,9]],"how":"unite"})");
         const auto path = told(session, R"({"op":"part.draw","part":"open","shape":"path","path":"M80 0 L90 0 L90 10 Z"})");
         expect(close_to(*path["area"].number(), 40 + 20 * 6 + 9 * pi + 45 + 50)) << path.text;
-        const std::string text = read_file(directory / "open.part.xdef.json");
+        const std::string text = read_file(directory / "data" / "open.part.xdef.json");
         told(session, R"({"op":"part.remove","at":"open"})");
-        expect(!std::filesystem::exists(directory / "open.part.xdef.json"));
+        expect(!std::filesystem::exists(directory / "data" / "open.part.xdef.json"));
         told(session, R"({"op":"undo"})");
-        expect(read_file(directory / "open.part.xdef.json") == text);
+        expect(read_file(directory / "data" / "open.part.xdef.json") == text);
         const auto absent = ask(session, R"({"op":"part.measure","part":"plate","face":"hole-9"})");
         expect(absent.error == "not-found" && absent.text.contains("hole-1")) << absent.text;
+    };
+
+    "a change taken back after another changed the part: theirs stays; where both changed one value, refused and nothing changed"_test = [] {
+        const auto directory = project();
+        part::Parts parts(directory);
+        agent::SubjectSession session({&parts});
+        plate(session);
+        const auto undo_of = [](const Answered& answered) { return answered["undo"].dump(); };
+        const auto number = [&](std::string_view name) { return *told(session, R"({"op":"part.read","part":"plate"})")["parameters"][name].number(); };
+        const std::string wider = undo_of(told(session, R"({"op":"part.set","part":"plate","parameter":"width","value":150})"));
+        const std::string hole = undo_of(told(session, R"({"op":"part.draw","part":"plate","shape":"disc","at":[60,40],"radius":6,"how":"subtract","name":"middle"})"));
+        told(session, R"({"op":"part.set","part":"plate","parameter":"hole-radius","value":5})");
+        // The width back: the hole drawn and the radius set since stay.
+        const auto back = told(session, wider);
+        expect(close_to(*back["area"].number(), 120 * 80 - 4 * pi * 25 - pi * 36)) << back.text;
+        // The hole back, a whole step of the list: the radius stays.
+        told(session, hole);
+        expect(close_to(*told(session, R"({"op":"part.measure","part":"plate"})")["area"].number(), 120 * 80 - 4 * pi * 25));
+        expect(number("width") == 120 && number("hole-radius") == 5);
+        // One value both set: refused as stale, with the way on.
+        const std::string taller = undo_of(told(session, R"({"op":"part.set","part":"plate","parameter":"height","value":90})"));
+        told(session, R"({"op":"part.set","part":"plate","parameter":"height","value":100})");
+        const auto stale = ask(session, taller);
+        expect(stale.error == "stale" && stale.text.contains("/parameters/height") && stale.text.contains("part.read")) << stale.text;
+        expect(number("height") == 100);
+        // A part made, drawn in by another since: not taken away under them.
+        const std::string made = undo_of(told(session, R"({"op":"part.make","part":"bracket"})"));
+        told(session, R"({"op":"part.draw","part":"bracket","shape":"rectangle","at":[0,0],"size":[10,10]})");
+        expect(ask(session, made).error == "stale" && std::filesystem::exists(directory / "data" / "bracket.part.xdef.json"));
+    };
+
+    "no request writes outside the project or a file that does not read; a face's name is its own"_test = [] {
+        const auto directory = project();
+        part::Parts parts(directory);
+        agent::SubjectSession session({&parts});
+        plate(session);
+        const std::string before = read_file(directory / "data" / "plate.part.xdef.json");
+        for (const std::string_view file : {"/tmp/away.part.xdef.json", "../away.part.xdef.json", "C:\\away.part.xdef.json", "data/../../away.part.xdef.json", "data//plate.part.xdef.json"})
+            expect(!parts.apply({{std::string(file), before}}, {}).has_value()) << file;
+        for (const std::string_view at : {R"(out/..)", R"(out/C:\\\\x)", R"(out/)"}) expect(ask(session, std::format(R"({{"op":"part.remove","at":"{}"}})", at)).error == "not-found") << at;
+        // A name with a `/` in raw elements, a corner's list of the wrong kind: refused before the file.
+        const auto refused = ask(session, R"({"op":"part.draw","part":"plate","shape":"elements","elements":[{"kind":"point","at":[0,0],"name":"a/b"}]})");
+        expect(refused.error == "invalid-argument" && refused.text.contains("a/b") == false) << refused.text;
+        const auto taken = ask(session, R"({"op":"part.edit","part":"plate","step":1,"element":5,"name":"hole-1"})");
+        expect(taken.error == "invalid-argument" && taken.text.contains("hole-1")) << taken.text;
+        expect(read_file(directory / "data" / "plate.part.xdef.json") == before) << "nothing changed";
     };
 
     "a point dragged goes where it is dragged as far as it is held; a fixed one is dragged to where it is put"_test = [] {
@@ -204,7 +250,7 @@ static UTest suites{"mstudio.part contracts", [] {
         part::Parts parts(directory);
         agent::SubjectSession session({&parts});
         plate(session);
-        return read_file(directory / "plate.part.xdef.json");
+        return read_file(directory / "data" / "plate.part.xdef.json");
     }();
     std::string wider = text;
     wider.replace(wider.find("\"width\": 120"), 12, "\"width\": 130");

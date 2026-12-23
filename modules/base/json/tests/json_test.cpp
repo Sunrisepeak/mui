@@ -164,6 +164,19 @@ UTest cases{"json", [] {
         const auto changed = document(R"({"w":160,"title":"a","layers":[{"id":"sky","shapes":[{"id":"sun","x":1,"fill":"#ff0"}]},{"id":"ground","shapes":[{"id":"house","x":3}]}],"tags":[1,2,3]})");
         const json::ThreeWay apart = json::merge(base.root(), ours.root(), changed.root());
         expect(eq(apart.conflicts.size(), std::size_t{1}) && apart.conflicts[0].pointer == "/layers/1/shapes/0" && apart.conflicts[0].in_theirs) << apart.conflicts[0].pointer;
+        // Elements told apart by a number, as by a name.
+        const auto merged_of = [&](std::string_view was, std::string_view mine, std::string_view yours) -> std::string {
+            const auto first = document(was), second = document(mine), third = document(yours);
+            const json::ThreeWay three = json::merge(first.root(), second.root(), third.root());
+            if (!three.conflicts.empty()) return "conflict at " + three.conflicts[0].pointer;
+            return json::apply(second.text(), three.edits).value_or("no edit");
+        };
+        expect(eq(merged_of(R"([{"id":1,"x":1},{"id":2,"x":2}])", R"([{"id":2,"x":2},{"id":3,"x":3}])", R"([{"id":1,"x":1},{"id":2,"x":5}])"), std::string(R"([{"id":2,"x":5},{"id":3,"x":3}])")));
+        // Without a key: an element put in or taken out on one side, another changed on the other side.
+        expect(eq(merged_of("[1,2,3]", "[1,2,3,4]", "[5,2,3]"), std::string("[5,2,3,4]")));
+        expect(eq(merged_of("[1,2,3]", "[1,2,9]", "[2,3]"), std::string("[2,9]")));
+        expect(eq(merged_of(R"([{"a":1,"b":1},{"c":2}])", R"([{"c":0},{"a":1,"b":1},{"c":2}])", R"([{"a":1,"b":7},{"c":2}])"), std::string(R"([{"c":0},{"a":1,"b":7},{"c":2}])")));
+        expect(eq(merged_of("[1,2]", "[1,2,3]", "[1,2,4]"), std::string("conflict at ")) && eq(merged_of("[1,2,3]", "[1,3]", "[1,5,6,3]"), std::string("conflict at "))) << "both at one place";
         // Merged with itself, or with the base: nothing to do.
         expect(json::merge(base.root(), ours.root(), ours.root()).edits.empty() && json::merge(base.root(), ours.root(), base.root()).edits.empty());
         expect(!json::apply(R"({"a":1})", std::vector<json::Edit>{{.kind = json::Edit::Kind::remove, .pointer = "/b", .index = 0, .value = {}}}).has_value());

@@ -207,6 +207,10 @@ std::string filled(mlibs::json::Node value, const Filled& with, std::string& mis
             }
             if (place == "$parent") return json_text(with.parent);
             if (place == "$address") return json_text(with.address);
+            if (place == "$row") {
+                if (with.row.empty()) missing = place;
+                return json_text(with.row);
+            }
             if (place == "$index") {
                 if (!with.index) missing = place;
                 return with.index ? std::to_string(*with.index) : std::string("null");
@@ -406,9 +410,13 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
         for (const TimeSpan& span : time->spans) {
             if (!under(span.address, at)) continue;
             if (given == limit) break;
-            out += std::format("{}{{\"address\":{},\"label\":{},\"start\":{},\"end\":{},\"write\":{}{}{}{}}}", given++ ? "," : "", json_text(span.address), json_text(span.label),
-                               number_text(span.start), number_text(span.end), span.write.empty() ? "null" : request_json(span.write),
-                               span.starts.empty() ? "" : ",\"starts\":" + request_json(span.starts), span.moves.empty() ? "" : ",\"moves\":" + request_json(span.moves), said("row", span.row));
+            const auto further = [](std::string_view name, const std::string& request) {
+                return request.empty() ? std::string() : std::format(",\"{}\":{}", name, request_json(request));
+            };
+            out += std::format("{}{{\"address\":{},\"label\":{},\"start\":{},\"end\":{},\"write\":{}{}{}{}{}{}{}{}}}", given++ ? "," : "", json_text(span.address), json_text(span.label),
+                               number_text(span.start), number_text(span.end), span.write.empty() ? "null" : request_json(span.write), further("starts", span.starts),
+                               further("moves", span.moves), further("stretches", span.stretches), further("splits", span.splits), further("removes", span.removes),
+                               further("closes", span.closes), said("row", span.row));
         }
         answer.data(out + "]}");
         return answer.result();

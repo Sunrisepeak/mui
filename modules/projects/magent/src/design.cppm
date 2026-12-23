@@ -109,13 +109,16 @@ struct DesignProperty {
 
 // When a timed node runs, and the requests that change that by hand, `{"$value":{}}` where the seconds go (empty: not so):
 // `write` sets its length, as its end is dragged; `starts` its start, the end staying where it is, as its beginning is;
-// `moves` its start, the length staying, as the whole is.
+// `moves` its start, the length staying, as the whole is — with `{"$row":{}}` in it, to the row at that address as well,
+// one of the same kind; `stretches` its length with all it holds faster or slower; `splits` cuts it in two at a moment
+// of the whole's time; `removes` takes it out, `closes` takes it out and moves what comes after on its row into the gap.
 struct TimeSpan {
     std::string address, label;
     double start = 0, end = 0;  // seconds
     std::string write;
     std::string starts{}, moves{};
     std::string row{};  // the address of the row it is on ("": one of its own)
+    std::string stretches{}, splits{}, removes{}, closes{};
 };
 // A moment with a name: of the whole, or of the node at `address`, on that row.
 struct TimeMarker {
@@ -280,11 +283,12 @@ public:
 [[nodiscard]] std::string_view change_name(DesignChange::Kind kind) noexcept;
 
 // A request with a value put in its place: each `{"$value":{}}` in `request` replaced by `value` (JSON text), each
-// `{"$parent":{}}`, `{"$address":{}}` and `{"$index":{}}` by those given. What an editor sends after an edit. Error:
+// `{"$parent":{}}`, `{"$address":{}}`, `{"$index":{}}` and `{"$row":{}}` by those given. What an editor sends after an edit. Error:
 // the request is not a JSON object.
 struct Filled {
     std::string value, parent, address;
     std::optional<std::int64_t> index;
+    std::string row{};  // the address of the row a `moves` goes to
 };
 [[nodiscard]] std::expected<std::string, std::string> fill(std::string_view request, const Filled& with);
 // The operation a written request names (its "op"): what a client checks is in the subject's catalog.

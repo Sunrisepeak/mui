@@ -45,6 +45,19 @@ using State = Poster::State;
 
 std::string number(double value) { return std::format("{}", value); }
 
+std::string write(const Shape& shape) {
+    return std::format("{{\"id\":{},\"kind\":{},\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"fill\":{},\"start\":{},\"length\":{}{}}}", json_text(shape.id), json_text(shape.kind),
+                       number(shape.x), number(shape.y), number(shape.w), number(shape.h), json_text(shape.fill), number(shape.start), number(shape.length),
+                       shape.pattern.empty() ? std::string() : std::format(",\"pattern\":{}", json_text(shape.pattern)));
+}
+
+// A layer whole, on one line: what a removal answers its undo with.
+std::string write(const Layer& layer) {
+    std::string out = std::format("{{\"id\":{},\"visible\":{},\"shapes\":[", json_text(layer.id), layer.visible);
+    for (std::size_t at = 0; at < layer.shapes.size(); ++at) out += std::format("{}{}", at ? "," : "", write(layer.shapes[at]));
+    return out + "]}";
+}
+
 // The canonical text: members in one order, numbers in their shortest form, a pattern and a shape a line; patterns
 // and a shape's `pattern` only where there are any.
 std::string write(const State& state) {
@@ -64,11 +77,7 @@ std::string write(const State& state) {
         const Layer& layer = state.layers[index];
         out += std::format("{{\"id\":{},\"visible\":{},\"shapes\":[\n", json_text(layer.id), layer.visible);
         for (std::size_t at = 0; at < layer.shapes.size(); ++at) {
-            const Shape& shape = layer.shapes[at];
-            out += std::format("{{\"id\":{},\"kind\":{},\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"fill\":{},\"start\":{},\"length\":{}{}}}{}\n", json_text(shape.id),
-                               json_text(shape.kind), number(shape.x), number(shape.y), number(shape.w), number(shape.h), json_text(shape.fill), number(shape.start),
-                               number(shape.length), shape.pattern.empty() ? std::string() : std::format(",\"pattern\":{}", json_text(shape.pattern)),
-                               at + 1 < layer.shapes.size() ? "," : "");
+            out += write(layer.shapes[at]) + (at + 1 < layer.shapes.size() ? ",\n" : "\n");
         }
         out += std::format("]}}{}\n", index + 1 < state.layers.size() ? "," : "");
     }
@@ -110,6 +119,27 @@ std::optional<std::string> wrong(const State& state) {
     return std::nullopt;
 }
 
+Shape shape_of(const mlibs::json::Node& node) {
+    Shape shape;
+    shape.id = node["id"].text().value_or("");
+    shape.kind = node["kind"].text().value_or(shape.kind);
+    shape.x = node["x"].number().value_or(0);
+    shape.y = node["y"].number().value_or(0);
+    shape.w = node["w"].number().value_or(shape.w);
+    shape.h = node["h"].number().value_or(shape.h);
+    shape.fill = node["fill"].text().value_or(shape.fill);
+    shape.start = node["start"].number().value_or(0);
+    shape.length = node["length"].number().value_or(shape.length);
+    shape.pattern = node["pattern"].text().value_or("");
+    return shape;
+}
+
+Layer layer_of(const mlibs::json::Node& node) {
+    Layer layer{.id = node["id"].text().value_or(""), .visible = node["visible"].boolean().value_or(true), .shapes = {}};
+    for (const auto& each : node["shapes"].items()) layer.shapes.push_back(shape_of(each));
+    return layer;
+}
+
 std::expected<State, std::string> read(std::string_view text) {
     auto parsed = mlibs::json::Document::parse(text, "poster.json");
     if (!parsed) return std::unexpected(parsed.error().text());
@@ -130,24 +160,7 @@ std::expected<State, std::string> read(std::string_view text) {
         pattern.license = item["license"].text().value_or("");
         state.patterns.push_back(std::move(pattern));
     }
-    for (const auto& item : root["layers"].items()) {
-        Layer layer{.id = item["id"].text().value_or(""), .visible = item["visible"].boolean().value_or(true), .shapes = {}};
-        for (const auto& each : item["shapes"].items()) {
-            Shape shape;
-            shape.id = each["id"].text().value_or("");
-            shape.kind = each["kind"].text().value_or(shape.kind);
-            shape.x = each["x"].number().value_or(0);
-            shape.y = each["y"].number().value_or(0);
-            shape.w = each["w"].number().value_or(shape.w);
-            shape.h = each["h"].number().value_or(shape.h);
-            shape.fill = each["fill"].text().value_or(shape.fill);
-            shape.start = each["start"].number().value_or(0);
-            shape.length = each["length"].number().value_or(shape.length);
-            shape.pattern = each["pattern"].text().value_or("");
-            layer.shapes.push_back(std::move(shape));
-        }
-        state.layers.push_back(std::move(layer));
-    }
+    for (const auto& item : root["layers"].items()) state.layers.push_back(layer_of(item));
     if (auto problem = wrong(state)) return std::unexpected(*problem);
     return state;
 }
@@ -246,6 +259,7 @@ constexpr control::Parameter insert_parameters[]{
     {.name = "kind", .type = "string", .doc = "rect, circle, or layer", .values = "rect circle layer"},
     {.name = "index", .type = "integer", .doc = "where among its siblings (0: first; none: last)", .optional = true},
     {.name = "id", .type = "string", .doc = "its id (a word); none: one is made", .optional = true},
+    {.name = "node", .type = "json", .doc = "a shape or a layer whole, to put back as it was: what `poster.remove` is undone with", .optional = true},
 };
 constexpr control::Parameter remove_parameters[]{{.name = "at", .type = "string", .doc = "the node's address"}};
 constexpr control::Parameter move_parameters[]{
@@ -476,7 +490,8 @@ std::expected<DesignTime, std::string> Poster::time(std::string_view at) {
                                  .end = std::min(shape.start + shape.length, state_->duration),
                                  .write = write_of(address, "length"),
                                  .moves = write_of(address, "start"),
-                                 .row = layer.id});
+                                 .row = layer.id,
+                                 .removes = std::format(R"({{"op":"poster.remove","at":{}}})", json_text(address))});
         }
     }
     return out;
@@ -615,7 +630,8 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
     } else if (operation == "poster.insert") {
         const std::string parent = request["parent"].text().value_or("");
         const std::string kind = request["kind"].text().value_or("rect");
-        std::string id = request["id"].text().value_or(kind == "layer" ? "layer" : kind);
+        const mlibs::json::Node whole = request["node"];
+        std::string id = request["id"].text().value_or(whole ? whole["id"].text().value_or("") : kind == "layer" ? "layer" : kind);
         const auto unique = [&](const auto& siblings) {
             const std::string base = id;
             for (int counter = 2; std::ranges::any_of(siblings, [&](const auto& sibling) { return sibling.id == id; }); ++counter) id = std::format("{}-{}", base, counter);
@@ -625,7 +641,9 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
             unique(next.layers);
             const auto index = std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(next.layers.size())), 0,
                                                         static_cast<std::int64_t>(next.layers.size()));
-            next.layers.insert(next.layers.begin() + index, Layer{.id = id, .visible = true, .shapes = {}});
+            Layer added = whole ? layer_of(whole) : Layer{.id = id, .visible = true, .shapes = {}};
+            added.id = id;
+            next.layers.insert(next.layers.begin() + index, std::move(added));
             said = std::format(R"({{"address":{}}})", json_text(id));
             answer.changed(id, {}, "insert");
             answer.undo(std::format(R"({{"op":"poster.remove","at":{}}})", json_text(id)));
@@ -635,7 +653,9 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
             unique(found.layer->shapes);
             auto& shapes = found.layer->shapes;
             const auto index = std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(shapes.size())), 0, static_cast<std::int64_t>(shapes.size()));
-            shapes.insert(shapes.begin() + index, Shape{.id = id, .kind = kind, .x = 8, .y = 8, .w = 24, .h = 24, .fill = "#808080", .start = 0, .length = next.duration});
+            Shape added = whole ? shape_of(whole) : Shape{.id = id, .kind = kind, .x = 8, .y = 8, .w = 24, .h = 24, .fill = "#808080", .start = 0, .length = next.duration};
+            added.id = id;
+            shapes.insert(shapes.begin() + index, std::move(added));
             said = std::format(R"({{"address":{}}})", json_text(std::format("{}/{}", parent, id)));
             answer.changed(std::format("{}/{}", parent, id), {}, "insert");
             answer.undo(std::format(R"({{"op":"poster.remove","at":{}}})", json_text(std::format("{}/{}", parent, id))));
@@ -644,10 +664,15 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
         const std::string at = request["at"].text().value_or("");
         Found found = find(next, at);
         if (!found.layer) return answer.fail(openas::error_code::not_found, std::format("no node is at `{}` (ask `tree`)", at));
+        const std::string parent = found.shape ? found.layer->id : std::string();
+        const std::string kind = found.shape ? found.shape->kind : std::string("layer");
+        const std::string whole = found.shape ? write(*found.shape) : write(*found.layer);
+        const auto index = found.shape ? found.shape - found.layer->shapes.data() : found.layer - next.layers.data();
         if (found.shape) std::erase_if(found.layer->shapes, [&](const Shape& shape) { return &shape == found.shape; });
         else std::erase_if(next.layers, [&](const Layer& layer) { return &layer == found.layer; });
         said = std::format(R"({{"removed":{}}})", json_text(at));
         answer.changed(at, {}, "remove");
+        answer.undo(std::format(R"({{"op":"poster.insert","parent":{},"kind":{},"index":{},"node":{}}})", json_text(parent), json_text(kind), index, whole));
     } else if (operation == "poster.move") {
         const std::string at = request["at"].text().value_or("");
         const std::string parent = request["parent"].text().value_or("");

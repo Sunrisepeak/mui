@@ -1190,10 +1190,10 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
 
 namespace {
 
-// Of pictures drawn apart: how long one of a moment on its way may take, and one shown whole at once (seconds); how long
-// what is asked stands before a picture that takes longer is drawn whole; the scale of the first, whose cost is not known;
-// boxes that take less are found where they are asked.
-constexpr double quick_enough = 1.0 / 15, stands = 0.3, first_scale = 0.25, least_scale = 0.125, boxes_here = 1.0 / 30;
+// Of pictures drawn apart: how long one may take while its moment is on its way, and one shown whole at once (seconds); how
+// long what is asked stands before a picture that takes longer is drawn whole; the scale of the first, whose cost is not
+// known; boxes that take less are found where they are asked.
+constexpr double moving_within = 1.0 / 30, whole_within = 1.0 / 15, stands = 0.3, first_scale = 0.25, least_scale = 0.125, boxes_here = 1.0 / 30;
 
 }  // namespace
 
@@ -1276,10 +1276,11 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
     if (whole) return answer();
     // How long a whole one takes, by the size it has: what is known of the last, brought to the scale asked.
     const double pixels = last && last->surface ? static_cast<double>(last->surface->width()) * last->surface->height() * std::pow(scale / last->asked.scale, 2) : 0;
-    const bool light = pixels > 0 && held.whole && *held.whole * pixels <= quick_enough;
+    const double within = moving ? moving_within : whole_within;
+    const bool light = pixels > 0 && held.whole && *held.whole * pixels <= within;
     PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state};
     if (!light && (moving || !same)) {
-        const double share = pixels > 0 && held.quick ? std::sqrt(quick_enough / std::max(1e-12, *held.quick * pixels)) : first_scale;
+        const double share = pixels > 0 && held.quick ? std::sqrt(within / std::max(1e-12, *held.quick * pixels)) : first_scale;
         next.quick = true, next.scale = scale * std::clamp(std::floor(share * 8) / 8, least_scale, 1.0);
     } else if (!light && !impl_->stood(held, view, settled)) {
         return answer();  // the quick one is shown, the whole one asked once what is asked has stood

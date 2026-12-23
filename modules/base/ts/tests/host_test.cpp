@@ -154,8 +154,9 @@ UTest cases{"mlibs.ts host", [] {
             host.release(kept);
             return ts::Value();
         });
-        // A handler that unsubscribes itself, then reads what it closes over and allocates.
-        expect(eq(failure_of(host, "const words = [\"still\", \"here\"];\n__m.keep((more) => { __m.leave(); const made = []; for (let i = 0; i < 1000; i++) made.push({ i }); return words.join(\" \") + more + made.length; });\n", "a.ts"), std::string()));
+        // A handler that unsubscribes itself, makes closures of its own shape (they would take the room its was in), then
+        // reads what it closes over.
+        expect(eq(failure_of(host, "const words = [\"still\", \"here\"];\n__m.keep((more) => { __m.leave(); const made = []; for (let i = 0; i < 1000; i++) { const other = [i]; made.push(() => other); } return words.join(\" \") + more + made.length; });\n", "a.ts"), std::string()));
         const auto first = host.call(kept, "!", false);
         expect(first.has_value() && *first == "still here!1000") << (first ? *first : first.error().text());
         const auto second = host.call(kept, "!", false);

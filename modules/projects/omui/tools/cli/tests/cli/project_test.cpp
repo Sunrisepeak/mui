@@ -356,7 +356,9 @@ static UTest cases{"cli.project", [] {
                                                                     "[package.metadata.omui.contributes]\ndev-player = \"studio-player\"\ndev-host = \"studio-devhost\"\n";
         const Step studied = step_of({"omui", "dev", "--json"});
         std::filesystem::current_path(here);
-        const std::string absolute = mcpplibs::os::fs::utf8(root);
+        // As the command sees them: the working directory is canonical, and the tests' directory may be reached by a link.
+        const std::string absolute = mcpplibs::os::fs::utf8(std::filesystem::canonical(root));
+        const std::string offer = mcpplibs::os::fs::utf8(std::filesystem::canonical(temp_dir() / "studio-offer"));
         expect(developing.command.contains("mcpp run -- --dev") && developing.said.contains("Meng Studio") && developing.said.contains("mstudio.player"))
             << developing.command << developing.said;
         expect(shipping.command.contains("build --release") && !shipping.said.contains("mstudio.designer")) << shipping.command;
@@ -365,7 +367,7 @@ static UTest cases{"cli.project", [] {
             << "a release that ships its designer links it itself: " << tool.said;
         expect(eq(refused.code, 1) && refused.out.contains("designer.release is true or false")) << refused.out;
         expect(studied.command.contains(std::format("mcpp run -q studio-player -- --manifest {} --dev", absolute)) &&
-               studied.cwd == mcpplibs::os::fs::utf8((temp_dir() / "studio-offer").lexically_normal()))
+               studied.cwd == offer)
             << studied.command << " in " << studied.cwd;
         // A C++ application (its own main): Meng Studio's development host when there, which builds it and draws it in its window (W16).
         std::filesystem::current_path(root);

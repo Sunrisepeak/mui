@@ -188,6 +188,14 @@ UTest cases{"mrender.particle", [] {
             const float at = static_cast<float>(step) / 40, x = particle::at_of(stood, stood, gone, at).at.x;
             expect(ge(x, -1e-6f) && lt(std::abs(x - std::max(0.0f, at * 2 - 1) * 0.4f), 1e-6f)) << at << ": " << x;
         }
+        // Put elsewhere at once in either half, it is at the one and then at the other, never between; what goes as far in both
+        // halves goes.
+        const particle::Particle twice{.at = {0.8f, 0, -3}};
+        for (int step = 0; step <= 40; ++step) {
+            const float at = static_cast<float>(step) / 40;
+            expect(eq(particle::at_of(stood, gone, gone, at, 0.3f).at.x, at < 0.25f ? 0.0f : 0.4f) && eq(particle::at_of(stood, stood, gone, at, 0.3f).at.x, at < 0.75f ? 0.0f : 0.4f)) << at;
+            expect(lt(std::abs(particle::at_of(stood, gone, twice, at, 0.3f).at.x - 0.8f * at), 1e-6f)) << at;
+        }
     };
 
     "in a shutter's instant a particle is laid along its way: a line as bright all along, as much light as it has standing, whoever goes — it or the eye"_test = [] {

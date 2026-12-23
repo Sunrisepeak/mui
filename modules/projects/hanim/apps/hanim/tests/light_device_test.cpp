@@ -22,18 +22,17 @@ namespace {
 
 constexpr int width = 480, height = 270;
 constexpr std::string_view film = R"({"version": 1, "size": [480, 270], "background": "#04060f",
-  "look": {"bloom": {"threshold": 0.7, "radius": 9, "strength": 0.6}, "shutter": {"angle": 180, "samples": 8}, "rate": 24, "vignette": 0.3, "exposure": 1.1, "contrast": 1.05,
+  "look": {"bloom": {"threshold": 0.7, "radius": 9, "strength": 0.6}, "shutter": {"angle": 180, "samples": 8}, "rate": 24, "vignette": 0.3, "exposure": 1.1, "grade": {"contrast": 1.05},
            "air": {"haze": 0.12, "fade": 14}},
   "world": {"camera": {"at": [0, 1.2, 4.6], "look": [0, 0.6, 0], "fov": 42}, "light": [-0.4, -1, -0.5], "shadows": true, "reflections": true, "nodes": [
      {"id": "floor", "mesh": {"box": [12, 0.1, 12]}, "color": "#20242c", "roughness": 0.25, "at": [0, -0.05, 0]},
      {"id": "block", "mesh": {"box": [0.7, 1.1, 0.5]}, "color": "#9aa4c0", "at": [-1.1, 0.56, -0.4]},
      {"id": "lamp", "mesh": {"sphere": 0.13}, "color": "#ff8a3a", "glow": 5, "reach": 4, "at": [0.2, 0.9, 0.6]},
-     {"id": "dust", "mesh": {"cloud": {"count": 6000, "size": 0.018, "light": 0.5, "sphere": 0.55}}, "at": [1.1, 0.8, 0]}]},
-  "objects": [{"id": "line", "shape": {"line": [200, 0]}, "stroke": "#ffb070", "stroke_width": 3, "at": [140, 236], "glow": 1.5, "reach": 60}],
+     {"id": "dust", "mesh": {"cloud": {"count": 6000, "size": 0.018, "light": 0.5, "color": "#ffc890", "form": {"sphere": 0.55}}}, "at": [1.1, 0.8, 0]}]},
+  "objects": [{"id": "line", "shape": {"line": [[140, 236], [340, 236]]}, "stroke": {"color": "#ffb070", "width": 3}, "glow": 1.5}],
   "program": {"do": "parallel", "items": [
-     {"do": "place_to", "node": "lamp", "at": [-0.4, 1.4, 0.8], "duration": 1.2},
-     {"do": "sequence", "items": [{"do": "wait", "duration": 0.3}, {"do": "burst", "node": "dust", "from": [0.4, 0, 0.4], "speed": [2.5, 1], "gravity": 3, "color": "#ff7a20", "duration": 1}]},
-     {"do": "move_to", "target": "line", "to": [180, 220], "duration": 1.2}]}})";
+     {"do": "place_to", "node": "lamp", "to": [-0.4, 1.4, 0.8], "duration": 1.2},
+     {"do": "sequence", "items": [{"do": "wait", "duration": 0.3}, {"do": "burst", "node": "dust", "from": [0.4, 0, 0.4], "speed": [2.5, 1], "gravity": 3, "color": "#ff7a20", "duration": 1}]}]}})";
 
 std::unique_ptr<rhi::Device> device_here() {
     mrender::rhi::sdl::Options options;
@@ -122,13 +121,12 @@ static UTest cases{"hanim.studio.light.device", [] {
         double now = 10;
         documents.clock([&now] { return now; });
         const auto colour = device->create(rhi::TextureDesc{rhi::Format::rgba8_unorm, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "light.colour"});
-        const auto depth = device->create(rhi::TextureDesc{rhi::Format::d32_float, width, height, rhi::TextureUsage::depth_target, "light.depth"});
-        expect(fatal(colour.has_value() && depth.has_value()));
+        expect(fatal(colour.has_value()));
         const auto shown = [&](double time) {
             auto drawing = documents.drawn("film", time);
             expect(fatal(drawing.has_value())) << (drawing ? "" : drawing.error());
             expect(!drawing->list && drawing->world) << "all of it is on the device";
-            const auto done = drawing->world(*device, *colour, *depth, width, height);
+            const auto done = drawing->world(*device, *colour, width, height);
             expect(fatal(done.has_value())) << (done ? "" : done.error());
             Surface out(width, height);
             expect(device->read(*colour, {0, 0, width, height}, std::as_writable_bytes(out.pixels())).has_value());
@@ -140,6 +138,8 @@ static UTest cases{"hanim.studio.light.device", [] {
             expect(fatal(stage.render(hanim::seconds(time), out, {.sharp = sharp, .device = device.get()}).has_value()));
             return out;
         };
+        expect(shown(0.5).first) << "just read: sharp, at once";
+        now += 1;
         const auto first = shown(0.5);
         expect(!first.first && first.second.hash() == alone(0.5, false).hash()) << "it stands: whole";
         now += 1;
@@ -149,6 +149,6 @@ static UTest cases{"hanim.studio.light.device", [] {
         const auto stood = shown(0.6);
         expect(!stood.first && stood.second.hash() == alone(0.6, false).hash()) << "and whole once it stands";
         static_cast<void>(device->wait_idle());
-        device->destroy(*colour), device->destroy(*depth);
+        device->destroy(*colour);
     };
 }};

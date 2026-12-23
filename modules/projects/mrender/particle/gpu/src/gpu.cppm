@@ -82,7 +82,7 @@ private:
         float         distance = 0;
         std::uint32_t batch = 0, index = 0;
     };
-    void order(std::span<const Batch> batches, const scene::View& view, float at);
+    void order(std::span<const Batch> batches, const scene::View& view, float at, int width, int height);
     mlibs::rhi::Result<void> make_room(std::uint32_t particles);
     Held                         device_;
     mlibs::rhi::GraphicsPipeline added_, laid_;

@@ -33,12 +33,10 @@ struct Drawing {
     double width = 0, height = 0;
     mrender::Color background;
     bool sharp = false;  // drawn for speed while it changes: asked again once it stands (the whole is owed)
-    // A 3D world under the plane — or, of what is seen through its look, all there is — drawn on the window's device into a
-    // colour target (rgba8, sampled) and a depth target (d32_float) of the size given, at the same moment: shown as it is,
-    // nothing read back. Where the window draws on no device, the domain's picture is shown instead. None: the list is all.
-    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width,
-                                                   std::uint32_t height)>
-        world;
+    // A 3D world under the plane — or, of what is seen through its look, all there is — drawn on the window's device onto a
+    // colour target (rgba8, sampled) of the size given, at the same moment: shown as it is, nothing read back. Where the
+    // window draws on no device, the domain's picture is shown instead. None: the list is all.
+    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
 };
 using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
 

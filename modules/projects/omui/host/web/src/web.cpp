@@ -98,6 +98,8 @@ struct Web::Impl {
     std::string_view                         drawn_by = "cpu";
     mrender::DamageTracker                    damage;
     mrender::raster::Surface                          frame;
+    mrender::raster::Surface                          captured;  // a device's frame as a capture took it
+    std::optional<std::chrono::steady_clock::time_point> remaking;  // the device was lost then: another is being made
     std::uint64_t                            shown = 0;   // the list hash on the canvas
     std::size_t                              frames_shown = 0;
     std::vector<InputEvent>                  pending;     // synthesized, for the next step
@@ -205,7 +207,9 @@ struct Web::Impl {
         o.input = options.agent_input;
         // The frame on the canvas, cut to the region (logical pixels).
         o.pixels = [this](Rect region) -> std::expected<mlibs::image::View, ViewFailure> {
-            const mrender::raster::Surface& f = frame;
+            const auto taken = frame_shown();
+            if (!taken) return std::unexpected(taken.error());
+            const mrender::raster::Surface& f = **taken;
             const int x0 = std::clamp(static_cast<int>(std::floor(region.x * scale)), 0, f.width());
             const int y0 = std::clamp(static_cast<int>(std::floor(region.y * scale)), 0, f.height());
             const int x1 = std::clamp(static_cast<int>(std::ceil(region.right() * scale)), x0, f.width());
@@ -220,6 +224,39 @@ struct Web::Impl {
         };
         port = options.agents(*runtime, std::move(o));
         return port.get();
+    }
+
+    // The device's frame, read back.
+    std::expected<mrender::raster::Surface, ViewFailure> read_target() {
+        if (!target.valid()) return std::unexpected(ViewFailure{ViewError::nothing_shown});
+        const auto w = static_cast<std::uint32_t>(target_w), h = static_cast<std::uint32_t>(target_h);
+        auto bytes = device->read(target, mlibs::rhi::Region{0, 0, w, h});
+        if (!bytes) return std::unexpected(ViewFailure{ViewError::capture_failed, bytes.error().message});
+        mrender::raster::Surface read(target_w, target_h);
+        for (int y = 0; y < target_h; ++y)
+            std::memcpy(read.row(y), bytes->data() + static_cast<std::size_t>(y) * w * 4, static_cast<std::size_t>(w) * 4);
+        return read;
+    }
+
+    // The frame on the canvas, for a capture: the CPU's own, else the device's read back — or, where the device cannot be
+    // waited for (WebGPU in a program not linked to), the same list drawn by the reference. A frame with a picture the
+    // device alone holds is not drawn that way: the read's failure is told.
+    std::expected<const mrender::raster::Surface*, ViewFailure> frame_shown() {
+        if (!gpu) return &frame;
+        if (auto read = read_target(); read) {
+            captured = std::move(*read);
+            return &captured;
+        } else if (!target.valid() || runtime->has_device_pictures()) {
+            return std::unexpected(read.error());
+        }
+        captured = mrender::raster::Surface(target_w, target_h);
+        const mrender::Resources resources{&runtime->images(), glyphs.get()};
+        const mrender::FrameLayer ui_layer{.name = "ui", .list = &runtime->display_list(), .resources = resources, .scale = scale};
+        mrender::FrameOptions how;
+        how.background = options.background;
+        how.external = [this](std::uint64_t number) { return runtime->picture(number); };
+        (void)composed.render({&ui_layer, 1}, captured, how);
+        return &captured;
     }
 
     // A request of the page's, or one synthesized: served before the frame.
@@ -307,7 +344,7 @@ struct Web::Impl {
     // The device the options ask for, as the page has one (in a page only:
     // before anything is shown, as a canvas keeps the first kind of context
     // it gives).
-    void choose_renderer() {
+    void choose_renderer(bool quietly = false) {
         const Renderer want = options.renderer;
         if (!opened || want == Renderer::cpu) return;
         auto take = [&](Renderer kind) {
@@ -322,7 +359,7 @@ struct Web::Impl {
             auto made = kind == Renderer::webgpu ? mrender::rhi::webgpu::create({.canvas = canvas}) : mrender::rhi::webgl::create({.canvas = canvas});
             const std::string_view name = kind == Renderer::webgpu ? "WebGPU" : "WebGL2";
             if (!made) {
-                if (want == kind) warn("host.web: {} was asked for and the page has none ({}): the CPU draws", name, made.error().message);
+                if (want == kind && !quietly) warn("host.web: {} was asked for and the page has none ({}): the CPU draws", name, made.error().message);
                 return false;
             }
             auto renderer = mrender::GpuFrame::create(**made);
@@ -336,7 +373,40 @@ struct Web::Impl {
             return true;
         };
         if (want != Renderer::webgl && take(Renderer::webgpu)) return;
-        if (want != Renderer::webgpu && !take(Renderer::webgl) && want == Renderer::gpu) warn("host.web: a GPU was asked for and the page has none: the CPU draws");
+        if (want != Renderer::webgpu && !take(Renderer::webgl) && want == Renderer::gpu && !quietly) warn("host.web: a GPU was asked for and the page has none: the CPU draws");
+    }
+
+    // The device gone with the page's context (a tab's GPU process lost, a driver reset): what was made on it goes with
+    // it, and another is made on a canvas of its own.
+    [[nodiscard]] bool device_lost() const {
+        return gpu && (drawn_by == "webgpu" ? mrender::rhi::webgpu::lost() : mrender::rhi::webgl::lost());
+    }
+    void let_go_of_the_device() {
+        warn("host.web: the {} device was lost: another is made", drawn_by);
+        shown_pictures.release(*device);
+        runtime->set_device(nullptr);
+        if (target.valid()) device->destroy(target);
+        target = {}, target_w = target_h = 0;
+        gpu.reset();
+        device.reset();
+        gpu_said = false;
+        drawn_by = "cpu";
+        static_cast<void>(page::renew_canvas(options.canvas));
+        remaking = std::chrono::steady_clock::now();
+    }
+    // The next one: WebGL2's context on the new canvas is there at once; WebGPU's device is asked of the page and comes
+    // later. Nothing is drawn meanwhile (a canvas keeps its first context), and where none comes the CPU draws there.
+    void make_the_device_again() {
+        choose_renderer(true);
+        woken = true;
+        if (!gpu && std::chrono::steady_clock::now() - *remaking < std::chrono::seconds(2)) return;
+        if (!gpu) warn("host.web: the page gives no device again: the CPU draws");
+        remaking.reset();
+        runtime->set_renderer(std::string(drawn_by));
+        if (device) runtime->set_device(device.get());
+        shown = 0;
+        frame = {};
+        damage.invalidate();
     }
 
     // The frame on the GPU: drawn whole into a texture the canvas's size,
@@ -387,7 +457,7 @@ struct Web::Impl {
         const std::uint64_t h = mrender::frame_key(list, runtime->images());  // an image changed in place draws anew
         const int w = static_cast<int>(std::lround(runtime->size().width * scale));
         const int hgt = static_cast<int>(std::lround(runtime->size().height * scale));
-        if (w <= 0 || hgt <= 0) return;
+        if (w <= 0 || hgt <= 0 || remaking) return;
         if (gpu) {
             if (h == shown && target_w == w && target_h == hgt) return;
             if (show_gpu(list, w, hgt)) {
@@ -501,6 +571,8 @@ struct Web::Impl {
         events.clear();
         requests.clear();
         follow_canvas();
+        if (opened && device_lost()) let_go_of_the_device();
+        if (remaking) make_the_device_again();
         take_later_fonts();
         want_deferred_fonts();
         if (opened && frames_shown == 0) page::reading();
@@ -663,14 +735,7 @@ std::string_view Web::renderer() const noexcept { return impl_->drawn_by; }
 std::expected<mrender::raster::Surface, ViewFailure> Web::read_frame() {
     Impl& d = *impl_;
     if (!d.gpu) return d.frame;
-    if (!d.target.valid()) return std::unexpected(ViewFailure{ViewError::nothing_shown});
-    const auto w = static_cast<std::uint32_t>(d.target_w), h = static_cast<std::uint32_t>(d.target_h);
-    auto bytes = d.device->read(d.target, mlibs::rhi::Region{0, 0, w, h});
-    if (!bytes) return std::unexpected(ViewFailure{ViewError::capture_failed, bytes.error().message});
-    mrender::raster::Surface s(d.target_w, d.target_h);
-    for (int y = 0; y < d.target_h; ++y)
-        std::memcpy(s.row(y), bytes->data() + static_cast<std::size_t>(y) * w * 4, static_cast<std::size_t>(w) * 4);
-    return s;
+    return d.read_target();
 }
 std::size_t Web::frames_shown() const noexcept { return impl_->frames_shown; }
 bool Web::hidden() const noexcept { return impl_->is_hidden; }

@@ -496,3 +496,19 @@ test('present: the frame drawn over the canvas, nearest at the same size; nothin
   canvas.width = 0;
   assert.equal(c.omui_webgpu_present(0), 0);
 });
+
+test('a lost device: the next is asked of the page when a device is asked for, and given once it is there', async () => {
+  const { context, G, gpu } = await load();
+  assert.equal(context.omui_webgpu_device(64), 1);
+  const first = G.device;
+  const next = () => new Promise((r) => setImmediate(r));
+  gpu.loseDevice('the GPU went away');
+  await next();
+  assert.equal(context.omui_webgpu_lost(), 1);
+  assert.equal(context.omui_webgpu_device(64), 0, 'asked for, not there yet');
+  assert.match(context.omui_webgpu_why(), /the GPU went away/);
+  for (let i = 0; i < 5; ++i) await next();
+  assert.equal(context.omui_webgpu_device(64), 1);
+  assert.notEqual(G.device, first, 'another device');
+  assert.equal(context.omui_webgpu_lost(), 0);
+});

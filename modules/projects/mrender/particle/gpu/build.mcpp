@@ -1,7 +1,8 @@
 // The pass's shader (shaders/particle.slang) becomes the partition mrender.particle.gpu:particle_shaders, for the
-// formats this build's target takes.
+// formats this build's target takes. A picture's sizes and the surface's distance are read as the mesh pass's shaders
+// read them (mrender.mesh.gpu's shaders/lib).
 import std;
 import mcpp;
 import mlibs.shader.rules;
 
-int main() { return mlibs::shader::rules::shaders({.module = "mrender.particle.gpu", .ns = "mrender::particle::gpu::shaders"}) ? 0 : 1; }
+int main() { return mlibs::shader::rules::shaders({.module = "mrender.particle.gpu", .ns = "mrender::particle::gpu::shaders", .includes = {"../../mesh/gpu/shaders"}}) ? 0 : 1; }

@@ -7,4 +7,5 @@ namespace mrender::rhi::webgl {
     bool checked = false;
   };
   [[nodiscard]] Result<std::unique_ptr<Device>> create(const Options& options = {…});
+  [[nodiscard]] bool lost();
 }

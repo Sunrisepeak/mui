@@ -1002,3 +1002,26 @@ test('localStorage: kept, listed by prefix, full, refused', () => {
   assert.equal(refused.context.omui_web_store(), 0, 'turned off by the person');
   assert.equal(refused.context.omui_web_store_set('k', 'v'), 0);
 });
+
+test('a hidden page with a step timed runs a step at once for what it is sent', () => {
+  const { context, document } = page();
+  let steps = 0;
+  const timers = [], posted = [];
+  context.setTimeout = (f) => timers.push(f);
+  context.MessageChannel = class {
+    constructor() { this.port1 = {}; this.port2 = { postMessage: () => posted.push(this.port1.onmessage) }; }
+  };
+  context.omui_web_background(() => { ++steps; }, 0);
+  document.hidden = true;
+  context.omui_web_owes(2);  // a condition watched: a step a few times a second
+  context.omui_web_owes(2);
+  assert.equal(timers.length, 1, 'one timer set');
+  context.omui_web_owes(1);  // input still to be given: a step at once
+  assert.equal(posted.length, 1, 'a message, not waiting for the timer');
+  posted.shift()();
+  assert.equal(steps, 1);
+  timers.shift()();
+  assert.equal(steps, 2);
+  context.omui_web_owes(2);
+  assert.equal(timers.length, 1, 'the next timer');
+});

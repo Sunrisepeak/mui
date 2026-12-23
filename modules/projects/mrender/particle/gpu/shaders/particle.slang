@@ -5,6 +5,9 @@
 // the pixel meets its square; a small one laid by area (the reference's `Grain`) — faded by how near it is to the surface
 // behind it (the mesh pass's `record_surface`: how far from the eye, 0 where nothing is).
 
+#include "lib/folded.slang"   // how the surface's distance is held
+#include "lib/picture.slang"  // a picture's sizes
+
 float4 of(float4 rows[4], float4 at) { return float4(dot(rows[0], at), dot(rows[1], at), dot(rows[2], at), dot(rows[3], at)); }
 
 // The reference's `grain_of`: of a particle whose middle is at `middle` in the eye's space, `half_side` wide each way.
@@ -148,15 +151,6 @@ float spot(float2 at) {
     return 1 - edge * edge * (3 - 2 * edge);
 }
 
-// The reference's size for a footprint (`Texture::seen_at`): the size whose texels are a pixel across or just
-// under, and toward the next by how far the footprint is past it — straight in the footprint, not in its log.
-float level_of(float footprint, float sizes) {
-    float covers = max(footprint, 1.0);
-    float size = 0;
-    while (covers >= 2 && size + 1 < sizes) covers *= 0.5, size += 1;
-    return size + (size + 1 < sizes ? covers - 1 : 0);
-}
-
 // Which of those a particle is laid as reach the pixel: about where their way passes nearest it, as many each side as a
 // square's reach takes.
 int2 reaching(VOut point, float2 pixel) {
@@ -186,9 +180,9 @@ float4 particle_fs(VOut point) : SV_Target {
     const float3 along = through.xyz / through.w;
     if (!(along.z < 0)) discard;
     const float long = length(along);
-    // How far the surface behind is (`ids.slang`'s folded distance: eighths and what is left; 0: nothing there).
+    // How far the surface behind is (`folded_far`; 0: nothing there). One farther than is known hides nothing.
     const float4 surface = surface_map.SampleLevel(pixel / batch.frame.xy, 0);
-    const float behind = surface.z + surface.w;
+    const float behind = far_of(surface);
     float3 light = float3(0, 0, 0);
     float hidden = 0;
     bool any = false;
@@ -207,7 +201,7 @@ float4 particle_fs(VOut point) : SV_Target {
         if (grain.spot > 0 && abs(square.x) <= 1 && abs(square.y) <= 1) {
             if (batch.picture.x > 0.5) {
                 const float across = 2 * point.now.w * batch.picture.w / -middle.z;
-                const float4 at_it = picture_map.SampleLevel(float2((square.x + 1) * 0.5, (1 - square.y) * 0.5), level_of(across > 0 ? batch.picture.z / across : 1.0, batch.picture.y));
+                const float4 at_it = picture_at(picture_map, batch.picture.y, float2((square.x + 1) * 0.5, (1 - square.y) * 0.5), across > 0 ? batch.picture.z / across : 1.0);
                 shape = at_it.rgb * grain.spot, cover = at_it.a * grain.spot;
             } else {
                 cover = spot(square) * grain.spot;
@@ -221,7 +215,7 @@ float4 particle_fs(VOut point) : SV_Target {
         }
         if (!(cover > 0)) continue;
         float fade = 1;
-        if (behind > 0) {
+        if (behind > 0 && behind < farthest_known) {
             const float gap = behind - long * reach;
             fade = batch.frame.z > 0 ? clamp(gap / batch.frame.z, 0.0, 1.0) : (gap > 0 ? 1.0 : 0.0);
         }

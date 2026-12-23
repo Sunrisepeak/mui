@@ -1,6 +1,8 @@
 // The sun's view of the scene, for shadows: each caster's corners through the light's own projection, and for
 // each texel how far from the light the nearest thing is (0 … 1 across the map's depth), in a float target the
 // mesh pass then reads.
+#include "lib/whole.slang"
+
 struct VIn {
     float3 position : TEXCOORD0;
     float3 normal : TEXCOORD1;
@@ -40,29 +42,19 @@ VOut shadow_vs(VIn corner) {
 // reference's ray asks it (`Texture::cover_at`).
 struct Casting {
     float4 at_range;  // a lamp's view: where the lamp is; w: how far it reaches
-    float4 picture;   // the caster's base picture: z over 0.5 — it has one
-    float4 cut;       // x: where the surface hides less than this it is not there (0: whole); y: how much it hides
-    float4 placing[2];  // how the picture is laid over the surface (mrender.mesh's `Placing`); the first's w: 1 the mesh's second set
+    Whole  whole;     // the caster's material, as the passes that draw no colour ask it (its cut and how its picture lies)
 };
-[[vk::binding(0, 2)]] Sampler2D picture_map : register(t0, space2) : register(s0, space2);
 [[vk::binding(0, 3)]] ConstantBuffer<Casting> casting : register(b0, space3);
 
-// The mesh's texture coordinates as the material lays its pictures (mrender.mesh's `Placing`).
-float2 placed(float4 both) {
-    const float2 uv = casting.placing[0].w > 0.5 ? both.zw : both.xy;
-    return float2(dot(casting.placing[0].xyz, float3(uv, 1)), dot(casting.placing[1].xyz, float3(uv, 1)));
-}
-
-bool cut_out(float2 uv, float own) {
-    if (!(casting.cut.x > 0)) return false;
-    float hides = casting.cut.y * own;
-    if (casting.picture.z > 0.5) hides *= picture_map.SampleLevel(uv, 0).a;
-    return hides < casting.cut.x;
+bool cut_out(float4 uv, float own) {
+    if (!(casting.whole.cut.x > 0)) return false;
+    const float cover = casting.whole.picture.z > 0.5 ? picture_map.SampleLevel(placed(casting.whole, uv), 0).a : 1.0;
+    return cut_away(casting.whole, own, cover);
 }
 
 [shader("fragment")]
 float4 shadow_fs(VOut point) : SV_Target {
-    if (cut_out(placed(point.uv), point.hides)) discard;
+    if (cut_out(point.uv, point.hides)) discard;
     return float4(point.seen.w, 0, 0, 1);
 }
 
@@ -80,6 +72,6 @@ VOut lamp_vs(VIn corner) {
 
 [shader("fragment")]
 float4 lamp_fs(VOut point) : SV_Target {
-    if (cut_out(placed(point.uv), point.hides)) discard;
+    if (cut_out(point.uv, point.hides)) discard;
     return float4(length(point.seen.xyz - casting.at_range.xyz) / casting.at_range.w, 0, 0, 1);
 }

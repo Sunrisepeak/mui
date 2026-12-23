@@ -80,7 +80,7 @@ public:
         sparks_listed_ = false;
         if (width == width_ && height == height_) return {};
         width_ = width, height_ = height;
-        for (Target* target : {&light_, &depth_, &surface_, &over_, &sum_, &one_, &other_, &colour_}) *target = {};
+        for (Target* target : {&light_, &depth_, &surface_, &over_, &sum_, &one_, &other_, &colour_, &stops_, &laid_one_, &laid_other_, &layer_depth_, &layer_light_, &layers_light_}) *target = {};
         const Done made = target(light_, rhi::Format::rgba16_float, "mrender.film.light")
                               .and_then([&] { return target(depth_, rhi::Format::d32_float, "mrender.film.depth"); })
                               .and_then([&] { return target(colour_, rhi::Format::rgba8_unorm, "mrender.film.colour"); });
@@ -101,7 +101,11 @@ public:
             if (auto ready = lights_see(); !ready) return ready;
             maps = &maps_;
         }
-        pass_->record(list_, scene, seen_, world.view, world.materials, *light_, *depth_, across(), down(), instant.options, maps);
+        const bool seen_through = std::ranges::any_of(world.materials, &mesh::Material::see_through);
+        if (seen_through)
+            if (auto ready = layers_made(); !ready) return ready;
+        const mesh::gpu::Layers layers{.behind = *stops_, .deep = {*laid_one_, *laid_other_}, .depth = *layer_depth_, .layer = *layer_light_, .gathered = *layers_light_};
+        pass_->record(list_, scene, seen_, world.view, world.materials, *light_, *depth_, across(), down(), instant.options, maps, seen_through ? &layers : nullptr);
         ++last_.instants;
         return {};
     }
@@ -115,7 +119,9 @@ public:
         if (auto ready = target(surface_, rhi::Format::rgba16_float, "mrender.film.surface"); !ready) return ready;
         const World& world = instant.world;
         static const scene::Scene nothing;
-        // How far each surface is: what the points before it are seen over, and those behind it are not.
+        // How far each surface is: what the points before it are seen over, and those behind it are not. What the eye
+        // sees through, or through the holes of, is no surface there.
+        pass_->use(world.materials);
         pass_->record_surface(list_, world.scene ? *world.scene : nothing, seen_, world.view, *surface_, *depth_, across(), down(), instant.options);
         if (auto drawn = points_->record(list_, instant.points, world.view, *light_, *surface_, across(), down(), instant.moment); !drawn) return failed("points", drawn.error());
         sparks_listed_ = true;
@@ -263,6 +269,16 @@ private:
         return {};
     }
 
+    // What a see-through surface is drawn by (`mesh::gpu::Layers`): made with the first of them.
+    Done layers_made() {
+        return target(stops_, rhi::Format::r32_float, "mrender.film.stops")
+            .and_then([&] { return target(laid_one_, rhi::Format::r32_float, "mrender.film.layers.deep"); })
+            .and_then([&] { return target(laid_other_, rhi::Format::r32_float, "mrender.film.layers.deeper"); })
+            .and_then([&] { return target(layer_depth_, rhi::Format::d32_float, "mrender.film.layers.depth"); })
+            .and_then([&] { return target(layer_light_, rhi::Format::rgba16_float, "mrender.film.layer"); })
+            .and_then([&] { return target(layers_light_, rhi::Format::rgba16_float, "mrender.film.layers"); });
+    }
+
     // What the sun and the lamps see, for a frame whose lights are not followed by rays.
     Done lights_see() {
         maps_.size = settings_.sun_map, maps_.distance = settings_.sun_distance, maps_.lamp_size = settings_.lamp_map, maps_.lamps = settings_.lamps;
@@ -298,6 +314,7 @@ private:
     Made<rhi::GraphicsPipeline>        halo_, laid_, added_;
     Made<rhi::Sampler>                 nearest_;
     Target                             light_, depth_, surface_, over_, sum_, one_, other_, colour_;
+    Target                             stops_, laid_one_, laid_other_, layer_depth_, layer_light_, layers_light_;  // the see-through's
     mesh::gpu::Shadows                 maps_;
     Target                             sun_map_, sun_depth_, lamps_map_, lamps_depth_;
 };

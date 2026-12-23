@@ -162,4 +162,6 @@ Result<std::unique_ptr<Device>> create(const Options& options) {
     return std::unique_ptr<Device>(std::make_unique<WebGlDevice>(std::move(caps), std::move(*context), !options.canvas.empty()));
 }
 
+bool lost() { return page::lost(); }
+
 }  // namespace mrender::rhi::webgl

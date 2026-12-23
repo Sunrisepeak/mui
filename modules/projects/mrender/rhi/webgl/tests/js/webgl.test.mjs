@@ -166,6 +166,29 @@ test('a context: the canvas present() shows on, or one of the page\'s own; none 
   assert.match(nodePage.c.omui_webgl_why(), /no canvas/);
 });
 
+test('closing lets go of what was made; a context no canvas shows is given up, and its late loss is nothing to the next', () => {
+  const extensions = ['EXT_color_buffer_float', 'WEBGL_lose_context'];
+  const { c, G, gl, made } = load({ gl: new FakeGl({ extensions }) });
+  assert.equal(c.omui_webgl_open('', 64), 1);
+  c.omui_webgl_buffer(0, 64, W.BUF.vertex);
+  c.omui_webgl_texture(0, 1, 8, 4, 1, 1);
+  c.omui_webgl_sampler(0, 0, 1, 1, 2, 0);
+  c.omui_webgl_close();
+  assert.equal(gl.calls('deleteBuffer').length, 1, 'the buffer');
+  assert.equal(gl.calls('deleteTexture').length, 1, 'the texture');
+  assert.equal(gl.calls('deleteSampler').length, 1, 'the sampler');
+  assert.equal(gl.calls('loseContext').length, 1, 'no canvas shows it: given up');
+
+  assert.equal(c.omui_webgl_open('', 64), 1);
+  made[0][1].listeners.webglcontextlost({ preventDefault() {} });  // the first canvas's event, late
+  assert.equal(c.omui_webgl_lost(), 0, 'the loss of a context let go is nothing to this one');
+
+  const shown = load({ gl: new FakeGl({ extensions }) });
+  assert.equal(shown.c.omui_webgl_open('#canvas', 64), 1);
+  shown.c.omui_webgl_close();
+  assert.equal(shown.gl.calls('loseContext').length, 0, 'the page\'s canvas keeps its context');
+});
+
 test('resources by slot: buffers by their kind, immutable textures, renderbuffers for samples, samplers', () => {
   const { c, G, gl } = opened();
   c.omui_webgl_buffer(0, 64, W.BUF.vertex);

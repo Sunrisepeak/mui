@@ -66,19 +66,25 @@ addToLibrary({
     // for a condition waited for.
     step: 0,
     user: 0,
-    due: false,
+    due: false,           // a message for a step is on its way
+    timed: false,         // a timer for a step is set: a step asked at once does not wait for it
     channel: null,
     wake: function (delay) {
       var P = omuiPage;
-      if (!document.hidden || !P.step || P.due) return;
+      if (!document.hidden || !P.step) return;
+      if (delay) {
+        if (!P.timed) { P.timed = true; setTimeout(P.timedStep, delay); }
+        return;
+      }
+      if (P.due) return;
       P.due = true;
-      if (delay) { setTimeout(P.hiddenStep, delay); return; }
-      if (!P.channel) { P.channel = new MessageChannel(); P.channel.port1.onmessage = P.hiddenStep; }
+      if (!P.channel) { P.channel = new MessageChannel(); P.channel.port1.onmessage = P.messagedStep; }
       P.channel.port2.postMessage(0);
     },
+    messagedStep: function () { omuiPage.due = false; omuiPage.hiddenStep(); },
+    timedStep: function () { omuiPage.timed = false; omuiPage.hiddenStep(); },
     hiddenStep: function () {
       var P = omuiPage;
-      P.due = false;
       if (document.hidden && P.step) getWasmTableEntry(P.step)(P.user);
     },
 
@@ -1380,6 +1386,21 @@ addToLibrary({
     }
     var bytes = new Uint8ClampedArray(HEAPU8.buffer, pixels, width * height * 4);
     Module.omuiContext.putImageData(new ImageData(bytes, width, height), 0, 0);
+  },
+
+  // A canvas in the old one's place, as the page has it (its id, its class, its style): a canvas keeps the first kind of
+  // context it gave, and one whose device is gone takes no other. 1, or 0: there is no canvas to take the place of.
+  omui_web_renew_canvas__deps: ['$omuiCanvas', '$UTF8ToString'],
+  omui_web_renew_canvas: function (selector) {
+    var old = omuiCanvas(UTF8ToString(selector));
+    if (!old || !old.replaceWith) return 0;
+    var fresh = old.cloneNode(false), focused = document.activeElement === old;
+    old.replaceWith(fresh);
+    if (Module['canvas'] === old) Module['canvas'] = fresh;
+    Module.omuiContext = null;
+    Module.omuiContextCanvas = null;
+    if (focused) fresh.focus({ preventScroll: true });
+    return 1;
   },
 
   // The canvas's size in CSS pixels (openmui's logical pixels) and the

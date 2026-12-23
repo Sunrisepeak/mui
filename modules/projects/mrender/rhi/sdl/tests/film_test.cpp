@@ -21,7 +21,7 @@ UTest cases{"film.sdl", [] {
             else std::println("no GPU device here ({}); set OMUI_REQUIRE_GPU=1 to make that a failure", device.error().message);
             return;
         }
-        expect(eq(mrender::film::cts::cases().size(), std::size_t{10}));
+        expect(eq(mrender::film::cts::cases().size(), std::size_t{12}));
         mrender::film::cts::declare(**device, {.subject = (*device)->caps().device});
     };
 }};

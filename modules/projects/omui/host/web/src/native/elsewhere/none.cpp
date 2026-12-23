@@ -31,6 +31,7 @@ bool storage_set(std::string_view, std::string_view) { return false; }
 bool storage_remove(std::string_view) { return false; }
 std::vector<std::string> storage_keys(std::string_view) { return {}; }
 void present(std::string_view, const mrender::raster::Surface&) {}
+bool renew_canvas(std::string_view) { return false; }
 void backing(std::string_view, int, int) {}
 bool hidden() { return false; }
 bool loop(void (*)(void*), void*) { return false; }

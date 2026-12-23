@@ -165,7 +165,8 @@ addToLibrary({
       // round counter-clockwise in rhi's clip space is a front here as on every other backend.
       gl.frontFace(gl.CW);
       if (canvas.addEventListener) {
-        canvas.addEventListener('webglcontextlost', function (e) { G.lost = 'the WebGL2 context was lost'; if (e.preventDefault) e.preventDefault(); });
+        // Of the context in use alone: the event of one let go arrives later, and is nothing to the next.
+        canvas.addEventListener('webglcontextlost', function () { if (G.canvas === canvas) G.lost = 'the WebGL2 context was lost'; });
       }
       return 1;
     },
@@ -174,8 +175,16 @@ addToLibrary({
       var G = omuiGl, gl = G.gl;
       if (!gl) return;
       G.framebuffers.forEach(function (f) { gl.deleteFramebuffer(f); });
+      G.buffers.forEach(function (b) { if (b) gl.deleteBuffer(b.buffer); });
+      G.textures.forEach(function (t) { if (t) { if (t.renderbuffer) gl.deleteRenderbuffer(t.renderbuffer); else gl.deleteTexture(t.texture); } });
+      G.samplers.forEach(function (s) { if (s) gl.deleteSampler(s); });
+      G.pipelines.forEach(function (p) { if (p) gl.deleteProgram(p.program); });
       if (G.ubo) gl.deleteBuffer(G.ubo);
       gl.deleteVertexArray(G.vao);
+      // A canvas of the program's own is seen by no one and kept by no one: its context is given up, not left to be
+      // collected (a page holds only so many).
+      var lose = !G.shown && gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
       G.gl = null; G.canvas = null; G.ubo = null; G.uboSize = 0; G.framebuffers = null; G.indexed = null;
       G.buffers = []; G.textures = []; G.samplers = []; G.pipelines = []; G.errors = []; G.lost = '';
       G.watch = G.WATCHED; G.always = false;

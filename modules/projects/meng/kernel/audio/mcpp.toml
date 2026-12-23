@@ -57,6 +57,8 @@ matter = { sources = ["src/matter/*.cppm", "src/matter/*.cpp"] }
 # rule — with level, air, head shade and walls; `heard()` is what reached each ear, as data. On by default: it adds
 # only `mlibs.geom` (the walls' rays).
 space = { sources = ["src/space/*.cppm", "src/space/*.cpp"] }
+# The subject `sound` of a project whose banks and music are made in code (src/design/, module meng.audio.design).
+design = { sources = ["src/design/*.cppm", "src/design/*.cpp"] }
 
 [feature-deps.matter]
 # The kernel alone — the table and its plan, no JSON.
@@ -64,6 +66,10 @@ meng.matter = { path = "../matter", default-features = false }
 
 [feature-deps.space]
 mlibs.geom = { path = "../../../../base/geom" }
+
+[feature-deps.design]
+meng.agent = { path = "../../../magent", features = ["code"] }
+openlifa.openas = "0.2.8"
 
 [dependencies]
 mlibs.math = { path = "../../../../base/math" }
@@ -79,8 +85,13 @@ mcpplibs.os         = "0.4.22"
 [build-dependencies]
 mlibs.build = { path = "../../../../base/build", host-module = true }  # typescript/ carried
 
+[test]
+features = ["matter", "space", "design"]
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
+# tests/design_test.cpp: the subject `sound` through the design contract.
+meng.agent.cts = { path = "../../../magent/modules/cts" }
 # tests/matter_test.cpp: the standard definition, read, with the pack of acoustics over it.
 meng.matter = { path = "../matter" }
 # tests/bodies_test.cpp: bodies land and are heard by their material (M6.5 T5.4).

@@ -168,6 +168,7 @@ namespace meng::agent::control {
     std::string_view keywords;
     std::span<const Way> next;
     bool terminal = false;
+    bool places = false;
   };
   struct Task {
     std::string_view name;

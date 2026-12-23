@@ -121,6 +121,9 @@ public:
     // a property of it ("" the node whole) and how (set, insert, remove, move), with the value set (JSON). The
     // session publishes them as one batch to the book of changes (meng.agent:changes) once the answer ends done.
     void changed(std::string_view address, std::string_view property = {}, std::string_view kind = "set", std::string_view value = {});
+    // The same of another subject's node, which the request changed with its own (a project's code read by a film):
+    // recorded under `subject`, in the same batch.
+    void changed_in(std::string_view subject, std::string_view address, std::string_view property = {}, std::string_view kind = "set", std::string_view value = {});
     // The request that takes this answer's whole change back, when the subject knows it: what `undo` sends.
     void undo(std::string_view request);
     // Its result says what it changed and how that is taken back (a request's `"changes":true`): who asks from
@@ -129,6 +132,7 @@ public:
     struct Noted {
         struct Change {
             std::string address, property, kind, value;
+            std::string subject = {};  // "": the one that answers
         };
         std::vector<Change> changes;
         std::string undo;

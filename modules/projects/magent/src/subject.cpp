@@ -901,10 +901,18 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         return;
     }
     // A place another holds: an agent's write waits (refused, with when to try again); a person's takes it over.
-    if (options_.claims && subject->design() && found->operation.effect != openas::Effect::read)
-        if (const auto place = subject->design()->place_of(request)) {
-            const std::string part = std::format("{}/{}", subject->name(), place->address);
-            const std::string asker = who();
+    if (options_.claims && subject->design() && found->operation.effect != openas::Effect::read) {
+        // Where it writes: one place from its parameters, or every place the subject tells of an operation that says so.
+        std::vector<Design::Reached> reached;
+        if (found->places) {
+            if (auto told = subject->design()->places_of(request)) reached = std::move(*told);
+        } else if (auto place = subject->design()->place_of(request)) {
+            reached.push_back({.subject = {}, .place = std::move(*place)});
+        }
+        const std::string asker = who();
+        for (const Design::Reached& one : reached) {
+            const Design::Place* const place = &one.place;
+            const std::string part = std::format("{}/{}", one.subject.empty() ? std::string(subject->name()) : one.subject, place->address);
             for (const Claim& held : options_.claims->held(now())) {
                 if (held.actor == asker || !(held.part == part || within(part, held.part) && held.subtree) ||
                     !(held.property.empty() || place->property.empty() || held.property == place->property) || !overlap(held.reach, place->reach))
@@ -923,6 +931,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 return;
             }
         }
+    }
     // A failure the subject answers without a way out still carries the operation's.
     answer.otherwise(ways_of(*found));
     if (!found->next.empty()) {
@@ -1000,9 +1009,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (code.empty() && !noted->changes.empty()) {
             std::vector<Delta> batch;
             for (const auto& change : noted->changes) {
-                batch.push_back({.cursor = 0, .subject = fact.subject, .address = change.address, .property = change.property, .kind = change.kind, .value = change.value,
+                const std::string& in = change.subject.empty() ? fact.subject : change.subject;
+                batch.push_back({.cursor = 0, .subject = in, .address = change.address, .property = change.property, .kind = change.kind, .value = change.value,
                                  .undo = noted->undo, .actor = fact.actor, .fact = fact.id, .batch = 0, .undone = false});
-                if (fact.actor.kind == openas::Kind::person) book->take_over(fact.subject, change.address, change.property, openas::format(fact.actor));
+                if (fact.actor.kind == openas::Kind::person) book->take_over(in, change.address, change.property, openas::format(fact.actor));
             }
             if (pending) {
                 std::ranges::move(batch, std::back_inserter(pending->deltas));

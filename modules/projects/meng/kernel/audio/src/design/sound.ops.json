@@ -1,0 +1,35 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "sound",
+  "doc": "A project's banks and music as a design: each bank, sound and layer, and each part of a piece of music, a node; each value written where the code writes it; a sound or a piece rendered and measured, so that one who cannot listen can judge.",
+  "tools": [
+    {"name": "sound.set", "description": "Set a value of a bank or a piece where code writes it: a node's property, or the value at a pointer of an export", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's undo", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "hear it", "request": {"op":"sound.render","node":"src/sounds.ts#bank/rests"}}],
+     "examples": [{"op":"sound.set","node":"src/sounds.ts#bank/rests","property":"gain","value":0.8}],
+     "keywords": ["gain", "pitch", "length", "tempo"],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the node's address, `<export>/<sound>/layers/0`"}, "property": {"type": "string", "description": "its property"}, "file": {"type": "string", "description": "the export's address, with `pointer`"}, "pointer": {"type": "string", "description": "where in its value"}, "value": {"description": "the new value; null takes an optional member out"}, "written": {"type": "string", "description": "the source to write it as (an undo's)"}}, "required": ["value"]}},
+    {"name": "sound.insert", "description": "Put a new item into a list of a node (a layer into a sound)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's undo", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"sound.insert","node":"src/sounds.ts#bank/rests","list":"layers","value":{"wave":"sine","length":0.4,"pitch":440}}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the node's address"}, "list": {"type": "string", "description": "its list (`layers`)"}, "file": {"type": "string", "description": "the export's address, with `pointer` of the list"}, "pointer": {"type": "string", "description": "the list in its value"}, "index": {"type": "integer", "description": "before which item, 0 the first; none: at the end"}, "value": {"description": "the item"}, "written": {"type": "string", "description": "the source to write it as (an undo's)"}}, "required": ["value"]}},
+    {"name": "sound.remove", "description": "Take a node out of its list or its bank", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's undo", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"sound.remove","node":"src/sounds.ts#bank/rests/layers/2"}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the node's address"}, "file": {"type": "string", "description": "the export's address, with `pointer`"}, "pointer": {"type": "string", "description": "where in its value"}}, "required": []}},
+    {"name": "sound.move", "description": "Move an item of a list before another of it", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's undo", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"sound.move","node":"src/sounds.ts#bank/rests/layers/2","index":0}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the node's address"}, "file": {"type": "string", "description": "the export's address, with `pointer`"}, "pointer": {"type": "string", "description": "where in its value"}, "index": {"type": "integer", "description": "before which item of its list, as the list is before the move"}}, "required": ["index"]}},
+    {"name": "sound.edit", "description": "Several changes of the sounds as one, each on what the ones before it left", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's undo", "undoable": false, "cancellable": false, "result": "json", "places": true,
+     "examples": [{"op":"sound.edit","edits":[{"op":"sound.set","node":"src/sounds.ts#bank/rests","property":"gain","value":0.5}]}],
+     "inputSchema": {"type": "object", "properties": {"edits": {"description": "[{\"op\":\"sound.set\", …}, …]"}}, "required": ["edits"]}},
+    {"name": "sound.render", "description": "Render a sound or a piece of music offline and measure it: seconds, loudness (LUFS), true peak (dBTP); with `out`, the WAV written", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none needed without `out`; with it, delete the file", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"sound.render","node":"src/sounds.ts#bank/strikes"}, {"op":"sound.render","node":"src/sounds.ts#bank/strikes","out":"out/strikes.wav"}],
+     "keywords": ["hear", "listen", "loudness", "wav"],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a sound (`<bank>/<name>`) or a piece of music (its export)"}, "out": {"type": "string", "description": "a WAV to write, by its path from the project's root"}, "seconds": {"type": "number", "description": "a piece's length; none: its intro and one pass of its loop"}}, "required": ["node"]}}
+  ],
+  "tiers": [],
+  "tasks": [
+    {"name": "shape-a-sound", "summary": "Find a sound in a bank, change a value of it, and hear it by its measures", "doc": "tree the subject to find the sound; props gives each value and the request that writes it; sound.render measures it (loudness, true peak), or writes a WAV to listen to.", "steps": [
+      {"op":"sound.render","node":"src/sounds.ts#bank/rests"}
+    ]}
+  ]
+}

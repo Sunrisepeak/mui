@@ -133,6 +133,10 @@ export default music({
 - **Timing**: ticks (3840 a whole note) become samples by an exact fraction, so a bar starts on its sample however long the piece has looped. Nothing is allocated while it plays.
 - **Offline**: `render_music(music, seconds, cues, solo)`: intensity cues, instruments alone.
 
+## A project's banks and music as a design (`meng.audio.design`)
+
+The subject `sound` (the feature `design`; D-425) over a project whose banks and music are made in code (`sounds({…})`, `music({…})` of `"meng/audio"`). Its tree is the data's own lists and objects — a bank's sounds, a sound's layers, a piece's patches and patterns —, each scalar a property written where the code writes it and evaluated again (a value code computes says where). `time` gives a bank's sounds as rows and a sound's layers with the requests a hand on the timeline sends. One who cannot listen hears it by `sound.render`: its integrated loudness and true peak (`mlibs.signal`'s), and a WAV below the project where asked. Changes, claims and undo are the code owner's (`meng.agent.documents.code`). Operations: [sound.ops.xdef.ts](sound.ops.xdef.ts); case: [tests/design_test.cpp](tests/design_test.cpp).
+
 ## omui-music
 
 The command line for people, agents and CI (D-61): JSON out and an exit code.

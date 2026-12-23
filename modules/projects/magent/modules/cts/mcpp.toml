@@ -35,3 +35,4 @@ openlifa.openas = "0.2.8"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
+meng.agent     = { path = "../..", features = ["code"] }  # tests/code_design_test.cpp: the subject `code`

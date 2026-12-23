@@ -147,6 +147,7 @@ std::expected<Catalog, std::vector<std::string>> read_root(const mlibs::json::Do
             operation.delegated = flag_or(entry["delegated"]);
             operation.undoable = flag_or(entry["undoable"]);
             operation.terminal = flag_or(entry["terminal"]);
+            operation.places = flag_or(entry["places"]);
             if (!dotted_name(operation.name))
                 problem(line, std::format("`{}` is not a dotted lowercase name (domain.verb)",
                                           operation.name));
@@ -165,6 +166,8 @@ std::expected<Catalog, std::vector<std::string>> read_root(const mlibs::json::Do
                 problem(line, std::format("`{}` runs what it names: its effect is the most that "
                                           "can be (not read)",
                                           operation.name));
+            if (operation.places && operation.effect == "read")
+                problem(line, std::format("`{}` reads: it writes no places", operation.name));
             if (operation.undoable && operation.effect != "reversible")
                 problem(line, std::format("`{}`: only a reversible operation is in the history "
                                           "(undoable)",
@@ -512,8 +515,10 @@ std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source) {
                         operation.undoable ? "true" : "false",
                         operation.delegated ? "true" : "false",
                         operation.examples.empty() ? std::string("{}") : "examples_" + identifier(operation.name),
-                        // The trailing members only as far as one is given: keywords, next, terminal.
-                        operation.terminal ? std::format(", {}, {}, true", cpp_string(joined(operation.keywords)), operation.next.empty() ? std::string("{}") : "next_" + identifier(operation.name))
+                        // The trailing members only as far as one is given: keywords, next, terminal, places.
+                        operation.places ? std::format(", {}, {}, {}, true", cpp_string(joined(operation.keywords)), operation.next.empty() ? std::string("{}") : "next_" + identifier(operation.name),
+                                                       operation.terminal ? "true" : "false")
+                        : operation.terminal ? std::format(", {}, {}, true", cpp_string(joined(operation.keywords)), operation.next.empty() ? std::string("{}") : "next_" + identifier(operation.name))
                         : operation.next.empty() ? (operation.keywords.empty() ? std::string() : ", " + cpp_string(joined(operation.keywords)))
                                                  : std::format(", {}, next_{}", cpp_string(joined(operation.keywords)), identifier(operation.name)));
     out += "}};\n";
@@ -614,7 +619,7 @@ std::string emit_catalog_json(const Catalog& catalog) {
                            mlibs::quote::json(operation.effect), operation.person ? "true" : "false",
                            operation.delegated ? "true" : "false", mlibs::quote::json(operation.cost), mlibs::quote::json(operation.undo),
                            operation.undoable ? "true" : "false", operation.cancellable ? "true" : "false", mlibs::quote::json(operation.result),
-                           operation.terminal ? " \"terminal\": true," : "", examples, properties, required, index + 1 < catalog.operations.size() ? "," : "");
+                           std::string(operation.terminal ? " \"terminal\": true," : "") + (operation.places ? " \"places\": true," : ""), examples, properties, required, index + 1 < catalog.operations.size() ? "," : "");
     }
     out += "  ],\n  \"tiers\": [";
     for (std::size_t index = 0; index < catalog.tiers.size(); ++index) {

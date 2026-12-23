@@ -136,6 +136,18 @@ module = { name = "meng/audio", file = "typescript/audio.js" }   # 类型：type
 
 归属：标记与查找在 `mlibs.ts`（`:source`），改动与核对在 `mlibs.xdef.tool`（`change`、`Places`），`hanim` 的文档与骨骼工具是使用者。
 
+### 6.3 代码、影片与声音作为主体
+
+一个目录上的几个主体共用一次求值与一套改法，归 `meng.agent.documents.code`：读模块（它到达的文件一变就重读），改动先求值、整篇写回、逐字节可撤销，改了别的导出的值也按读它的领域说成节点。
+
+| 主体 | 归属 | 给出 |
+|---|---|---|
+| `code` | `meng.agent` | 模块与导出；`code.read`；`code.write` 换掉模块里恰好出现一次的一段文字（`was` 为空是新文件），`code.edit` 几段合为一次；回答列出哪些导出的数据变了、在哪里（D-149） |
+| `film` | `meng.video.tool` | 每部影片的镜头、音乐、配乐段、提示音与效果；属性按类型；时间线的行与请求；某一刻的画面由影片自己的来源画出；`film.listen` 给出整片或一段的响度、真峰值与每秒电平 |
+| `sound` | `meng.audio` | 音库与乐曲按数据本身的列表与对象成树；`sound.render` 给出响度与真峰值或 WAV |
+
+一次代码改动是一个批次、一条事实、一步撤销：`code` 记模块，读那些导出的领域各记自己改了的节点（`Answer::changed_in`），因此改动记录、预览与窗口上谁改的标记照常可用；别人认领着其中任一节点或模块时整次拒绝（`Design::places_of`）。
+
 ## 7. 步骤与验收
 
 | 步骤 | 内容 | 依赖 | 验收 |

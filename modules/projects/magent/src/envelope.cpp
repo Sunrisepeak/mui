@@ -62,6 +62,10 @@ void Answer::changed(std::string_view address, std::string_view property, std::s
     noted_->changes.push_back({std::string(address), std::string(property), std::string(kind), std::string(value)});
 }
 
+void Answer::changed_in(std::string_view subject, std::string_view address, std::string_view property, std::string_view kind, std::string_view value) {
+    noted_->changes.push_back({std::string(address), std::string(property), std::string(kind), std::string(value), std::string(subject)});
+}
+
 void Answer::undo(std::string_view request) { noted_->undo = std::string(request); }
 
 void Answer::record(std::string_view kind, std::string_view members) {
@@ -87,8 +91,9 @@ void Answer::record(std::string_view kind, std::string_view members) {
         line += ",\"changed\":[";
         for (std::size_t index = 0; index < noted_->changes.size(); ++index) {
             const Noted::Change& change = noted_->changes[index];
-            line += std::format("{}{{\"at\":{},\"property\":{},\"kind\":{}{}}}", index ? "," : "", json_text(change.address), json_text(change.property), json_text(change.kind),
-                                change.value.empty() ? std::string() : std::format(",\"value\":{}", change.value));
+            line += std::format("{}{{\"at\":{},\"property\":{},\"kind\":{}{}{}}}", index ? "," : "", json_text(change.address), json_text(change.property), json_text(change.kind),
+                                change.value.empty() ? std::string() : std::format(",\"value\":{}", change.value),
+                                change.subject.empty() ? std::string() : std::format(",\"subject\":{}", json_text(change.subject)));
         }
         line += std::format("]{}", noted_->undo.empty() ? std::string() : std::format(",\"undo\":{}", noted_->undo));
     }

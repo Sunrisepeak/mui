@@ -39,6 +39,8 @@ struct Operation {
     // It holds a terminal or a window while it runs (a development session, a server): a person's command line
     // runs it; an agent's entries (MCP, the protocol) list it not and refuse it, with the command to type.
     bool terminal = false;
+    // Its subject tells every place it writes (Design::places_of): its parameters name none.
+    bool places = false;
     std::vector<OpParameter> parameters;
     std::vector<std::string> examples;  // requests of it, each a JSON object on one line
     std::vector<std::string> keywords;  // words an intent may use for it that its summary does not

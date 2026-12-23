@@ -12,6 +12,7 @@ namespace mlibs::ops {
     bool undoable = false;
     bool delegated = false;
     bool terminal = false;
+    bool places = false;
     std::vector<OpParameter> parameters;
     std::vector<std::string> examples;
     std::vector<std::string> keywords;

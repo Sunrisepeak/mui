@@ -84,6 +84,103 @@ namespace meng::agent::documents {
     [[nodiscard]] std::string state() override;
   };
 }
+== meng.agent.documents.code
+export import :catalog;
+export import meng.agent;
+export import meng.agent.documents;
+export import mlibs.xdef.tool;
+namespace meng::agent::documents::code {
+  struct Reader {
+    std::string kind;
+    std::string subject;
+    std::function<Design::Place(const mlibs::ts::Export& one, std::string_view pointer)> node = {…};
+    std::function<std::optional<std::string>(const mlibs::ts::Export& one)> refused = {…};
+  };
+  struct Changed {
+    std::string subject;
+    std::string export_address, pointer;
+    std::string kind;
+    Design::Place place;
+  };
+  [[nodiscard]] std::vector<std::pair<std::string, std::string>> differing(std::string_view before, std::string_view after);
+  class Project {
+    Project(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules);
+    struct Now {
+      mlibs::xdef::Made made;
+      mlibs::ts::Contents contents;
+      std::string problem;
+    };
+    [[nodiscard]] const Now* now();
+    [[nodiscard]] std::uint64_t revision() const noexcept;
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    [[nodiscard]] std::optional<std::filesystem::path> module_file(std::string_view path) const;
+    [[nodiscard]] std::string module_path(const std::filesystem::path& file) const;
+    [[nodiscard]] std::map<std::string, std::string> modules();
+    [[nodiscard]] std::optional<std::string> text(const std::filesystem::path& file) const;
+    [[nodiscard]] std::map<std::filesystem::path, std::string> unwritten() const;
+    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> with(const std::map<std::filesystem::path, std::optional<std::string>>& texts);
+    [[nodiscard]] std::expected<void, std::string> keep(const std::map<std::filesystem::path, std::optional<std::string>>& texts, mlibs::ts::Contents contents);
+    void reads(Reader reader);
+    [[nodiscard]] const Reader* reader(std::string_view kind) const;
+    [[nodiscard]] std::vector<Changed> changed(const mlibs::ts::Contents& before, const mlibs::ts::Contents& after) const;
+    void write_behind(bool on);
+    [[nodiscard]] Writes* writes() noexcept;
+  };
+  std::vector<std::string> tell(Answer& answer, std::string_view own, std::span<const Changed> changes);
+  class Changing {
+    explicit Changing(Project& project) : project_(project);
+    struct Done {
+      mlibs::xdef::Change change;
+      std::string module;
+      std::string value;
+    };
+    [[nodiscard]] std::expected<Done, std::string> change(mlibs::xdef::Asked asked, std::string_view prefix);
+    [[nodiscard]] const mlibs::ts::Contents& contents() const;
+    [[nodiscard]] std::expected<std::vector<Changed>, std::string> keep();
+    [[nodiscard]] std::string undo(std::string_view prefix) const;
+  };
+  struct Written {
+    std::string address, pointer;
+  };
+  using Locate = std::function<std::expected<Written, std::string>(std::string_view node)>;
+  void edit(Project& project, std::string_view prefix, std::string_view own, const Request& request, Answer& answer, const Locate& locate);
+  [[nodiscard]] std::optional<Design::Place> place_of(Project& project, std::string_view prefix, const Request& request);
+  [[nodiscard]] std::optional<std::vector<Design::Reached>> places_of(Project& project, std::string_view prefix, const Request& request);
+  std::expected<std::string, std::string> apply_modules(Project& project, const std::map<std::string, std::string>& texts);
+  [[nodiscard]] std::uint64_t modules_hash(Project& project);
+  class Code final : public Carded<DesignSubject>, public Sources {
+    explicit Code(std::shared_ptr<Project> project, bool keeps = true);
+    void operate(std::string_view operation, const Request& request, Answer& answer) override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    [[nodiscard]] Design* design() noexcept override;
+    [[nodiscard]] Facets facets() const noexcept override;
+    [[nodiscard]] Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const override;
+    [[nodiscard]] std::optional<std::vector<Reached>> places_of(const Request& request) override;
+    [[nodiscard]] std::expected<std::vector<DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}
+== meng.agent.documents.code:catalog
+namespace meng::agent::documents::code::catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_code_read{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_code_write{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_code_edit{…};
+  inline constexpr std::array<std::string_view, 2> examples_code_read{…};
+  inline constexpr std::array<std::string_view, 1> examples_code_write{…};
+  inline constexpr std::array<std::string_view, 1> examples_code_edit{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_code_write{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_change_the_code{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::agent::documents::code::catalog {
+  inline constexpr std::string_view listing{…};
+}
 == meng.agent.documents:files
 namespace meng::agent::documents {
   [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
@@ -693,6 +790,11 @@ namespace meng::agent {
       Reach reach;
     };
     [[nodiscard]] virtual std::optional<Place> place_of(const Request& request) const;
+    struct Reached {
+      std::string subject;
+      Place place;
+    };
+    [[nodiscard]] virtual std::optional<std::vector<Reached>> places_of(const Request& request);
     [[nodiscard]] virtual std::expected<std::vector<DesignNode>, std::string> children(std::string_view address);
     [[nodiscard]] virtual std::vector<NodeKind> kinds() const;
     [[nodiscard]] virtual std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address);
@@ -807,11 +909,13 @@ namespace meng::agent {
     [[nodiscard]] bool finished() const noexcept;
     [[nodiscard]] std::string_view code() const noexcept;
     void changed(std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
+    void changed_in(std::string_view subject, std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
     void undo(std::string_view request);
     void tell_changes();
     struct Noted {
       struct Change {
         std::string address, property, kind, value;
+        std::string subject = {…};
       };
       std::vector<Change> changes;
       std::string undo;

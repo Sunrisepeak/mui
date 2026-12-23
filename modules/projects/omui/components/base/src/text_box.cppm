@@ -12,6 +12,14 @@ import omui.view;
 import :parts;
 import :text_box_contract;
 
+export namespace omui::parts {
+
+// A text box without a surface of its own inside another component: its id, what it says and asks, and its name.
+// What it tells (changed, submitted, a key) the component takes with `on`.
+[[nodiscard]] Element bare_field(std::string_view id, std::string text, std::string placeholder, std::string label);
+
+}  // namespace omui::parts
+
 export namespace omui {
 
 class TextBox : public TextBoxContract<TextBox> {

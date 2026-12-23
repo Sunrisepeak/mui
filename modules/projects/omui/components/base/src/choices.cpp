@@ -15,9 +15,6 @@ constexpr float chip_h = 28, chip_pad = 12, chip_icon = 14, chip_gap = 6;
 constexpr float range_track = 4, range_thumb = 18, range_w = 220, range_h = 24;
 
 // A part's box as the semantic tree states bounds: in the window.
-spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
-
-bool primary_press(const PointerEvent& p) { return p.type != PointerType::mouse || p.button == MouseButton::left; }
 
 }  // namespace
 
@@ -105,12 +102,8 @@ void Segmented::paint_over(PaintContext& ctx) const {
 bool Segmented::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p || props.disabled) return false;
-    int over = -1;
-    for (std::size_t i = 0; i < at_.size(); ++i)
-        if (at_[i].contains(ctx.local)) over = static_cast<int>(i);
-    if (p->kind == PointerKind::leave) over = -1;
-    if (over != hover_) hover_ = over, ctx.repaint();
-    if (p->kind == PointerKind::up && over >= 0 && primary_press(*p)) {
+    const int over = parts::hovered(ctx, *p, parts::under(at_, ctx.local), hover_);
+    if (p->kind == PointerKind::up && over >= 0 && parts::primary(*p)) {
         // As the person's action: journaled, undone as an agent's is.
         (void)services().perform(node(), "set_value", Value{}.set("value", props.options[static_cast<std::size_t>(over)]));
         return true;
@@ -156,7 +149,7 @@ spec::SemanticNode Segmented::item(std::string_view path, std::size_t i) const {
     const bool chosen = props.options[i] == props.value;
     n.states.set(State::checked, chosen);
     if (props.disabled) n.states.set(State::disabled, true);
-    if (i < at_.size() && attached()) n.bounds = in_window(services().bounds(node()), at_[i]);
+    if (i < at_.size() && attached()) n.bounds = parts::in_window(services().bounds(node()), at_[i]);
     if (!chosen && !props.disabled) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
 }
@@ -247,7 +240,7 @@ bool Chip::on_event(EventContext& ctx, const InputEvent& e) {
     if (!p || props.disabled) return false;
     const bool over_remove = props.removable && remove_box(size_).contains(ctx.local);
     if (over_remove != hover_remove_) hover_remove_ = over_remove, ctx.repaint();
-    if (p->kind == PointerKind::up && primary_press(*p)) {
+    if (p->kind == PointerKind::up && parts::primary(*p)) {
         (void)services().perform(node(), over_remove ? "remove" : "activate", {});
         return true;
     }
@@ -293,7 +286,7 @@ std::optional<spec::SemanticNode> Chip::virtual_item(std::string_view path, std:
     n.id = std::format("{}/remove", path);
     n.role = Role::button;
     n.name = std::format("Remove {}", props.text);
-    if (attached() && size_.width > 0) n.bounds = in_window(services().bounds(node()), remove_box(size_));
+    if (attached() && size_.width > 0) n.bounds = parts::in_window(services().bounds(node()), remove_box(size_));
     n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
 }
@@ -393,7 +386,7 @@ bool RangeSlider::on_event(EventContext& ctx, const InputEvent& e) {
     auto value_at = [&](float x) { return props.min + (props.max - props.min) * std::clamp((x - t.x) / std::max(1.0f, t.width), 0.0f, 1.0f); };
     switch (p->kind) {
         case PointerKind::down: {
-            if (!primary_press(*p)) return false;
+            if (!parts::primary(*p)) return false;
             // The nearer thumb (on the same spot, the one the press is past).
             const float lo = x_of(props.low, size_), hi = x_of(props.high, size_);
             const float dl = std::abs(ctx.local.x - lo), dh = std::abs(ctx.local.x - hi);
@@ -465,7 +458,7 @@ spec::SemanticNode RangeSlider::item(std::string_view path, int thumb) const {
     n.value = Value{}.set("value", thumb == 0 ? props.low : props.high).set("min", thumb == 0 ? props.min : props.low).set("max", thumb == 0 ? props.high : props.max);
     if (attached() && size_.width > 0) {
         const float x = x_of(thumb == 0 ? props.low : props.high, size_);
-        n.bounds = in_window(services().bounds(node()), {x - range_thumb / 2, (size_.height - range_thumb) / 2, range_thumb, range_thumb});
+        n.bounds = parts::in_window(services().bounds(node()), {x - range_thumb / 2, (size_.height - range_thumb) / 2, range_thumb, range_thumb});
     }
     if (!props.disabled)
         for (const char* a : {"increment", "decrement"}) n.actions.push_back({a, Effect::reversible, {}, {}, {}});

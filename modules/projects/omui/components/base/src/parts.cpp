@@ -244,4 +244,122 @@ double magnetic(double raw, double snapped, double half) noexcept {
     return snapped + away * away * away * half;
 }
 
+spec::Rect in_window(const Rect& node, const Rect& part) noexcept { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
+
+Value bounds_value(const Rect& box) {
+    return Value(Value::List{Value(static_cast<double>(box.x)), Value(static_cast<double>(box.y)), Value(static_cast<double>(box.width)), Value(static_cast<double>(box.height))});
+}
+
+std::optional<spec::Rect> stated_bounds(const Value& answered) {
+    const Value::List* l = answered.list();
+    if (!l || l->size() != 4) return std::nullopt;
+    return spec::Rect{static_cast<float>((*l)[0].as_double()), static_cast<float>((*l)[1].as_double()), static_cast<float>((*l)[2].as_double()), static_cast<float>((*l)[3].as_double())};
+}
+
+bool primary(const PointerEvent& p) noexcept { return p.type != PointerType::mouse || p.button == MouseButton::left; }
+
+int under(std::span<const Rect> places, Point at) noexcept {
+    int over = -1;
+    for (std::size_t i = 0; i < places.size(); ++i)
+        if (places[i].contains(at)) over = static_cast<int>(i);
+    return over;
+}
+
+int hovered(EventContext& ctx, const PointerEvent& p, int over, int& hover) {
+    if (p.kind == PointerKind::leave) over = -1;
+    if (over != hover) hover = over, ctx.repaint();
+    return over;
+}
+
+std::size_t stepped(Key key, std::size_t index, std::size_t count) noexcept {
+    if (key == Key::home) return 0;
+    if (key == Key::end) return count - 1;
+    return key == Key::down ? (index + 1) % count : (index + count - 1) % count;
+}
+
+void choice_semantics(spec::SemanticNode& node, std::string_view label, const std::string& value, std::span<const std::string> options, bool expanded) {
+    if (node.name.empty()) node.name = label;
+    Value::List listed;
+    for (const std::string& o : options) listed.emplace_back(o);
+    node.value = Value{}.set("value", value).set("options", Value(std::move(listed)));
+    node.states.set(State::expanded, expanded).set(State::collapsible);
+}
+
+void arrowhead(PaintContext& ctx, Point c, bool right, Color color) {
+    const float s = 5, d = right ? 1.0f : -1.0f;
+    mrender::Path p;
+    p.move_to({c.x - d * s / 2, c.y - s}).line_to({c.x + d * s / 2, c.y}).line_to({c.x - d * s / 2, c.y + s});
+    mrender::StrokeStyle st;
+    st.width = 1.75f;
+    st.cap = mrender::LineCap::round;
+    st.join = mrender::LineJoin::round;
+    ctx.list.stroke_path(p, st, mrender::Paint::solid(color));
+}
+
+void raised(PaintContext& ctx, std::string_view corner, float fallback, float shadow_opacity) {
+    const Theme& theme = ctx.theme;
+    const Rect box{0, 0, ctx.size.width, ctx.size.height};
+    const CornerRadii corners = CornerRadii::all(theme.corner(corner, fallback)).fitted(ctx.size);
+    if (auto it = theme.shadows.find("lg"); it != theme.shadows.end()) paint_shadow(ctx.list, box, corners, it->second, shadow_opacity);
+    ctx.list.fill_round_rect(box, corners, mrender::Paint::solid(theme.color("surface")));
+    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, corners, 1, mrender::Paint::solid(theme.color("border")), mrender::PixelAlign::device);
+}
+
+bool plain(const KeyEvent& key) noexcept { return !key.mods.has(Modifier::ctrl) && !key.mods.has(Modifier::alt) && !key.mods.has(Modifier::meta); }
+
+std::optional<Point> arrow_direction(Key key) noexcept {
+    switch (key) {
+        case Key::left: return Point{-1, 0};
+        case Key::right: return Point{1, 0};
+        case Key::up: return Point{0, -1};
+        case Key::down: return Point{0, 1};
+        default: return std::nullopt;
+    }
+}
+
+void caption(PaintContext& ctx, const std::string& words, Point at, Color color) {
+    Label label;
+    label.set_style("caption");
+    label.set_text(words);
+    label.paint(ctx, at, color);
+}
+
+namespace {
+
+[[nodiscard]] float commands_height(std::size_t commands) noexcept { return std::min(command_rows, static_cast<float>(commands)) * command_row; }
+
+}  // namespace
+
+void palette_style(mlibs::layout::Style& s, bool open, float width, std::size_t commands, bool said) {
+    s.display = open ? mlibs::layout::Display::flex : mlibs::layout::Display::none;
+    s.direction = mlibs::layout::Direction::column;
+    s.width = mlibs::layout::pt(width);
+    s.padding = {8, 8, 8 + commands_height(commands) + (said ? said_row : 0.0f), 8};
+    s.border = Insets::all(1);
+}
+
+float palette_surface(PaintContext& ctx, std::size_t commands, bool said) {
+    raised(ctx, "large", 12);
+    const float top = ctx.size.height - 8 - commands_height(commands) - (said ? said_row : 0.0f);
+    ctx.list.fill_rect({8, top - 4, ctx.size.width - 16, 1}, ctx.theme.color("border"), mrender::PixelAlign::device);
+    return top;
+}
+
+void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title) {
+    const Theme& theme = ctx.theme;
+    if (chosen)
+        ctx.part({.role = role, .reference = reference, .allocation = row, .kind = mrender::PartKind::box},
+                 [&] { ctx.list.fill_round_rect(row, CornerRadii::all(6), mrender::Paint::solid(theme.color("accent").with_alpha(0.12f))); });
+    const Color ink = chosen ? theme.color("accent") : theme.color("text");
+    const Size text = title.measure(ctx.services, ink);
+    title.paint(ctx, {row.x + 10, row.y + (row.height - text.height) / 2}, ink);
+}
+
+bool move_choice(std::string_view key, std::size_t& chosen, std::size_t count) noexcept {
+    if (key == "Down") chosen = count == 0 ? 0 : std::min(chosen + 1, count - 1);
+    else if (key == "Up") chosen = chosen > 0 ? chosen - 1 : 0;
+    else return false;
+    return true;
+}
+
 }  // namespace omui::parts

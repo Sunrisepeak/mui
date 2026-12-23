@@ -1143,9 +1143,19 @@ namespace omui::parts {
     [[nodiscard]] bool drawn() const noexcept;
     void paint(PaintContext& ctx, const Rect& square, Color color) const;
   };
+  [[nodiscard]] spec::Rect in_window(const Rect& node, const Rect& part) noexcept;
+  [[nodiscard]] Value bounds_value(const Rect& box);
+  [[nodiscard]] std::optional<spec::Rect> stated_bounds(const Value& answered);
+  [[nodiscard]] bool primary(const PointerEvent& p) noexcept;
+  [[nodiscard]] int under(std::span<const Rect> places, Point at) noexcept;
+  int hovered(EventContext& ctx, const PointerEvent& p, int over, int& hover);
+  [[nodiscard]] std::size_t stepped(Key key, std::size_t index, std::size_t count) noexcept;
+  void choice_semantics(spec::SemanticNode& node, std::string_view label, const std::string& value, std::span<const std::string> options, bool expanded);
   void chevron(PaintContext& ctx, Point c, float size, Color color);
   void focus_ring(PaintContext& ctx, const Rect& r, const CornerRadii& radii);
   void agent_corners(mrender::DisplayList& list, const Rect& box, Color ink, float arm, float width = 2);
+  void arrowhead(PaintContext& ctx, Point c, bool right, Color color);
+  void raised(PaintContext& ctx, std::string_view corner, float fallback, float shadow_opacity = 1);
   void cross(PaintContext& ctx, Point c, float size, Color color);
   void check_mark(PaintContext& ctx, Point c, float size, Color color, float width = 1.75f);
   void shadow(PaintContext& ctx, std::string_view token, const Rect& box, const CornerRadii& r);
@@ -1171,6 +1181,14 @@ namespace omui::parts {
     void paint(PaintContext& ctx, Point origin, Color color);
     [[nodiscard]] std::vector<TextLineBox> lines(Point node_at) const;
   };
+  void caption(PaintContext& ctx, const std::string& words, Point at, Color color);
+  [[nodiscard]] bool plain(const KeyEvent& key) noexcept;
+  [[nodiscard]] std::optional<Point> arrow_direction(Key key) noexcept;
+  inline constexpr float command_row = 34, command_rows = 8, said_row = 22;
+  void palette_style(mlibs::layout::Style& s, bool open, float width, std::size_t commands, bool said);
+  float palette_surface(PaintContext& ctx, std::size_t commands, bool said);
+  void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title);
+  bool move_choice(std::string_view key, std::size_t& chosen, std::size_t count) noexcept;
 }
 == omui.ui.base:path
 namespace omui {
@@ -1863,6 +1881,9 @@ namespace omui {
   };
 }
 == omui.ui.base:text_box
+namespace omui::parts {
+  [[nodiscard]] Element bare_field(std::string_view id, std::string text, std::string placeholder, std::string label);
+}
 namespace omui {
   class TextBox : public TextBoxContract<TextBox> {
     static constexpr bool draws_disabled = true;

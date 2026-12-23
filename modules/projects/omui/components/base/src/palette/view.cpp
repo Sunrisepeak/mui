@@ -10,7 +10,7 @@ namespace omui {
 
 namespace {
 
-constexpr float palette_w = 520, command_h = 34, palette_rows = 8, outcome_h = 22;
+constexpr float palette_w = 520;
 
 [[nodiscard]] std::string list_of(std::span<const std::string> words, std::size_t most = 12) {
     std::string out;
@@ -40,7 +40,7 @@ std::vector<std::string> CatalogPalette::conflicts() const {
 }
 
 std::size_t CatalogPalette::first_row() const noexcept {
-    const auto rows = static_cast<std::size_t>(palette_rows);
+    const auto rows = static_cast<std::size_t>(parts::command_rows);
     return chosen_ >= rows ? chosen_ + 1 - rows : 0;
 }
 
@@ -139,22 +139,11 @@ void CatalogPalette::say(std::string text, bool ok) {
 }
 
 void CatalogPalette::style(const Theme&, mlibs::layout::Style& s) const {
-    const float rows = std::min(palette_rows, static_cast<float>(shown_.size()));
-    s.display = props.open ? mlibs::layout::Display::flex : mlibs::layout::Display::none;
-    s.direction = mlibs::layout::Direction::column;
-    s.width = mlibs::layout::pt(palette_w);
-    s.padding = {8, 8, 8 + rows * command_h + (outcome_.empty() ? 0.0f : outcome_h), 8};
-    s.border = Insets::all(1);
+    parts::palette_style(s, props.open, palette_w, shown_.size(), !outcome_.empty());
 }
 
 std::vector<Element> CatalogPalette::compose() {
-    Element field;
-    field.type = &component_type<TextBox>();
-    field.id = "field";
-    field.prop("text", Source{Value(step_ == Step::choosing ? props.query : typed_), {}, {}});
-    field.prop("placeholder", Source{Value(prompt()), {}, {}});
-    field.prop("label", Source{Value(props.label), {}, {}});
-    field.prop("bare", Source{Value(true), {}, {}});
+    Element field = parts::bare_field("field", step_ == Step::choosing ? props.query : typed_, prompt(), props.label);
     field.on("changed", [this](const Value& args) {
         const std::string text(args.get("text") ? args.get("text")->as_string() : std::string_view{});
         if (step_ != Step::choosing) {
@@ -169,10 +158,7 @@ std::vector<Element> CatalogPalette::compose() {
     // The field keeps the arrows, Enter and Escape: they are the palette's while it is open.
     field.on("key_down", [this](const Value& args) {
         const std::string_view key = args.get("key") ? args.get("key")->as_string() : std::string_view{};
-        if (key == "Down") chosen_ = shown_.empty() ? 0 : std::min(chosen_ + 1, shown_.size() - 1);
-        else if (key == "Up") chosen_ = chosen_ > 0 ? chosen_ - 1 : 0;
-        else return;
-        services().invalidate_paint(node());
+        if (parts::move_choice(key, chosen_, shown_.size())) services().invalidate_paint(node());
     });
     field.on("submitted", [this](const Value&) {
         ActContext none{services(), node(), Value{}, nullptr, false};
@@ -343,43 +329,26 @@ ActResult CatalogPalette::previous(ActContext&) {
 
 void CatalogPalette::paint(PaintContext& ctx) const {
     const Theme& theme = ctx.theme;
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii corners = CornerRadii::all(theme.corner("large", 12)).fitted(ctx.size);
-    parts::shadow(ctx, "lg", box, corners);
-    ctx.list.fill_round_rect(box, corners, mrender::Paint::solid(theme.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, corners, 1, mrender::Paint::solid(theme.color("border")), mrender::PixelAlign::device);
-    const float below = (outcome_.empty() ? 0.0f : outcome_h);
-    const float top = ctx.size.height - 8 - std::min(palette_rows, static_cast<float>(shown_.size())) * command_h - below;
-    ctx.list.fill_rect({8, top - 4, ctx.size.width - 16, 1}, theme.color("border"), mrender::PixelAlign::device);
+    const float top = parts::palette_surface(ctx, shown_.size(), !outcome_.empty());
     const std::size_t first = first_row();  // the rows follow the chosen one
-    for (std::size_t index = first; index < shown_.size() && index < first + static_cast<std::size_t>(palette_rows); ++index) {
-        const Rect row{8, top + static_cast<float>(index - first) * command_h, ctx.size.width - 16, command_h};
-        if (index == chosen_)
-            ctx.part({.role = "chosen", .reference = shown_[index].id, .allocation = row, .kind = mrender::PartKind::box},
-                     [&] { ctx.list.fill_round_rect(row, CornerRadii::all(6), mrender::Paint::solid(theme.color("accent").with_alpha(0.12f))); });
-        const Color ink = index == chosen_ ? theme.color("accent") : theme.color("text");
-        const Size text = titles_[index].measure(ctx.services, ink);
-        titles_[index].paint(ctx, {row.x + 10, row.y + (row.height - text.height) / 2}, ink);
+    for (std::size_t index = first; index < shown_.size() && index < first + static_cast<std::size_t>(parts::command_rows); ++index) {
+        const Rect row{8, top + static_cast<float>(index - first) * parts::command_row, ctx.size.width - 16, parts::command_row};
+        parts::command_entry(ctx, row, index == chosen_, "chosen", shown_[index].id, titles_[index]);
         if (!shown_[index].keys.empty()) {
             const Color muted = theme.color("text_muted");
             const Size keys = keys_[index].measure(ctx.services, muted);
             keys_[index].paint(ctx, {row.right() - 10 - keys.width, row.y + (row.height - keys.height) / 2}, muted);
         }
     }
-    if (!outcome_.empty()) {
-        parts::Label said;
-        said.set_style("caption");
-        said.set_text(outcome_);
-        said.paint(ctx, {16, ctx.size.height - 8 - 20}, theme.color(outcome_ok_ ? "text_muted" : "danger"));
-    }
+    if (!outcome_.empty()) parts::caption(ctx, outcome_, {16, ctx.size.height - 8 - 20}, theme.color(outcome_ok_ ? "text_muted" : "danger"));
 }
 
 bool CatalogPalette::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* pointer = std::get_if<PointerEvent>(&e);
     if (!pointer || !props.open) return false;
-    const float top = ctx.services.bounds(ctx.node).height - 8 - std::min(palette_rows, static_cast<float>(shown_.size())) * command_h - (outcome_.empty() ? 0.0f : outcome_h);
+    const float top = ctx.services.bounds(ctx.node).height - 8 - std::min(parts::command_rows, static_cast<float>(shown_.size())) * parts::command_row - (outcome_.empty() ? 0.0f : parts::said_row);
     if (ctx.local.y < top) return false;
-    const auto index = first_row() + static_cast<std::size_t>((ctx.local.y - top) / command_h);
+    const auto index = first_row() + static_cast<std::size_t>((ctx.local.y - top) / parts::command_row);
     if (index >= shown_.size()) return false;
     if (pointer->kind == PointerKind::move && index != chosen_) chosen_ = index, ctx.repaint();
     if (pointer->kind == PointerKind::up && pointer->button == MouseButton::left) {

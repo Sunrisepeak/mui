@@ -787,8 +787,7 @@ bool DataGrid::on_event(EventContext& ctx, const InputEvent& e) {
         const std::size_t i = static_cast<std::size_t>((ctx.local.y - grid_head + offset_) / grid_row);
         if (i < order().size()) over = static_cast<int>(i);
     }
-    if (p->kind == PointerKind::leave) over = -1;
-    if (over != hover_) hover_ = over, ctx.repaint();
+    over = parts::hovered(ctx, *p, over, hover_);
     if (p->kind != PointerKind::up || over == -1 || (p->type == PointerType::mouse && p->button != MouseButton::left)) return p->kind == PointerKind::down && over != -1;
     services().focus(node());
     if (over <= -2) {

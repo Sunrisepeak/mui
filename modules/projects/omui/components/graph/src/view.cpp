@@ -17,7 +17,6 @@ using graph::Vec;
 constexpr float port_radius = 4.5f, hit_port = 9, hit_edge = 6, arrow = 8;
 
 [[nodiscard]] float distance(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
-[[nodiscard]] spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
 
 }  // namespace
 
@@ -278,12 +277,7 @@ void GraphEditor::paint(PaintContext& ctx) const {
             const Point low = screen_of(node->at), high = screen_of({node->at.x + node->size.x, node->at.y + node->size.y});
             parts::focus_ring(ctx, {low.x - 3, low.y - 3, high.x - low.x + 6, high.y - low.y + 6}, CornerRadii::all(10));
         }
-    if (!problem_.empty()) {
-        parts::Label words;
-        words.set_style("caption");
-        words.set_text(problem_);
-        words.paint(ctx, {12, 12}, theme.color("danger"));
-    }
+    if (!problem_.empty()) parts::caption(ctx, problem_, {12, 12}, theme.color("danger"));
 }
 
 // ── Pointer and keys ──
@@ -293,20 +287,17 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
     if (const auto* press = std::get_if<PointerEvent>(&e); !held_ && ((press && press->kind == PointerKind::down) || std::holds_alternative<KeyEvent>(e)))
         write_camera(camera());
     if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
-        const bool shift = key->mods.has(Modifier::shift), plain = !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt) && !key->mods.has(Modifier::meta);
+        const bool shift = key->mods.has(Modifier::shift);
         if (key->key == omui::Key::tab && !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt)) {
             if (!step(shift ? -1 : 1).ok) return false;  // past the end: the page's order goes on
             ctx.handled = true;
             return true;
         }
-        if (!plain && !shift) return false;
+        if (!parts::plain(*key) && !shift) return false;
         const double amount = (props.snap > 0 ? props.snap : 8) * (shift ? 4 : 1);
         double dx = 0, dy = 0;
-        switch (key->key) {
-            case omui::Key::left: dx = -amount; break;
-            case omui::Key::right: dx = amount; break;
-            case omui::Key::up: dy = -amount; break;
-            case omui::Key::down: dy = amount; break;
+        if (const auto way = parts::arrow_direction(key->key)) dx = way->x * amount, dy = way->y * amount;
+        else switch (key->key) {
             case omui::Key::enter: {
                 const auto chosen = graph::parse_address(props.selected);
                 if (!chosen || chosen->kind != Address::Kind::node) return false;
@@ -467,7 +458,7 @@ spec::SemanticNode GraphEditor::item_node(std::string_view path, const Address& 
         for (const graph::Edge& edge : graph_.edges) in += edge.to.node == node.id, out += edge.from.node == node.id;
         item.description = std::format("{}{} edges in, {} out; at {}, {}", node.kind.empty() ? "" : node.kind + "; ", in, out, node.at.x, node.at.y);
         const Point low = screen_of(node.at), high = screen_of({node.at.x + node.size.x, node.at.y + node.size.y});
-        item.bounds = in_window(box, {low.x, low.y, high.x - low.x, high.y - low.y});
+        item.bounds = parts::in_window(box, {low.x, low.y, high.x - low.x, high.y - low.y});
         if (props.disabled) item.states.set(State::disabled, true);
         act("select");
         act("activate");
@@ -484,7 +475,7 @@ spec::SemanticNode GraphEditor::item_node(std::string_view path, const Address& 
     item.role = Role::link;
     item.name = edge.label.empty() ? std::format("{} to {}", graph::end_text(edge.from), graph::end_text(edge.to)) : edge.label;
     item.description = std::format("from {} to {}", graph::end_text(edge.from), graph::end_text(edge.to));
-    if (const auto middle = position_of(where)) item.bounds = in_window(box, {middle->x - hit_edge, middle->y - hit_edge, 2 * hit_edge, 2 * hit_edge});
+    if (const auto middle = position_of(where)) item.bounds = parts::in_window(box, {middle->x - hit_edge, middle->y - hit_edge, 2 * hit_edge, 2 * hit_edge});
     act("select");
     if (!props.disabled) {
         act("rename", {{"label", "string"}});

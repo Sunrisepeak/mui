@@ -281,11 +281,7 @@ Rect Toast::close_box(Size size) const { return {size.width - 14 - toast_close, 
 
 void Toast::paint(PaintContext& ctx) const {
     const Theme& th = ctx.theme;
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii r = CornerRadii::all(th.corner("medium", 10)).fitted(ctx.size);
-    shadow(ctx, "lg", box, r);
-    ctx.list.fill_round_rect(box, r, mrender::Paint::solid(th.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, r, 1, mrender::Paint::solid(th.color("border")), mrender::PixelAlign::device);
+    parts::raised(ctx, "medium", 10);
     const Color tone = props.tone == ToastTone::success ? th.color("success")
                        : props.tone == ToastTone::warning ? th.color("warning")
                        : props.tone == ToastTone::danger  ? th.color("danger")
@@ -371,12 +367,9 @@ void Popover::style(const Theme&, mlibs::layout::Style& s) const {
 
 void Popover::paint(PaintContext& ctx) const {
     const Theme& th = ctx.theme;
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii r = CornerRadii::all(th.corner("medium", 10)).fitted(ctx.size);
-    shadow(ctx, "lg", box, r);
-    ctx.list.fill_round_rect(box, r, mrender::Paint::solid(th.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, r, 1, mrender::Paint::solid(th.color("border")), mrender::PixelAlign::device);
+    parts::raised(ctx, "medium", 10);
     if (!props.arrow) return;
+    const Rect box{0, 0, ctx.size.width, ctx.size.height};
     // The point toward what opened it: on the edge facing it, across from its middle.
     const Rect me = ctx.services.bounds(ctx.node);
     Rect anchor = me;

@@ -170,12 +170,7 @@ void Select::paint_over(PaintContext& ctx) const {
 }
 
 void Select::semantics(SemanticsContext&, spec::SemanticNode& node) const {
-    if (node.name.empty()) node.name = props.label;
-    Value::List options;
-    for (const std::string& o : props.options) options.emplace_back(o);
-    node.value = Value{}.set("value", props.value).set("options", Value(std::move(options)));
-    node.states.set(State::expanded, expanded());
-    node.states.set(State::collapsible);
+    parts::choice_semantics(node, props.label, props.value, props.options, expanded());
 }
 
 // ── popup ──
@@ -197,13 +192,7 @@ void SelectPopup::style(const Theme&, mlibs::layout::Style& s) const {
 }
 
 void SelectPopup::paint(PaintContext& ctx) const {
-    const Theme& th = ctx.theme;
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii r = CornerRadii::all(th.corner("medium", 8)).fitted(ctx.size);
-    if (auto it = th.shadows.find("lg"); it != th.shadows.end())
-        paint_shadow(ctx.list, box, r, it->second);
-    ctx.list.fill_round_rect(box, r, mrender::Paint::solid(th.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, r, 1, mrender::Paint::solid(th.color("border")), mrender::PixelAlign::device);
+    parts::raised(ctx, "medium", 8);
 }
 
 bool SelectPopup::on_event(EventContext&, const InputEvent& e) {
@@ -277,9 +266,7 @@ bool SelectOption::on_event(EventContext&, const InputEvent& e) {
     if (it == all.end()) return true;
     const std::size_t i = static_cast<std::size_t>(it - all.begin());
     const std::size_t n = all.size();
-    const auto next=k->key==Key::home?std::size_t{0}:k->key==Key::end?n-1:
-        k->key==Key::down?(i+1)%n:(i+n-1)%n;
-    services_->focus(all[next]);
+    services_->focus(all[parts::stepped(k->key, i, n)]);
     return true;
 }
 

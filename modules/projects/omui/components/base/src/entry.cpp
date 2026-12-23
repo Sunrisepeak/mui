@@ -65,8 +65,7 @@ Value ChoicePopup::get_prop(std::string_view k) const {
         const std::string_view n = k.substr(3);
         if (std::from_chars(n.data(), n.data() + n.size(), i).ec != std::errc{}) return {};
         const Rect me = services_->bounds(node_);
-        return Value(Value::List{Value(static_cast<double>(me.x + choice_pad)), Value(static_cast<double>(me.y + choice_pad + static_cast<float>(i) * choice_row)),
-                                 Value(static_cast<double>(me.width - 2 * choice_pad)), Value(static_cast<double>(choice_row))});
+        return parts::bounds_value({me.x + choice_pad, me.y + choice_pad + static_cast<float>(i) * choice_row, me.width - 2 * choice_pad, choice_row});
     }
     return {};
 }
@@ -83,11 +82,7 @@ Size ChoicePopup::measure(MeasureContext&, std::optional<float> width, std::opti
 
 void ChoicePopup::paint(PaintContext& ctx) const {
     const Theme& th = ctx.theme;
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii r = CornerRadii::all(th.corner("medium", 8)).fitted(ctx.size);
-    parts::shadow(ctx, "lg", box, r);
-    ctx.list.fill_round_rect(box, r, mrender::Paint::solid(th.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, r, 1, mrender::Paint::solid(th.color("border")), mrender::PixelAlign::device);
+    parts::raised(ctx, "medium", 8);
     const Value::List* l = choices_.list();
     if (!l) return;
     const std::size_t n = std::min(l->size(), choice_rows);
@@ -230,8 +225,7 @@ bool Combobox::on_event(EventContext&, const InputEvent& e) {
             highlight_ = at == all.end() ? 0 : static_cast<int>(at - all.begin());
             show(true);
         } else {
-            const int n = static_cast<int>(shown_.size());
-            highlight_ = n ? (highlight_ + (k->key == Key::down ? 1 : n - 1)) % n : 0;
+            highlight_ = shown_.empty() ? 0 : static_cast<int>(parts::stepped(k->key, static_cast<std::size_t>(highlight_), shown_.size()));
             show(true);
         }
         return true;
@@ -280,11 +274,7 @@ ActResult Combobox::collapse(ActContext&) {
 }
 
 void Combobox::semantics(SemanticsContext&, spec::SemanticNode& node) const {
-    if (node.name.empty()) node.name = props.label;
-    Value::List options;
-    for (const std::string& o : props.options) options.emplace_back(o);
-    node.value = Value{}.set("value", props.value).set("options", Value(std::move(options)));
-    node.states.set(State::expanded, expanded()).set(State::collapsible);
+    parts::choice_semantics(node, props.label, props.value, props.options, expanded());
 }
 
 std::vector<spec::SemanticNode> Combobox::virtual_items(std::string_view path) const {
@@ -303,9 +293,7 @@ std::optional<spec::SemanticNode> Combobox::virtual_item(std::string_view path, 
     // Shown while the popup offers it; else read, not seen.
     const auto at = std::ranges::find_if(shown_, [&](std::size_t i) { return props.options[i] == key; });
     if (expanded() && at != shown_.end()) {
-        const Value r = services().get(popup(), std::format("at:{}", at - shown_.begin()));
-        if (const Value::List* l = r.list(); l && l->size() == 4)
-            n.bounds = spec::Rect{static_cast<float>((*l)[0].as_double()), static_cast<float>((*l)[1].as_double()), static_cast<float>((*l)[2].as_double()), static_cast<float>((*l)[3].as_double())};
+        if (const auto bounds = parts::stated_bounds(services().get(popup(), std::format("at:{}", at - shown_.begin())))) n.bounds = *bounds;
     } else n.states.set(State::offscreen);
     if (!props.disabled) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
@@ -423,8 +411,7 @@ bool TagInput::on_event(EventContext&, const InputEvent& e) {
     const auto* k = std::get_if<KeyEvent>(&e);
     if (!k || k->kind != KeyKind::down || props.disabled) return false;
     if ((k->key == Key::down || k->key == Key::up) && !shown_.empty()) {
-        const int n = static_cast<int>(shown_.size());
-        highlight_ = (highlight_ + (k->key == Key::down ? 1 : n - 1)) % n;
+        highlight_ = static_cast<int>(parts::stepped(k->key, static_cast<std::size_t>(highlight_), shown_.size()));
         show(true);
         return true;
     }

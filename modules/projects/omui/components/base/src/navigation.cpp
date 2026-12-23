@@ -11,20 +11,7 @@ namespace {
 constexpr float crumb_gap = 8, crumb_pad = 4;
 constexpr float slot = 32, slot_gap = 4;
 
-// A chevron pointing left (back) or right (on), centred at c.
-void arrowhead(PaintContext& ctx, Point c, bool right, Color color) {
-    const float s = 5, d = right ? 1.0f : -1.0f;
-    mrender::Path p;
-    p.move_to({c.x - d * s / 2, c.y - s}).line_to({c.x + d * s / 2, c.y}).line_to({c.x - d * s / 2, c.y + s});
-    mrender::StrokeStyle st;
-    st.width = 1.75f;
-    st.cap = mrender::LineCap::round;
-    st.join = mrender::LineJoin::round;
-    ctx.list.stroke_path(p, st, mrender::Paint::solid(color));
-}
-
 // A part's box as the semantic tree states bounds: in the window (the node's own box, then the part in it).
-spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
 
 std::optional<std::int64_t> index_of(std::string_view key) {
     std::int64_t i = 0;
@@ -101,11 +88,7 @@ void Breadcrumb::paint_over(PaintContext& ctx) const {
 
 bool Breadcrumb::on_event(EventContext& ctx, const InputEvent& e) {
     if (const auto* p = std::get_if<PointerEvent>(&e)) {
-        int over = -1;
-        for (std::size_t i = 0; i < at_.size(); ++i)
-            if (at_[i].contains(ctx.local)) over = static_cast<int>(i);
-        if (p->kind == PointerKind::leave) over = -1;
-        if (over != hover_) hover_ = over, ctx.repaint();
+        const int over = parts::hovered(ctx, *p, parts::under(at_, ctx.local), hover_);
         if (p->kind == PointerKind::up && over >= 0) {
             (void)go_to(over);
             return true;
@@ -126,7 +109,7 @@ spec::SemanticNode Breadcrumb::item(std::string_view path, std::size_t i) const 
     n.name = props.items[i];
     const bool current = i + 1 == props.items.size();
     n.states.set(State::selected, current);
-    if (i < at_.size() && attached()) n.bounds = in_window(services().bounds(node()), at_[i]);
+    if (i < at_.size() && attached()) n.bounds = parts::in_window(services().bounds(node()), at_[i]);
     if (!current) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
 }
@@ -232,7 +215,7 @@ void Pagination::paint(PaintContext& ctx) const {
             ctx.list.fill_round_rect(r, round, mrender::Paint::solid(th.color("surface_variant")));
         }
         if (v == 0 || v == -1) {
-            arrowhead(ctx, r.center(), v == -1, off ? th.color("text_disabled") : th.color("text_muted"));
+            parts::arrowhead(ctx, r.center(), v == -1, off ? th.color("text_disabled") : th.color("text_muted"));
             continue;
         }
         const Color c = v == cur ? th.color("on_accent") : v == -2 ? th.color("text_disabled") : th.color("text");
@@ -299,7 +282,7 @@ std::optional<spec::SemanticNode> Pagination::virtual_item(std::string_view path
         return std::nullopt;
     }
     for (const auto& [s, r] : at_)
-        if (s == v && attached()) out.bounds = in_window(services().bounds(node()), r);
+        if (s == v && attached()) out.bounds = parts::in_window(services().bounds(node()), r);
     if (!out.states.has(State::disabled) && !out.states.has(State::selected)) out.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return out;
 }

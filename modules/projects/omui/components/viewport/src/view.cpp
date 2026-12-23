@@ -539,7 +539,7 @@ Object SceneViewport::handled(const Object& start, Handle handle, double by, dou
 
 bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
     if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
-        const bool plain = !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt) && !key->mods.has(Modifier::meta);
+        const bool plain = parts::plain(*key);
         if (key->key == omui::Key::tab && plain) {
             if (!step(key->mods.has(Modifier::shift) ? -1 : 1).ok) return false;
             ctx.handled = true;
@@ -556,15 +556,11 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
         if (key->key == omui::Key::r) return tool("scale");
         double dx = 0, dy = 0, dz = 0;
         const double amount = (props.snap > 0 ? props.snap : 0.25) * (key->mods.has(Modifier::shift) ? 4 : 1);
-        switch (key->key) {
-            case omui::Key::left: dx = -amount; break;
-            case omui::Key::right: dx = amount; break;
-            case omui::Key::up: dz = -amount; break;
-            case omui::Key::down: dz = amount; break;
-            case omui::Key::page_up: dy = amount; break;
-            case omui::Key::page_down: dy = -amount; break;
-            default: return false;
-        }
+        // The arrows move over the ground, the page keys up and down.
+        if (const auto way = parts::arrow_direction(key->key)) dx = way->x * amount, dz = way->y * amount;
+        else if (key->key == omui::Key::page_up) dy = amount;
+        else if (key->key == omui::Key::page_down) dy = -amount;
+        else return false;
         if (!chosen()) return false;
         (void)services().perform(node(), "nudge", Value{}.set("dx", dx).set("dy", dy).set("dz", dz));  // as the person: into the history
         ctx.handled = true;

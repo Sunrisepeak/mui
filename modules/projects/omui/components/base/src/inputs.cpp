@@ -15,10 +15,6 @@ constexpr float note_gap = 4;                                     // a form fiel
 constexpr float search_h = 36, search_icon = 32, search_clear = 28;  // a search box
 constexpr float option_h = 32, option_pad = 12, option_inset = 3; // a toggle group
 
-bool primary(const PointerEvent& p) { return p.type != PointerType::mouse || p.button == MouseButton::left; }
-
-spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
-
 // A five-pointed star filling `box`.
 mrender::Path star_path(const Rect& box) {
     mrender::Path path;
@@ -79,7 +75,7 @@ bool Rating::on_event(EventContext& ctx, const InputEvent& e) {
     }
     const std::optional<double> over = ctx.local.x >= 0 && ctx.local.x <= ctx.services.bounds(ctx.node).width ? std::optional(value_at(ctx.local.x)) : std::nullopt;
     if (over != preview_) preview_ = over, ctx.repaint();
-    if (p->kind == PointerKind::up && over && primary(*p)) {
+    if (p->kind == PointerKind::up && over && parts::primary(*p)) {
         // Pressing the value it has clears it; as the person's action (journaled, taken back).
         (void)services().perform(node(), "set_value", Value{}.set("value", *over == props.value ? 0.0 : *over));
         return true;
@@ -488,12 +484,8 @@ bool ToggleGroup::on_event(EventContext& ctx, const InputEvent& e) {
     }
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
-    int over = -1;
-    for (std::size_t index = 0; index < at_.size(); ++index)
-        if (at_[index].contains(ctx.local)) over = static_cast<int>(index);
-    if (p->kind == PointerKind::leave) over = -1;
-    if (over != hover_) hover_ = over, ctx.repaint();
-    if (p->kind == PointerKind::up && over >= 0 && primary(*p)) {
+    const int over = parts::hovered(ctx, *p, parts::under(at_, ctx.local), hover_);
+    if (p->kind == PointerKind::up && over >= 0 && parts::primary(*p)) {
         focus_ = static_cast<std::size_t>(over);
         std::vector<std::string> now = props.selected;
         const std::string& option = props.options[focus_];
@@ -545,7 +537,7 @@ spec::SemanticNode ToggleGroup::item(std::string_view path, std::size_t index) c
     n.name = label_of(index);
     n.states.set(State::checked, on(props.options[index]));
     if (props.disabled) n.states.set(State::disabled, true);
-    if (index < at_.size() && attached()) n.bounds = in_window(services().bounds(node()), at_[index]);
+    if (index < at_.size() && attached()) n.bounds = parts::in_window(services().bounds(node()), at_[index]);
     if (!props.disabled) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
 }

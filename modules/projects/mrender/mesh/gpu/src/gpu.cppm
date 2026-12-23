@@ -38,6 +38,7 @@ struct Stats {
     std::uint32_t draws = 0, missing = 0;  // drawn; naming no mesh loaded or no material
     std::uint64_t triangles = 0;
     std::uint32_t lamps = 0, lamps_left_out = 0;  // lit by; past `most_lamps`
+    std::uint32_t lamps_sized = 0;                // of those, balls (`scene::Light::radius`) taken as points: the maps are cast from their middles
     std::uint32_t casters = 0;                    // drawn into the sun's map
     std::uint32_t textured = 0;                   // draws whose colour is looked up in a picture
     std::uint32_t lamps_shadowed = 0, lamp_views = 0;  // lamps and spots with a row of the lamps' map; views drawn for them

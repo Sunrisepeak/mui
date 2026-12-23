@@ -19,6 +19,7 @@ namespace mrender::mesh::gpu {
     std::uint32_t draws = 0, missing = 0;
     std::uint64_t triangles = 0;
     std::uint32_t lamps = 0, lamps_left_out = 0;
+    std::uint32_t lamps_sized = 0;
     std::uint32_t casters = 0;
     std::uint32_t textured = 0;
     std::uint32_t lamps_shadowed = 0, lamp_views = 0;

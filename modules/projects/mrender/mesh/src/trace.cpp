@@ -43,6 +43,7 @@ struct Lamp {
     float range = 1, cone_cosine = 0;
     bool  physical = false;
     float inner_cosine = 2;
+    float radius = 0;  // `scene::Light::radius`
 };
 struct Met {
     const Thing* thing = nullptr;
@@ -288,7 +289,16 @@ struct Tracing {
                                                  : near * near);
             }
             const float facing = math::dot(met->normal, way), coat_facing = coated > 0 ? math::dot(met->coat_normal, way) : 0.0f;
-            if ((!(facing > 0) && !(coat_facing > 0)) || !(math::dot(met->face, way) > 0) || hidden(lifted, way, reach)) continue;
+            if ((!(facing > 0) && !(coat_facing > 0)) || !(math::dot(met->face, way) > 0)) continue;
+            // Of a lamp that is a ball, the shadow ray goes to a point of it, this sample's.
+            Vec3 aim = way;
+            float far = reach;
+            if (lamp.radius > 0) {
+                const float first = static_cast<float>(math::unit24(random.next())), second = static_cast<float>(math::unit24(random.next()));
+                const Vec3 to = on_ball(lamp.at, lamp.radius, met->place, {first, second}) - met->place;
+                if (const float length = math::length(to); length > 0) aim = to * (1.0f / length), far = length;
+            }
+            if (hidden(lifted, aim, far)) continue;
             if (facing > 0) {
                 if (matt) arriving = arriving + colour * facing;
                 else sent = sent + math::scaled(drawn ? reflected_drawn_out(material, met->normal, met->drawn_out, toward_eye, way, facing) : reflected(material, met->normal, toward_eye, way, facing), colour);
@@ -497,7 +507,8 @@ Traced traced(const scene::Scene& scene, const scene::View& view, const Assets& 
     for (const scene::Light& light : scene.lights())
         if (!light.hidden && (light.layers & view.layers) != 0) {
             const LampShape shape = lamp_shape(light);
-            lamps.push_back({light.kind, shape.colour, light.at, math::normalized(light.toward), std::max(light.range, 1e-6f), shape.cone_cosine, shape.physical, shape.inner_cosine});
+            lamps.push_back({light.kind, shape.colour, light.at, math::normalized(light.toward), std::max(light.range, 1e-6f), shape.cone_cosine, shape.physical, shape.inner_cosine,
+                             light.kind == scene::LightKind::sun ? 0.0f : light.radius});
         }
     const Vec3 eye = math::point(*camera, {0, 0, 0});
     // A row's pixels, its rays counted in `count`. A pixel's rays come from its number, the sample's and the

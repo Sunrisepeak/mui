@@ -126,6 +126,7 @@ struct WorldScene {
         mrender::scene::Id node = 0;
         std::uint32_t      material = 0;
         float              glow = 0, reach = 0;
+        float              radius = 0;  // of its ball, where its mesh is a sphere (before its node's scale): the lamp's size
         // Lights are numbered apart from nodes, the sun 1.
         [[nodiscard]] mrender::scene::Id light() const noexcept { return node + 1; }
     };
@@ -253,7 +254,8 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         if (node.glow > 0) out.glowing.emplace_back(material_at, static_cast<float>(node.glow));
         out.materials.push_back(material);
         if (node.glow > 0 && node.reach > 0) {
-            out.lit.push_back({.node = id, .material = material_at, .glow = static_cast<float>(node.glow), .reach = static_cast<float>(node.reach)});
+            out.lit.push_back({.node = id, .material = material_at, .glow = static_cast<float>(node.glow), .reach = static_cast<float>(node.reach),
+                               .radius = node.mesh.kind == MeshKind::sphere ? static_cast<float>(node.mesh.radius) : 0.0f});
             static_cast<void>(out.scene.add(mrender::scene::Light{.id = out.lit.back().light(), .kind = mrender::scene::LightKind::point, .range = static_cast<float>(node.reach), .highlight = !node.hidden}));
         }
         // What draws no mesh of its own stands as an anchor: a place its steps move, nothing seen.
@@ -534,10 +536,13 @@ struct Studio::Data {
     std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the shapes' meshes the device holds, place by place
     // How the world is drawn, by whichever way a frame is made: its background, the light from everywhere, four looks a
     // pixel — or one, `aside` of its middle, where the instants of a shutter are the looks.
-    // `time`: the moment drawn, which the rays of a reflection are drawn from: grain that goes on, as a film's does.
+    // `time`: the moment drawn, which the rays of a reflection are drawn from: grain that goes on, as a film's does. The
+    // points of a lamp's ball are drawn from the frame's moment (`shown_at`), which a shutter's instants share.
+    double shown_at = 0;
     [[nodiscard]] mrender::mesh::Options drawn_with(mlibs::math::Vec3 background, double time, std::optional<mlibs::math::Vec2> aside = {}) const noexcept {
         return {.background = background, .ambient = from_everywhere(), .shadows = document.world->shadows, .jitter = aside.value_or(mlibs::math::Vec2{}), .samples = aside ? 1u : 4u,
-                .occlusion_seed = std::bit_cast<std::uint64_t>(time), .reflection_rays = document.world->reflections ? (aside ? 2u : 6u) : 0u};
+                .occlusion_seed = std::bit_cast<std::uint64_t>(time), .lamp_seed = std::bit_cast<std::uint64_t>(shown_at),
+                .reflection_rays = document.world->reflections ? (aside ? 2u : 6u) : 0u};
     }
     [[nodiscard]] mlibs::math::Vec3 from_everywhere() const noexcept { return document.world->ambient ? point_of(linear_of(*document.world->ambient)) : mrender::mesh::Options{}.ambient; }
     // The background's two colours in light, converted once when the document is taken: every pixel of every instant
@@ -671,6 +676,7 @@ struct Studio::Data {
             lamp.at = node ? mlibs::math::Vec3{node->world.at(3, 0), node->world.at(3, 1), node->world.at(3, 2)} : lamp.at;
             lamp.colour = stage->materials[one.material].base;
             lamp.intensity = one.glow * std::min(1.0f, mlibs::math::dot(side, side));
+            lamp.radius = one.radius * mlibs::math::length(side);
             static_cast<void>(stage->scene.set(lamp));
             // For points and the air, which only add light, a lamp's strength levels off: ten times the glow is not ten times
             // the light in the picture.
@@ -1668,6 +1674,7 @@ std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int w
 }
 
 std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
+    data_->shown_at = time.count();
     // Developed: the instants the film is exposed to, added as light; then what of it spreads, and the display's curve.
     if (data_->developed() && !drawing.objects) {
         Data& d = *data_;

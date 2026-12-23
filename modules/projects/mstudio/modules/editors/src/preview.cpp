@@ -503,9 +503,10 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
             studio.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::quote::json(studio.reads(area)), mlibs::quote::json(of))).data, "time");
         return timed ? timed->root()["duration"].number().value_or(0) : 0.0;
     });
-    const auto now = [&studio, clock, playing, stated] {
+    const auto now = [&studio, area_id, clock, playing, stated] {
         (void)studio.states.get();
-        return playing.get() ? clock.get() : stated();
+        (void)studio.missed.get(), (void)studio.missed_step.get();  // the film caught up on moves it
+        return playing.get() ? clock.get() : studio.missed_moment(area_id).value_or(stated());
     };
     const auto seek = [&studio, area_id, run, start](double time) {
         if (run->playing) return start(time);

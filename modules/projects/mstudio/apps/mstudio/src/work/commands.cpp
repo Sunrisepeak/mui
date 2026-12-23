@@ -687,7 +687,7 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
         played->film = std::move(*film);
     }
     const std::size_t last = std::min(played->film->count() - 1, frame_at);
-    // (Those between are stepped and not drawn; far ahead, the film seeks.)
+    // (Those between are stepped and not drawn: a moment sought is the one a film shows there.)
     const auto picture = played->film->frame(last);
     if (!picture) return kept.reset(), failed(err, "still", {picture.error()});
     played->next = last + 1;

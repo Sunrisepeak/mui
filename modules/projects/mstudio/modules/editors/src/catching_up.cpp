@@ -1,4 +1,4 @@
-// mstudio.editors: catching up (editors.cppm; D-445, the workbench window's design §4.6). The window knows when its
+// mstudio.editors: catching up (editors.cppm; D-445, the workbench window's design §4.8). The window knows when its
 // person was away (their devices said nothing for a minute, then something again); where others changed something
 // meanwhile, the status bar offers it, and pressed, that stretch plays in the preview as a film of at most 20 s —
 // then the areas are as they were. Everything it does is a request an agent can send too: `work.since`, `work.cut`

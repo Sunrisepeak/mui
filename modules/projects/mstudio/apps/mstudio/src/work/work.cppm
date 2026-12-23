@@ -116,8 +116,8 @@ struct ActSound {
 // cut made from the record alone is such a one.
 [[nodiscard]] bool follows_camera(const hanim::timeline::Timeline& cut);
 
-// A film of it at `rate`, a frame at a time, onwards: those passed over are stepped and not drawn — but a frame far
-// ahead is come to as a seek: what lies before its last stretch is applied with nothing stepped. `work` and `seen` stay
+// A film of it at `rate`, a frame at a time, onwards: those passed over are stepped and not drawn, so a frame far ahead
+// is the picture a film played there shows (a moment sought: its steps, its clock). `work` and `seen` stay
 // with whoever asks for it; `seeing`, when `seen` is one's that goes on, is asked as far as the film tells ahead. A cut
 // that follows (below) is framed on what was done as the places come to be known.
 class Film {

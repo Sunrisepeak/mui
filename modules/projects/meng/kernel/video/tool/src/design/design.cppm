@@ -1,8 +1,9 @@
 // meng.video.tool.design — a project's films as a design, the subject `film` (D-425): each film a project exports, its
 // shots in order, its music, its laid pieces, cues and effects, each value written where the code writes it and
-// evaluated again; `time` the timeline's rows, with the requests a hand on it sends; `preview` the film's own picture
-// at a moment, its sources by name; `film.listen` its sound measured, for one who cannot listen. The project's content, its changes and what takes them back are the code owner's
-// (meng.agent.documents.code).
+// evaluated again; `time` the timeline's rows, with the requests a hand on it sends; `preview` the film's picture at a
+// moment — its shots that are the project's own drawn by who holds them (`borrows`), the rest by its sources;
+// `film.listen` its sound measured, for one who cannot listen. The project's content, its changes and what takes them
+// back are the code owner's (meng.agent.documents.code).
 export module meng.video.tool.design;
 
 export import :catalog;
@@ -18,12 +19,33 @@ export namespace meng::video::tool::design {
 // that would not read is refused. Once per project (the subject's constructor does it).
 void reads(meng::agent::documents::code::Project& project);
 
+// A shot of a film that is one of the project's own, as who holds it draws it: at its own time, `width` × `height`,
+// covering it, what is over left off both sides. None: it holds no animation of that address and shape.
+using Borrowed = std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height)>;
+
+// What is seen of a film at a moment: its shots, in order, each the address of the project's animation it plays (empty:
+// not one of the project's own, or it says a `with`), at its own time, laid over those before it by `share`; and the
+// film's size.
+struct Moment {
+    struct Shot {
+        std::string address;
+        double time = 0;
+        float share = 1;
+    };
+    std::vector<Shot> shots;
+    std::uint32_t width = 0, height = 0;
+};
+
 class Films final : public meng::agent::Carded<meng::agent::DesignSubject>, public meng::agent::Sources {
 public:
     // `sources`: what draws its shots, by name. `keeps`: its project's modules are its sources, for a history over
     // them; not where another subject of the same history lists them already.
     Films(std::shared_ptr<meng::agent::documents::code::Project> project, meng::video::tool::Sources sources, bool keeps = true);
     ~Films() override;
+    // What draws the shots that are the project's own (none: the film's sources draw them all).
+    void borrows(Borrowed shots);
+    // What is seen at a moment of a film (`of`: its node, or one inside it; empty: the first there is).
+    [[nodiscard]] std::expected<Moment, std::string> seen(std::string_view of, double time);
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     [[nodiscard]] std::uint64_t state_hash() const override;
     [[nodiscard]] Design* design() noexcept override { return this; }

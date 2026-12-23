@@ -39,21 +39,30 @@ private:
     mlibs::image::Image        image_;
 };
 
+// Where each shot of a cut stands in the film's frames: `whole`, from here on it is seen alone.
+struct Placing {
+    std::int64_t first = 0, last = 0, whole = 0, skipped = 0;
+};
+std::vector<Placing> placings(const Description& film) {
+    std::vector<Placing> out;
+    const Timing timing = film.format().timing;
+    double end = 0;
+    for (const Shot& shot : film.cut) {
+        const double begin = end - shot.dissolve;
+        end = begin + shot.seconds;
+        out.push_back({.first = timing.frames_in(begin), .last = timing.frames_in(end), .whole = timing.frames_in(begin + shot.dissolve), .skipped = timing.frames_in(shot.start)});
+    }
+    return out;
+}
+// How much of a shot coming in through a dissolve is laid over the one before, at a frame before it is alone.
+float share_of(const Placing& shot, std::int64_t index) { return static_cast<float>(index - shot.first + 1) / static_cast<float>(shot.whole - shot.first + 1); }
+
 // Shots one after another, those of a dissolve over one another.
 class CutFrames final : public FrameSource {
 public:
     CutFrames(const Description& description, ShotOpener open, std::function<bool(const Description&)> ahead)
         : film_(description), open_(std::move(open)), ahead_(std::move(ahead)) {
-        double end = 0;
-        for (const Shot& shot : film_.cut) {
-            const double begin = end - shot.dissolve;
-            end = begin + shot.seconds;
-            const Timing timing = film_.format().timing;
-            placed_.push_back({.first = timing.frames_in(begin), .last = timing.frames_in(end), .whole = timing.frames_in(begin + shot.dissolve), .skipped = timing.frames_in(shot.start)});
-        }
-        for (std::size_t value = 0; value < linear_.size(); ++value) linear_[value] = static_cast<float>(mlibs::math::det::pow(static_cast<double>(value) / 255, 2.2));
-        for (std::size_t light = 0; light < shown_.size(); ++light)
-            shown_[light] = static_cast<std::uint8_t>(std::lround(255 * mlibs::math::det::pow(static_cast<double>(light) / static_cast<double>(shown_.size() - 1), 1 / 2.2)));
+        for (const Placing& shot : placings(film_)) static_cast<Placing&>(placed_.emplace_back()) = shot;
     }
     std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
         std::optional<mlibs::image::View> shown;
@@ -85,8 +94,9 @@ public:
                 shown = *drawn;
                 continue;
             }
-            const float share = static_cast<float>(index - shot.first + 1) / static_cast<float>(shot.whole - shot.first + 1);
-            shown = mixed(*shown, *drawn, share);
+            both_.resize(static_cast<std::size_t>(film_.width) * static_cast<std::size_t>(film_.height) * 4);
+            dissolved(*shown, *drawn, share_of(shot, index), both_);
+            shown = mlibs::image::View{both_.data(), film_.width, film_.height, film_.width * 4, mlibs::image::Alpha::premultiplied};
         }
         if (!shown) return std::unexpected(std::format("no shot has frame {}", index));
         return *shown;
@@ -95,9 +105,8 @@ public:
 private:
     using Opened = std::expected<std::unique_ptr<FrameSource>, std::string>;
     static constexpr std::int64_t lead = 24;  // frames
-    struct Placed {
-        std::int64_t                 first = 0, last = 0, whole = 0, skipped = 0;  // `whole`: from here on it is seen alone
-        std::int64_t                 asked = 0;                                    // of its own frames, the last asked
+    struct Placed : Placing {
+        std::int64_t                 asked = 0;  // of its own frames, the last asked
         std::unique_ptr<FrameSource> frames;
         std::future<Opened>          coming;
     };
@@ -113,24 +122,10 @@ private:
     }
     // A shot's own frames.
     [[nodiscard]] Opened opened_at(std::size_t which, std::int64_t first) const { return open_(alone(which), first); }
-    // The light of the two together, as a film's double exposure has it.
-    mlibs::image::View mixed(const mlibs::image::View& before, const mlibs::image::View& after, float share) {
-        both_.resize(static_cast<std::size_t>(film_.width) * static_cast<std::size_t>(film_.height) * 4);
-        for (std::int32_t y = 0; y < film_.height; ++y) {
-            const std::uint8_t *one = before.rgba + static_cast<std::ptrdiff_t>(y) * before.stride, *other = after.rgba + static_cast<std::ptrdiff_t>(y) * after.stride;
-            std::uint8_t* into = both_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(film_.width) * 4;
-            for (std::int32_t at = 0; at < film_.width * 4; ++at)
-                into[at] = at % 4 == 3 ? 255 : shown_[static_cast<std::size_t>(std::lround((linear_[one[at]] * (1 - share) + linear_[other[at]] * share) * static_cast<float>(shown_.size() - 1)))];
-        }
-        return {both_.data(), film_.width, film_.height, film_.width * 4, mlibs::image::Alpha::premultiplied};
-    }
-
     Description               film_;
     ShotOpener                open_;
     std::function<bool(const Description&)> ahead_;
     std::vector<Placed>       placed_;
-    std::array<float, 256>    linear_{};       // the light of a value, and the value of a light
-    std::array<std::uint8_t, 4096> shown_{};
     std::vector<std::uint8_t> both_;
 };
 
@@ -172,6 +167,40 @@ std::int64_t cut_frames(const Description& description) {
     double end = 0;
     for (const Shot& shot : description.cut) end += shot.seconds - shot.dissolve;
     return description.format().timing.frames_in(end);
+}
+
+std::vector<SeenShot> shots_at(const Description& description, std::int64_t frame) {
+    std::vector<SeenShot> out;
+    const std::vector<Placing> shots = placings(description);
+    for (std::size_t which = 0; which < shots.size(); ++which) {
+        const Placing& shot = shots[which];
+        if (frame < shot.first || frame >= shot.last) continue;
+        if (frame >= shot.whole) out.clear();
+        out.push_back({.shot = which, .frame = shot.skipped + frame - shot.first, .share = out.empty() ? 1 : share_of(shot, frame)});
+    }
+    return out;
+}
+
+void dissolved(const mlibs::image::View& before, const mlibs::image::View& after, float share, std::span<std::uint8_t> into) {
+    // The light of a value, and the value of a light.
+    struct Light {
+        std::array<float, 256> of{};
+        std::array<std::uint8_t, 4096> shown{};
+    };
+    static const Light light = [] {
+        Light made;
+        for (std::size_t value = 0; value < made.of.size(); ++value) made.of[value] = static_cast<float>(mlibs::math::det::pow(static_cast<double>(value) / 255, 2.2));
+        for (std::size_t level = 0; level < made.shown.size(); ++level)
+            made.shown[level] = static_cast<std::uint8_t>(std::lround(255 * mlibs::math::det::pow(static_cast<double>(level) / static_cast<double>(made.shown.size() - 1), 1 / 2.2)));
+        return made;
+    }();
+    const auto top = static_cast<float>(light.shown.size() - 1);
+    for (std::int32_t y = 0; y < before.height; ++y) {
+        const std::uint8_t *one = before.rgba + static_cast<std::ptrdiff_t>(y) * before.stride, *other = after.rgba + static_cast<std::ptrdiff_t>(y) * after.stride;
+        std::uint8_t* row = into.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(before.width) * 4;
+        for (std::int32_t at = 0; at < before.width * 4; ++at)
+            row[at] = at % 4 == 3 ? 255 : light.shown[static_cast<std::size_t>(std::lround((light.of[one[at]] * (1 - share) + light.of[other[at]] * share) * top))];
+    }
 }
 
 std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open, std::function<bool(const Description&)> ahead) {

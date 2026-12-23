@@ -3,6 +3,7 @@ module mstudio.project;
 import std;
 import openas;
 import meng.agent;
+import meng.agent.documents;
 import meng.agent.documents.code;
 import mlibs.json;
 import mlibs.project;
@@ -24,6 +25,7 @@ namespace {
 // hanim's documents as a built-in domain plugin: what the workbench's editors open.
 struct AnimationDomain final : Plugin {
     hanim::studio::Documents documents;
+    std::shared_ptr<const Shots> shots;          // its documents drawn for whoever borrows them (Shared::shots)
     hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
     hanim::machine::tool::Machines machines;     // the project's state machines, designed (`machine`)
     hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
@@ -97,22 +99,63 @@ Manifest domain_manifest(std::string name) {
     return manifest;
 }
 
+namespace {
+
+// A moment of a document in vectors.
+std::expected<editors::Drawing, std::string> drawing_of(hanim::studio::Documents& documents, std::string_view of, double time) {
+    auto drawn = documents.drawn(of, time);
+    if (!drawn) return std::unexpected(drawn.error());
+    return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background, .sharp = drawn->sharp, .world = std::move(drawn->world)};
+}
+
+// The middle of a picture, `width` × `height` of it; none: it is smaller.
+std::optional<meng::agent::Picture> middle_of(meng::agent::Picture whole, std::uint32_t width, std::uint32_t height) {
+    if (whole.width < width || whole.height < height) return std::nullopt;
+    if (whole.width == width && whole.height == height) return whole;
+    std::string bytes;
+    bytes.reserve(std::size_t{width} * height * 4);
+    const std::size_t left = (whole.width - width) / 2, top = (whole.height - height) / 2;
+    for (std::size_t row = 0; row < height; ++row) bytes.append(whole.bytes, ((top + row) * whole.width + left) * 4, std::size_t{width} * 4);
+    whole.bytes = std::move(bytes), whole.width = width, whole.height = height;
+    return whole;
+}
+
+std::shared_ptr<const Shots> shots_of(hanim::studio::Documents& documents) {
+    auto shots = std::make_shared<Shots>();
+    shots->picture = [&documents](std::string_view shot, double time, std::uint32_t width, std::uint32_t height) -> std::optional<std::expected<meng::agent::Picture, std::string>> {
+        const auto stage = documents.drawn(shot, time);
+        if (!stage) return std::nullopt;
+        const double wide = stage->width, high = stage->height;
+        // Of the film's shape, as a film's own source asks: a pixel or so over is left off.
+        if (std::abs(width * high - height * wide) > wide) return std::nullopt;
+        auto picture = documents.preview({.at = std::string(shot), .time = time, .scale = std::max(width / wide, height / high)});
+        if (!picture) return std::unexpected(picture.error());
+        auto middle = middle_of(std::move(*picture), width, height);
+        if (!middle) return std::nullopt;
+        return std::move(*middle);
+    };
+    shots->drawing = [&documents](std::string_view shot, double time) { return drawing_of(documents, shot, time); };
+    return shots;
+}
+
+}  // namespace
+
 Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<TimelinePictures(const std::filesystem::path& project)> cuts,
-                 std::shared_ptr<meng::agent::documents::code::Projects> projects) {
+                 std::shared_ptr<Shared> shared) {
     return {.manifest = domain_manifest("hanim.documents"),
-            .make = [draws_on = std::move(draws_on), cuts = std::move(cuts), projects = std::move(projects)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
-                auto domain = std::make_unique<AnimationDomain>(project, cuts ? cuts(project) : TimelinePictures{}, projects.get());
+            .make = [draws_on = std::move(draws_on), cuts = std::move(cuts), shared = std::move(shared)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
+                auto domain = std::make_unique<AnimationDomain>(project, cuts ? cuts(project) : TimelinePictures{}, shared ? &shared->code : nullptr);
                 if (draws_on) domain->documents.draw_on(draws_on);
+                if (shared) {
+                    domain->shots = shots_of(domain->documents);
+                    shared->shots[meng::agent::documents::directory_of(project)] = domain->shots;
+                }
                 return domain;
             },
             // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).
             .draws = Domain::Drawer{"document", [](Plugin& served) -> editors::Drawer {
                                         auto& documents = static_cast<AnimationDomain&>(served).documents;
-                                        return [&documents](std::string_view of, double time) -> std::expected<editors::Drawing, std::string> {
-                                            auto drawn = documents.drawn(of, time);
-                                            if (!drawn) return std::unexpected(drawn.error());
-                                            return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background, .sharp = drawn->sharp, .world = std::move(drawn->world)};
-                                        };
+                                        return [&documents](std::string_view of, double time) { return drawing_of(documents, of, time); };
                                     }},
             .unsaved = [](Plugin& served) -> Unsaved {
                 auto& domain = static_cast<AnimationDomain&>(served);
@@ -396,6 +439,16 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     std::string document = opening.document, subject;
     if (const auto colon = document.find(':'); colon != std::string::npos && std::ranges::contains(domains, std::string_view(document).substr(0, colon), &meng::agent::Subject::name))
         subject = document.substr(0, colon), document.erase(0, colon + 1);
+    // What the project starts from (its manifest's entries), where one of its domains shows it: that domain's subject
+    // comes first, in the outline and where none is named.
+    const auto seen = [](meng::agent::Subject* each) {
+        meng::agent::Design* const design = each->design();
+        return design && design->facets().structure && design->facets().preview ? design : nullptr;
+    };
+    std::string starting, starting_in;
+    for (const std::string& entry : starts_from(dir))
+        for (meng::agent::Subject* each : domains)
+            if (meng::agent::Design* const design = starting.empty() ? seen(each) : nullptr; design && design->properties(entry)) starting = entry, starting_in = each->name();
     // The layout: the project's, or one made for its first document (or the one named).
     Layout layout;
     if (const auto kept = dir / "studio.workbench.xdef.json"; std::filesystem::exists(kept, error)) {
@@ -404,14 +457,8 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         layout = std::move(*loaded);
     } else {
         std::string shown = document;
-        const auto seen = [](meng::agent::Subject* each) {
-            meng::agent::Design* const design = each->design();
-            return design && design->facets().structure && design->facets().preview ? design : nullptr;
-        };
         // What the project starts from, where one of its domains shows it; else the first document there is.
-        for (const std::string& entry : shown.empty() ? starts_from(dir) : std::vector<std::string>())
-            for (meng::agent::Subject* each : domains)
-                if (meng::agent::Design* const design = shown.empty() ? seen(each) : nullptr; design && design->properties(entry)) shown = entry, subject = each->name();
+        if (shown.empty() && !starting.empty()) shown = starting, subject = starting_in;
         for (meng::agent::Subject* each : domains)
             if (meng::agent::Design* const design = shown.empty() ? seen(each) : nullptr)
                 if (const auto first = design->children(""); first && !first->empty()) shown = first->front().address;
@@ -449,6 +496,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     impl.workbench->sharing([&impl] { return impl.shared(); });
     const openas::Actor person = impl.follows ? impl.follows->invitation.grant.actor : opening.person.value_or(openas::Actor{openas::Kind::person, "you", {}});
     impl.studio = std::make_unique<editors::Studio>(*impl.workbench, std::move(domains), person);
+    impl.studio->leads(starting_in);
     for (const Domain& domain : opening.domains) {
         if (!domain.draws) continue;
         // Asked of what serves the domain then: a plugin stopped and started again is another.

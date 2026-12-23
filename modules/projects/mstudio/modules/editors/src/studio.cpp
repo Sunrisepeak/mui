@@ -175,6 +175,7 @@ struct Studio::Impl {
             for (meng::agent::Subject* subject : each)
                 if (!std::ranges::contains(now, subject)) now.push_back(subject);
         }
+        std::ranges::stable_partition(now, [&](const meng::agent::Subject* subject) { return subject->name() == leading; });
         if (now == domains) return;
         domains = std::move(now);
         stale = true;
@@ -209,6 +210,7 @@ struct Studio::Impl {
     // The designed subject of a name; of none, the window's: the one its person is at, else the first with a structure to
     // edit (the project's history has a design, its sources, and none).
     std::string designing;
+    std::string leading;  // `leads`
     [[nodiscard]] meng::agent::Subject* designed(std::string_view name = {}) const {
         const std::string_view wanted = name.empty() ? std::string_view(designing) : name;
         meng::agent::Subject *first = nullptr, *structured = nullptr;
@@ -384,6 +386,10 @@ std::expected<meng::agent::DesignState, std::string> Studio::snapshot(std::strin
 }
 
 void Studio::draws(std::string_view subject, Drawer drawer) { impl_->drawers.insert_or_assign(std::string(subject), std::move(drawer)); }
+void Studio::leads(std::string_view subject) {
+    impl_->leading = subject;
+    impl_->rebuild();
+}
 
 std::expected<Drawing, std::string> Studio::drawing(std::string_view of, double time, std::string_view named) {
     const meng::agent::Subject* subject = impl_->designed(named);

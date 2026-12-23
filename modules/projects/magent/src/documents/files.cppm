@@ -16,6 +16,20 @@ export namespace meng::agent::documents {
 // any holds it.
 [[nodiscard]] bool below(std::string_view path);
 
+// Whether the moment something is shown at is on its way: asked for at another one a moment ago (the first it is asked
+// for is not a move). `now`: the seconds of the clock it is shown on.
+class Moves {
+public:
+    [[nodiscard]] bool moving(std::string_view of, double at, double now);
+    void clear() { last_.clear(); }
+
+private:
+    struct Last {
+        std::optional<double> at, moved;
+    };
+    std::map<std::string, Last, std::less<>> last_;
+};
+
 // Files written off the caller's thread, in order (a window's frame does not wait for its disk): each file's latest text
 // is what a reader gets, on disk yet or not. Destroyed, it waits for every write. A page has no thread: none is made
 // there.

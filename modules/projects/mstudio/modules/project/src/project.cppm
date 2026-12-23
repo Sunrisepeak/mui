@@ -42,8 +42,22 @@ struct Domain {
 // hanim's documents, timelines, state machines and rigs: what the workbench's editors open. `draws_on`: what the pictures
 // of its documents are drawn on where no window has a device for them (hanim::studio::Documents::draw_on; none: the CPU).
 // `cuts`: what draws a project's timelines, whose clips are not hanim's to draw (`work::pictures`, a cut of recorded work;
-// none: a timeline has no picture). `projects`: the program's projects, where another domain reads and writes the same
-// code (`content`; none: its own).
+// none: a timeline has no picture). `shared`: what the program's domains share of a project (`content`; none: its own).
+// A project's shots as who holds them draws them (`animation`'s documents), each by its address at its own time: a
+// film's moment borrows them (`content`).
+struct Shots {
+    // The shot's picture, `width` × `height`, covering it, what is over left off both sides; none: not one it holds, or
+    // not of that shape.
+    std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height)> picture;
+    // The shot in vectors, for the window's device; an error: it is drawn as its picture.
+    std::function<std::expected<editors::Drawing, std::string>(std::string_view shot, double time)> drawing;
+};
+// What a program's domains share of a project: its code, evaluated and written once, and who draws its shots, by its
+// directory (`meng::agent::documents::directory_of`).
+struct Shared {
+    meng::agent::documents::code::Projects code;
+    std::map<std::filesystem::path, std::weak_ptr<const Shots>> shots;
+};
 struct TimelinePictures {
     // A moment as a picture, as hanim.timeline.tool asks it (its `Pictures`).
     std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)> draw;
@@ -51,7 +65,7 @@ struct TimelinePictures {
     std::function<void()> look;
 };
 [[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {}, std::function<TimelinePictures(const std::filesystem::path& project)> cuts = {},
-                               std::shared_ptr<meng::agent::documents::code::Projects> projects = {});
+                               std::shared_ptr<Shared> shared = {});
 
 struct Opening {
     std::filesystem::path directory;

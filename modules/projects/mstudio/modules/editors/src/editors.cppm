@@ -176,6 +176,8 @@ public:
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
+    // The subject that comes first where the window lists or picks them: what the project starts from (empty: as given).
+    void leads(std::string_view subject);
     // A domain that draws its moments in vectors: the preview draws those on the window's device instead of a picture.
     void draws(std::string_view subject, Drawer drawer);
     // A subject's moment in vectors. Error: it gives none (the preview reads its picture instead), or why not.

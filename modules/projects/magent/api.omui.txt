@@ -195,6 +195,10 @@ namespace meng::agent::documents::code::catalog {
 namespace meng::agent::documents {
   [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
   [[nodiscard]] bool below(std::string_view path);
+  class Moves {
+    [[nodiscard]] bool moving(std::string_view of, double at, double now);
+    void clear();
+  };
   class Writes {
     Writes();
     ~Writes();

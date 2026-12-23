@@ -38,6 +38,13 @@ bool below(std::string_view path) {
     return true;
 }
 
+bool Moves::moving(std::string_view of, double at, double now) {
+    Last& last = last_[std::string(of)];
+    if (last.at && *last.at != at) last.moved = now;
+    last.at = at;
+    return last.moved && now - *last.moved < 0.3;
+}
+
 std::filesystem::path directory_of(std::filesystem::path given) {
     std::filesystem::path out = given.lexically_normal();
     if (!out.has_filename() && out.has_relative_path()) out = out.parent_path();  // `proj/` is `proj`

@@ -498,6 +498,11 @@ std::expected<std::string, ScriptError> Host::call(Ref function, std::string_vie
     JSContext* const context = impl.context;
     const std::string held(argument);
     JSValue given = json ? JS_ParseJSON(context, held.data(), held.size(), "<event>") : JS_NewStringLen(context, held.data(), held.size());
+    if (JS_IsException(given)) {  // no JSON (or no room for it): the function is not handed what is not there
+        ScriptError failed = impl.thrown();
+        if (impl.report) impl.report(failed);
+        return std::unexpected(std::move(failed));
+    }
     JSValue called = JS_DupValue(context, found->second);  // held for the call: it may release itself
     JSValue answered = JS_Call(context, called, JS_UNDEFINED, 1, &given);
     JS_FreeValue(context, called);

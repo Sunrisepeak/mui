@@ -163,6 +163,26 @@ UTest cases{"mlibs.ts host", [] {
         expect(!second && second.error().message.contains("gone"));
     };
 
+    "an event that is not JSON is refused, and the function is not called"_test = [] {
+        ts::Host host(ts::Language::plain);
+        ts::Ref kept = ts::Ref::none;
+        int calls = 0;
+        host.add("__m", "keep", 1, [&](ts::Call& call) -> ts::Answer {
+            kept = call.keep(0);
+            return ts::Value();
+        });
+        host.add("__m", "called", 0, [&](ts::Call&) -> ts::Answer {
+            ++calls;
+            return ts::Value();
+        });
+        expect(eq(failure_of(host, "__m.keep((event) => { __m.called(); return typeof event; });\n", "a.ts"), std::string()));
+        const auto refused = host.call(kept, "{bad", true);
+        expect(!refused && refused.error().message.contains("SyntaxError")) << (refused ? *refused : refused.error().message);
+        expect(eq(calls, 0));
+        const auto after = host.call(kept, "{\"a\":1}", true);
+        expect(after && *after == "object") << (after ? *after : after.error().message);
+    };
+
     "a host let go by what its own script calls: the call ends, then it goes"_test = [] {
         auto host = std::make_unique<ts::Host>(ts::Language::plain);
         bool was_running = false;

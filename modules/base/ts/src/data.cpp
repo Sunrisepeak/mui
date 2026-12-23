@@ -343,8 +343,16 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
 std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options) {
     const mlibs::trace::Span span("ts.contents", "mlibs.ts");
     if (entries.empty()) return Contents{};
+    std::string what = "contents";
+    std::error_code error;
+    for (const auto& entry : entries) what += "\n" + mcpplibs::os::fs::generic_utf8(std::filesystem::absolute(entry, error).lexically_normal());
+    const kept::Asked asked{.what = std::move(what), .text = {}, .options = options};
+    if (auto held = kept::contents(asked)) return std::move(*held);
     // What fails is told as the files are written: read again as they are.
-    if (auto read = contents(entries, options, true)) return read;
+    if (auto read = contents(entries, options, true)) {
+        kept::keep(asked, *read);
+        return read;
+    }
     return contents(entries, options, false);
 }
 
@@ -355,7 +363,6 @@ Address address_of(std::string_view written) {
 }
 
 std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options) {
-    const mlibs::trace::Span span("ts.evaluate", "mlibs.ts");
     // Opened in the long spelling (`extended`): on Windows a file deep in a project passes the 260 characters a name
     // may otherwise have.
     const auto source = mcpplibs::os::fs::read(mcpplibs::os::fs::extended(file));
@@ -368,6 +375,8 @@ std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const
 }
 
 std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options) {
+    const kept::Asked asked{.what = std::string(name), .text = source, .options = options};
+    if (auto held = kept::data(asked)) return std::move(*held);
     const mlibs::trace::Span span("ts.evaluate", "mlibs.ts");
     auto code = compile_source(source, name);
     if (!code) return std::unexpected(code.error());
@@ -383,6 +392,9 @@ std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::str
         result.error().where = std::string(name);
         return std::unexpected(std::move(result.error()));
     }
+    std::vector<std::filesystem::path> reached = host.loaded();
+    std::erase(reached, path);  // its own text is `source`
+    kept::keep(asked, *result, reached);
     return result;
 }
 

@@ -7,4 +7,5 @@ export import :error;
 export import :strip;
 export import :host;
 export import :data;
+export import :kept;
 export import :source;

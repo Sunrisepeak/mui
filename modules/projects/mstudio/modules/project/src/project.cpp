@@ -27,8 +27,8 @@ struct AnimationDomain final : Plugin {
     hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
     // A project's code imports what the owners of its kinds offer (D-420): carried here, since a project of its own is in no
     // workspace that offers them.
-    explicit AnimationDomain(const std::filesystem::path& directory)
-        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory), machines(directory),
+    AnimationDomain(const std::filesystem::path& directory, TimelinePictures cuts)
+        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory, std::move(cuts)), machines(directory),
           rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
         timelines.write_behind(true);
@@ -68,10 +68,10 @@ Manifest domain_manifest(std::string name) {
     return manifest;
 }
 
-Domain animation(std::function<mlibs::rhi::Device*()> draws_on) {
+Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<TimelinePictures(const std::filesystem::path& project)> cuts) {
     return {.manifest = domain_manifest("hanim.documents"),
-            .make = [draws_on = std::move(draws_on)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
-                auto domain = std::make_unique<AnimationDomain>(project);
+            .make = [draws_on = std::move(draws_on), cuts = std::move(cuts)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
+                auto domain = std::make_unique<AnimationDomain>(project, cuts ? cuts(project) : TimelinePictures{});
                 if (draws_on) domain->documents.draw_on(draws_on);
                 return domain;
             },

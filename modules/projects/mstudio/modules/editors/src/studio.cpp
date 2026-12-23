@@ -945,6 +945,22 @@ std::vector<omui::ParticipantMark> Studio::presence_in(std::string_view of, std:
     return out;
 }
 
+namespace {
+
+// The other values a change changed, as its answer names them (`also`: a value many share, written once in code).
+Studio::Told also_of(const Studio::Reply& reply) {
+    const auto data = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "reply");
+    const std::size_t count = data ? data->root()["also"].size() : 0;
+    if (count == 0) return {};
+    constexpr std::size_t named = 8;
+    std::string which;
+    for (const auto& one : data->root()["also"].items() | std::views::take(named)) which += (which.empty() ? "" : "\n") + std::string(one.text().value_or(""));
+    if (count > named) which += "\n…";
+    return {.text = words("window.also", omui::Value{}.set("count", static_cast<double>(count))), .more = std::move(which), .refused = false};
+}
+
+}  // namespace
+
 Studio::Reply Studio::ask(std::string_view request) {
     // (Held by the answer too: one that comes later — a service's — outlives this call.)
     const auto said = std::make_shared<Reply>();
@@ -973,17 +989,17 @@ Studio::Reply Studio::ask(std::string_view request) {
     if (out.done && operation == "workbench.area.switch" && !impl_->along.going() && !following.peek().empty()) following.set("");
     // (The person's own pointer changes nothing they are shown.)
     const bool changing = operation == "undo" || operation == "redo" || (operation != "point" && impl_->changes(operation));
-    if (changing && !out.later) say(out.done ? std::string() : out.text.empty() ? out.code : out.text);
+    if (changing && !out.later) out.done ? tell(also_of(out)) : say(out.text.empty() ? out.code : out.text);
     if (out.done && (changing || operation == "select")) refresh(operation);
     return out;
 }
 
-void Studio::say(std::string why) {
-    const bool said = !why.empty();
-    refused.set(std::move(why));
+void Studio::tell(Told what) {
+    const bool said = !what.text.empty();
+    told.set(std::move(what));
     ++impl_->saying;
     if (said) after(6, [this, mine = impl_->saying] {
-        if (impl_->saying == mine) refused.set("");
+        if (impl_->saying == mine) told.set({});
     });
 }
 

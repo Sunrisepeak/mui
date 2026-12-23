@@ -20,6 +20,7 @@ namespace mlibs::delivery {
     Measure measure = Measure::sent;
     Over over = Over::each;
     std::uintmax_t most = 0;
+    std::string except;
   };
   [[nodiscard]] File measured(std::string path, std::string_view bytes);
   struct Verdict {

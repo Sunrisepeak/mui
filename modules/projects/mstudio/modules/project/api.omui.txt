@@ -15,7 +15,8 @@ namespace mstudio {
     std::function<void(Plugin& served, std::function<double()> now)> clock;
   };
   [[nodiscard]] Manifest domain_manifest(std::string name);
-  [[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {…});
+  using TimelinePictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
+  [[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {…}, std::function<TimelinePictures(const std::filesystem::path& project)> cuts = {…});
   struct Opening {
     std::filesystem::path directory;
     std::vector<Domain> domains;

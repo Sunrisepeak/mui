@@ -164,7 +164,7 @@ void same(Window& window, std::string_view name, const std::function<void()>& ge
     const std::size_t made = window.batches();
     gesture();
     const std::string after = window.text();
-    expect(after != before) << name << " changed nothing: " << window.said("timeline.tl.refused");
+    expect(after != before) << name << " changed nothing: " << window.said("workbench.told");
     expect(eq(after, by_requests(std::format("{}-asked", name), requests))) << name;
     expect(eq(window.batches(), made + 1)) << name << ": one gesture, one batch";
     expect(window.studio->ask(R"({"op":"undo"})").done) << name;
@@ -236,13 +236,13 @@ UTest cases{"mstudio.tracks", [] {
         const std::string before = window.text();
         const omui::Point title = window.middle("cut/picture/title");
         window.drag(title, {title.x + 0.3f * window.second(), title.y});
-        expect(window.text() != before) << window.said("timeline.tl.refused");
+        expect(window.text() != before) << window.said("workbench.told");
         // Onto the fight: clips on a track do not overlap. Nothing written, and the editor says why.
         const std::string moved = window.text();
         const omui::Point again = window.middle("cut/picture/title");
         window.drag(again, {again.x + 2 * window.second(), again.y});
         expect(eq(window.text(), moved)) << "nothing written";
-        expect(window.said("timeline.tl.refused").contains("overlap")) << window.said("timeline.tl.refused");
+        expect(window.said("workbench.told").contains("overlap")) << window.said("workbench.told");
     };
 
     test("an address is a name: a clip put in before another leaves it chosen and drawn") = [] {

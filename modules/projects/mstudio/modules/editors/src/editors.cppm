@@ -271,10 +271,16 @@ public:
     // plugins come and go. `finding`: whether the palette that finds them is open.
     [[nodiscard]] std::string command_set() const;
     omui::Signal<bool> finding = omui::signal(false);
-    // Why what the person asked for last was not done, for a moment ("" it was): the status bar says it, whatever gesture,
-    // key or command asked. `say`: so said.
-    omui::Signal<std::string> refused = omui::signal<std::string>("");
-    void say(std::string why);
+    // What the status bar tells the person of what they asked for last, for a moment, whatever gesture, key or command
+    // asked: why it was not done, or what else changed with it (`more`: which). `say`: why it was not.
+    struct Told {
+        std::string text, more;
+        bool refused = false;
+        bool operator==(const Told&) const = default;
+    };
+    omui::Signal<Told> told = omui::signal(Told{});
+    void tell(Told what);
+    void say(std::string why) { tell({.text = std::move(why), .more = {}, .refused = true}); }
     // The area the person's pointer entered last ("": none yet): what a command of the window's own acts on.
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;

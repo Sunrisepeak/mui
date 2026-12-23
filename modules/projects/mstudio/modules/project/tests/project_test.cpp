@@ -64,8 +64,10 @@ UTest cases{"mstudio.project", [] {
         write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"meng.video\", \"meng.audio\"]\n"
                            "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
         write("src/film.ts", "import { film } from \"meng/video\";\nimport { greet } from \"./shots/greet.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: greet }] });\n");
-        write("src/shots/greet.ts", "import { animation } from \"hanim\";\nexport const greet = animation({ version: 1, size: [64, 32], background: \"#ffffff\",\n"
-                                    "  objects: [{ id: \"dot\", shape: { circle: 8 }, fill: \"#ff0000\", at: [32, 16] }],\n"
+        write("src/shots/greet.ts", "import { animation } from \"hanim\";\nconst shade = \"#ff0000\";\n"
+                                    "export const wave = animation({ size: [64, 32], objects: [{ id: \"dot\", shape: { circle: 8 }, fill: shade, at: [32, 16] }], program: { do: \"wait\", duration: 1 } });\n"
+                                    "export const greet = animation({ version: 1, size: [64, 32], background: \"#ffffff\",\n"
+                                    "  objects: [{ id: \"dot\", shape: { circle: 8 }, fill: shade, at: [32, 16] }],\n"
                                     "  program: { do: \"sequence\", items: [{ do: \"wait\", duration: 1 }, { do: \"fade_out\", object: \"dot\", duration: 1 }] } });\n");
         // Run from there, as a person does: no workspace around it, and none around the program.
         const auto from = std::filesystem::current_path();
@@ -92,6 +94,11 @@ UTest cases{"mstudio.project", [] {
         expect(chosen == std::vector<std::string>{step + "1"}) << (chosen.empty() ? std::string("nothing") : chosen.front());
         expect(comes_to(directory / "src/shots/greet.ts", [](const std::string& code) { return code.contains("items: [{ do: \"fade_out\", object: \"dot\", duration: 1 }, { do: \"wait\", duration: 1 }]"); }))
             << read(directory / "src/shots/greet.ts");
+        // A colour two shots share is written once: changed in one, the bar says that another changed with it, and which.
+        expect(studio.ask(R"({"op":"document.set","node":"src/shots/greet.ts#greet/objects/dot","property":"fill","value":"#0000ff"})").done);
+        window.settle();
+        expect(window.text("workbench.told") == "1 other value changed with it") << window.text("workbench.told");
+        expect(studio.told.peek().more == "src/shots/greet.ts#wave /objects/0/fill") << studio.told.peek().more;
         // An import nobody offers: said where the project is looked at.
         write("src/film.ts", "import { film } from \"meng/vidéo\";\nexport default film({});\n");
         studio.refresh();

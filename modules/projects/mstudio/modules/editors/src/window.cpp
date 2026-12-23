@@ -157,11 +157,15 @@ omui::Element status_bar(Studio& studio) {
                                      return said.empty() ? words("window.ungoverned") : said;
                                  })),
                       waiting_of(studio),
-                      // Why what was asked for last was not done, while it is news.
-                      omui::when([&studio] { return !studio.refused.get().empty(); },
-                                 [&studio] {
-                                     return omui::text({.id = "workbench.refused", .text = omui::derive([&studio] { return studio.refused.get(); }), .style = "caption", .color = "danger", .wrap = false, .max_lines = 1});
-                                 }),
+                      // What is told of what was asked for last — why it was not done, what else it changed — while it is news.
+                      omui::dynamic([&studio] {
+                          const Studio::Told said = studio.told.get();
+                          std::vector<omui::Element> out;
+                          if (said.text.empty()) return out;
+                          out.push_back(omui::text({.id = "workbench.told", .text = said.text, .style = "caption", .color = said.refused ? "danger" : "text_muted", .wrap = false, .max_lines = 1}));
+                          if (!said.more.empty()) out.push_back(omui::tooltip({.text = said.more}));
+                          return out;
+                      }),
                       omui::spacer(),
                       omui::when([&studio] { return !studio.followed.get().empty(); },
                                  [&studio] { return quiet_text("workbench.followed", omui::derive([&studio] { return studio.followed.get(); })); }),

@@ -12,6 +12,7 @@ import std;
 export import mstudio;
 export import mstudio.editors;
 import openas;
+import meng.agent;
 import meng.agent.remote;
 import omui.view;
 import mlibs.rhi;
@@ -39,7 +40,10 @@ struct Domain {
 [[nodiscard]] Manifest domain_manifest(std::string name);
 // hanim's documents, timelines, state machines and rigs: what the workbench's editors open. `draws_on`: what the pictures
 // of its documents are drawn on where no window has a device for them (hanim::studio::Documents::draw_on; none: the CPU).
-[[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {});
+// `cuts`: what draws a project's timelines, whose clips are not hanim's to draw (`work::pictures`, a cut of recorded work;
+// none: a timeline has no picture).
+using TimelinePictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
+[[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {}, std::function<TimelinePictures(const std::filesystem::path& project)> cuts = {});
 
 struct Opening {
     std::filesystem::path directory;

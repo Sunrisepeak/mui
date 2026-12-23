@@ -101,7 +101,13 @@ namespace mstudio::editors {
     void follow(std::string_view actor);
     [[nodiscard]] std::string command_set() const;
     omui::Signal<bool> finding = omui::signal(false);
-    omui::Signal<std::string> refused = omui::signal<std::string>("");
+    struct Told {
+      std::string text, more;
+      bool refused = false;
+      bool operator==(const Told&) const = default;
+    };
+    omui::Signal<Told> told = omui::signal(Told{…});
+    void tell(Told what);
     void say(std::string why);
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;

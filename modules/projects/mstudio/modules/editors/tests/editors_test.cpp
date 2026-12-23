@@ -385,12 +385,12 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->ask(R"({"op":"select","subject":"poster","at":[]})").done);
         desk.headless.key(omui::Key::delete_);
         desk.headless.settle();
-        expect(desk.headless.text("workbench.refused") == "Nothing is selected.") << desk.headless.text("workbench.refused");
+        expect(desk.headless.text("workbench.told") == "Nothing is selected.") << desk.headless.text("workbench.told");
         desk.headless.key(omui::Key::insert);
         desk.headless.settle();
         const std::vector<std::string> layer = desk.studio->selection.peek();
         expect(layer.size() == 1u && !layer.front().contains('/')) << (layer.empty() ? std::string("nothing") : layer.front());
-        expect(desk.headless.text("workbench.refused").empty()) << "done: nothing more to say";
+        expect(desk.headless.text("workbench.told").empty()) << "done: nothing more to say";
         // The same from the row's own menu.
         const omui::Rect row = desk.bounds("outline.outline/sky.sun");
         const omui::Point press{row.x + row.width / 2, row.y + row.height / 2};

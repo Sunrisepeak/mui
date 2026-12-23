@@ -131,6 +131,12 @@ static UTest loudness{
             expect(std::abs(whole - loud) < 0.2 && whole - ungated > 2.5);
             const std::vector<float> quiet(48000, 0.0f);
             expect(std::isinf(sound::integrated_loudness({quiet, 48000, 1})));
+            // A quarter of the rate, an eighth of a turn on: no sample is past 0.707, what is heard goes to 1 (EBU Tech 3341, case 15 on).
+            std::vector<float> between(2 * 4800);
+            for (std::size_t at = 0; at < 4800; ++at) between[2 * at + 1] = 0.5f * (between[2 * at] = static_cast<float>(std::sin(std::numbers::pi * (0.5 * static_cast<double>(at) + 0.25))));
+            const float highest = sound::true_peak({between, 48000, 2});
+            expect(std::abs(highest - 1.0f) < 0.03f) << highest;
+            expect(std::ranges::max(between) < 0.71f && sound::peaks({between, 48000, 2}).size() == 4800u && sound::true_peak({quiet, 48000, 1}) == 0.0f);
             expect(sound::loudness({}).values.empty());
         };
     }};

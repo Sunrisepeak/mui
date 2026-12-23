@@ -37,10 +37,12 @@ export default defineOps({
       next: [{ why: "read what the change was, against the commit before", request: { op: "lab.diff", from: "HEAD~1" } }, { why: "see the commit it made", request: { op: "lab.history", limit: 1 } }],
       examples: [{ path: "materials/wood.json", text: "{\"density\":600,\"friction\":0.45,\"restitution\":0.35,\"shape_stiffness\":1,\"thermal\":1,\"porous\":2,\"ignition\":600,\"fuel\":400,\"heat\":80,\"burnt\":\"ash\",\"tags\":[\"plant\"],\"look\":{\"color\":\"#8a5a2b\",\"grain\":0.12}}" }],
       effect: "reversible",
-      summary: "One source's text replaced, made or removed: the definition is prepared, the look checked and the scene played again under them, to the same step, before anything is replaced — a text with a problem changes nothing and says where. Answers what changed in the world (cells that differ, materials then and now) and its commit",
+      summary: "One source's text replaced, one stretch of it changed, made or removed: the definition is prepared, the look checked and the scene played again under them, to the same step, before anything is replaced — a text with a problem changes nothing and says where. Answers what changed in the world (cells that differ, materials then and now) and its commit",
       params: [
         { name: "path", type: "string", doc: "a source's path" },
         { name: "text", type: "string", doc: "its whole text, JSON (kept a row a line)", optional: true },
+        { name: "find", type: "string", doc: "in place of `text`: one stretch of it, there exactly once, put anew by `put` (its line breaks are kept)", optional: true },
+        { name: "put", type: "string", doc: "what stands where `find` was", optional: true },
         { name: "remove", type: "boolean", doc: "the source taken away (a material's row)", optional: true },
         intent,
       ],

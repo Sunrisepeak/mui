@@ -126,4 +126,46 @@ double integrated_loudness(const Audio& audio) {
     return lufs(mean_above(lufs(absolute) - 10.0));
 }
 
+std::vector<float> peaks(const Audio& audio) {
+    std::vector<float> out(audio.frames(), 0.0f);
+    if (!usable(audio)) return out;
+    // Between two samples the signal is their neighbours' sincs added up: twelve of them, eased out by a raised cosine.
+    constexpr std::ptrdiff_t around = 6;
+    constexpr std::size_t places = 3;
+    static const auto weights = [] {
+        std::array<std::array<float, 2 * around>, places> made{};
+        for (std::size_t place = 0; place < places; ++place) {
+            std::array<double, 2 * around> exact{};
+            double whole = 0;
+            for (std::ptrdiff_t near = 0; near < 2 * around; ++near) {
+                const double off = static_cast<double>(near - (around - 1)) - static_cast<double>(place + 1) / static_cast<double>(places + 1);
+                const double eased = 0.5 + 0.5 * det::cos(det::pi * off / static_cast<double>(around));
+                whole += exact[static_cast<std::size_t>(near)] = det::sin(det::pi * off) / (det::pi * off) * eased;
+            }
+            for (std::size_t near = 0; near < exact.size(); ++near) made[place][near] = static_cast<float>(exact[near] / whole);
+        }
+        return made;
+    }();
+    const auto channels = static_cast<std::ptrdiff_t>(audio.channels), frames = static_cast<std::ptrdiff_t>(out.size());
+    for (std::ptrdiff_t frame = 0; frame < frames; ++frame) {
+        float farthest = 0;
+        for (std::ptrdiff_t channel = 0; channel < channels; ++channel) {
+            const auto sample = [&](std::ptrdiff_t at) { return at < 0 || at >= frames ? 0.0f : audio.samples[static_cast<std::size_t>(at * channels + channel)]; };
+            farthest = std::max(farthest, std::abs(sample(frame)));
+            for (const auto& weight : weights) {
+                float between = 0;
+                for (std::ptrdiff_t near = 0; near < 2 * around; ++near) between += weight[static_cast<std::size_t>(near)] * sample(frame + near - (around - 1));
+                farthest = std::max(farthest, std::abs(between));
+            }
+        }
+        out[static_cast<std::size_t>(frame)] = farthest;
+    }
+    return out;
+}
+
+float true_peak(const Audio& audio) {
+    const std::vector<float> each = peaks(audio);
+    return each.empty() ? 0.0f : std::ranges::max(each);
+}
+
 }  // namespace mlibs::signal

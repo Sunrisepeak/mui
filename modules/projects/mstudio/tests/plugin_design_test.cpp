@@ -103,6 +103,15 @@ static UTest cases{"mstudio.plugin_design", [] {
         const Reply undone = ask(helper, R"({"op":"undo"})");
         expect(undone.done) << undone.text;
         expect(read(directory / "ui" / "notes.view.xdef.ts") == before) << "the bytes back";
+        // One stretch of it, without the rest of the file said again.
+        const Reply twice = ask(helper, R"({"op":"plugin.edit","path":"ui/notes.view.xdef.ts","find":"notes notes","put":"notes, stretched"})");
+        expect(!twice.done && twice.text.contains("2 times, at lines 8, 15") && read(directory / "ui" / "notes.view.xdef.ts") == before) << twice.text;
+        const Reply stretch = ask(helper, R"({"op":"plugin.edit","path":"ui/notes.view.xdef.ts","find":"text: \"notes notes\"","put":"text: \"notes, stretched\""})");
+        expect(stretch.done && stretch.data.contains(R"("lines":{"ui/notes.view.xdef.ts":[15,15]})")) << stretch.text << stretch.data;
+        std::string stretched = before;
+        stretched.replace(stretched.find("text: \"notes notes\""), 19, "text: \"notes, stretched\"");
+        expect(read(directory / "ui" / "notes.view.xdef.ts") == stretched);
+        expect(ask(helper, R"({"op":"undo"})").done && read(directory / "ui" / "notes.view.xdef.ts") == before);
     };
 
     "a file that is no text — a picture — is told by its size, put in and taken out by its bytes, and a change of it taken back to them"_test = [] {

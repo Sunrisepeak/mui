@@ -50,17 +50,23 @@ std::array<unsigned char, 19> opus_head(std::int32_t channels, std::int32_t pre_
             static_cast<unsigned char>(pre_skip >> 8), opus_rate & 0xff, (opus_rate >> 8) & 0xff, (opus_rate >> 16) & 0xff, 0, 0, 0, 0};
 }
 
+// The columns a picture is cut into (as a power of two), each coded without the others, by a thread of its own where there
+// is one: as many as VP9 lets a picture of this width have, 256 pixels being the least. The bytes are the picture's, not the
+// threads' (libvpx's own test holds one thread and several to the same).
+int columns_of(std::int32_t width) noexcept { return std::clamp(static_cast<int>(std::bit_width(static_cast<std::uint32_t>(width) / 256u)) - 1, 0, 6); }
+
 // A run of pictures encoded on its own: the first a key frame, so that the run decodes on its own.
 class Run {
 public:
-    static std::expected<std::unique_ptr<Run>, std::string> open(const Format& format, const WebmOptions& options) {
+    // `threads`: of its encoder's own.
+    static std::expected<std::unique_ptr<Run>, std::string> open(const Format& format, const WebmOptions& options, int threads) {
         std::unique_ptr<Run> made(new Run(format));
         vpx_codec_enc_cfg_t cfg;
         if (vpx_codec_enc_config_default(vpx_codec_vp9_cx(), &cfg, 0) != VPX_CODEC_OK) return std::unexpected("libvpx: no VP9 encoder");
         cfg.g_w = static_cast<unsigned>(format.width);
         cfg.g_h = static_cast<unsigned>(format.height);
         cfg.g_timebase = {static_cast<int>(format.timing.fps.den), static_cast<int>(format.timing.fps.num)};
-        cfg.g_threads = 1;
+        cfg.g_threads = static_cast<unsigned>(threads);
         if (options.realtime) cfg.g_lag_in_frames = 0;
         if (options.bitrate > 0) {
             cfg.rc_end_usage = VPX_VBR;
@@ -74,6 +80,7 @@ public:
         if (options.bitrate <= 0) vpx::vpx_codec_control_VP8E_SET_CQ_LEVEL(&vpx, VP8E_SET_CQ_LEVEL, static_cast<unsigned>(std::clamp(options.quality, 0, 63)));
         vpx::vpx_codec_control_VP9E_SET_COLOR_SPACE(&vpx, VP9E_SET_COLOR_SPACE, VPX_CS_BT_709);
         vpx::vpx_codec_control_VP9E_SET_COLOR_RANGE(&vpx, VP9E_SET_COLOR_RANGE, static_cast<int>(VPX_CR_STUDIO_RANGE));
+        vpx::vpx_codec_control_VP9E_SET_TILE_COLUMNS(&vpx, VP9E_SET_TILE_COLUMNS, columns_of(format.width));
         if (options.lossless) vpx::vpx_codec_control_VP9E_SET_LOSSLESS(&vpx, VP9E_SET_LOSSLESS, 1u);
         made->deadline_ = options.realtime ? vm::VPX_DL_REALTIME : vm::VPX_DL_GOOD_QUALITY;
         return made;
@@ -135,7 +142,9 @@ class Runs {
 public:
     Runs(const Format& format, const WebmOptions& options) : format_(format), options_(options) {
         const auto cores = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-        at_once_ = static_cast<std::size_t>(options.threads > 0 ? options.threads : std::max(1, cores * 9 / 10));
+        const int threads = options.threads > 0 ? options.threads : std::max(1, cores * 9 / 10);
+        of_each_ = std::min(threads, 1 << columns_of(format.width));
+        at_once_ = static_cast<std::size_t>(std::max(1, threads / of_each_));
         // Pictures wait for their run's encoder, no more of them than a gigabyte.
         const std::size_t bytes = static_cast<std::size_t>(format.width) * static_cast<std::size_t>(format.height) * 3 / 2;
         room_ = std::clamp<std::size_t>((std::size_t{1} << 30) / std::max<std::size_t>(bytes, 1), 2, at_once_ * most_run);
@@ -153,7 +162,7 @@ public:
         if (runs_.empty() || begins(index)) {
             if (!runs_.empty()) end();
             // Opened here, one after another: libvpx makes its tables once, with the first.
-            auto opened = Run::open(format_, options_);
+            auto opened = Run::open(format_, options_, of_each_);
             if (!opened) return std::unexpected(opened.error());
             first_ = index;
             Taken& run = *runs_.emplace_back(std::make_unique<Taken>());
@@ -262,6 +271,7 @@ private:
 
     Format                              format_;
     WebmOptions                         options_;
+    int                                 of_each_ = 1;  // threads, of a run's encoder
     std::size_t                         at_once_ = 1, room_ = 2;
     std::int64_t                        longest_ = most_run, first_ = 0;
     Yuv420                              picture_;
@@ -548,7 +558,7 @@ std::expected<Chunked, std::string> encode_webm_chunked(const Format& format, st
             if (!source) return fail(std::format("frames {}–{}: {}", c.first, c.first + c.count - 1, source.error()));
             auto vp9 = [&] {
                 const std::scoped_lock lock(failing);  // one after another: libvpx makes its tables once, with the first
-                return Run::open(format, options);
+                return Run::open(format, options, 1);
             }();
             if (!vp9) return fail(vp9.error());
             Yuv420 picture;

@@ -267,7 +267,14 @@ private:
         operator mlibs::rhi::Device*() const noexcept { return device; }
     };
     Held                         device_;
-    mlibs::rhi::GraphicsPipeline through_pipeline_, deep_pipeline_, depth_pipeline_, under_pipeline_, laid_pipeline_;  // a layer of what is seen through; how deep what stops the eye is; a layer under those before it; all over the frame
+    mlibs::rhi::GraphicsPipeline depth_pipeline_;  // how deep what stops the eye is (`record_depth`)
+    // What lays the surfaces seen through — a layer of them; how deep what stops the eye is; a layer under those before
+    // it; all over the frame —, each made the first time a frame lays any: a driver takes half a second over a layer's,
+    // seconds over the one with rays. `layers_made`: those a frame asks, with rays (`traced`) or the surroundings'
+    // picture (`pictured`); false where one could not be made, and the surfaces are drawn whole (`through_whole`).
+    mlibs::rhi::GraphicsPipeline through_pipeline_, deep_pipeline_, under_pipeline_, laid_pipeline_;
+    bool                         layers_unable_ = false;
+    [[nodiscard]] bool layers_made(bool traced, bool pictured);
     mlibs::rhi::GraphicsPipeline again_pipeline_;  // the resolved light onto four looks again, for what lets light through
     // What draws a frame's colour: at one look, and at four where the pass takes four (else none).
     using Looked = std::array<mlibs::rhi::GraphicsPipeline, 2>;
@@ -275,11 +282,18 @@ private:
     [[nodiscard]] static mlibs::rhi::Result<Looked> looked(mlibs::rhi::Device& device, mlibs::rhi::GraphicsPipelineDesc desc, std::uint32_t most);
     static void destroy(mlibs::rhi::Device& device, Looked& held) noexcept;
     Looked                       pipeline_, sky_pipeline_;
+    // The pass's own pipelines (the plain one, and the one that reads the surroundings' picture) are each made the first
+    // time a frame draws with it — a driver takes two thirds of a second over one, and a frame drawn by rays draws with
+    // neither. False where one could not be made: the frame is the background, every draw told as missing.
+    bool                         drawing_unable_ = false;
+    [[nodiscard]] bool made_for(Looked& held, const mlibs::rhi::ShaderDesc& fragment, const char* label);
     mlibs::rhi::GraphicsPipeline ids_pipeline_, shadow_pipeline_, lamp_shadow_pipeline_, who_pipeline_, velocity_pipeline_, velocity_who_pipeline_, surface_pipeline_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Sampler          pictures_;  // a material's picture: between texels and between levels, repeating
     mlibs::rhi::Texture          no_shadow_;  // a texel, for the map's place when there is no map
     mlibs::rhi::Texture          shares_;     // mrender.mesh's `share_table`: what `kept` asks
+    bool                         sheen_kept_ = false;  // `sheen_table` with it
+    void keep_shares(mlibs::rhi::CommandList& list, bool sheen);
     mlibs::rhi::Sampler          share_between_;
     Looked                       about_sky_;  // behind everything, the surroundings' picture (made with the first picture loaded)
     mlibs::rhi::Buffer           cover_;  // three corners over the picture: what the sky is drawn with

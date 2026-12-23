@@ -200,6 +200,13 @@ static UTest cases{"designer", [] {
         expect(changes && changes->json().contains("\"before\":\"first\"") && changes->json().contains("\"after\":\"second\"")) << edited.ndjson();
         expect(answer.get("took_ms") && answer.get("took_ms")->as_double() >= 0);
         expect(eq(name_of(h, "side"), std::string("second")));
+        // One stretch of it, without the rest said again: the lines it changed named; a stretch that is not there refused.
+        const auto stretch = invoke("design.edit", Value{}.set("path", "logic/side.stub").set("find", "second").set("put", "third"));
+        expect(eq(stretch.exit_code().value_or(-1), 0)) << stretch.ndjson();
+        expect(data(stretch).get("source") && data(stretch).get("source")->get("line") && eq(name_of(h, "side"), std::string("third"))) << stretch.ndjson();
+        const auto absent = invoke("design.edit", Value{}.set("path", "logic/side.stub").set("find", "fourth").set("put", "x"));
+        expect(absent.exit_code().value_or(0) != 0 && absent.ndjson().contains("not in it") && eq(name_of(h, "side"), std::string("third"))) << absent.ndjson();
+        expect(eq(invoke("design.edit", Value{}.set("path", "logic/side.stub").set("find", "third").set("put", "second")).exit_code().value_or(-1), 0));
         // The code it wrote, beside what it changed, for a moment (a frame on: settling waits out the presence, longer than the card).
         (void)h.step();
         const auto card = h.tree().snapshot({.root = "design-code/card"}).to_value().json();

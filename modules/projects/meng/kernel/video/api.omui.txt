@@ -68,7 +68,7 @@ namespace meng::video {
     std::vector<Laid> laid;
     bool beeps = false;
     std::string timeline;
-    [[nodiscard]] Format format() const noexcept;
+    [[nodiscard]] Format format() const;
     bool operator==(const Description&) const = default;
   };
   [[nodiscard]] std::expected<Description, std::vector<mlibs::json::Problem>> read_description(std::string_view text, std::string_view file);
@@ -95,12 +95,14 @@ namespace meng::video {
     Timing timing;
     std::int64_t frames = 0;
     std::int32_t channels = 2;
+    std::vector<std::int64_t> cuts = {…};
     [[nodiscard]] std::int64_t samples() const noexcept;
     [[nodiscard]] double seconds() const noexcept;
   };
   class FrameSource {
     virtual ~FrameSource() = default;
     [[nodiscard]] virtual std::expected<mlibs::image::View, std::string> frame(std::int64_t index) = 0;
+    virtual void begin([[maybe_unused]] std::int64_t index);
   };
   class File {
     virtual ~File() = default;

@@ -226,18 +226,32 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         return answer.result();
     }
     if (operation == "plugin.edit") {
-        // One file (`path`, `text`) or several at once (`files`: path → text, null taking one out): what has to change
-        // together — a catalog and the code that defines it — put in by one reload, one change, one undo.
+        // One file (`path`, and `text` or one stretch of it, `find` and `put`) or several at once (`files`: path → text, a
+        // stretch, or null taking one out): what has to change together — a catalog and the code that defines it — put in by
+        // one reload, one change, one undo.
+        auto texts = impl.read();
         std::vector<std::pair<std::string, std::optional<std::string>>> wanted;
-        const auto want = [&](const std::string& path, const mlibs::json::Node& value) {
-            auto read = meng::agent::read_source(value);
+        const auto take = [&](const std::string& path, std::expected<std::optional<std::string>, std::string> read) {
             if (!read) answer.fail(openas::error_code::invalid_argument, std::format("`{}`: {}", path, read.error()));
             else wanted.emplace_back(path, std::move(*read));
             return read.has_value();
         };
+        const auto want = [&](const std::string& path, const mlibs::json::Node& value) {
+            const auto now = texts.find(path);
+            return take(path, meng::agent::read_source_edit(value, now == texts.end() ? nullptr : &now->second));
+        };
         if (request["files"].is_object()) {
             for (const auto& [path, value] : request["files"].members())
                 if (!want(path, value)) return;
+        } else if (request["find"] || request["put"]) {
+            const std::string path = request["path"].text().value_or("");
+            const auto find = request["find"].text(), put = request["put"].text();
+            const auto now = texts.find(path);
+            if (!find || !put || now == texts.end())
+                return answer.fail(openas::error_code::invalid_argument, "`find` and `put`, both texts, change one stretch of the file at `path`, which is there",
+                                   openas::exit_code::failed, std::format("[{}]", meng::agent::way_out("its files", R"({"op":"plugin.sources"})")));
+            auto made = meng::agent::with_stretch(now->second, *find, *put);
+            if (!take(path, made ? std::expected<std::optional<std::string>, std::string>(std::move(*made)) : std::unexpected(made.error()))) return;
         } else if (!want(request["path"].text().value_or(""), request["text"])) {
             return;
         }
@@ -248,7 +262,7 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
             if (!inside(path))
                 return answer.fail(openas::error_code::invalid_argument, std::format("`{}` is no path inside the plugin's directory", path), openas::exit_code::failed,
                                    std::format("[{}]", meng::agent::way_out("its files", R"({"op":"plugin.sources"})")));
-        auto texts = impl.read();
+        const auto before = texts;
         std::string befores;
         for (const auto& [path, text] : wanted) {
             const auto found = texts.find(path);
@@ -270,7 +284,8 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
             paths += std::format("{}{}", paths.empty() ? "" : ",", json_text(path));
         }
         answer.undo(undo);
-        answer.data(std::format(R"({{"paths":[{}],"author":{},"put":{},"undo":{}}})", paths, json_text(impl.host->find(impl.name)->author()), *put, undo));
+        answer.data(std::format(R"({{"paths":[{}],"lines":{},"author":{},"put":{},"undo":{}}})", paths, meng::agent::changed_lines_json(before, texts),
+                                json_text(impl.host->find(impl.name)->author()), *put, undo));
         return answer.result();
     }
     const auto named = std::ranges::find(history_operations, operation, &std::pair<std::string_view, std::string_view>::first);

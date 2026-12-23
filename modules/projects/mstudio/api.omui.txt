@@ -296,7 +296,7 @@ namespace mstudio {
 }
 == mstudio:plugin_catalog
 namespace mstudio::plugin_catalog {
-  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_plugin_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_plugin_edit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_commit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_branch{…};

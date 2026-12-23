@@ -38,7 +38,9 @@ export default defineOps({
       params: [
         { name: "path", type: "string", doc: "the file, inside the plugin's directory (ui/notes.view.xdef.ts)", optional: true },
         { name: "text", type: "string", doc: "its whole new text; null takes the file out; {\"base64\": …} where its bytes are no text (a picture)", optional: true },
-        { name: "files", type: "json", doc: "several files at once, path → text (null takes one out; {\"base64\": …} where the bytes are no text): a catalog and the code that defines it change together", optional: true },
+        { name: "find", type: "string", doc: "one stretch of the file's text, there exactly once, put anew by `put` (in place of `text`; its line breaks are kept)", optional: true },
+        { name: "put", type: "string", doc: "what stands where `find` was", optional: true },
+        { name: "files", type: "json", doc: "several files at once, path → text or {\"find\": …, \"put\": …} (null takes one out; {\"base64\": …} where the bytes are no text): a catalog and the code that defines it change together", optional: true },
       ],
       result: "json",
       cost: "bounded",

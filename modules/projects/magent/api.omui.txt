@@ -791,6 +791,10 @@ namespace meng::agent {
   [[nodiscard]] std::string json_of(const SourceChanges& changes);
   [[nodiscard]] std::expected<SourceChanges, std::string> read_source_changes(mlibs::json::Node given);
   [[nodiscard]] std::expected<std::optional<std::string>, std::string> read_source(mlibs::json::Node value);
+  [[nodiscard]] std::expected<std::string, std::string> with_stretch(std::string_view text, std::string_view find, std::string_view put);
+  [[nodiscard]] std::expected<std::optional<std::string>, std::string> read_source_edit(mlibs::json::Node value, const std::string* now);
+  [[nodiscard]] std::expected<SourceChanges, std::string> read_source_edits(mlibs::json::Node given, const std::map<std::string, std::string>& texts);
+  [[nodiscard]] std::string changed_lines_json(const std::map<std::string, std::string>& before, const std::map<std::string, std::string>& after);
   [[nodiscard]] std::string expectation(const SourceChanges& changes, const std::map<std::string, std::string>& texts);
   [[nodiscard]] std::vector<std::string> not_as_expected(mlibs::json::Node expects, const std::map<std::string, std::string>& texts);
   struct TextMerge {

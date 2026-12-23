@@ -29,6 +29,7 @@ mrender.text = { path = "../../modules/projects/mrender/text" }
 mrender.scene = { path = "../../modules/projects/mrender/scene" }
 "mrender.mesh"  = { path = "../../modules/projects/mrender/mesh" }
 "mrender.mesh.gpu" = { path = "../../modules/projects/mrender/mesh/gpu" }
+mrender.film = { path = "../../modules/projects/mrender/film" }
 mrender.particle = { path = "../../modules/projects/mrender/particle" }
 mlibs.simulation = { path = "../../modules/base/simulation" }
 mlibs.dynamics   = { path = "../../modules/base/dynamics" }

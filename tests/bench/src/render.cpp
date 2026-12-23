@@ -4,6 +4,7 @@ import std;
 import mrender.scene;
 import mrender.mesh;
 import mrender.mesh.gpu;
+import mrender.film;
 import mrender.particle;
 import mrender.rhi.sdl;
 import mlibs.rhi;
@@ -459,6 +460,91 @@ void add_render_benchmarks() {
             s.items(points.size());
             while (s.next()) drawn = mrender::particle::draw(batches, view, frame);
             s.note("scope", std::format("{} pixels reached by {} particles", drawn.pixels, drawn.particles));
+        });
+    add("render/film-frame-gpu", "a film's frame on this machine's device, 1920x804: sixteen instants of a shutter, each with a smooth floor, five stones that give off light and six lamps, one of them a ball that goes, their shadows and what the floor mirrors by rays, 300,000 grains known at three moments and laid along their way, and a line of the plane; added as light, its bloom a lens's, graded, grained, read back",
+        [](State& s) {
+            namespace film = mrender::film;
+            namespace mesh = mrender::mesh;
+            namespace particle = mrender::particle;
+            namespace geom = mlibs::geom;
+            constexpr int width = 1920, height = 804;
+            constexpr std::uint32_t instants = 16;
+            mrender::rhi::sdl::Options options;
+            options.formats = film::Film::shader_formats();
+            options = environment_options(std::move(options));  // OMUI_VULKAN_LIBRARY, OMUI_GPU_VIDEO_DRIVER
+            auto device = mrender::rhi::sdl::create(options);
+            if (!device) {
+                s.skip(std::format("no GPU device ({})", device.error().message));
+                return;
+            }
+            mlibs::rhi::Device& on = **device;
+            s.note("device", std::format("{} ({}{})", on.caps().device, mlibs::rhi::name(on.caps().backend), on.caps().software ? ", software" : ""));
+            auto made = film::Film::on(on);
+            if (!made) {
+                s.fail(made.error());
+                return;
+            }
+            const std::array<geom::ClusteredMesh, 3> shapes{*geom::clustered(geom::sheet(120, 120, 1, 1)), *geom::clustered(geom::box({1.4f, 5, 3})), *geom::clustered(geom::sphere(0.6f, 48, 24))};
+            const std::array<const geom::ClusteredMesh*, 3> meshes{&shapes[0], &shapes[1], &shapes[2]};
+            const std::array<std::uint64_t, 3> versions{};
+            std::vector<mesh::Material> materials{{.base = {0.01f, 0.012f, 0.03f}, .roughness = 0.16f}, {.base = {1, 0.6f, 0.2f}, .emissive = {4, 2.4f, 0.8f}}};
+            scene::Scene world;
+            (void)world.add({.id = 1, .mesh = 0, .material = 0, .bounds = geom::bounds(shapes[0].mesh)});
+            (void)world.add({.id = 2, .mesh = 2, .material = 1, .bounds = geom::bounds(shapes[2].mesh), .casts = false});
+            (void)world.add(scene::Light{.id = 1, .colour = {0.56f, 0.69f, 1}, .intensity = 0.35f, .toward = {0.25f, -0.5f, 0.8f}});
+            const std::array<math::Vec3, 5> colours{{{1, 0.11f, 0.26f}, {0.69f, 0.11f, 1}, {0.25f, 0.11f, 1}, {0.07f, 0.2f, 1}, {0.04f, 0.62f, 1}}};
+            for (std::uint32_t stone = 0; stone < colours.size(); ++stone) {
+                const float across = (static_cast<float>(stone) - 2) * 4;
+                materials.push_back({.base = colours[stone], .emissive = colours[stone] * 0.24f, .roughness = 0.6f});
+                (void)world.add({.id = 10 + stone, .mesh = 1, .material = 2 + stone, .world = math::translation({across, 5, -9}), .bounds = geom::bounds(shapes[1].mesh)});
+                (void)world.add(scene::Light{.id = 10 + stone, .kind = scene::LightKind::point, .colour = colours[stone], .intensity = 1.7f, .at = {across, 3, -2}, .range = 24});
+            }
+            scene::Light lamp{.id = 2, .kind = scene::LightKind::point, .colour = {1, 0.6f, 0.2f}, .intensity = 4, .range = 34, .radius = 0.6f, .radiance = {4, 2.4f, 0.8f}};
+            (void)world.add(lamp);
+            // The grains: most lie on the water and stand, a tenth go across the picture.
+            std::vector<particle::Particle> first(300000), middle(first.size()), last(first.size());
+            math::SplitMix64 random{5};
+            for (std::uint32_t at = 0; at < first.size(); ++at) {
+                const bool goes = at % 10 == 0;
+                particle::Particle one{.at = {unit(random) * 60 - 30, goes ? unit(random) * 9 : 0.02f, unit(random) * 40 - 34}, .size = 0.03f, .colour = {0.1f, 0.14f, 0.35f, 1}, .id = at};
+                first[at] = one;
+                if (goes) one.at.x += 0.2f, one.at.y += 0.05f;
+                middle[at] = one;
+                if (goes) one.at.x += 0.2f, one.at.y -= 0.05f;
+                last[at] = one;
+            }
+            mrender::DisplayList line;
+            line.fill_rect({600, 700, 720, 5}, mrender::Color{1, 0.6f, 0.3f, 1});
+            const std::array<film::Plane, 1> planes{{{.list = &line, .gives = 1.1f}}};
+            const scene::View view{.view = math::look_at({1.6f, 4, 12}, {-0.3f, 4.2f, -9}, {0, 1, 0}), .projection = math::perspective(0.87f, static_cast<float>(width) / height, 0.05f, 200.0f)};
+            mrender::raster::Surface picture;
+            std::uint64_t number = 0;
+            const auto frame = [&]() -> film::Done {
+                ++number;
+                if (auto begun = made->begin(width, height); !begun) return begun;
+                const std::array<particle::Batch, 1> grains{{{.particles = middle, .first = first, .last = last, .soft = 0, .id = 3, .version = number}}};
+                for (std::uint32_t index = 0; index < instants; ++index) {
+                    const float through = static_cast<float>(index + 1) / instants;
+                    const math::Vec3 ball{1.5f + 0.4f * through, 11.2f, -9};
+                    (void)world.move(2, math::translation(ball)), lamp.at = ball, (void)world.set(lamp);
+                    const film::Instant instant{
+                        .options = {.background = {0.001f, 0.001f, 0.004f}, .ambient = {0.003f, 0.005f, 0.017f}, .shadows = true, .jitter = mesh::jitter_of(index), .samples = 1, .occlusion_seed = number, .lamp_seed = number,
+                                    .instant = index, .instants = instants, .reflection_rays = 1, .fog = {.density = 1 / 60.0f, .into_background = true}},
+                        .world = {.scene = &world, .view = view, .meshes = meshes, .versions = versions, .materials = materials},
+                        .points = grains, .moment = particle::Moment{.at = through, .before = static_cast<float>(index) / instants, .seen_before = view}, .planes = planes};
+                    if (auto exposed = made->expose(instant, 1.0f / instants); !exposed) return exposed;
+                }
+                if (auto shown = made->develop({.bloom = {.threshold = 0.7f, .radius = 30, .strength = 0.6f, .wide = true}, .vignette = 0.35f, .grade = {.contrast = 1.08f, .saturation = 0.94f}, .grain = 0.035f, .frame = number, .tone = {.neutral = true, .dithered = true}}); !shown) return shown;
+                return made->copy(picture);
+            };
+            const auto done = [&] {
+                if (const auto drawn = frame(); !drawn) s.fail(drawn.error());
+                s.counter("software", on.caps().software ? 1 : 0);
+            };
+            done();
+            s.items(width * height);
+            while (s.next()) done();
+            s.note("scope", "one frame after another, nothing overlapped: drawn, waited for and copied out");
         });
     add("render/mesh-reference-glow", "the CPU reference of the glow: a picture of light, 480x270 with a lamp's globe and its pool of light brighter than the display, spread by 7 pixels three times each way and shown",
         [](State& s) {

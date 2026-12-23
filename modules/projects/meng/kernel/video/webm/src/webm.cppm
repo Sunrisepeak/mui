@@ -31,8 +31,9 @@ struct WebmOptions {
     bool realtime = false;       // libvpx's real-time mode (with speed 5–9: the fastest encodes)
     bool lossless = false;       // every pixel of the Y'CbCr picture kept
     int  keyframes = 0;          // at most this many frames between key frames (0: libvpx's default)
-    // How many runs of pictures are encoded at once, each by a VP9 encoder of its own (0: as many as nine cores in ten): a
-    // run is a shot's (`Format::cuts`), of 128 frames at the most, so the bytes are the same however many.
+    // How many threads encode the pictures (0: nine cores in ten): runs of them at once, each by a VP9 encoder of its own,
+    // and in each the picture's columns. A run is a shot's (`Format::cuts`), of 128 frames at the most, and the columns are
+    // the picture's: the bytes are the same however many.
     int  threads = 0;
     int  audio_bitrate = 128;    // Opus, kb/s
     // The sound alone (a `.weba`: what a page plays beside its own pictures): no VP9, no video track; the frames

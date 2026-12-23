@@ -314,6 +314,13 @@ Cases suite_of() {
         held(light, "particles that go, at one moment of it", {.at = 0.7f, .before = 0.7f});
         const std::array<particle::Batch, 1> over{smoke.batch({.blend = particle::Blend::over, .soft = 0.4f, .id = 72})};
         held(over, "smoke that goes", {.at = 0.6f, .before = 0.45f});
+        // Put a picture's half aside in no time: at the one place, then at the other.
+        Known put = grains;
+        for (particle::Particle& one : put.first) one.at.x -= 2;
+        put.last = put.middle;
+        const std::array<particle::Batch, 1> aside{put.batch({.blend = particle::Blend::add, .soft = 0.05f, .id = 73})};
+        held(aside, "particles put aside at once, before", {.at = 0.2f, .before = 0.1f});
+        held(aside, "particles put aside at once, after", {.at = 0.35f, .before = 0.2f});
     }});
     // what a batch's version says is there already is not given again, and what is another is
     suite.push_back({"particle.kept", [](Rig& rig) {

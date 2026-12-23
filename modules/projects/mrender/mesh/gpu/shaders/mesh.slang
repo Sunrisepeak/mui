@@ -2,14 +2,8 @@
 // constant light from everywhere, what the surface gives off, fog worked out along the ray; the display's
 // curve at the end. Matrices are given a row at a time and applied by dot products: no convention of rows and
 // columns to agree on.
-struct VIn {
-    float3 position : TEXCOORD0;
-    float3 normal : TEXCOORD1;
-    float2 uv : TEXCOORD2;
-    float4 tangent : TEXCOORD3;  // the way a picture's first coordinate grows over the surface; w: the side its second is on (all 0: none)
-    float2 second : TEXCOORD4;   // the mesh's second set of texture coordinates (0 where it has none)
-    float4 colour : TEXCOORD5;   // the mesh's own at the corner, linear; its fourth what it hides (white where it has none)
-};
+#include "lib/corners.slang"
+#include "lib/picture.slang"
 struct VOut {
     float4 clip : SV_Position;
     centroid float3 place : TEXCOORD0;   // in the world; centroid: of a pixel an outline crosses, a place the triangle has
@@ -18,21 +12,13 @@ struct VOut {
     float4 tangent : TEXCOORD3; // in the world, not of length 1; w as given
     float4 colour : TEXCOORD4;  // the mesh's own
 };
-struct Draw {
-    float4 to_clip[4];   // rows: the corner, in the mesh's own space, to clip space
-    float4 to_world[3];  // rows
-    float4 normals[3];   // rows: the inverse transposed
-};
-[[vk::binding(0, 1)]] ConstantBuffer<Draw> draw : register(b0, space1);
-
 #ifndef OMUI_RAYS  // rays/rays.slang includes this file for its fragment alone
 [shader("vertex")]
 VOut mesh_vs(VIn corner) {
-    const float4 at = float4(corner.position, 1);
     VOut made;
-    made.clip = float4(dot(draw.to_clip[0], at), dot(draw.to_clip[1], at), dot(draw.to_clip[2], at), dot(draw.to_clip[3], at));
-    made.place = float3(dot(draw.to_world[0], at), dot(draw.to_world[1], at), dot(draw.to_world[2], at));
-    made.normal = float3(dot(draw.normals[0].xyz, corner.normal), dot(draw.normals[1].xyz, corner.normal), dot(draw.normals[2].xyz, corner.normal));
+    made.clip = clip_of(corner.position);
+    made.place = place_of(corner.position);
+    made.normal = normal_of(corner.normal);
     made.uv = float4(corner.uv, corner.second);
     made.colour = corner.colour;
     made.tangent = float4(dot(draw.to_world[0].xyz, corner.tangent.xyz), dot(draw.to_world[1].xyz, corner.tangent.xyz), dot(draw.to_world[2].xyz, corner.tangent.xyz), corner.tangent.w);
@@ -191,27 +177,17 @@ float4 more_size(int which, int size, float2 uv) {
 }
 // At a footprint, as `picture_at` reads a picture's levels; over the strip a pixel covers, as `picture_over`.
 float4 more_at(int which, float2 uv, float footprint) {
-    const int sizes = int(surface.more[which * 2 + 1].x);
-    int size = 0;
-    float covers = max(footprint, 1.0);
-    while (covers >= 2 && size + 1 < sizes) {
-        covers *= 0.5;
-        ++size;
-    }
-    const float toward_next = size + 1 < sizes ? covers - 1.0 : 0.0;
+    const float2 level = level_at(surface.more[which * 2 + 1].x, footprint);
+    const int size = int(level.x);
+    const float toward_next = level.y;
     const float4 here = more_size(which, size, uv);
     return toward_next > 0 ? here + (more_size(which, size + 1, uv) - here) * toward_next : here;
 }
 float4 more_over(int which, float2 uv, float2 right, float2 down) {
-    const float2 shape = surface.more[which * 2].zw;
-    const float across = length(right * shape), along = length(down * shape);
-    const float2 lengthwise = across >= along ? right : down;
-    const float longer = max(across, along), shorter = max(min(across, along), 1e-6);
-    const float places = clamp(ceil(longer / shorter), 1.0, 8.0);
-    const float footprint = longer / places;
+    const Strip strip = strip_of(surface.more[which * 2].zw, right, down);
     float4 sum = float4(0, 0, 0, 0);
-    for (float place = 0; place < places; place += 1) sum += more_at(which, uv + lengthwise * ((place + 0.5) / places - 0.5), footprint);
-    return sum / places;
+    for (float place = 0; place < strip.places; place += 1) sum += more_at(which, along_strip(strip, uv, place), strip.footprint);
+    return sum / strip.places;
 }
 bool has_more(int which) { return surface.more_shape.x > 0.5 && surface.more[which * 2].z > 0; }
 // A picture's two ways in the world here, in the surface about `normal`: along it (the mesh's tangent, or the way
@@ -272,36 +248,6 @@ static float2 coat_here;
 static float3 sheen_here;
 static float2 film_here;
 static float  drawn_here;
-
-// A texture's light at `uv` for a pixel that covers `footprint` texels of its finest size (mrender.mesh's
-// `Texture::at`): the size whose texels are about a pixel across mixed with the next — its sizes are the
-// texture's levels, read between four texels of each and between the two, repeating, in one read.
-float4 picture_at(Sampler2D map, float sizes_said, float2 uv, float footprint) {
-    const int sizes = int(sizes_said);
-    int size = 0;
-    float covers = max(footprint, 1.0);
-    while (covers >= 2 && size + 1 < sizes) {
-        covers *= 0.5;
-        ++size;
-    }
-    const float toward_next = size + 1 < sizes ? covers - 1.0 : 0.0;
-    return map.SampleLevel(uv, float(size) + toward_next);
-}
-// A picture over the strip a pixel covers of it (mrender.mesh's `Texture::over`): up to eight places along the
-// strip's length, each at the size its width asks. `right` and `down`: how far the surface's place in the
-// picture moves from this pixel to the next across and to the next below. The fourth number is how much the
-// picture hides there (its cover; 1 for a picture that has none), and the first three are then the light times
-// it: what `Texture::seen` divides.
-float4 picture_over(Sampler2D map, float4 picture, float2 uv, float2 right, float2 down) {
-    const float across = length(right * picture.xy), along = length(down * picture.xy);
-    const float2 lengthwise = across >= along ? right : down;
-    const float longer = max(across, along), shorter = max(min(across, along), 1e-6);
-    const float places = clamp(ceil(longer / shorter), 1.0, 8.0);
-    const float footprint = longer / places;
-    float4 sum = float4(0, 0, 0, 0);
-    for (float place = 0; place < places; place += 1) sum += picture_at(map, picture.z, uv + lengthwise * ((place + 0.5) / places - 0.5), footprint);
-    return sum / places;
-}
 
 // Whether something stands between a point and a lamp, by the lamp's six views about itself (a row of the
 // lamps' map, a face a tile): the point, lifted off its surface by a texel and a half as wide as texels are

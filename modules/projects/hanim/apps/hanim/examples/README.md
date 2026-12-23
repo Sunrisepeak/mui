@@ -1,6 +1,6 @@
 # hanim.studio examples
 
-Twenty-eight animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film cut from such documents: [One Dot](https://github.com/meng-engine/mstudio/tree/main/examples/one-dot).
+Twenty-nine animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film cut from such documents: [One Dot](https://github.com/meng-engine/mstudio/tree/main/examples/one-dot).
 
 ### attention-button
 
@@ -67,6 +67,12 @@ A like: the heart pops in and beats, sparks pop around it and rise away (`pop_in
 The four ways two outlines make one, side by side and live: a disc crosses a card, turns into a star, comes back, grows and shrinks to nothing, while each card turns (`combine` with `keep`, `morph`, `rotate_to`, `scale_to`).
 
 ![live-shapes](media/live-shapes.strip.png)
+
+### picture-in-picture
+
+Two animations inside one, side by side: a lit ball in a film with a look of its own, and a cube turning in a world of its own, each in a rounded box that slides in, looping (`picture` with `animation`, `radius`, `start`, `loop`).
+
+![picture-in-picture](media/picture-in-picture.strip.png)
 
 ### sine-draws-itself
 

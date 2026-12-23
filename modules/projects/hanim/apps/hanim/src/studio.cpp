@@ -11,7 +11,10 @@ import mlibs.text.harfbuzz;
 import hanim.math;
 import hanim.scene;
 import mlibs.geom;
+import mlibs.image;
+import mcpplibs.os;
 import mrender.asset;
+import mrender.film;
 import mrender.frame;
 import mrender.mesh.gpu;
 import :character;
@@ -44,7 +47,7 @@ std::expected<math::Typeset, std::string> typeset_of(const ObjectSpec& spec) {
     const auto font = formula_font();
     if (!font) return std::unexpected(font.error());
     auto made = math::typeset(spec.shape.data, *font,
-                              {.size = spec.shape.font_size, .origin = {0, 0}, .ink = spec.fill.value_or(Rgba{1, 1, 1, 1}), .outline = 0, .root = "shape"});
+                              {.size = spec.shape.font_size, .origin = {0, 0}, .ink = spec.fill.value_or(Rgba{0, 0, 0, 0}), .outline = 0, .root = "shape"});  // none: an outline to be `inside`
     if (!made) return std::unexpected(std::format("{}: {}", math::describe(made.error().code).text, made.error().where));
     return std::move(*made);
 }
@@ -253,6 +256,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         const auto material_at = static_cast<std::uint32_t>(out.materials.size());
         if (node.glow > 0) out.glowing.emplace_back(material_at, static_cast<float>(node.glow));
         out.materials.push_back(material);
+        const bool casts = !(node.glow > 0 && node.reach > 0);  // a lamp's own ball keeps no light in
         if (node.glow > 0 && node.reach > 0) {
             out.lit.push_back({.node = id, .material = material_at, .glow = static_cast<float>(node.glow), .reach = static_cast<float>(node.reach),
                                .radius = node.mesh.kind == MeshKind::sphere ? static_cast<float>(node.mesh.radius) : 0.0f});
@@ -352,7 +356,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             mlibs::geom::Box3 box;
             for (const mlibs::math::Vec3 corner : {shape->bounds().low, shape->bounds().high}) box.grow({corner.x * size.x, corner.y * size.y, corner.z * size.z});
             // Its mesh is each view's own (`Studio::Data::cut`).
-            if (auto added = out.scene.add({.id = id, .mesh = 0xffffffffu, .material = material_at, .bounds = box, .hidden = node.hidden}); !added) {
+            if (auto added = out.scene.add({.id = id, .mesh = 0xffffffffu, .material = material_at, .bounds = box, .hidden = node.hidden, .casts = casts}); !added) {
                 problems.push_back({where, "its instance was not added"});
                 continue;
             }
@@ -373,7 +377,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         }
         out.meshes.push_back(std::move(*clustered));
         const auto mesh_at = static_cast<std::uint32_t>(out.meshes.size() - 1);
-        if (auto added = out.scene.add({.id = id, .mesh = mesh_at, .material = material_at, .bounds = mlibs::geom::bounds(out.meshes.back().mesh), .hidden = node.hidden}); !added) {
+        if (auto added = out.scene.add({.id = id, .mesh = mesh_at, .material = material_at, .bounds = mlibs::geom::bounds(out.meshes.back().mesh), .hidden = node.hidden, .casts = casts}); !added) {
             problems.push_back({where, "its instance was not added"});
             continue;
         }
@@ -451,6 +455,28 @@ struct Studio::Data {
     mrender::CpuRenderer renderer;
     mrender::DisplayList list;
 
+    // The pictures its objects show: a file's frames, or its animation opened, and what each shows now.
+    struct Picture {
+        std::size_t object = 0;
+        std::vector<mlibs::image::Image> frames;  // of a file: premultiplied
+        std::vector<double> ends;                 // … and the second each ends
+        std::optional<Studio> animation;
+        bool stands = false;                      // … in which nothing moves
+        double duration = 0;                      // of its own (infinite: it never ends)
+        std::optional<std::tuple<double, int, int, bool>> shown;  // which frame or moment, how large, and drawn sharp
+        mrender::ImageRef image;
+    };
+    std::vector<Picture> pictures;
+    mrender::ImageStore images;
+    // What a document's files decode to together, and what the animations in it keep drawn at once, at most (pixels, 4
+    // bytes each): beyond the second each is drawn smaller alike.
+    static constexpr double most_decoded = 64e6, most_drawn = 32e6;
+    [[nodiscard]] static std::expected<std::vector<Picture>, Problems> pictures_of(const Document& document);
+    [[nodiscard]] static bool stands(const Document& document);
+    [[nodiscard]] static std::expected<void, std::string> decoded(const std::filesystem::path& file, double room, Picture& picture);
+    // Each picture seen at `time`, a unit of the stage `scale` pixels, drawn at the size it is seen and given to the recorder.
+    [[nodiscard]] std::expected<void, Problems> show_pictures(seconds time, float scale, bool sharp);
+
     // The world: its scene, the object whose parts are its nodes, the camera's courses by their start.
     std::optional<WorldScene> stage;
     std::optional<scene::Binding> binding;
@@ -468,8 +494,19 @@ struct Studio::Data {
     Holds holds;
     std::vector<std::pair<bool, std::size_t>> order;  // {is a figure, which}
     std::map<std::tuple<std::string, std::string, double>, mlibs::math::Mat4> followed;  // nodes' poses the camera has asked for
-    // The last render with the world: its targets, what the frame placed, the frame composed.
-    mrender::mesh::Targets targets;
+    // The picture made of light: the world alone, or all of a developed one. What an instant of it names is kept here
+    // until the next.
+    mrender::film::Film film;
+    struct Named {
+        std::vector<const mlibs::geom::ClusteredMesh*> meshes;
+        std::vector<std::uint64_t>                     versions;
+        std::vector<mrender::particle::Batch>          points;
+        std::vector<mrender::film::Halo>               halos;
+        std::vector<mrender::film::Lamp>               lamps;
+        std::vector<mrender::film::Plane>              planes;
+        std::deque<mrender::DisplayList>               lists;  // the planes'
+    } named;
+    // The last render with the world: what the frame placed, the frame composed.
     mrender::scene::Scene cut_scene;  // the stage's, its shapes given the meshes of the view it is seen by
     mrender::mesh::Shapes shapes;
     std::vector<mrender::mesh::Standing> standing;
@@ -489,14 +526,16 @@ struct Studio::Data {
         if (!frame) return std::unexpected(Problems{{"", frame.error()}});
         return *frame;
     }
-    // The stage at `time` into `list`.
-    std::expected<void, Problems> record(seconds time) {
+    // The stage at `time` into `into`: the list, or the list it has for each object (Recorder::Into).
+    template <class Into>
+    std::expected<void, Problems> record(seconds time, Into& into) {
         const auto seek_to = [this](seconds moment) -> std::expected<void, std::string> {
             return seek(moment).transform_error([](const Problems& problems) { return to_text(problems); });
         };
-        if (auto recorded = recorder.record(engine, playback, on, time, seek_to, list); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
+        if (auto recorded = recorder.record(engine, playback, on, time, seek_to, into); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
         return {};
     }
+    std::expected<void, Problems> record(seconds time) { return record(time, list); }
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return on.cast.on_stage(index, time); }
     // The moment of the program an object is at: `time`, or where time was turned back to.
     [[nodiscard]] seconds moment_of(std::size_t object, seconds time) const noexcept { return on.goes_on(object) ? time : seconds(on.turned_back(time.count())); }
@@ -508,7 +547,22 @@ struct Studio::Data {
         return look.bloom_radius > 0 || look.shutter || look.vignette > 0 || look.exposure != 1 || look.contrast != 1 || look.saturation != 1 || look.grain > 0 || look.shadows != Rgba{1, 1, 1, 1} || look.lights != Rgba{1, 1, 1, 1} || document.edges || (stage && !stage->clouds.empty()) ||
                std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.glow > 0; });
     }
-    std::expected<void, Problems> expose(seconds time, int width, int height, float scale, std::vector<mlibs::math::Vec3>& light, std::optional<mlibs::math::Vec2> aside);
+    // What there is at `time` of a picture `width` × `height`, a unit of the plane `scale` pixels: the stage as its camera
+    // sees it, its points, its lamps' light in the air, the plane's objects over it.
+    std::expected<mrender::film::Instant, Problems> instant(seconds time, int width, int height, float scale, std::optional<mlibs::math::Vec2> aside);
+    // The stage as it stands, for the view it is seen by in a picture `height` pixels high.
+    mrender::film::World world_for(const mrender::scene::View& view, int height) {
+        cut(view, height);
+        named.meshes = stage->mesh_list;
+        named.versions.assign(named.meshes.size(), 0);
+        for (WorldScene::Placed& one : stage->characters) {
+            std::ranges::copy(one.character.bent().meshes(), named.meshes.begin() + one.mesh_base);
+            for (const std::uint32_t mesh : one.character.bent().changed()) named.versions[one.mesh_base + mesh] = one.character.bent().frames();
+        }
+        std::ranges::copy(shapes.meshes(), std::back_inserter(named.meshes));
+        std::ranges::copy(shapes.versions(), std::back_inserter(named.versions));
+        return {.scene = &cut_scene, .view = view, .meshes = named.meshes, .versions = named.versions, .materials = stage->materials, .textures = stage->texture_list};
+    }
     // The stage as it is at `time`: its nodes placed, its characters bent, those that points lie on standing; and the shot
     // the camera has of it.
     std::expected<Shot, Problems> stand(seconds time) {
@@ -608,15 +662,6 @@ struct Studio::Data {
         shapes.cut(standing, cut_scene, view, height, static_cast<std::uint32_t>(stage->mesh_list.size()));
     }
     static constexpr float nearest = 0.05f, farthest = 200.0f;  // what the camera sees between
-    // What keeps a light from a surface (`WorldSpec::shadows`): a tree of each mesh's triangles, a mesh each as they are
-    // drawn. A lamp's own mesh keeps no light in. A shape's is kept while its mesh is; a character's is made as it stands.
-    struct Shade {
-        std::map<const mlibs::geom::ClusteredMesh*, mlibs::geom::Bvh> still;
-        std::map<std::uint32_t, std::pair<std::shared_ptr<const mlibs::geom::Drawn>, mlibs::geom::Bvh>> cut;  // by the node's id
-        std::vector<mlibs::geom::Bvh> bent;
-        std::vector<const mlibs::geom::Bvh*> trees;
-    } shade;
-    std::span<const mlibs::geom::Bvh* const> shaded(std::span<const mlibs::geom::ClusteredMesh* const> meshes);
     std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the shapes' meshes the device holds, place by place
     // How the world is drawn, by whichever way a frame is made: its background, the light from everywhere, four looks a
     // pixel — or one, `aside` of its middle, where the instants of a shutter are the looks.
@@ -629,39 +674,6 @@ struct Studio::Data {
                 .reflection_rays = document.world->reflections ? (aside ? 2u : 6u) : 0u};
     }
     [[nodiscard]] mlibs::math::Vec3 from_everywhere() const noexcept { return document.world->ambient ? point_of(linear_of(*document.world->ambient)) : mrender::mesh::Options{}.ambient; }
-    // The background's two colours in light, converted once when the document is taken: every pixel of every instant
-    // asks for them.
-    mlibs::math::Vec3 middle_light{}, edge_light{};
-    void colours_in_light() {
-        middle_light = point_of(linear_of(document.background));
-        edge_light = document.edges ? point_of(linear_of(*document.edges)) : middle_light;
-    }
-    // The background at a pixel, in light: one colour, or from the middle's to the edges'.
-    [[nodiscard]] mlibs::math::Vec3 backdrop(std::size_t x, std::size_t y, int width, int height) const {
-        if (!document.edges) return middle_light;
-        const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height) - 1;
-        const float far = std::min(1.0f, (across * across + down * down) / 1.5f);
-        return middle_light + (edge_light - middle_light) * (far * (2 - far));
-    }
-    // A lamp's light in the air about it, `reach` pixels out.
-    void hazy(std::vector<mlibs::math::Vec3>& light, int width, int height, Vec2 at, float reach, mlibs::math::Vec3 colour) const {
-        const int left = std::max(0, static_cast<int>(at.x - reach)), right = std::min(width, static_cast<int>(at.x + reach) + 1);
-        const int top = std::max(0, static_cast<int>(at.y - reach)), bottom = std::min(height, static_cast<int>(at.y + reach) + 1);
-        const auto shows = static_cast<float>(document.look.haze);
-        // Light that has gone through air is paler than its lamp.
-        const float pale = 0.2126f * colour.x + 0.7152f * colour.y + 0.0722f * colour.z;
-        colour = colour * 0.75f + mlibs::math::Vec3{pale, pale, pale} * 0.25f;
-        for (int y = top; y < bottom; ++y)
-            for (int x = left; x < right; ++x) {
-                const auto  dx = static_cast<float>(x + 0.5 - at.x), dy = static_cast<float>(y + 0.5 - at.y);
-                const float near = 1 - std::sqrt(dx * dx + dy * dy) / reach;
-                if (near <= 0) continue;
-                // Through a ball of lit air, much more of it toward its middle.
-                mlibs::math::Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)];
-                pixel = pixel + colour * (shows * near * near * near * near);
-            }
-    }
-    mrender::mesh::Glow glow;
     std::map<std::string, Body> bodies;  // the characters the clouds are on, as they stand now
     // One of them, its meshes bent: its skin's corners and triangles in the world.
     void stand_body(WorldScene::Placed& one) {
@@ -1040,9 +1052,17 @@ const Extensions& extensions() {
         .formulas = formulas_of,
         .world = {},
         .links = hanim::document::links(),
+        .pictures = true,
     };
     return made;
 }
+
+namespace {
+std::string picture_name(const std::filesystem::path& file) {
+    const auto name = file.filename().u8string();
+    return {reinterpret_cast<const char*>(name.data()), name.size()};
+}
+}  // namespace
 
 Studio::Studio(std::unique_ptr<Data> data) noexcept : data_(std::move(data)) {}
 Studio::Studio(Studio&&) noexcept = default;
@@ -1091,7 +1111,6 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
     if (!engine) return std::unexpected(Problems{{"", "no engine: " + engine.error().text()}});
     auto data = std::make_unique<Data>(std::move(*engine));
     data->document = document;
-    data->colours_in_light();
     // The studio's extensions, and its world: the scene, and an object whose parts are its nodes, each node's
     // channels at its rest at once.
     Extensions made_with = extensions();
@@ -1151,6 +1170,8 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
         }
         return std::unexpected(Problems{{where, failure.text()}});
     }
+    if (auto pictures = Data::pictures_of(document); pictures) data->pictures = std::move(*pictures);
+    else return std::unexpected(std::move(pictures.error()));
     data->plan = *prepared->value;
     const auto played = data->controller->play(data->call, data->plan);
     if (!data->admitted("animation.play", played) || !played->value)
@@ -1288,8 +1309,8 @@ std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
             const FrameView& view = frame->geometry;
             if (!view.parts.empty()) {
                 const auto& local = view.parts[0].local;
-                state.drawn = d.on.cast.drawn(index);
-                state.outline = !state.drawn;
+                state.drawn = d.on.cast.drawn(index) && d.on.cast.seen_at(index, moment);
+                state.outline = !d.on.cast.drawn(index);
                 state.position = {local.tx, local.ty};
                 state.scale = {local.sx, local.sy};
                 state.rotation = local.rotate;
@@ -1308,6 +1329,13 @@ std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
 }
 
 std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds time) {
+    if (!data_->pictures.empty())
+        return std::unexpected(Problems{{std::format("/objects/{}/shape/picture", data_->document.objects[data_->pictures.front().object].shape.written),
+                                         "Lottie export does not carry a picture: export the document without it (`document.render` makes its pictures)"}});
+    for (const ObjectSpec& object : data_->document.objects)
+        if (!object.inside.empty())
+            return std::unexpected(Problems{{std::format("/objects/{}/inside", object.shape.written),
+                                             "Lottie export does not carry `inside`: export the document without it (`document.render` draws it)"}});
     if (auto sought = data_->seek(time); !sought) return std::unexpected(sought.error());
     auto& d = *data_;
     std::vector<lottie::BakedPart> out;
@@ -1334,7 +1362,7 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
                            .stroke = source.stroke,
                            .fill_rule = source.fill_rule,
                            .contours = {},
-                           .drawn = d.on_stage(index, moment)});
+                           .drawn = d.on.cast.seen_at(index, moment)});
         }
         for (const MorphContourInfo& contour : view.contours) {
             const auto cubics = view.cubics.subspan(contour.first_cubic, contour.cubic_count);
@@ -1347,7 +1375,165 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
     return out;
 }
 
+std::expected<std::vector<Studio::Data::Picture>, Problems> Studio::Data::pictures_of(const Document& document) {
+    std::vector<Picture> out;
+    Problems problems;
+    double room = most_decoded;
+    for (std::size_t index = 0; index < document.objects.size(); ++index) {
+        const ObjectSpec& object = document.objects[index];
+        if (object.shape.kind != ShapeKind::picture) continue;
+        const std::string where = std::format("/objects/{}/shape/picture", object.shape.written);
+        Picture made{.object = index};
+        if (const auto& within = object.shape.picture.animation) {
+            Document own = *within;
+            own.directory = document.directory;
+            auto opened = Studio::open(own);
+            if (!opened) {
+                for (Problem& one : opened.error()) problems.push_back({where + "/animation" + one.where, std::move(one.text)});
+                continue;
+            }
+            made.duration = opened->duration().count();
+            made.stands = stands(own);
+            made.animation.emplace(std::move(*opened));
+        } else if (auto read = decoded(document.directory / mcpplibs::os::fs::from_utf8(object.shape.picture.file), room, made); !read) {
+            problems.push_back({where + "/file", read.error()});
+            continue;
+        } else {
+            for (const mlibs::image::Image& frame : made.frames) room -= static_cast<double>(frame.width) * frame.height;
+        }
+        out.push_back(std::move(made));
+    }
+    if (!problems.empty()) return std::unexpected(std::move(problems));
+    return out;
+}
+
+bool Studio::Data::stands(const Document& document) {
+    const auto waits = [](this const auto& self, const StepSpec& step) -> bool {
+        const StepKind kind = step.kind;
+        return (kind == StepKind::sequence || kind == StepKind::parallel || kind == StepKind::stagger || kind == StepKind::loop || kind == StepKind::wait || kind == StepKind::marker) &&
+               std::ranges::all_of(step.items, self);
+    };
+    return !document.world && document.emitters.empty() && document.look.grain == 0 && waits(document.program) &&
+           std::ranges::none_of(document.objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::picture && object.shape.picture.speed != 0; });
+}
+
+std::expected<void, std::string> Studio::Data::decoded(const std::filesystem::path& file, double room, Picture& picture) {
+    const auto bytes = mcpplibs::os::fs::read(file);
+    if (!bytes) return std::unexpected(std::format("`{}` cannot be read: a picture's file is beside the document", picture_name(file)));
+    const std::string_view head = *bytes;
+    const std::span data{reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()};
+    std::expected<mlibs::image::Animation, std::string> read = std::unexpected(std::string("not a PNG, JPEG or WebP picture"));
+    if (head.starts_with("\x89PNG")) {
+        read = mlibs::image::decode_apng(data);
+    } else if (head.size() >= 12 && head.starts_with("RIFF") && head.substr(8, 4) == "WEBP") {
+        read = mlibs::image::decode_animated_webp(data);
+    } else if (head.starts_with("\xff\xd8\xff")) {
+        if (auto still = mlibs::image::decode_jpeg(data)) {
+            read = mlibs::image::Animation{.width = still->width, .height = still->height, .frames = {}};
+            read->frames.push_back({.image = std::move(*still)});
+        } else {
+            read = std::unexpected(still.error());
+        }
+    }
+    if (!read) return std::unexpected(std::format("`{}`: {}", picture_name(file), read.error()));
+    const double pixels = static_cast<double>(read->width) * read->height * static_cast<double>(read->frames.size());
+    if (read->frames.empty() || pixels > room)
+        return std::unexpected(std::format("`{}`: its frames are {:.0f} megapixels together, and a document's files are {:.0f} at most: make it smaller or shorter, or show the `animation` it was made from",
+                                           picture_name(file), pixels / 1e6, most_decoded / 1e6));
+    double end = 0;
+    for (mlibs::image::AnimationFrame& frame : read->frames) {
+        mlibs::image::premultiply(frame.image);
+        end += frame.delay_ms / 1000.0;
+        picture.ends.push_back(end);
+        picture.frames.push_back(std::move(frame.image));
+    }
+    picture.duration = picture.frames.size() > 1 ? end : 0;
+    return {};
+}
+
+std::expected<void, Problems> Studio::Data::show_pictures(seconds time, float scale, bool sharp) {
+    if (pictures.empty()) return {};
+    // Which of them are seen, what of its own each shows, and how large it is seen.
+    struct Seen {
+        Picture* picture = nullptr;
+        double own = 0;               // a moment of an animation; a file's frame
+        double width = 0, height = 0; // pixels of the box as it is seen
+    };
+    std::vector<Seen> seen;
+    std::optional<double> at;
+    double whole = 0;
+    for (Picture& picture : pictures) {
+        const std::size_t index = picture.object;
+        const seconds moment = moment_of(index, time);
+        if (!on.cast.track_of[index] || !on.cast.drawn(index) || !on.cast.seen_at(index, moment)) continue;
+        const auto frame = frame_of(index, time, at);
+        if (!frame) return std::unexpected(frame.error());
+        if (frame->geometry.parts.empty() || hanim::document::seen_of(frame->geometry) <= 0) continue;
+        const ObjectSpec& object = document.objects[index];
+        const auto view = object.pinned ? mlibs::geom::Affine{} : on.view(on.turned_back(time.count()));
+        const double zoom = std::sqrt(std::abs(static_cast<double>(view.a * view.d - view.b * view.c))) * scale;
+        const auto& local = frame->geometry.parts.front().local;
+        Seen one{.picture = &picture, .width = object.shape.size.x * std::abs(local.sx) * zoom, .height = object.shape.size.y * std::abs(local.sy) * zoom};
+        if (!(one.width > 0 && one.height > 0)) continue;
+        one.own = picture.stands ? 0 : picture_moment(object.shape.picture, moment.count(), picture.duration);
+        if (!picture.animation) {
+            const auto after = std::ranges::upper_bound(picture.ends, one.own);
+            one.own = static_cast<double>(std::min<std::ptrdiff_t>(after - picture.ends.begin(), std::ssize(picture.ends) - 1));
+        }
+        if (picture.animation) whole += std::min(one.width, 4096.0) * std::min(one.height, 4096.0);
+        seen.push_back(one);
+    }
+    const double smaller = whole > most_drawn ? std::sqrt(most_drawn / whole) : 1.0;
+    for (const Seen& one : seen) {
+        Picture& picture = *one.picture;
+        const ObjectSpec& object = document.objects[picture.object];
+        const double across = one.width * smaller, down = one.height * smaller;
+        std::shared_ptr<mrender::raster::Surface> made;
+        std::tuple<double, int, int, bool> key{one.own, 0, 0, false};
+        if (picture.animation) {
+            // As large as covers the box as it is seen: drawn once a pixel, not scaled after.
+            const Document& own = picture.animation->document();
+            const double fit = std::min(std::max(across / own.width, down / own.height), 4096.0 / std::max(own.width, own.height));
+            const int width = std::max(1, static_cast<int>(std::ceil(own.width * fit - 1e-6))), height = std::max(1, static_cast<int>(std::ceil(own.height * fit - 1e-6)));
+            key = {one.own, width, height, sharp};
+            if (picture.shown != key) {
+                made = std::make_shared<mrender::raster::Surface>(width, height);
+                // Sharp when the picture it is in is: one look at its moment.
+                if (auto drawn = picture.animation->render(seconds(one.own), *made, {.scale = static_cast<float>(fit), .sharp = sharp}); !drawn) {
+                    for (Problem& problem : drawn.error()) problem.where = std::format("/objects/{}/shape/picture/animation{}", object.shape.written, problem.where);
+                    return drawn;
+                }
+            }
+        } else {
+            // Halved while it is more than twice what is seen, so that sampling it does not alias.
+            const mlibs::image::Image& frame = picture.frames[static_cast<std::size_t>(one.own)];
+            const double fit = std::max(across / frame.width, down / frame.height);
+            const int longest = std::max(1, static_cast<int>(std::ceil(std::max(frame.width, frame.height) * std::min(1.0, 2 * fit))));
+            key = {one.own, longest, 0, false};
+            if (picture.shown != key) {
+                const mlibs::image::Image halved = longest < std::max(frame.width, frame.height) ? mlibs::image::reduced(mlibs::image::view(frame), longest) : mlibs::image::Image{};
+                const mlibs::image::Image& from = halved.empty() ? frame : halved;
+                made = std::make_shared<mrender::raster::Surface>(from.width, from.height);
+                for (int y = 0; y < from.height; ++y) std::memcpy(made->row(y), from.row(y).data(), from.row(y).size());
+            }
+        }
+        if (made) {
+            if (!images.update(picture.image, made)) {
+                images.remove(picture.image);
+                picture.image = images.add(std::move(made));
+            }
+            picture.shown = key;
+        }
+        const mrender::raster::Surface* kept = images.get(picture.image);
+        recorder.show(picture.object, picture_paint(picture.image, kept->width(), kept->height(), object.shape.size));
+    }
+    return {};
+}
+
 std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds time) {
+    if (!data_->pictures.empty())
+        return std::unexpected(Problems{{std::format("/objects/{}/shape/picture", data_->document.objects[data_->pictures.front().object].shape.written),
+                                         "a picture is drawn as pixels: this document's vectors are not the whole of it (take its picture: `document.render`, without `svg`)"}});
     if (auto recorded = data_->record(time); !recorded) return std::unexpected(std::move(recorded.error()));
     return &data_->list;
 }
@@ -1373,8 +1559,9 @@ std::optional<Studio::WorldHit> Studio::world_at(int x, int y) const {
     const Data& d = *data_;
     if (!d.composed_last || !d.stage) return std::nullopt;
     const auto source = d.composed.at(x, y);
-    if (source.layer != 0 || source.object == 0 || source.object > d.targets.draws.size()) return std::nullopt;
-    const auto instance = d.targets.draws[source.object - 1].id;
+    const auto& draws = d.film.targets()->draws;
+    if (source.layer != 0 || source.object == 0 || source.object > draws.size()) return std::nullopt;
+    const auto instance = draws[source.object - 1].id;
     const auto found = d.stage->node_of.find(instance);
     if (found == d.stage->node_of.end()) return std::nullopt;
     WorldHit hit{.node = found->second, .channels = {}};
@@ -1383,6 +1570,33 @@ std::optional<Studio::WorldHit> Studio::world_at(int x, int y) const {
         if (bound.part == found->second)
             if (const auto* state = d.applied.source(bound.node)) hit.channels = state->channels;
     return hit;
+}
+
+std::expected<std::vector<Studio::CloudBox>, Problems> Studio::cloud_boxes(seconds time, int width, int height) {
+    auto& d = *data_;
+    if (!d.stage || d.stage->clouds.empty() || !d.world_track) return std::vector<CloudBox>{};
+    const auto shot = d.stand(time);
+    if (!shot) return std::unexpected(shot.error());
+    const auto view = d.seen_by(*shot, width, height);
+    std::vector<CloudBox> out;
+    d.each_cloud(time, d.eye_of(*shot, view), [&](std::size_t which, std::span<const mrender::particle::Particle> points) {
+        CloudBox box{.node = d.stage->clouds[which].node, .left = static_cast<float>(width), .top = static_cast<float>(height), .right = 0, .bottom = 0};
+        const float tall = view.projection.at(1, 1) * static_cast<float>(height) / 2;  // pixels, of a unit seen from a unit off
+        for (const mrender::particle::Particle& one : points) {
+            const mlibs::math::Vec4 clip = view.projection * mlibs::math::Vec4{mlibs::math::point(view.view, one.at), 1.0f};
+            if (!(clip.w > Data::nearest)) continue;
+            const float x = (clip.x / clip.w + 1) / 2 * static_cast<float>(width), y = (1 - clip.y / clip.w) / 2 * static_cast<float>(height);
+            const float reach = one.size / 2 * tall / clip.w;
+            if (x + reach <= 0 || y + reach <= 0 || x - reach >= static_cast<float>(width) || y - reach >= static_cast<float>(height)) continue;
+            box.left = std::min(box.left, x - reach), box.top = std::min(box.top, y - reach);
+            box.right = std::max(box.right, x + reach), box.bottom = std::max(box.bottom, y + reach);
+        }
+        if (box.right <= box.left) return;
+        box.left = std::max(box.left, 0.0f), box.top = std::max(box.top, 0.0f);
+        box.right = std::min(box.right, static_cast<float>(width)), box.bottom = std::min(box.bottom, static_cast<float>(height));
+        out.push_back(std::move(box));
+    });
+    return out;
 }
 
 CameraPose Studio::camera(seconds time) const { return data_->filmed(data_->moment(time).count()).pose; }
@@ -1482,153 +1696,57 @@ std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Devic
 
 // (`aside`: the picture is one of several added together, looked at so far beside the pixels' middles; none: it is whole by
 // itself, and its edges are looked at four times.)
-// One instant of the stage as light (linear, not held to 1), a row after a row from the top: the world's, the points over
-// it, the plane's objects over both.
-std::span<const mlibs::geom::Bvh* const> Studio::Data::shaded(std::span<const mlibs::geom::ClusteredMesh* const> meshes) {
-    if (!document.world->shadows && !document.world->reflections) return {};
-    shade.trees.assign(meshes.size(), nullptr), shade.bent.clear(), shade.bent.reserve(meshes.size());
-    const auto lamp = [&](mrender::scene::Id id) { return std::ranges::contains(stage->lit, id, &WorldScene::Lit::node); };
-    std::set<std::uint32_t> moving;  // a character's meshes: bent anew at each moment
-    for (const WorldScene::Placed& one : stage->characters)
-        for (const std::uint32_t instance : one.character.skinned()) moving.insert(one.mesh_base + one.character.file().instances[instance].mesh);
-    for (const mrender::scene::Instance& thing : cut_scene.instances()) {
-        if (thing.hidden || thing.mesh >= meshes.size() || !meshes[thing.mesh] || lamp(thing.id) || shade.trees[thing.mesh]) continue;
-        if (moving.contains(thing.mesh)) {
-            shade.trees[thing.mesh] = &shade.bent.emplace_back(mlibs::geom::bvh_of(meshes[thing.mesh]->mesh));
-        } else if (auto drawn = shapes.drawn(thing.id)) {
-            auto& kept = shade.cut[static_cast<std::uint32_t>(thing.id)];
-            if (kept.first != drawn) kept = {drawn, mlibs::geom::bvh_of(drawn->mesh.mesh)};
-            shade.trees[thing.mesh] = &kept.second;
-        } else {
-            const auto [kept, fresh] = shade.still.try_emplace(meshes[thing.mesh]);
-            if (fresh) kept->second = mlibs::geom::bvh_of(meshes[thing.mesh]->mesh);
-            shade.trees[thing.mesh] = &kept->second;
-        }
-    }
-    return shade.trees;
-}
-
-std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int height, float scale, std::vector<mlibs::math::Vec3>& light, std::optional<mlibs::math::Vec2> aside) {
-    using mlibs::math::Vec3;
-    static const std::array<float, 256> linear = [] {
-        std::array<float, 256> table{};
-        for (std::size_t index = 0; index < table.size(); ++index) table[index] = static_cast<float>(srgb_to_linear(static_cast<double>(index) / 255));
-        return table;
-    }();
-    const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+std::expected<mrender::film::Instant, Problems> Studio::Data::instant(seconds time, int width, int height, float scale, std::optional<mlibs::math::Vec2> aside) {
+    namespace film = mrender::film;
+    film::Instant out;
+    named.points.clear(), named.halos.clear(), named.lamps.clear(), named.planes.clear();
+    const auto background = point_of(linear_of(document.background));
+    const auto haze = static_cast<float>(document.look.haze);
+    out.options.background = background;
+    if (document.edges) out.air.edges = point_of(linear_of(*document.edges));
     if (stage) {
         if (!world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
         const auto shot = stand(time);
         if (!shot) return std::unexpected(shot.error());
-        std::vector<const mlibs::geom::ClusteredMesh*> meshes = stage->mesh_list;
-        for (WorldScene::Placed& one : stage->characters) std::ranges::copy(one.character.bent().meshes(), meshes.begin() + one.mesh_base);
         const auto view = seen_by(*shot, width, height);
-        cut(view, height);
-        std::ranges::copy(shapes.meshes(), std::back_inserter(meshes));
-        mrender::scene::Extracted seen;
-        mrender::scene::extract(cut_scene, view, seen);
-        targets.resize(width, height);
         const Eye eye = eye_of(*shot, view);
-        mrender::mesh::Pass pass;
-        const Vec3 flat = point_of(linear_of(document.background));
-        pass.draw(cut_scene, seen, view, {.meshes = meshes, .materials = stage->materials, .trees = shaded(meshes), .textures = stage->texture_list}, targets,
-                  drawn_with(flat, time.count(), aside));
-        // What is drawn goes into the air as the points do; behind it all, the background, by how much of it a pixel shows.
-        if (document.edges || eye.fade > 0) {
-            const auto wide = static_cast<std::size_t>(width);
-            for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
-                const Vec3 behind = backdrop(pixel % wide, pixel / wide, width, height);
-                const float covered = 1 - targets.clear[pixel];
-                if (covered <= 0) {
-                    targets.light[pixel] = behind;
-                    continue;
-                }
-                float left = 1;
-                if (eye.fade > 0) {
-                    // A pixel covered at its edge alone is as far as what covers it: the nearest of those about it.
-                    float depth = targets.depth[pixel];
-                    if (depth >= 1)
-                        for (std::size_t y = std::max<std::size_t>(pixel / wide, 1) - 1; y < std::min(pixel / wide + 2, static_cast<std::size_t>(height)); ++y)
-                            for (std::size_t x = std::max<std::size_t>(pixel % wide, 1) - 1; x < std::min(pixel % wide + 2, wide); ++x) depth = std::min(depth, targets.depth[y * wide + x]);
-                    const float off = nearest * farthest / (farthest - depth * (farthest - nearest));
-                    if (off > eye.clear) left = static_cast<float>(mlibs::math::det::exp(-(off - eye.clear) / eye.fade));
-                }
-                targets.light[pixel] = (targets.light[pixel] - flat * targets.clear[pixel]) * left + behind * (1 - covered * left);
-            }
-        }
-        std::vector<mrender::particle::Batch> batches;
+        out.world = world_for(view, height);
+        out.options = drawn_with(background, time.count(), aside);
+        out.air.clear = eye.clear, out.air.fade = eye.fade, out.air.nearest = nearest, out.air.farthest = farthest;
         each_cloud(time, eye, [&](std::size_t which, std::span<const mrender::particle::Particle> points) {
             const auto drawn = before.empty() ? points : along(which, points, view, width, height);
-            if (!drawn.empty()) batches.push_back({.particles = drawn, .blend = mrender::particle::Blend::add, .soft = 0, .id = stage->clouds[which].anchor});
+            if (!drawn.empty()) named.points.push_back({.particles = drawn, .blend = mrender::particle::Blend::add, .soft = 0, .id = stage->clouds[which].anchor});
         });
-        if (!batches.empty()) mrender::particle::draw(batches, view, targets);
-        light.assign(targets.light.begin(), targets.light.end());
-        // A lamp in the world lights the air about where it is seen.
-        if (document.look.haze > 0)
-            for (const Lamp& lamp : stage->lamps) {
-                const Vec3 in = mlibs::math::point(view.view, lamp.at);
-                if (in.z > -nearest) continue;
-                const float across = view.projection.at(0, 0) * in.x / -in.z, down = view.projection.at(1, 1) * in.y / -in.z;
-                const Vec2 middle{(across * 0.5 + 0.5) * width, (0.5 - down * 0.5) * height};
-                hazy(light, width, height, middle, view.projection.at(1, 1) * lamp.reach / -in.z * static_cast<float>(height) / 2, lamp.colour);
-            }
-    } else {
-        light.resize(pixels);
-        for (std::size_t pixel = 0; pixel < pixels; ++pixel) light[pixel] = backdrop(pixel % static_cast<std::size_t>(width), pixel / static_cast<std::size_t>(width), width, height);
+        if (haze > 0)
+            for (const Lamp& lamp : stage->lamps)
+                if (const auto halo = film::halo_of(view, lamp.at, lamp.reach, lamp.colour, haze, width, height)) named.halos.push_back(*halo);
     }
-    // The plane's objects, drawn over nothing and laid over the light.
-    if (auto recorded = record(time); !recorded) return recorded;
-    if (list.empty()) return {};
-    mrender::raster::Surface plane(width, height);
-    // A line or a trace that glows gives off light of its colour along its length: the pixels it drew, brighter than they
-    // are seen, so that they spread as light does.
-    const auto glows = [](const ObjectSpec& object) { return object.glow > 0 && (object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace); };
-    const bool glowing = std::ranges::any_of(document.objects, glows);
-    const auto report = renderer.render(list, plane, {}, {.scale = scale, .object_ids = glowing, .background = mlibs::geom::Color{0, 0, 0, 0}});
-    if (report.invalid_paints || report.effects_skipped) return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
-    // The plane's lamps where they are now, in the colour they have now: one that is not on the stage gives nothing.
-    struct Near {
-        Vec2  at{};
-        float reach = 0;
-        Vec3  colour;
+    // The plane's objects: a line or a trace that glows gives off light of its colour along its length, so it is laid by
+    // itself; the others together, between those.
+    std::size_t used = 0;
+    const auto into = [&](std::optional<std::size_t> object) -> mrender::DisplayList& {
+        const ObjectSpec* of = object ? &document.objects[*object] : nullptr;
+        const float gives = of && (of->shape.kind == ShapeKind::line || of->shape.kind == ShapeKind::trace) ? static_cast<float>(of->glow) : 0;
+        if (gives > 0 || named.planes.empty() || named.planes.back().gives > 0) {
+            if (used == named.lists.size()) named.lists.emplace_back();
+            mrender::DisplayList& next = named.lists[used++];
+            next.clear();
+            named.planes.push_back({.list = &next, .resources = {.images = &images}, .scale = scale, .gives = gives});
+        }
+        return named.lists[used - 1];
     };
-    std::vector<Near> near;
+    if (auto recorded = record(time, into); !recorded) return std::unexpected(std::move(recorded.error()));
+    // Its lamps where they are now, in the colour they have now: one that is not on the stage gives nothing.
     for (const Recorder::Shown& one : recorder.shown()) {
         const ObjectSpec& object = document.objects[one.object];
         if (object.glow <= 0 || object.reach <= 0 || one.color.a <= 0) continue;
         const double strength = object.glow * one.color.a * std::min(1.0, one.scale);  // one gone small gives as much less
-        near.push_back({{one.at.x * scale, one.at.y * scale}, static_cast<float>(object.reach * scale), point_of(linear_of(one.color)) * static_cast<float>(strength)});
-        if (document.look.haze > 0) hazy(light, width, height, near.back().at, near.back().reach, near.back().colour);
+        const film::Lamp lamp{.at = {static_cast<float>(one.at.x * scale), static_cast<float>(one.at.y * scale)}, .reach = static_cast<float>(object.reach * scale), .colour = point_of(linear_of(one.color)) * static_cast<float>(strength)};
+        named.lamps.push_back(lamp);
+        if (haze > 0) named.halos.push_back({.at = lamp.at, .reach = lamp.reach, .colour = lamp.colour, .share = haze});
     }
-    for (int y = 0; y < height; ++y) {
-        const auto* row = plane.row(y);
-        for (int x = 0; x < width; ++x) {
-            const auto& over = row[x];
-            if (over.a == 0 && over.r == 0 && over.g == 0 && over.b == 0) continue;
-            Vec3& under = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)];
-            const float alpha = static_cast<float>(over.a) / 255;
-            // Light added (an emitter's) may be more than its cover: the colour is as bright as it is, over what cover it has.
-            const auto of = [&](std::uint8_t part) {
-                const int straight = over.a == 0 ? part : std::min(255, (part * 255 + over.a / 2) / over.a);
-                return linear[static_cast<std::size_t>(straight)] * (over.a == 0 ? 1.0f : std::max(alpha, static_cast<float>(part) / 255));
-            };
-            Vec3 drawn{of(over.r), of(over.g), of(over.b)};
-            if (glowing)
-                if (const std::uint32_t node = renderer.object_at(x, y, width); node > 0 && node <= document.objects.size() && glows(document.objects[node - 1]))
-                    drawn = drawn * (1 + static_cast<float>(document.objects[node - 1].glow));
-            for (const Near& lamp : near) {
-                // Seen by an even white light and the lamp's: near it, more in its colour than in white.
-                const auto  dx = static_cast<float>(x + 0.5 - lamp.at.x), dy = static_cast<float>(y + 0.5 - lamp.at.y);
-                const float left = 1 - (dx * dx + dy * dy) / (lamp.reach * lamp.reach);
-                if (left <= 0) continue;
-                const Vec3  falls = lamp.colour * (left * left);
-                const float whole = 1 + 0.8f * std::max({falls.x, falls.y, falls.z});
-                drawn = {drawn.x * (1 + falls.x) / whole, drawn.y * (1 + falls.y) / whole, drawn.z * (1 + falls.z) / whole};
-            }
-            under = under * (1 - alpha) + drawn;
-        }
-    }
-    return {};
+    out.points = named.points, out.halos = named.halos, out.planes = named.planes, out.lamps = named.lamps;
+    return out;
 }
 
 std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int width, int height) {
@@ -1690,6 +1808,8 @@ std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int w
 
 std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
     data_->shown_at = time.count();
+    // Pictures first, once a frame: what moves them is exposed instant by instant, what they show is the frame's moment.
+    if (auto shown = data_->show_pictures(time, drawing.scale, drawing.sharp); !shown) return shown;
     // Developed: the instants the film is exposed to, added as light; then what of it spreads, and the display's curve.
     if (data_->developed() && !drawing.objects) {
         Data& d = *data_;
@@ -1713,45 +1833,25 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
         d.before.clear();
         if (instants.size() > 1)
             if (auto stood = d.set_out(instants[0].at - (instants[1].at - instants[0].at), width, height); !stood) return stood;
-        std::vector<mlibs::math::Vec3> light, instant;
+        const auto failed = [](const std::string& why) { return std::unexpected(Problems{{"", why}}); };
+        if (auto begun = d.film.begin(width, height); !begun) return failed(begun.error());
         for (std::size_t index = 0; index < instants.size(); ++index) {
-            const Exposure& one = instants[index];
             // Of four instants and more each looks a little beside the pixels' middles: together they are the edges' looks too.
             const auto aside = instants.size() >= 4 ? std::optional(mrender::mesh::jitter_of(static_cast<std::uint32_t>(index))) : std::nullopt;
-            if (auto drawn = d.expose(one.at, width, height, drawing.scale, instant, aside); !drawn) return drawn;
-            if (instants.size() == 1) {
-                light.swap(instant);
-                break;
-            }
-            light.resize(instant.size());
-            const auto weight = static_cast<float>(one.weight);
-            for (std::size_t pixel = 0; pixel < light.size(); ++pixel) light[pixel] = light[pixel] + instant[pixel] * weight;
+            const auto instant = d.instant(instants[index].at, width, height, drawing.scale, aside);
+            if (!instant) return std::unexpected(instant.error());
+            if (auto exposed = d.film.expose(*instant, static_cast<float>(instants[index].weight)); !exposed) return failed(exposed.error());
         }
-        if (look.vignette > 0)
-            for (int y = 0; y < height; ++y)
-                for (int x = 0; x < width; ++x) {
-                    const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height) - 1;
-                    const float far = (across * across + down * down) / 2;
-                    mlibs::math::Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)];
-                    pixel = pixel * (1 - static_cast<float>(look.vignette) * far * far * (3 - 2 * far));
-                }
-        std::vector<std::uint8_t> shown;
-        // What spreads falls away as light in a lens does: near it, about it and far from it, each wider and fainter.
-        const mrender::mesh::Tone tone{.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value(), .dithered = true};
-        if (look.bloom_radius > 0) {
-            const std::vector<mlibs::math::Vec3> sharp = light;
-            for (const auto& [wide, share] : {std::pair{0.35, 0.5}, std::pair{1.0, 0.32}, std::pair{2.8, 0.18}}) {
-                d.glow.gather(sharp, width, height, {.threshold = static_cast<float>(look.bloom_threshold), .radius = static_cast<float>(look.bloom_radius * wide) * drawing.scale, .strength = 1});
-                const auto spread = d.glow.spread();
-                const auto strength = static_cast<float>(look.bloom_strength * share);
-                if (spread.size() == light.size())
-                    for (std::size_t pixel = 0; pixel < light.size(); ++pixel) light[pixel] = light[pixel] + spread[pixel] * strength;
-            }
-        }
-        mrender::mesh::graded(light, {.contrast = static_cast<float>(look.contrast), .saturation = static_cast<float>(look.saturation), .shadows = point_of(linear_of(look.shadows)), .lights = point_of(linear_of(look.lights))});
-        mrender::mesh::grained(light, width, height, static_cast<float>(look.grain), static_cast<std::uint64_t>(std::max(0.0, std::floor(time.count() * look.rate + 0.5))));
-        d.glow.show(light, width, height, {}, shown, tone);
-        for (int y = 0; y < height; ++y) std::memcpy(surface.row(y), shown.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4, static_cast<std::size_t>(width) * 4);
+        if (auto shown = d.film.develop({.bloom = {.threshold = static_cast<float>(look.bloom_threshold), .radius = static_cast<float>(look.bloom_radius * drawing.scale), .strength = static_cast<float>(look.bloom_strength)},
+                                         .wide = true,
+                                         .vignette = static_cast<float>(look.vignette),
+                                         .grade = {.contrast = static_cast<float>(look.contrast), .saturation = static_cast<float>(look.saturation), .shadows = point_of(linear_of(look.shadows)), .lights = point_of(linear_of(look.lights))},
+                                         .grain = static_cast<float>(look.grain),
+                                         .frame = static_cast<std::uint64_t>(std::max(0.0, std::floor(time.count() * look.rate + 0.5))),
+                                         .tone = {.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value(), .dithered = true}});
+            !shown)
+            return failed(shown.error());
+        if (auto copied = d.film.copy(surface); !copied) return failed(copied.error());
         return {};
     }
     auto& d = *data_;
@@ -1761,7 +1861,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     const mlibs::geom::Color behind{background.r, background.g, background.b, background.a};
     if (!d.stage) {
         d.composed_last = false;
-        const auto report = d.renderer.render(*list, surface, {}, {.scale = drawing.scale, .object_ids = drawing.objects, .background = behind});
+        const auto report = d.renderer.render(*list, surface, {.images = &d.images}, {.scale = drawing.scale, .object_ids = drawing.objects, .background = behind});
         if (report.invalid_paints || report.effects_skipped)
             return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
         return {};
@@ -1770,26 +1870,16 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     // mesh pass; the plane's objects over it, both composed by the frame (a pixel says which drew it).
     if (!d.world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
     if (auto placed = d.place_world(time); !placed) return placed;
-    // The reference draws corners: the characters' bent for it.
-    std::vector<const mlibs::geom::ClusteredMesh*> meshes = d.stage->mesh_list;
-    for (WorldScene::Placed& one : d.stage->characters) {
-        one.character.bend();
-        std::ranges::copy(one.character.bent().meshes(), meshes.begin() + one.mesh_base);
-    }
+    for (WorldScene::Placed& one : d.stage->characters) one.character.bend();  // the reference draws corners
     const int width = surface.width(), height = surface.height();
     const auto view = scene::view_of(camera(time), static_cast<float>(width) / static_cast<float>(height), Data::nearest, Data::farthest);
-    d.cut(view, height);
-    std::ranges::copy(d.shapes.meshes(), std::back_inserter(meshes));
-    mrender::scene::Extracted seen;
-    mrender::scene::extract(d.cut_scene, view, seen);
-    d.targets.resize(width, height);
-    mrender::mesh::Pass pass;  // a pass of its own each time: a moment is drawn the same however it was reached
-    pass.draw(d.cut_scene, seen, view, {.meshes = meshes, .materials = d.stage->materials, .trees = d.shaded(meshes), .textures = d.stage->texture_list}, d.targets,
-              d.drawn_with(point_of(linear_of(background)), time.count()));
-    mrender::mesh::objects(d.targets, d.world_objects);
-    d.world_picture = {.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};
+    const auto drawn = d.film.begin(width, height).and_then([&] { return d.film.expose({.options = d.drawn_with(point_of(linear_of(background)), time.count()), .world = d.world_for(view, height)}); });
+    if (!drawn) return std::unexpected(Problems{{"/world", drawn.error()}});
+    const mrender::mesh::Targets& targets = *d.film.targets();
+    mrender::mesh::objects(targets, d.world_objects);
+    d.world_picture = {.rgba = targets.colour, .width = width, .height = height, .objects = d.world_objects};
     const std::array layers{mrender::FrameLayer{.name = "world", .picture = &d.world_picture},
-                            mrender::FrameLayer{.name = "plane", .list = list, .scale = drawing.scale, .object_ids = drawing.objects}};
+                            mrender::FrameLayer{.name = "plane", .list = list, .resources = {.images = &d.images}, .scale = drawing.scale, .object_ids = drawing.objects}};
     d.composed.render(layers, surface, {.background = behind});
     d.composed_last = true;
     return {};

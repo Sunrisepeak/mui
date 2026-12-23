@@ -72,6 +72,7 @@ members = [
     "modules/projects/mrender/cells",
     "modules/projects/mrender/display",
     "modules/projects/mrender/vector",
+    "modules/projects/mrender/film",
     "modules/projects/mrender/frame",
     "modules/projects/mrender/scene",
     "modules/projects/mrender/mesh",
@@ -259,13 +260,18 @@ debug = false
 strip = true
 
 # Sanitizers (plan §19.1 "内存"): AddressSanitizer and UndefinedBehavior-
-# Sanitizer over every unit of the graph, the first finding fatal. CI runs
+# Sanitizer over every C++ unit of the graph, the first finding fatal. CI runs
 # `mcpp test --workspace --profile sanitize` nightly on Linux.
+# `dialect_cxxflags` reaches every C++ unit; a profile's `cxxflags` and `cflags`
+# reach the selected members alone (mcpp 04 §2.9), so C units of dependencies
+# (QuickJS among them) are not instrumented by this profile: with clang,
+# `CCC_OVERRIDE_OPTIONS='# +-fsanitize=address,undefined'` and `--cache off`
+# reach them too.
 [workspace.profile.sanitize]
 opt      = 1
 debug    = true
 cflags   = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=all"]
-cxxflags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=all"]
+dialect_cxxflags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=all"]
 ldflags  = ["-fsanitize=address,undefined"]
 
 # The Web (D-84): wasm32-emscripten. Exceptions, as the libraries that throw

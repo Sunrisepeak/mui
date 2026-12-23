@@ -229,14 +229,19 @@ mlibs::ts::source::Imports imports_of(const std::filesystem::path& root, const s
 
 }  // namespace
 
+std::expected<mlibs::ts::source::Written, std::string> written_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address,
+                                                                 std::string_view pointer, const std::map<std::filesystem::path, std::string>& texts) {
+    const auto site = site_of(read, address, pointer);
+    if (!site) return std::unexpected(site.error());
+    const auto text = text_in(site->one->file, texts);
+    if (!text) return std::unexpected(text.error());
+    const mlibs::ts::source::Module module{mcpplibs::os::fs::generic_utf8(site->one->file.lexically_relative(project.root)), *text};
+    return mlibs::ts::source::place(module, site->one->name, site->at, imports_of(project.root, texts), site->ids);
+}
+
 std::optional<std::string> computed_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer,
                                        const std::map<std::filesystem::path, std::string>& texts) {
-    const auto site = site_of(read, address, pointer);
-    if (!site) return std::nullopt;
-    const auto text = text_in(site->one->file, texts);
-    if (!text) return std::nullopt;
-    const mlibs::ts::source::Module module{mcpplibs::os::fs::generic_utf8(site->one->file.lexically_relative(project.root)), *text};
-    const auto written = mlibs::ts::source::place(module, site->one->name, site->at, imports_of(project.root, texts), site->ids);
+    const auto written = written_at(project, read, address, pointer, texts);
     if (!written || written->absent || written->place.literal) return std::nullopt;
     return std::format("{}:{}", written->file, written->place.line);
 }

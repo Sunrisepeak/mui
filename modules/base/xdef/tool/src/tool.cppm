@@ -118,6 +118,9 @@ struct Asked {
 [[nodiscard]] std::expected<Change, std::string> change(const Made& project, const Asked& asked,
                                                         const std::map<std::filesystem::path, std::string>& texts = {},
                                                         const mlibs::ts::Contents* read = nullptr);
+// Where the value at `pointer` of what the export at `address` holds is written: in which module, and where in it.
+[[nodiscard]] std::expected<mlibs::ts::source::Written, std::string> written_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address,
+                                                                               std::string_view pointer, const std::map<std::filesystem::path, std::string>& texts = {});
 // Where code makes the value at `pointer` of what the export at `address` holds, when it does (`src/stage.ts:41`):
 // `change` would refuse it there. None: it is written as itself, or not written (and may be added).
 [[nodiscard]] std::optional<std::string> computed_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer,

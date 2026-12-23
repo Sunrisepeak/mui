@@ -29,14 +29,16 @@ Its operations are four catalogs: the documents' ([`studio.ops.xdef.ts`](studio.
 
 ## The document (`<name>.animation.xdef.json`, version 1)
 
-A stage (`size` in pixels, `background`), its `objects` (each an `id`, a `shape` about its origin, a `fill` and/or a `stroke`, where it stands: `at`, `rotation` in degrees, `scale`; `hidden`: drawn only while it moves) and one `program`: a step, or steps composed. The command tells the format a part at a time, each with an example the tests read (`hanim document.format`, then `--part text`):
+A stage (`size` in pixels, `background`), its `objects` (each an `id`, a `shape` about its origin, a `fill` and/or a `stroke`, where it stands: `at`, `rotation` in degrees, `scale`; `hidden`: drawn only from its first step's beginning to its last's end) and one `program`: a step, or steps composed. The command tells the format a part at a time, each with an example the tests read (`hanim document.format`, then `--part text`):
 
 | Part | What it holds |
 |---|---|
 | `shapes` | `rect`, `circle`, `ellipse`, `polygon`, `star`, `path` (SVG path data, holes included), `text`, `formula` (LaTeX, its terms matched by structure in a `morph`), `graph` (axes and functions of x) |
+| `picture` | A file (PNG, JPEG, WebP, or a moving WebP or PNG; a document's files 64 megapixels of frames at most) or another animation inside this one, drawn with its own world, look and shutter at the size it is seen, at the frame's moment (what moves the box is blurred by the outer shutter, what it shows by its own). One in which nothing moves is drawn once and kept, a moment unchanged is not drawn again; the animations shown at once keep at most 32 megapixels (128 MB), beyond it each is drawn smaller alike. SVG and Lottie export refuse it, and a window shows it as pixels |
 | `combine` | One outline from others' at every moment (`unite`, `subtract`, `intersect`, `exclude`): a window cut by a disc that goes on moving, letters knocked out of a card; the result is an object like any other. `sample` tells the objects it is made of (not drawn: `drawn` false), and `at` the steps that move them. A page's player does not play it yet (its size budget) |
 | `links` | Said by relation, found at every moment: `at` taken from a node of the world as the camera sees it (with its size) or a coordinate of another object's, a `line` between two, the `trace` of the way one has gone. A page's player does not play them (its size budget) |
-| `text` | A line in one weight of a variable font, whole (one outline: it morphs into any shape) or `split` in letters or words, each an object a step takes in turn (`each` seconds apart) |
+| `text` | A line in one weight of a variable font, whole (one outline: it morphs into any shape) or `split` in letters or words, each an object a step takes in turn (`each` seconds apart); `face` `"mono"` for code (JetBrains Mono, `mlibs.text.fonts.mono`) |
+| `inside` | An object drawn only where another's outline is at that moment (moved, scaled, morphed, combined; a split text's letters together; the other may have no paint, and then only cuts): a wipe, a spotlight, words from behind an edge, a film in letters; edges antialiased, in the picture and in SVG. Lottie export refuses it; a page's player does not play it |
 | `fill` | A colour, or a gradient along a line (`linear`) or out from a centre (`radial`); a morph carries one gradient into the other |
 | `composing` | `sequence`, `parallel`, `stagger`, `wait`, `loop` (`alternate`), `marker` |
 | `moves` | `move_to`/`by`, `rotate_to`/`by`, `scale_to`/`by`, `fill_to`, `fade_to`, `morph`, `drop`, `arc_to`, `swap`, `reorder`, `turn` |

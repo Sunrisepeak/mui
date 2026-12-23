@@ -50,10 +50,12 @@ mlibs.lottie = { path = "../../../../base/lottie" }
 mlibs.text = { path = "../../../../content/text", features = ["math"] }
 "mlibs.text.harfbuzz" = { path = "../../../../content/text/harfbuzz" }
 "mlibs.text.fonts.math" = { path = "../../../../content/text/fonts/math" }
+"mlibs.text.fonts.mono" = { path = "../../../../content/text/fonts/mono" }  # a text's `face`: "mono"
 # Documents' world (§25.5 T5): hanim's bridge to mrender's 3D scene, the mesh pass, glTF files read, the frame
 # that lays the world's picture under the plane's objects (a pixel says which drew it).
 "sunrisepeak.hanim.scene" = { path = "../../modules/scene" }
 mrender.asset = { path = "../../../mrender/asset" }
+mrender.film  = { path = "../../../mrender/film" }  # a world, its points and the plane over them as light, exposed and developed
 mrender.frame = { path = "../../../mrender/frame" }
 mrender.particle = { path = "../../../mrender/particle" }  # a world's clouds: points of light over its meshes
 # The world drawn on a window's device (Studio::draw_world): the mesh pass's GPU path, on mlibs.rhi's interface alone.

@@ -10,7 +10,15 @@ namespace hanim::document {
   [[nodiscard]] std::string to_text(const Problems& problems);
   [[nodiscard]] std::string_view typescript() noexcept;
   [[nodiscard]] std::string_view typescript_types() noexcept;
-  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
+  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace, picture };
+  struct Document;
+  struct PictureSpec {
+    std::string file;
+    std::shared_ptr<const Document> animation;
+    double start = 0, speed = 1;
+    bool loop = false;
+  };
+  [[nodiscard]] double picture_moment(const PictureSpec& picture, double time, double duration) noexcept;
   struct GraphRange {
     double from = -5, to = 5, step = 1;
   };
@@ -31,6 +39,8 @@ namespace hanim::document {
     double size = 48, weight = 600, spacing = 0;
     Split split = Split::none;
     Align align = Align::centre;
+    enum class Face : std::uint8_t { sans, mono };
+    Face face = Face::sans;
   };
   struct TextPiece {
     std::string path;
@@ -65,6 +75,7 @@ namespace hanim::document {
     std::string data;
     double font_size = 48;
     GraphSpec graph;
+    PictureSpec picture;
     mlibs::geom::Combine how = mlibs::geom::Combine::unite;
     std::vector<std::string> of;
     bool keep = false;
@@ -96,6 +107,7 @@ namespace hanim::document {
     bool hidden = false;
     bool pinned = false;
     double glow = 0, reach = 0;
+    std::string inside;
   };
   struct EmitterSpec {
     std::string id;
@@ -309,6 +321,7 @@ namespace hanim::document {
     StepSpec program;
     Linking linking;
     std::vector<char> held, stood_for;
+    std::vector<std::vector<std::size_t>> insides;
   };
   struct Sight {
     Vec2 at{…};
@@ -357,7 +370,9 @@ namespace hanim::document {
     std::function<std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem>(const ObjectSpec& from, const ObjectSpec& into)> formulas;
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
     Links links;
+    bool pictures = false;
   };
+  [[nodiscard]] mrender::Paint picture_paint(mrender::ImageRef image, int width, int height, Vec2 box);
   struct Built {
     std::vector<ObjectRef> refs;
     std::optional<ObjectRef> world;
@@ -371,9 +386,11 @@ namespace hanim::document {
     std::vector<std::optional<std::size_t>> track_of;
     std::vector<double> enters_at;
     std::vector<char> stood_for;
+    std::vector<std::pair<double, double>> seen_between;
     [[nodiscard]] static Cast of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan);
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept;
     [[nodiscard]] bool drawn(std::size_t index) const noexcept;
+    [[nodiscard]] bool seen_at(std::size_t index, seconds time) const noexcept;
   };
   class Stage {
     using Seek = std::function<std::expected<void, std::string>(seconds)>;
@@ -396,6 +413,9 @@ namespace hanim::document {
     };
     [[nodiscard]] std::span<const Shown> shown() const noexcept;
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list);
+    using Into = std::function<mrender::DisplayList&(std::optional<std::size_t> object)>;
+    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, const Into& into);
+    void show(std::size_t object, const mrender::Paint& paint);
   };
   class Player {
     [[nodiscard]] static std::expected<Player, Problems> open(Document document, const Extensions& extensions = {…});

@@ -284,13 +284,34 @@ constexpr std::string_view step_names =
 
 bool container(std::string_view kind) { return kind == "sequence" || kind == "parallel" || kind == "stagger" || kind == "loop"; }
 
+// The objects a module's text writes with `id: "<id>"`: the line and column each begins at.
+std::vector<std::pair<std::size_t, std::size_t>> written_with_id(std::string_view text, std::string_view id) {
+    std::vector<std::pair<std::size_t, std::size_t>> out;
+    const auto code = mlibs::ts::source::Code::of(text);
+    if (!code) return out;
+    std::vector<std::size_t> open;  // the braces around the token
+    for (std::size_t index = 0; index < code->size(); ++index) {
+        const std::string_view word = code->word(index);
+        if (word == "{") open.push_back(index);
+        else if (word == "}" && !open.empty()) open.pop_back();
+        else if ((word == "id" || word == "\"id\"") && !open.empty() && index + 2 < code->size() && code->is(index + 1, ":")) {
+            const std::string_view value = code->word(index + 2);
+            if (value.size() == id.size() + 2 && (value.front() == '"' || value.front() == '\'') && value.substr(1, id.size()) == id)
+                out.push_back(code->line_column(code->token(open.back()).begin));
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 struct Documents::Held {
     std::filesystem::path directory;  // empty: not designed
     // When a document last changed: a picture asked within a moment of it is a sharp one (Studio::Drawing).
-    std::optional<std::chrono::steady_clock::time_point> changed;
-    [[nodiscard]] bool changing() const { return changed && std::chrono::steady_clock::now() - *changed < std::chrono::milliseconds(300); }
+    std::function<double()> now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };  // seconds
+    std::optional<double> changed;
+    void touch() { changed = now(); }
+    [[nodiscard]] bool changing() const { return changed && now() - *changed < 0.3; }
     std::unique_ptr<DocumentWrites> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
     std::optional<DocumentSources> sources;
     // Another state of the documents (`version`): their texts by file name, read in place of the directory's.
@@ -435,19 +456,163 @@ struct Documents::Held {
         if (!opened_one.studio || opened_one.text != hash) {
             auto studio = Studio::open(text->second, directory);
             if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
-            if (opened_one.studio) changed = std::chrono::steady_clock::now();  // changed outside: its file, a module
+            if (opened_one.studio) touch();  // changed outside: its file, a module
             opened_one = {.text = hash, .studio = std::move(*studio)};
         }
         return &*opened_one.studio;
     }
+
+    // The design's sources: the directory's documents, and where it is a project's, the modules its content is made
+    // from, each once by its path from the project's root (`src/shots/home.ts`, `src/stage.ts`).
+    struct Designed final : agent::Sources {
+        explicit Designed(Held& of) : held(of) {}
+        Held& held;
+
+        [[nodiscard]] static bool document(std::string_view path) { return path.ends_with(suffix) && !path.contains('/') && !path.contains('\\'); }
+        // The module a source's path names: one of the project's, below its root and not hidden.
+        [[nodiscard]] static std::optional<std::filesystem::path> module_file(const Code& in, std::string_view path) {
+            const auto relative = mcpplibs::os::fs::from_utf8(path);
+            const std::string extension = mcpplibs::os::fs::generic_utf8(relative.extension());
+            if (relative.is_absolute() || relative != relative.lexically_normal() || path.contains('\\') || (extension != ".ts" && extension != ".js" && extension != ".json"))
+                return std::nullopt;
+            for (const auto& part : relative)
+                if (const std::string word = mcpplibs::os::fs::generic_utf8(part); word.empty() || word.front() == '.') return std::nullopt;
+            return in.project.root / relative;
+        }
+        // The modules as they are now.
+        [[nodiscard]] std::map<std::string, std::string> modules() {
+            std::map<std::string, std::string> out;
+            const Code* in = held.code();
+            if (!in) return out;
+            for (const auto& file : in->contents.files) {
+                const auto inside = file.lexically_relative(in->project.root);
+                if (!inside.empty() && *inside.begin() != "..") out.emplace(mcpplibs::os::fs::generic_utf8(inside), held.module_text(file));
+            }
+            return out;
+        }
+        // The project with these modules in place of its own: it evaluates, and every document it changes opens.
+        [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> checked(const Code& in, const std::map<std::string, std::string>& given) const {
+            auto texts = held.unwritten();
+            for (const auto& [path, text] : given) {
+                const auto file = module_file(in, path);
+                if (!file) return std::unexpected(std::format("{} is no source of this design: an animation document of this directory, or a module of its project", path));
+                texts.insert_or_assign(*file, text);
+            }
+            auto read = in.project.contents(texts);
+            if (!read) return std::unexpected(read.error());
+            for (const auto& [address, text] : documents_of(*read)) {
+                if (const auto was = in.documents.find(address); was != in.documents.end() && was->second == text) continue;
+                auto document = hanim::document::read(text, extensions());
+                if (!document) return std::unexpected(std::format("{} would not read: {}", address, to_text(document.error())));
+                document->directory = held.directory;
+                if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{} would not open: {}", address, to_text(opened.error())));
+            }
+            return std::move(*read);
+        }
+
+        [[nodiscard]] std::map<std::string, std::string> texts() override {
+            auto out = held.sources->texts();
+            out.merge(modules());
+            return out;
+        }
+        // The documents and the modules that differ written, once all of it reads; a module no longer reached is left
+        // where it is (it is no source of the design then).
+        std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override {
+            std::map<std::string, std::string> documents, given;
+            for (const auto& [path, text] : texts) (document(path) ? documents : given).emplace(path, text);
+            const Code* in = held.code();
+            if (given.empty() || !in) {
+                if (!given.empty()) documents.merge(given);  // refused there, by its name
+                auto out = held.sources->apply(documents, reason);
+                if (out) held.touch();
+                return out;
+            }
+            const auto now = modules();
+            std::map<std::string, std::string> differ;
+            for (const auto& [path, text] : given)
+                if (const auto was = now.find(path); was == now.end() || was->second != text) differ.emplace(path, text);
+            std::optional<mlibs::ts::Contents> read;
+            if (!differ.empty()) {
+                auto one = checked(*in, differ);
+                if (!one) return std::unexpected(one.error());
+                read = std::move(*one);
+            }
+            auto said = held.sources->apply(documents, reason);
+            if (!said) return said;
+            for (const auto& [path, text] : differ) {
+                const auto file = *module_file(*in, path);
+                if (held.writes) held.writes->write(file, text);
+                else if (auto written = mcpplibs::os::fs::write_atomic(file, text); !written)
+                    return std::unexpected(std::format("{}: {}", path, written.error().message()));
+            }
+            if (read) held.install(std::move(*read));
+            held.touch();
+            const auto answered = mlibs::json::Document::parse(*said, "apply");
+            std::string changed, removed;
+            const auto add = [](std::string& list, std::string_view name) { list += std::format("{}{}", list.empty() ? "" : ",", agent::json_text(name)); };
+            if (answered) {
+                for (const auto& one : answered->root()["changed"].items()) add(changed, one.text().value_or(""));
+                for (const auto& one : answered->root()["removed"].items()) add(removed, one.text().value_or(""));
+            }
+            for (const auto& [path, text] : differ) add(changed, path);
+            return std::format(R"({{"changed":[{}],"removed":[{}]}})", changed, removed);
+        }
+        [[nodiscard]] std::string state() override {
+            std::string documents = held.sources->state();
+            const Code* in = held.code();
+            if (!in) return documents;
+            mlibs::hash::Fnv1a hash;
+            hash.str(documents);
+            for (const auto& [address, text] : in->documents) hash.str(address).str(text);
+            return std::format("{:016x}", hash.value());
+        }
+        [[nodiscard]] std::map<std::string, std::string> files() override {
+            auto documents = held.sources->texts();
+            if (const Code* in = held.code()) documents.insert(in->documents.begin(), in->documents.end());
+            return held.sources->files_named(documents);
+        }
+        [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override {
+            if (!files().contains(std::string(name))) return std::unexpected(std::format("no document names a file `{}`", name));
+            auto bytes = mcpplibs::os::fs::read(held.directory / mcpplibs::os::fs::from_utf8(name));
+            if (!bytes) return std::unexpected(std::format("`{}`: {}", name, bytes.error().message()));
+            return std::string(std::move(*bytes));
+        }
+        std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override { return held.sources->bring_file(name, bytes); }
+        // The documents merged as documents are made, the modules by their lines; merged modules evaluate or it is refused.
+        [[nodiscard]] std::optional<std::expected<agent::Merged, std::string>> merge(const std::map<std::string, std::string>& base,
+                                                                                    const std::map<std::string, std::string>& ours,
+                                                                                    const std::map<std::string, std::string>& theirs) override {
+            const auto part = [](const std::map<std::string, std::string>& texts, bool documents) {
+                std::map<std::string, std::string> out;
+                for (const auto& [path, text] : texts)
+                    if (document(path) == documents) out.emplace(path, text);
+                return out;
+            };
+            auto documents = held.sources->merge(part(base, true), part(ours, true), part(theirs, true));
+            const auto base_modules = part(base, false), our_modules = part(ours, false), their_modules = part(theirs, false);
+            if (base_modules.empty() && our_modules.empty() && their_modules.empty()) return documents;
+            if (documents && !*documents) return documents;
+            agent::Merged out = documents ? std::move(**documents) : agent::merge_lines(part(base, true), part(ours, true), part(theirs, true));
+            auto lines = agent::merge_lines(base_modules, our_modules, their_modules);
+            if (const Code* in = held.code(); in && lines.conflicts.empty() && lines.texts != our_modules)
+                if (auto read = checked(*in, lines.texts); !read) return std::unexpected(std::format("the merged modules do not read: {}", read.error()));
+            out.texts.merge(lines.texts);
+            std::ranges::move(lines.conflicts, std::back_inserter(out.conflicts));
+            return out;
+        }
+    };
+    std::unique_ptr<Designed> designed;
 };
 
 Documents::Documents() : held_(std::make_unique<Held>()) {}
 Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<Held>()) {
     held_->directory = directory.empty() ? std::filesystem::path() : directory_of(std::move(directory));
     held_->sources.emplace(held_->directory);
+    held_->designed = std::make_unique<Held::Designed>(*held_);
 }
 Documents::~Documents() = default;
+
+void Documents::clock(std::function<double()> now) { held_->now = std::move(now); }
 
 void Documents::write_behind(bool on) {
     // A page has no thread to write on, and needs none: its files are memory, kept by the page's store behind it.
@@ -480,6 +645,8 @@ std::uint64_t Documents::state_hash() const {
     if (held_->directory.empty()) return 0;  // it keeps nothing between requests
     mlibs::hash::Fnv1a hash;
     for (const auto& [file, text] : held_->texts()) hash.str(file).str(text);
+    if (held_->designed)
+        for (const auto& [file, text] : held_->designed->modules()) hash.str(file).str(text);
     return hash.value();
 }
 
@@ -489,7 +656,7 @@ agent::Facets Documents::facets() const noexcept {
     return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .time = true, .space = true, .diff = true, .assets = true,
             .world = true};
 }
-agent::Sources* Documents::sources() noexcept { return held_->sources ? &*held_->sources : nullptr; }
+agent::Sources* Documents::sources() noexcept { return held_->designed.get(); }
 
 // What the documents name beside them: each world node's glTF file, once by its name, with its content's hash (where it
 // reads) and every node naming it.
@@ -499,19 +666,31 @@ std::expected<std::vector<agent::DesignAsset>, std::string> Documents::assets() 
         auto parsed = held_->parsed_of(file, text);
         if (!parsed) continue;
         const std::string stem = stem_of(file);
-        for (const auto& node : (*parsed)->root()["world"]["nodes"].items()) {
-            const auto named = node["mesh"]["gltf"].text();
-            if (!named) continue;
-            auto asset = std::ranges::find(out, *named, &agent::DesignAsset::id);
+        const auto name = [&](const std::string& named, std::string_view kind, std::string by) {
+            auto asset = std::ranges::find(out, named, &agent::DesignAsset::id);
             if (asset == out.end()) {
-                agent::DesignAsset made{.id = *named, .kind = "scene", .label = *named, .hash = {}, .origin = "a file beside the documents", .license = {}, .uses = {}, .used_by = {}};
-                if (!named->contains("..") && !held_->directory.empty())
-                    if (auto bytes = mcpplibs::os::fs::read(held_->directory / mcpplibs::os::fs::from_utf8(*named))) made.hash = "sha256:" + mlibs::hash::sha256_hex(*bytes);
+                agent::DesignAsset made{.id = named, .kind = std::string(kind), .label = named, .hash = {}, .origin = "a file beside the documents", .license = {}, .uses = {}, .used_by = {}};
+                if (!named.contains("..") && !held_->directory.empty())
+                    if (auto bytes = mcpplibs::os::fs::read(held_->directory / mcpplibs::os::fs::from_utf8(named))) made.hash = "sha256:" + mlibs::hash::sha256_hex(*bytes);
                 out.push_back(std::move(made));
                 asset = out.end() - 1;
             }
-            asset->used_by.push_back(std::format("{}/world/{}", stem, node["id"].text().value_or("")));
-        }
+            asset->used_by.push_back(std::move(by));
+        };
+        // A document's files, those of the animations its pictures show among them.
+        const auto look = [&](this const auto& self, const auto& document, const std::string& at) -> void {
+            for (const auto& node : document["world"]["nodes"].items())
+                if (const auto named = node["mesh"]["gltf"].text()) name(std::string(*named), "scene", std::format("{}/world/{}", at, node["id"].text().value_or("")));
+            for (const auto& object : document["objects"].items()) {
+                const auto picture = object["shape"]["picture"];
+                const std::string by = std::format("{}/objects/{}", at, object["id"].text().value_or(""));
+                if (const auto named = picture["file"].text()) name(std::string(*named), "image", by);
+                // Written as data, as a snapshot (`$format`), or as `animation({…})` gives it in a module (`value`).
+                const auto inner = picture["animation"];
+                if (inner.is_object()) self(inner["value"].is_object() ? inner["value"] : inner["animation"].is_object() ? inner["animation"] : inner, by);
+            }
+        };
+        look((*parsed)->root(), stem);
     }
     return out;
 }
@@ -521,12 +700,23 @@ std::expected<std::vector<agent::DesignAsset>, std::string> Documents::assets() 
 std::expected<std::unique_ptr<agent::Design>, std::string> Documents::version(const std::map<std::string, std::string>& texts) {
     if (held_->directory.empty()) return std::unexpected(std::string("a version is of a directory's documents"));
     std::map<std::string, std::string> state = held_->texts();
+    std::map<std::string, std::string> modules;
     for (const auto& [path, text] : texts) {
-        if (!path.ends_with(suffix) || path.contains('/') || path.contains('\\'))
-            return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", path, suffix));
+        if (!Held::Designed::document(path)) {
+            modules.emplace(path, text);
+            continue;
+        }
         auto document = read(text, extensions());
         if (!document) return std::unexpected(std::format("{}: {}", path, to_text(document.error())));
         state.insert_or_assign(path, text);
+    }
+    if (!modules.empty()) {
+        const Held::Code* in = held_->code();
+        if (!in) return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", modules.begin()->first, suffix));
+        auto contents = held_->designed->checked(*in, modules);
+        if (!contents) return std::unexpected(contents.error());
+        std::erase_if(state, [](const auto& one) { return in_code(one.first); });
+        for (auto& [address, text] : Held::documents_of(*contents)) state.insert_or_assign(address, std::move(text));
     }
     auto out = std::make_unique<Documents>();
     out->held_->directory = held_->directory;
@@ -1027,6 +1217,41 @@ std::expected<std::vector<std::string>, std::string> Documents::at(std::string_v
     return out;
 }
 
+std::expected<agent::SourcePlace, std::string> Documents::source_of(std::string_view address) {
+    if (held_->directory.empty()) return std::unexpected(std::string("a command run alone keeps no sources"));
+    const Address split_address = split(address);
+    auto text = held_->text_of(split_address.document);
+    if (!text) return std::unexpected(text.error());
+    const auto parsed = held_->parsed_of(text->first, text->second);
+    if (!parsed) return std::unexpected(parsed.error());
+    const auto located = locate((*parsed)->root(), split_address);
+    if (!located) return std::unexpected(located.error());
+    const std::string pointer = located->kind == "document" ? std::string() : located->pointer;
+    if (!in_code(split_address.document)) {
+        const auto place = mlibs::ts::source::place(text->second, pointer);
+        if (!place) return std::unexpected(place.error());
+        return agent::SourcePlace{.path = text->first, .line = place->line, .column = place->column};
+    }
+    const Held::Code* in = held_->code();
+    if (!in) return std::unexpected(std::format("no document `{}` here", split_address.document));
+    const auto written = mlibs::xdef::written_at(in->project, in->contents, split_address.document, pointer, held_->unwritten());
+    if (!written) return std::unexpected(written.error());
+    // What a call makes is placed at the call. A node or object among them written out with its id is found by it,
+    // where only one is written so: in the module of the call, else in the whole project.
+    if (!written->place.literal && split_address.inside.size() >= 2 && (split_address.inside[0] == "world" || split_address.inside[0] == "objects")) {
+        const std::string& id = split_address.inside[1];
+        std::vector<agent::SourcePlace> own, all;
+        for (const auto& [path, module] : held_->designed->modules())
+            for (const auto& [line, column] : written_with_id(module, id)) {
+                all.push_back({.path = path, .line = line, .column = column});
+                if (path == written->file) own.push_back(all.back());
+            }
+        if (own.size() == 1) return own.front();
+        if (own.empty() && all.size() == 1) return all.front();
+    }
+    return agent::SourcePlace{.path = written->file, .line = written->place.line, .column = written->place.column};
+}
+
 // Each object drawn at the moment, by the pixels it drew (the same drawing `at` reads): its box, moved by its `at`.
 std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::string_view of, double time) {
     if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
@@ -1054,6 +1279,15 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
                 if (const auto hit = (*studio)->world_at(x, y)) widen(nodes[hit->node], x, y);
             }
         }
+    // A cloud's points draw no node's pixels: its box is where they are.
+    if (document.world) {
+        const auto clouds = (*studio)->cloud_boxes(seconds(time), width, height);
+        if (!clouds) return std::unexpected(to_text(clouds.error()));
+        for (const Studio::CloudBox& cloud : *clouds) {
+            widen(nodes[cloud.node], static_cast<int>(std::floor(cloud.left)), static_cast<int>(std::floor(cloud.top)));
+            widen(nodes[cloud.node], std::min(width - 1, static_cast<int>(std::floor(cloud.right))), std::min(height - 1, static_cast<int>(std::floor(cloud.bottom))));
+        }
+    }
     std::vector<agent::DesignBox> out;
     for (const auto& [node, extent] : nodes)
         out.push_back({.address = std::format("{}/world/{}", split_address.document, node),
@@ -1374,7 +1608,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
         // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
         if (!held_->directory.empty() && path.parent_path() == held_->directory)
             held_->opened[mcpplibs::os::fs::utf8(path.filename())] = {.text = mlibs::hash::fnv1a(text), .studio = std::move(*opened)};
-        held_->changed = std::chrono::steady_clock::now();
+        held_->touch();
         return true;
     };
     // The edits of modules, written: every document they change read and opened first, so what is kept always opens.
@@ -1412,7 +1646,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
         }
         held_->install(std::move(*staged));
         for (auto& [address, one] : checked) held_->opened[address] = std::move(one);
-        held_->changed = std::chrono::steady_clock::now();
+        held_->touch();
         return true;
     };
     // Several edits of one document as one change (`document.edit`): each worked out on the text the ones before it

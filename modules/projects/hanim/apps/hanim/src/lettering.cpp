@@ -46,6 +46,10 @@ std::expected<std::vector<TextPiece>, std::string> lettering(const TextSpec& spe
     style.style.weight = static_cast<float>(spec.weight);
     style.style.letter_spacing = static_cast<float>(spec.spacing);
     style.wrap = false;
+    if (spec.face == TextSpec::Face::mono) {
+        if (!fonts.find_family("monospace")) return std::unexpected(std::string("this program carries no mono face: it depends on `mlibs.text.fonts.mono`"));
+        style.style.families = {"monospace"};
+    }
     text::Paragraph paragraph(fonts, spec.text, style);
     paragraph.layout(std::numeric_limits<float>::infinity());
     const auto glyphs = text::outlines(paragraph, fonts);

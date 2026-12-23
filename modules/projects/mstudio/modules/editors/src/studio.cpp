@@ -465,7 +465,8 @@ std::int64_t Studio::hue_since(std::uint64_t seen) {
 
 void Studio::after(double wait, std::function<void()> run) {
     if (!impl_->services) return;
-    (void)impl_->services->after(omui::seconds(wait), [run = std::move(run), still = std::weak_ptr<int>(impl_->alive)] {
+    // (What was said goes away by itself: no run and no film waits for it.)
+    (void)impl_->services->ambient_after(omui::seconds(wait), [run = std::move(run), still = std::weak_ptr<int>(impl_->alive)] {
         if (!still.expired()) run();
     });
 }

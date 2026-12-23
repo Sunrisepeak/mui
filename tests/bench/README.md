@@ -58,6 +58,8 @@ WebAssembly, with the method and the numbers.
 | `game/quay-frame-1080p-gpu` | **D-187**: a frame of Quay (the FPS slice) as a game plays it, on this machine's device at 1920×1080 — the step, the picture prepared, the device's frame (bodies bent, the moon's map, eight lights' views, the light, the glow) submitted and waited for; p99 within 8.3 ms on a desktop GPU, not held on a software device |
 | `gongfu/rollback-8` | eight frames rolled back: the state restored, the frames simulated again, each saved (per frame) |
 | `breakout/step` | a step of the widget breakout's simulation over a full wall (many balls swept among 96 bricks, capsules) |
+| `render/mesh-reference-lit` | the CPU reference as a film asks of it, on every thread: a smooth floor, a box and twelve balls under a sun and six lamps, shadows and six reflection rays by rays, four looks a pixel, 960×402 — the bound is below what one thread takes, so losing the threads is seen (and its allocations: none) |
+| `render/particles-reference` | 200,000 particles of the CPU reference added over a 960×402 frame, on every thread |
 | `breakout/seek` | a rewind of the widget breakout: the timeline seeking 0.5–30 s back |
 | `gongfu/present2d` | one frame's picture built as a display list by a `Painter`: the stage, two skeletons, effects (allocations: none) |
 | `wall/sharpen` | the camera stops over the wall: until every window on screen is sharp |

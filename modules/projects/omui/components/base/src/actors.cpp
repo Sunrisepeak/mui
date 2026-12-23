@@ -358,14 +358,31 @@ NodeId node_of(const Services& services, const meng::agent::Target& target) {
     return services.find(target.at.empty() ? target.subject : std::format("{}/{}", target.subject, target.at));
 }
 
-// Where a target is, in window coordinates: the point, when its place says one, else the node's box.
+// The node that shows a target, and where in window coordinates: the node the address names, at the point when the
+// place says one; else, of the nodes that show a place of a domain's (Element::shows), the largest.
+struct Where {
+    NodeId node{};
+    Rect   at;
+};
+std::optional<Where> where_shown(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place) {
+    if (const NodeId node = node_of(services, target)) {
+        const Rect box = services.bounds(node);
+        if (box.empty()) return std::nullopt;
+        if (place && place->count == 2) return Where{node, {box.x + static_cast<float>(place->at[0]), box.y + static_cast<float>(place->at[1]), 0, 0}};
+        return Where{node, box};
+    }
+    std::optional<Where> out;
+    float largest = 0;
+    for (const auto& [node, at] : services.shown(target, place)) {
+        const Rect box = services.bounds(node);
+        if (const float area = box.width * box.height; area > largest) largest = area, out = Where{node, at};
+    }
+    return out;
+}
+
 std::optional<Rect> shown_at(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place) {
-    const NodeId node = node_of(services, target);
-    if (!node) return std::nullopt;
-    const Rect box = services.bounds(node);
-    if (box.empty()) return std::nullopt;
-    if (place && place->count == 2) return Rect{box.x + static_cast<float>(place->at[0]), box.y + static_cast<float>(place->at[1]), 0, 0};
-    return box;
+    const std::optional<Where> found = where_shown(services, target, place);
+    return found ? std::optional<Rect>(found->at) : std::nullopt;
 }
 
 // The participants here, in the order they came in — acting, saying, holding, pointing — and when each was last at work.
@@ -377,7 +394,7 @@ Came who_came(const Services& services, std::string_view actors, std::string_vie
     Came out;
     const auto seen = [&](std::string_view actor, double at) {
         const std::string one = meng::agent::participant_of(actor);
-        if (!at_work(one, actors)) return;
+        if (!at_work(one, actors) || one == services.window_person()) return;
         if (std::ranges::find(out.order, one) == out.order.end()) out.order.push_back(one);
         out.latest[one] = std::max(out.latest[one], at);
     };
@@ -416,8 +433,12 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
     const meng::agent::Presence* book = services.presence();
     const meng::agent::Participant* known = book ? book->of(actor) : nullptr;
     if (known && known->pointer) {
-        if (const NodeId n = node_of(services, known->pointer->target)) {
-            PresenceStep step{services.path(n), {}, services.bounds(n), known->pointed};
+        const meng::agent::Target& target = known->pointer->target;
+        const NodeId n = node_of(services, target);
+        const std::optional<Rect> at = n ? std::optional<Rect>(services.bounds(n)) : shown_at(services, target, nullptr);
+        if (at) {
+            // A domain's place is said by its subject and address.
+            PresenceStep step{n ? services.path(n) : std::format("{}/{}", target.subject, target.at), {}, *at, known->pointed};
             // What they did there, in its own word; else what they do with the pointer (press, drag).
             const auto there = std::ranges::find(acted, step.path, [](const ActionEntry* e) { return e->path; });
             if (there != acted.end()) step.action = (*there)->action;
@@ -466,6 +487,7 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states, std
     const meng::agent::Presence* book = services.presence();
     marks = participant_marks(book ? *book : nobody, claims, own_participant, services.now().count(),
                               [&](const meng::agent::Target& target, const meng::agent::Place* place) { return shown_at(services, target, place); }, &came);
+    std::erase_if(marks, [&](const ParticipantMark& one) { return one.participant == services.window_person(); });
     for (AgentPresenceState& state : states) {
         state.hue = static_cast<std::size_t>(std::ranges::find(came, state.actor) - came.begin());
         for (const ParticipantMark& one : marks)
@@ -841,8 +863,8 @@ void AgentPresence::paint_one(PaintContext& ctx, const AgentPresenceState& now, 
     std::vector<ParticipantMark> drawn;
     for (const ParticipantMark& one : now.marks) {
         if (th.mark(mark_part(one.kind), one.participant, one.role).hidden) continue;
-        const NodeId at = node_of(services(), {one.subject, one.address});
-        if (!at || reached(services(), at, one.box)) drawn.push_back(one);
+        const std::optional<Where> at = where_shown(services(), {one.subject, one.address}, nullptr);
+        if (!at || reached(services(), at->node, one.box)) drawn.push_back(one);
     }
     const auto says = [&](const ParticipantMark& one) {
         const float stay = th.mark(mark_part(one.kind), one.participant, one.role).stay;

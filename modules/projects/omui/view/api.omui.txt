@@ -255,6 +255,12 @@ namespace omui {
     void release() noexcept;
     [[nodiscard]] explicit operator bool() const noexcept;
   };
+  struct Showing {
+    const meng::agent::Target& target;
+    const meng::agent::Place* place;
+    const Services& services;
+    NodeId node;
+  };
   class Services {
     virtual ~Services() = default;
     [[nodiscard]] virtual NodeId parent(NodeId node) const = 0;
@@ -265,6 +271,8 @@ namespace omui {
     virtual void off(std::uint64_t token) = 0;
     [[nodiscard]] virtual std::string path(NodeId node) const = 0;
     [[nodiscard]] virtual NodeId hit_test(Point window) const = 0;
+    [[nodiscard]] virtual std::vector<spec::SemanticNode> virtual_items(NodeId node) const = 0;
+    [[nodiscard]] virtual std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const = 0;
     [[nodiscard]] virtual NodeId find(std::string_view path) const;
     virtual void restyle(NodeId node) = 0;
     virtual void recompose(NodeId node) = 0;
@@ -347,6 +355,7 @@ namespace omui {
     [[nodiscard]] virtual std::vector<meng::agent::Claim> claims() const;
     virtual void follow_actions(NodeId node, bool follow);
     [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept;
+    [[nodiscard]] virtual std::string_view window_person() const noexcept;
     virtual void follow_presence(NodeId node, bool follow);
     virtual void point_out(NodeId by, std::string_view path);
     virtual hanim::Engine& engine() = 0;
@@ -549,6 +558,7 @@ namespace omui {
   struct Region {
     std::function<std::vector<Element>()> build;
   };
+  struct Showing;
   struct Element {
     const ComponentType* type = nullptr;
     std::string id;
@@ -560,6 +570,7 @@ namespace omui {
     std::vector<Element> children;
     std::shared_ptr<Region> region;
     std::function<void(void* instance)> configure;
+    std::function<std::optional<Rect>(const Showing&)> shows;
     std::source_location where = std::source_location::current();
     std::string built_at;
     std::function<Element()> kept;
@@ -1190,6 +1201,7 @@ namespace omui {
     void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…}, InputFrom from = InputFrom::virtual_devices);
     [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
     [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
+    [[nodiscard]] std::string_view window_person() const noexcept override;
     void follow_presence(NodeId node, bool follow) override;
     [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
     void set_agent_access(std::shared_ptr<AgentAccess> access);
@@ -1334,6 +1346,7 @@ namespace omui {
       std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
       std::function<std::shared_ptr<const meng::agent::Role>(const openas::Actor& actor)> role_of;
       std::shared_ptr<meng::agent::Presence> presence;
+      std::string person;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;
@@ -1389,7 +1402,8 @@ namespace omui {
     Model& model(std::string_view name) override;
     [[nodiscard]] Signal<std::optional<Element>> outlet(std::string_view name) override;
     NodeId reveal(std::string_view path) override;
-    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(NodeId node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(NodeId node) const override;
+    [[nodiscard]] std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const override;
     [[nodiscard]] std::optional<std::uint64_t> items_revision(NodeId node) const;
     [[nodiscard]] std::optional<Point> scroll_offset(NodeId node) const;
     void request_frame() override;

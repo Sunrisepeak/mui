@@ -1106,6 +1106,15 @@ NodeId Runtime::reveal(std::string_view path) {
     }
 }
 
+std::vector<std::pair<NodeId, Rect>> Runtime::shown(const meng::agent::Target& target, const meng::agent::Place* place) const {
+    std::vector<std::pair<NodeId, Rect>> out;
+    for (const NodeId node : impl_->by_index) {
+        if (!valid(node) || !impl_->at(node).shows) continue;
+        if (const std::optional<Rect> at = impl_->at(node).shows({target, place, *this, node})) out.emplace_back(node, *at);
+    }
+    return out;
+}
+
 std::vector<spec::SemanticNode> Runtime::virtual_items(NodeId node) const {
     if (!valid(node)) return {};
     const Node& n = impl_->at(node);
@@ -1433,6 +1442,7 @@ void Runtime::agent_link_changed(AgentLink link) {
 }
 
 const meng::agent::Presence* Runtime::presence() const noexcept { return impl_->kernel_books.presence.get(); }
+std::string_view Runtime::window_person() const noexcept { return impl_->kernel_books.person; }
 
 void Runtime::follow_presence(NodeId node, bool follow) {
     Impl& d = *impl_;

@@ -496,6 +496,7 @@ public:
     // Everyone's pointer and focus here, the system's first (D-419).
     [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
     [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
+    [[nodiscard]] std::string_view window_person() const noexcept override;
     void follow_presence(NodeId node, bool follow) override;
     // What was refused of or taken from `participant`'s input since this was last asked (D-419).
     [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
@@ -832,6 +833,9 @@ public:
         // Where each participant points, types and selects (meng.agent:presence, D-419), one for every session here: the
         // window's own participants are written into it, and what draws their marks reads it.
         std::shared_ptr<meng::agent::Presence> presence;
+        // The person at this window as the books name them ("person:ana"), where an application knows it; the
+        // devices' own name (person:user) is theirs whether or not.
+        std::string person;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
     // The pictures components show from elsewhere (Services::add_picture): what a host that draws on the CPU
@@ -915,7 +919,8 @@ public:
     [[nodiscard]] Signal<std::optional<Element>> outlet(std::string_view name) override;
     NodeId reveal(std::string_view path) override;
     // A virtualising node's items as the semantic tree states them (S-7).
-    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(NodeId node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(NodeId node) const override;
+    [[nodiscard]] std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const override;
     // What says whether they changed (a component's `items_revision`); none: read them each time.
     [[nodiscard]] std::optional<std::uint64_t> items_revision(NodeId node) const;
     // A scroll container's offset as its children were last placed (they are drawn moved back by it): none for a node

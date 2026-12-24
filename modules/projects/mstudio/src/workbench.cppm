@@ -90,6 +90,7 @@ struct EditorType {
     std::string plugin;
     bool follows = false;
     std::string layout{};  // a designer's own interface (EditorContribution::layout); empty: none is entered
+    double share = 0.5;    // of the area it is opened beside, how much it takes: a list or a panel less than half
 };
 
 // What is wrong with a table of acts (D-436), at its pointer in the table, as whoever draws acts reads one (omui's
@@ -182,8 +183,8 @@ private:
 namespace arrange {
 enum class Side : std::uint8_t { tab, left, right, top, bottom };
 [[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
-// `area` placed beside the area `beside`: with it as a tab, or split on a side. Error: no such area.
-[[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side);
+// `area` placed beside the area `beside`: with it as a tab, or split on a side, `share` of it (0 … 1). Error: no such area.
+[[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side, double share = 0.5);
 // The area `id` taken out (a tab group or a split left with one takes its place). Error: no such area, or it is
 // its window's last.
 [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);

@@ -36,23 +36,23 @@ std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std
 }
 
 void add_editors(Workbench& workbench) {
-    workbench.add_editor({.id = "outline", .opens = {"structure"}, .plugin = {}});
+    workbench.add_editor({.id = "outline", .opens = {"structure"}, .plugin = {}, .share = 0.22});
     workbench.add_editor({.id = "preview", .opens = {"preview"}, .plugin = {}});
-    workbench.add_editor({.id = "properties", .opens = {"properties"}, .plugin = {}, .follows = true});
-    workbench.add_editor({.id = "curves", .opens = {"curves"}, .plugin = {}, .follows = true});
-    workbench.add_editor({.id = "keys", .opens = {"keys"}, .plugin = {}, .follows = true});
+    workbench.add_editor({.id = "properties", .opens = {"properties"}, .plugin = {}, .follows = true, .share = 0.24});
+    workbench.add_editor({.id = "curves", .opens = {"curves"}, .plugin = {}, .follows = true, .share = 0.35});
+    workbench.add_editor({.id = "keys", .opens = {"keys"}, .plugin = {}, .follows = true, .share = 0.35});
     workbench.add_editor({.id = "viewport", .opens = {"world"}, .plugin = {}});
-    workbench.add_editor({.id = "timeline", .opens = {"time"}, .plugin = {}});
-    workbench.add_editor({.id = "console", .opens = {"log"}, .plugin = {}});
-    workbench.add_editor({.id = "operations", .opens = {"operations"}, .plugin = {}});
+    workbench.add_editor({.id = "timeline", .opens = {"time"}, .plugin = {}, .share = 0.35});
+    workbench.add_editor({.id = "console", .opens = {"log"}, .plugin = {}, .share = 0.3});
+    workbench.add_editor({.id = "operations", .opens = {"operations"}, .plugin = {}, .share = 0.3});
     workbench.add_editor({.id = "source", .opens = {"sources"}, .plugin = {}});
-    workbench.add_editor({.id = "history", .opens = {"changes"}, .plugin = {}});
-    workbench.add_editor({.id = "commits", .opens = {"commits"}, .plugin = {}});
-    workbench.add_editor({.id = "annotations", .opens = {"annotations"}, .plugin = {}});
-    workbench.add_editor({.id = "participants", .opens = {"participants"}, .plugin = {}});
-    workbench.add_editor({.id = "plugins", .opens = {"plugins"}, .plugin = {}});
-    workbench.add_editor({.id = "activity", .opens = {"facts"}, .plugin = {}});
-    workbench.add_editor({.id = "assets", .opens = {"asset"}, .plugin = {}});
+    workbench.add_editor({.id = "history", .opens = {"changes"}, .plugin = {}, .share = 0.24});
+    workbench.add_editor({.id = "commits", .opens = {"commits"}, .plugin = {}, .share = 0.24});
+    workbench.add_editor({.id = "annotations", .opens = {"annotations"}, .plugin = {}, .share = 0.24});
+    workbench.add_editor({.id = "participants", .opens = {"participants"}, .plugin = {}, .share = 0.24});
+    workbench.add_editor({.id = "plugins", .opens = {"plugins"}, .plugin = {}, .share = 0.24});
+    workbench.add_editor({.id = "activity", .opens = {"facts"}, .plugin = {}, .share = 0.24});
+    workbench.add_editor({.id = "assets", .opens = {"asset"}, .plugin = {}, .share = 0.24});
     workbench.add_editor({.id = "canvas", .opens = {"canvas"}, .plugin = {}});
 }
 

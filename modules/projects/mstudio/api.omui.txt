@@ -669,6 +669,7 @@ namespace mstudio {
     std::string plugin;
     bool follows = false;
     std::string layout{…};
+    double share = 0.5;
   };
   struct ActsFault {
     std::string pointer, message, hint;
@@ -719,7 +720,7 @@ namespace mstudio {
   namespace arrange {
     enum class Side : std::uint8_t { tab, left, right, top, bottom };
     [[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
-    [[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side);
+    [[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side, double share = 0.5);
     [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
     [[nodiscard]] std::expected<double, std::string> resize(Layout& layout, std::string_view area, std::string_view beside, double share);
   }

@@ -129,7 +129,7 @@ UTest cases{"mstudio.example.tables", [] {
         };
         mstudio::editors::Studio& studio = project.studio();
         expect(studio.ask(R"({"op":"workbench.area.open","editor":"outline","side":"left","id":"outline"})").done);
-        expect(fatal(until([&] { return !headless.bounds("outline.outline/items.bow").empty(); }))) << (told.empty() ? "the outline lists no row" : told.front());
+        expect(fatal(until([&] { return !headless.bounds("outline.outline/tables_items.bow").empty(); }))) << (told.empty() ? "the outline lists no row" : told.front());
         expect(studio.ask(R"({"op":"workbench.area.open","editor":"properties","side":"right","id":"properties"})").done);
         expect(studio.ask(R"({"op":"select","subject":"tables","at":["items/bow"]})").done);
         expect(until([&] { return !headless.bounds("properties.properties.price").empty(); })) << "the row's cells as properties";

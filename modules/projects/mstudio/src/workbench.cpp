@@ -106,7 +106,7 @@ LayoutNode area_node(Area area) {
 
 }  // namespace
 
-std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side) {
+std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side, double share) {
     auto found = find(layout, beside);
     if (!found) return std::unexpected(std::format("no area `{}` is here (ask workbench.layout.get)", beside));
     LayoutNode& target = *found->node;
@@ -128,17 +128,17 @@ std::expected<void, std::string> place(Layout& layout, std::string_view beside, 
     if (found->parent && found->parent->kind == LayoutNode::Kind::split && found->parent->row == row) {
         LayoutNode& split = *found->parent;
         const std::size_t at = found->index;
-        const double share = split.sizes[at] / 2;
-        split.sizes[at] = share;
+        const double whole = split.sizes[at];
+        split.sizes[at] = whole * (1 - share);
         const std::size_t place_at = before ? at : at + 1;
         split.children.insert(split.children.begin() + static_cast<std::ptrdiff_t>(place_at), area_node(std::move(area)));
-        split.sizes.insert(split.sizes.begin() + static_cast<std::ptrdiff_t>(place_at), share);
+        split.sizes.insert(split.sizes.begin() + static_cast<std::ptrdiff_t>(place_at), whole * share);
         return {};
     }
     LayoutNode split;
     split.kind = LayoutNode::Kind::split;
     split.row = row;
-    split.sizes = {1, 1};
+    split.sizes = before ? std::vector{share, 1 - share} : std::vector{1 - share, share};
     LayoutNode moved = std::move(target);
     split.children = before ? std::vector{area_node(std::move(area)), std::move(moved)} : std::vector{std::move(moved), area_node(std::move(area))};
     target = std::move(split);
@@ -625,6 +625,18 @@ struct Workbench::Impl {
             if (type.id == editor)
                 for (const std::string& kind : type.opens) (void)plugins->opened(kind);
     }
+    // How much of the area it opens beside an editor takes (EditorType::share).
+    [[nodiscard]] double share_of(std::string_view editor) const {
+        const std::vector<EditorType> types = editors();
+        const auto found = std::ranges::find(types, editor, &EditorType::id);
+        return found == types.end() ? 0.5 : std::clamp(found->share, 0.05, 0.95);
+    }
+    // What an area named no neighbour is opened beside: the first that is worked on (it takes half or more), not a panel
+    // beside it; else the first.
+    [[nodiscard]] std::string main_of(std::span<const Area* const> areas) const {
+        const auto main = std::ranges::find_if(areas, [&](const Area* area) { return share_of(area->editor) >= 0.5; });
+        return areas.empty() ? std::string() : (main == areas.end() ? areas.front() : *main)->id;
+    }
     [[nodiscard]] std::vector<EditorType> editors() const {
         std::vector<EditorType> out = builtin;
         for (const PluginEntry* entry : plugins->plugins()) {
@@ -975,10 +987,11 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (beside.empty()) {
             const auto areas = areas_of(impl.layout);
             if (areas.empty()) return wrong("the layout has no area to open beside: workbench.layout.set first");
-            beside = areas.front()->id;
+            beside = impl.main_of(areas);
         }
         const std::string id = area.id;
-        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
+        const double share = impl.share_of(area.editor);
+        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side, share); !placed) {
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
@@ -1023,8 +1036,9 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         }
         std::string beside = request["beside"].text().value_or("");
         if (beside.empty())
-            if (const auto main_areas = areas_of(Layout{.home = {}, .windows = {impl.layout.windows.front()}, .canvas = {}}); !main_areas.empty()) beside = main_areas.front()->id;
-        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
+            if (const auto main_areas = areas_of(Layout{.home = {}, .windows = {impl.layout.windows.front()}, .canvas = {}}); !main_areas.empty()) beside = impl.main_of(main_areas);
+        const double share = impl.share_of(area.editor);
+        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side, share); !placed) {
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
@@ -1133,10 +1147,11 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (!side) return wrong("`side` is tab, left, right, top or bottom");
         std::string beside = request["beside"].text().value_or("");
         const auto areas = areas_of(impl.layout);
-        if (beside.empty() && !areas.empty()) beside = areas.front()->id;
+        if (beside.empty()) beside = impl.main_of(areas);
         Area area{.id = card->id, .editor = card->editor, .of = card->of, .state = card->state, .subject = card->subject};
         cards.erase(card);
-        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
+        const double share = impl.share_of(area.editor);
+        if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side, share); !placed) {
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }

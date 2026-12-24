@@ -532,7 +532,9 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
             meng::agent::Design* const design = subject.empty() || each->name() == subject ? each->design() : nullptr;
             return design && design->facets().time && design->properties(shown).has_value();
         };
-        layout = editors::first_layout({.document = shown, .subject = subject, .title = impl.name, .timeline = !shown.empty() && std::ranges::any_of(domains, timed), .properties = true});
+        // One document asked for: that beside its outline and its properties. The project itself: all of it on the canvas.
+        if (document.empty()) layout = editors::canvas_layout(impl.name);
+        else layout = editors::first_layout({.document = shown, .subject = subject, .title = impl.name, .timeline = !shown.empty() && std::ranges::any_of(domains, timed), .properties = true});
     }
     // What was laid over it the last time; a document asked for is what the preview shows of it.
     Personal personal;

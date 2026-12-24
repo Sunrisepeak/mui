@@ -521,6 +521,8 @@ struct FirstLayout {
     bool timeline = false, properties = false;
 };
 [[nodiscard]] Layout first_layout(const FirstLayout& with);
+// The layout a project opens in when it has none of its own (D-491): the whole of it on one infinite canvas.
+[[nodiscard]] Layout canvas_layout(std::string title);
 // The workbench's main window as a view: its splits as rows and columns, its tab groups with their tabs, each area
 // its editor's view under a title. Laid out again after each change. `barred`: under its bar; not, where the bar is the
 // window's own title bar (`bar`, an application's `AppSpec::bar`).

@@ -79,11 +79,13 @@ std::vector<Lying> documents(Studio& studio) {
         const auto tree = mlibs::json::Document::parse(answer.data.empty() ? std::string_view("{}") : std::string_view(answer.data), "tree");
         if (!answer.done || !tree) continue;
         for (const auto& node : tree->root()["nodes"].items()) {
-            const std::string of = node["address"].text().value_or("");
-            const auto size = of.empty() ? std::nullopt : studio.extent(of, 0, subject);
+            std::string of = node["address"].text().value_or("");
+            auto size = of.empty() ? std::nullopt : studio.extent(of, 0, subject);
+            // An interface in every state it is designed for, side by side, where it has some.
+            if (const auto states = size ? studio.extent(of + "@*", 0, subject) : std::nullopt) size = states, of += "@*";
             if (!size || !(size->width > 0) || !(size->height > 0)) continue;
             // Named by the last of its address: the project's directories say nothing beside the picture.
-            const std::string label = of.substr(of.find_last_of("/#") + 1);
+            const std::string whole = of.substr(0, of.rfind('@')), label = whole.substr(whole.find_last_of("/#") + 1);
             out.push_back({.name = label, .subject = subject, .of = of, .editor = "preview", .card = {}, .document = true, .at = {0, 0, size->width, size->height}});
         }
     }
@@ -372,7 +374,21 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                      omui::button({.id = id + ".nearer", .text = spoken("canvas.nearer"), .variant = omui::ButtonVariant::ghost, .on_activated = [nearer] { nearer(1.25); }})});
     tools.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
     return omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
-                     {std::move(ground), std::move(tools), omui::when([empty = held->empty] { return empty.get(); }, [id] {
+                     {std::move(ground), std::move(tools),
+                      // What is chosen, by its properties, over the canvas for as long as something is.
+                      omui::when([&studio] { return !studio.selection.get().empty(); }, [&studio, id] {
+                          const std::string name = "properties:canvas";
+                          omui::Element about = omui::column({.id = id + ".about", .width = 300, .min_height = 0, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .clip = true,
+                                                              .label = words("editor.properties")},
+                                                             {omui::row({.height = 30, .padding = omui::Edges(omui::Insets{0, 4, 0, 12}), .align = "center", .shrink = 0.0f},
+                                                                        {omui::text({.text = words("editor.properties"), .style = "label", .wrap = false}), omui::spacer(),
+                                                                         tool(id + ".about.close", "close", spoken("area.close"), [&studio] { (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(studio.designing.peek()))); })}),
+                                                              properties(studio, {.id = name, .editor = "properties", .of = {}, .state = {}, .subject = {}})});
+                          about.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("top", omui::Source(omui::Value(12.0)))
+                              .prop("max_height", omui::Source(omui::Value(std::string("70%"))));
+                          return about;
+                      }),
+                      omui::when([empty = held->empty] { return empty.get(); }, [id] {
                           omui::Element none = omui::text({.id = id + ".none", .text = words("canvas.none"), .style = "caption", .color = "text_muted"});
                           none.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(16.0))).prop("top", omui::Source(omui::Value(16.0)));
                           return none;

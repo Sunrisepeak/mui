@@ -136,6 +136,15 @@ void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed 
 
 }  // namespace
 
+Layout canvas_layout(std::string title) {
+    Layout layout;
+    layout.home = "canvas";
+    layout.windows.push_back({.id = "main", .title = std::move(title),
+                              .root = {.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0,
+                                       .area = {.id = "canvas", .editor = "canvas", .of = {}, .state = {}, .subject = {}}}});
+    return layout;
+}
+
 Layout first_layout(const FirstLayout& with) {
     const auto area = [](std::string_view editor, std::string of = {}, std::string subject = {}) {
         return LayoutNode{.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0,

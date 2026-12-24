@@ -103,6 +103,7 @@ struct Web::Impl {
     std::uint64_t                            shown = 0;   // the list hash on the canvas
     std::size_t                              frames_shown = 0;
     bool                                     told_ready = false;  // the page knows its first screen is there
+    std::optional<std::chrono::steady_clock::time_point> ready_since;  // the first frame that had it
     std::vector<InputEvent>                  pending;     // synthesized, for the next step
     std::vector<InputEvent>                  events;      // this step's (kept: no allocation a frame)
     std::function<void(bool)>                visibility;
@@ -647,7 +648,6 @@ struct Web::Impl {
             runtime->frame_shown({runtime->clock().now(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count()});
             // The first: the page may now fetch what comes after it (dist-toy's later files).
             if (before == 0 && opened) page::first_frame();
-            if (ready && !told_ready && opened) told_ready = true, page::ready();
         }
         sync_page();
         // The application moved its route: a step of the browser's history (the address follows it).
@@ -662,6 +662,12 @@ struct Web::Impl {
             if (opened && is_hidden) page::owes(given ? 1 : owed > 0 ? 2 : 0);
         }
         idle = !out.animating && out.demand.idle();
+        // Its first screen: what was got ready, and what of it comes a frame later (a document's picture) — until nothing
+        // more is due, or half a second for what never rests.
+        if (ready && !told_ready && opened && frames_shown > 0) {
+            if (!ready_since) ready_since = now;
+            if (idle || now - *ready_since > std::chrono::milliseconds(500)) told_ready = true, page::ready();
+        }
         return true;
     }
 };

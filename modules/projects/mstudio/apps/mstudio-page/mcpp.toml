@@ -42,6 +42,7 @@ omui.devtools  = { path = "../../../omui/tools/devtools" }
 # join_test: the window whose project the page follows, over TLS.
 omui.host.headless = { path = "../../../omui/modules/host/headless" }
 mlibs.http     = { path = "../../../../base/http", features = ["tls"] }
+mlibs.image    = { path = "../../../../base/image" }  # what the page shows, read back
 nlohmann.json  = "3.12.0"
 
 [build-dependencies]

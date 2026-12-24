@@ -8,6 +8,7 @@
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
+import mlibs.image;
 import omui.devtools.browser;
 import omui.devtools.cdp;
 
@@ -138,6 +139,19 @@ UTest cases{"mstudio.page", [] {
             expect(cdp::truthy(page.browser->value("document.body.innerText.includes('Find a command')").value_or(json(false)))) << renderer << ": the workbench, not a word that it is being opened";
             if (*texts) expect(cdp::truthy(page.browser->value(std::format("'{}' in window.omuiApartState", texts)).value_or(json(false)))) << renderer << " draws it";
             if (!cdp::truthy(page.browser->value("typeof window.omuiHeld === 'function'").value_or(json(false)))) return void(skip("a page that is not split"));
+            // The document on the canvas is drawn too: its ball is among what is shown.
+            const auto held = page.browser->call("Page.captureScreenshot");
+            expect(fatal(held.has_value()));
+            const std::string png = cdp::from_base64(cdp::text(cdp::at(*held, "data")));
+            const auto shown = mlibs::image::decode_png({reinterpret_cast<const std::uint8_t*>(png.data()), png.size()});
+            expect(fatal(shown.has_value()));
+            std::size_t ball = 0;
+            for (int row = 0; row < shown->height; ++row)
+                for (int column = 0; column < shown->width; ++column) {
+                    const auto* const pixel = shown->row(row).data() + column * 4;
+                    ball += pixel[0] > 240 && pixel[1] > 110 && pixel[1] < 135 && pixel[2] < 80 ? 1u : 0u;
+                }
+            expect(ball > 500u) << (*renderer ? renderer : "its own") << ": " << ball << " pixels of the ball";
             (void)page.browser->value("window.asked = null; window.omui.request({op: 'workbench.saved'}).then((answer) => { window.asked = answer.exitCode; }); true");
             for (const char* kind : {"mouseMoved", "mousePressed", "mouseReleased"})
                 (void)page.browser->call("Input.dispatchMouseEvent", {{"type", kind}, {"x", 400}, {"y", 300}, {"button", std::string_view(kind) == "mouseMoved" ? "none" : "left"}, {"clickCount", 1}});

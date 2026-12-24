@@ -1034,7 +1034,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
     for (auto& [area, shown] : impl_->plugin_views) impl_->fill(area, shown, *this, false);
     // How others' work is shown, before what of it is: turned off, nothing of them is, neither on the rows nor at the top.
     if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
-    const bool alone = impl_->acts.off(*impl_->workbench);
+    const bool off = impl_->acts.off(*impl_->workbench);
     impl_->forget_closed();
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
@@ -1107,9 +1107,10 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             for (omui::ParticipantMark& mark : marks)
                 if (const auto actor = openas::parse(mark.participant))
                     if (const auto role = rule.roles->of(*actor)) mark.role = role->name;
-        if (alone) marks.clear();
+        if (off) marks.clear();
         presence.set(std::move(marks));
-        if (alone) people.set({});
+        alone.set(off);
+        if (off) people.set({});
         else people.set(people_in(impl_->workbench->governance(), impl_->self()));
         if (const Governance& now = impl_->workbench->governance(); now.clock) minute.set(static_cast<std::int64_t>(now.clock() / 60));
     });

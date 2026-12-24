@@ -357,6 +357,8 @@ public:
     // Whether what was done last is no news any more, nobody being at it: the bar says what the window is about again. And
     // while someone is at something, for how many whole seconds (0: nobody is).
     omui::Signal<bool> quiet = omui::signal(true);
+    // Whether how others' work is shown is turned off (`participants.shown`): then the bar says nothing of them either.
+    omui::Signal<bool> alone = omui::signal(false);
     omui::Signal<std::int64_t> at_it_for = omui::signal<std::int64_t>(0);
     // Whether the person reviews what is in the window: the layer over it is there, its marks handed over at once.
     omui::Signal<bool> reviewing = omui::signal(false);

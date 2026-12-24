@@ -239,10 +239,13 @@ public:
         return surface;
     }
     // The semantic tree, each node's members by its id, but for the layer's own node and who is here: at the top of the
-    // window, in an area's head, and on the outline's rows, which say it, and whose dots come and go.
+    // window (the people on the bar, and what its field says one is at), in an area's head, and on the outline's rows,
+    // which say it, and whose dots come and go.
     [[nodiscard]] Tree tree() {
         Tree out;
-        const auto left = [](const std::string& id) { return id.starts_with(omui::agent_presence_slot) || id.contains("/people.") || id.contains(".here"); };
+        const auto left = [](const std::string& id) {
+            return id.starts_with(omui::agent_presence_slot) || id.contains("/people.") || id.contains(".here") || id.contains("/workbench.people") || id.contains("/workbench.find/");
+        };
         for (auto node : window.tree().snapshot().nodes) {
             if (left(node.id)) continue;
             std::erase_if(node.children, left);

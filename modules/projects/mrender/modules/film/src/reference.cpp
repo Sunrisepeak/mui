@@ -56,8 +56,10 @@ public:
     }
 
     void halo(const Halo& halo) override {
-        const int left = std::max(0, static_cast<int>(halo.at.x - halo.reach)), right = std::min(width_, static_cast<int>(halo.at.x + halo.reach) + 1);
-        const int top = std::max(0, static_cast<int>(halo.at.y - halo.reach)), bottom = std::min(height_, static_cast<int>(halo.at.y + halo.reach) + 1);
+        // (Cut to the picture before it is a pixel's number: one barely before the eye reaches farther than an int says.)
+        const auto within = [](float at, int most) { return static_cast<int>(std::max(0.0f, std::min(static_cast<float>(most), at))); };
+        const int left = within(halo.at.x - halo.reach, width_), right = std::min(width_, within(halo.at.x + halo.reach, width_) + 1);
+        const int top = within(halo.at.y - halo.reach, height_), bottom = std::min(height_, within(halo.at.y + halo.reach, height_) + 1);
         const Vec3 colour = in_air(halo);
         over_rows(top, bottom, [&](int y) {
             Vec3* row = light(y);

@@ -570,7 +570,11 @@ public:
         };
         if (combination.found && combination.now == combination.kept) return seen_now();
 
-        const auto refused = [&](const std::string& why) { return std::unexpected(std::format("`{}`: {}", combination.id, why)); };
+        // (Refused part way, what was filled is of this moment and `kept` of the last: found anew the next time.)
+        const auto refused = [&](const std::string& why) {
+            combination.found = false;
+            return std::unexpected(std::format("`{}`: {}", combination.id, why));
+        };
         slot = 0;
         for (std::size_t name = 0; name < combination.of.size(); ++name) {
             const std::size_t first = slot;

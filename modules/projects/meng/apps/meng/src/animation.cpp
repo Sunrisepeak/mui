@@ -58,6 +58,7 @@ public:
                                   mlibs::image::Alpha::premultiplied};
     }
 
+    [[nodiscard]] bool forward_only() const noexcept override { return true; }
     void begin(std::int64_t index) override { frames_.begin(static_cast<std::size_t>(std::max<std::int64_t>(index, 0))); }
 
 private:

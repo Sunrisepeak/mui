@@ -2022,6 +2022,7 @@ std::expected<void, Problems> Studio::draw(seconds time, mlibs::rhi::Device& dev
     if (width == 0 || height == 0) return std::unexpected(Problems{{"", "a picture of no pixels"}});
     const int across = static_cast<int>(width), down = static_cast<int>(height);
     if (developed()) return develop(time, across, down, {.scale = static_cast<float>(width / data_->document.width), .sharp = sharp, .device = &device}, onto);
+    data_->shown_at = time.count();
     const auto drawn = data_->expose_world(time, across, down, &device);
     if (!drawn) return std::unexpected(drawn.error());
     if (auto shown = (*drawn)->develop({}, onto); !shown) return std::unexpected(Problems{{"/world", shown.error()}});

@@ -44,8 +44,8 @@ std::unique_ptr<rhi::Device> device_here() {
     else std::println("no GPU device here ({}); set OMUI_REQUIRE_GPU=1 to make that a failure", device.error().message);
     return nullptr;
 }
-studio::Studio opened() {
-    const auto document = hanim::document::read(film, studio::extensions());
+studio::Studio opened(std::string_view of = film) {
+    const auto document = hanim::document::read(of, studio::extensions());
     expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
     auto made = studio::Studio::open(*document);
     expect(fatal(made.has_value())) << (made ? "" : hanim::document::to_text(made.error()));
@@ -110,6 +110,34 @@ static UTest cases{"hanim.studio.light.device", [] {
             expect(fatal(one.has_value() && other.has_value())) << index;
             expect(eq((*one)->hash(), alone.hash()) && eq((*other)->hash(), alone.hash())) << index;
         }
+    };
+
+    "a world seen through no look: a moment's picture is that moment's, whatever was drawn before it; a frame may be asked for again"_test = [] {
+        const auto device = device_here();
+        if (!device) return;
+        const auto from = film.find("  \"look\": {\"bloom\""), to = film.find("  \"world\":");
+        const std::string bare = std::string(film.substr(0, from)) + std::string(film.substr(to));
+        const auto colour = device->create(rhi::TextureDesc{rhi::Format::rgba8_unorm, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "light.colour"});
+        expect(fatal(colour.has_value()));
+        const auto at = [&](studio::Studio& stage, double time) {
+            const auto done = stage.draw(hanim::seconds(time), *device, *colour, width, height);
+            expect(fatal(done.has_value())) << (done ? "" : hanim::document::to_text(done.error()));
+            Surface out(width, height);
+            expect(device->read(*colour, {0, 0, width, height}, std::as_writable_bytes(out.pixels())).has_value());
+            return out.hash();
+        };
+        auto fresh = opened(bare), used = opened(bare);
+        expect(fatal(!fresh.developed()));
+        Surface before(width, height);
+        expect(fatal(used.render(hanim::seconds(0.9), before, {}).has_value()));
+        expect(at(used, 0.5) == at(fresh, 0.5));
+        fresh.device_leaves(), used.device_leaves();
+
+        std::vector<double> times;
+        for (int index = 0; index < 8; ++index) times.push_back(index / 24.0);
+        studio::Frames frames(opened(bare), {.times = times, .scale = 0.25f});
+        for (const std::size_t index : {0uz, 0uz, 1uz, 1uz, 2uz}) expect(frames.frame(index).has_value()) << index;
+        device->destroy(*colour);
     };
 
     "what a window shows of it is drawn whole on the window's device, sharp while its moment moves"_test = [] {

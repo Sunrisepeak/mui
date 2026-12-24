@@ -244,6 +244,19 @@ Meng Studio 里改动是工作台的状态项 `changes` 与编辑器 `changes`�
 
 正确性不变：D-433、D-437 仍然成立，关掉参与者层，其余像素逐位不变。
 
+每条由谁检查（2026-12-25）：
+
+| 规则 | 用例 |
+|---|---|
+| F1、F2、F3 | `omui.ui.base` 的 `followable_test`，各一条；减少动态效果时另一条 |
+| F4 | 没有用例。稿子上只剩参与者层，代码卡与说明卡已撤去；真实窗口的面积待量 |
+| F5、F8 | `omui` 的 `unshown_test`；F8 另有 `mstudio.designer` 在画面上的一条 |
+| F6 | `omui.agent` 的 `person_test`（`wait` 与 `person`） |
+| F7、F11 | `mstudio.designer` 的 `designer_test`：两位轮流写 60 次，全部留下 |
+| F9 | `mstudio.designer` 的 `designer_test`：回答与截图逐字节比较 |
+| F10 | `unshown_test` 只量放映的一份，不设界；加上检查之后的比例待用真实记录重算 |
+| F12 | `mstudio.designer` 的 `slot_test`：没有问题时为空，有问题时不超过 3 行、403 字节（400 字节与换行） |
+
 ## 5. 任务
 
 | 编号 | 任务 | 归属 | 大小 | 依赖 | 完成的条件 |

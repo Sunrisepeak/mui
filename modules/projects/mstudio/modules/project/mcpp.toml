@@ -98,6 +98,7 @@ mlibs.project   = { path = "../../../../base/project" }  # what a project starts
 mcpplibs.os     = "0.4.23"
 
 [dev-dependencies]
+mlibs.ts       = { path = "../../../../base/ts" }  # kept_answers_test: what modules evaluated to, kept and not
 mcpplibs.mtest = "0.11.7"
 omui.host.headless = { path = "../../../omui/host/headless" }
 mrender.asset  = { path = "../../../mrender/asset" }  # content_test: One Dot reads each asset once

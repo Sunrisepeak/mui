@@ -39,7 +39,7 @@ struct Bar {
         for (std::size_t index = 0; index < names.size(); ++index) {
             const std::string name(names[index]);
             items.push_back(row({.id = name,
-                                 .padding = Edges(0, 7, 0, 7),
+                                 .padding = Edges(0, 7),
                                  .gap = 6,
                                  .align = "center",
                                  .shrink = 0.0f,
@@ -52,7 +52,7 @@ struct Bar {
                                          }}}},
                                 {box({.id = "icon", .width = 16.0f, .height = 16.0f, .shrink = 0.0f}),
                                  row({.id = "word", .shrink = 0.0f, .priority = static_cast<int>(1 + index)}, {text({.text = "word of " + name, .wrap = false})})}));
-            if (name == "frames") items.push_back(popover({.id = "card", .open = opened, .label = "How it runs"}, {box({.width = 120.0f, .height = 60.0f})}));
+            if (name == "frames") items.push_back(popover({.id = "card", .label = "How it runs", .open = opened}, {box({.width = 120.0f, .height = 60.0f})}));
         }
         items.push_back(more({.id = "more"}));
         items.push_back(box({.id = "close", .width = 40.0f, .height = 28.0f, .shrink = 0.0f}));

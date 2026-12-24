@@ -159,12 +159,12 @@ struct Attended {
     float                                          where = 4;
     double                                         skipped = 0;  // seconds what draws the cuts counts that the window does not draw
 
-    explicit Attended(const fs::path& directory) {
+    explicit Attended(const fs::path& directory, bool panes = false) {
         // Each language's way of counting, as an application carries it (omui.sdk adds it to a window of its own).
         omui::languages().edit([](mlibs::i18n::Library& library) { mlibs::i18n::cldr::add_to(library); });
         // (What draws the cuts counts its ten minutes on the window's clock.)
         auto cuts = [this](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, stand_ins(stand), [this] { return window.now().count() + skipped; }); };
-        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation({}, cuts), mstudio::works(stand_ins(stand))}});
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation({}, cuts), mstudio::works(stand_ins(stand))}, .panes = panes});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         project = std::move(*opened);
         project->attach(window.runtime());
@@ -733,7 +733,7 @@ UTest cases{"mstudio.project.works", [] {
     "closed while it plays: the passing cut is gone, what drew it has ended, and the person's layout on disk is as it was"_test = [] {
         const Worked work = worked("works-closed");
         const fs::path cut = work.directory / ".catch-up.timeline.xdef.json", kept = work.directory / ".mstudio" / "workbench.json";
-        auto at = std::make_unique<Attended>(work.directory);
+        auto at = std::make_unique<Attended>(work.directory, true);
         const auto stand = at->stand;
         expect(at->project->studio().ask(R"({"op":"workbench.area.maximize","area":"preview"})").done);
         at->colour("#00ff00");

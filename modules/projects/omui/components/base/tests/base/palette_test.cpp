@@ -462,6 +462,6 @@ static UTest cases{"ui.palette", [] {
         }
         expect(stage.h.save_png(scratch_dir("ui-palette") / "palette.png").has_value());
         std::println("    palette {:016x}", pixels);
-        expect(eq(pixels, std::uint64_t{0xa71cd1be159ef072}));  // pinned on GCC here; the matrix checks the other compilers
+        expect(eq(pixels, std::uint64_t{0x2bc276d13d1c5bdf}));  // pinned on GCC here; the matrix checks the other compilers
     };
 }};

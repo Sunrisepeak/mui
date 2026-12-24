@@ -60,8 +60,8 @@ static UTest cases{"omui.fields", [] {
         expect(eq(act(h, "main/ease", "set_value", Value{}.set("value", "out")), std::int64_t{0}));
         expect(eq(act(h, "main/at/at.y", "set_value", Value{}.set("value", 4.0)), std::int64_t{0}));
         expect(eq(act(h, "main/length", "set_value", Value{}.set("value", 1.25)), std::int64_t{0}));
-        expect(eq(act(h, "main/data/data.a", "set_value", Value{}.set("value", 2.0)), std::int64_t{0})) << "an object by its members";
-        expect(eq(act(h, "main/data/data.cut/data.cut.tint", "set_value", Value{}.set("value", "#ffffff")), std::int64_t{0})) << "… and theirs";
+        expect(eq(act(h, "main/data/row:0/box:1/data.a", "set_value", Value{}.set("value", 2.0)), std::int64_t{0})) << "an object by its members";
+        expect(eq(act(h, "main/data/column:1/box:1/data.cut/row:0/box:1/data.cut.tint", "set_value", Value{}.set("value", "#ffffff")), std::int64_t{0})) << "… and theirs";
         h.settle();
         const std::vector<std::string> expected{"radius=20", "count=7", "shown=false", "tint=\"#3366ff\"", "ease=\"out\"", "at=[1,4]", "length=1.25", R"(data={"a":2,"cut":{"tint":"#102030","word":"h"}})", R"(data={"a":1,"cut":{"tint":"#ffffff","word":"h"}})"};
         expect(sent == expected) << std::format("{}", sent);

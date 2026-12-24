@@ -59,8 +59,12 @@ void Manipulator::changed() {
     services().invalidate_semantics(node());
 }
 
-Size Manipulator::measure(MeasureContext&, std::optional<float> width, std::optional<float> height, mlibs::layout::Available, mlibs::layout::Available) {
-    drawn_ = {width.value_or(480), height.value_or(320)};
+Size Manipulator::measure(MeasureContext&, std::optional<float> width, std::optional<float> height, mlibs::layout::Available across, mlibs::layout::Available along) {
+    // It lies over what it edits and holds nothing open: as small as it is let, some size where nothing says one.
+    const auto sized = [](std::optional<float> given, mlibs::layout::Available room, float usual) {
+        return given.value_or(room.is_definite() ? std::min(room.value, usual) : room.kind == mlibs::layout::Available::Kind::min_content ? 0.0f : usual);
+    };
+    drawn_ = {sized(width, across, 480), sized(height, along, 320)};
     return drawn_;
 }
 

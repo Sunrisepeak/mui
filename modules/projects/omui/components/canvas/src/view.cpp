@@ -198,6 +198,12 @@ void Canvas::pace() {
     else if (!moving && pace_) pace_.release();
 }
 
+Camera Canvas::whole(const world::WorldRect& of, Size shown, float margin) const noexcept {
+    Insets inside = Insets::all(margin);
+    inside.bottom += static_cast<float>(props.covered_bottom);
+    return Camera::fit(of, shown, inside, props.min_zoom, props.max_zoom);
+}
+
 // Bounded: no farther out than the whole scene (with a margin), its centre
 // where the view never shows past the scene's edges (centred on an axis the
 // scene does not fill).
@@ -207,15 +213,14 @@ void Canvas::keep_in(world::Camera& camera) const {
     const world::WorldRect bounds = s->bounds();
     const Size vp = viewport();
     if (bounds.empty() || vp.width <= 0 || vp.height <= 0) return;
-    constexpr float margin = 24;
-    camera.zoom = std::max(camera.zoom, world::Camera::fit(bounds, vp, margin, props.min_zoom, props.max_zoom).zoom);
-    const auto keep = [&](double& centre, double from, double length, double view) {
-        const double pad = margin / camera.zoom, half = view / 2 / camera.zoom;
-        if (length + 2 * pad <= 2 * half) centre = from + length / 2;
-        else centre = std::clamp(centre, from - pad + half, from + length + pad - half);
+    camera.zoom = std::max(camera.zoom, whole(bounds, vp).zoom);
+    const auto keep = [&](double& centre, double from, double length, double view, double after) {
+        const double pad = around / camera.zoom, end = after / camera.zoom, half = view / 2 / camera.zoom;
+        if (pad + length + end <= 2 * half) centre = from + length / 2 + (end - pad) / 2;
+        else centre = std::clamp(centre, from - pad + half, from + length + end - half);
     };
-    keep(camera.x, bounds.x, bounds.width, vp.width);
-    keep(camera.y, bounds.y, bounds.height, vp.height);
+    keep(camera.x, bounds.x, bounds.width, vp.width, around);
+    keep(camera.y, bounds.y, bounds.height, vp.height, around + props.covered_bottom);
 }
 
 void Canvas::changed(bool record) {
@@ -475,10 +480,10 @@ void Canvas::laid_out() {
     if (vp.width > 0 && vp.height > 0 && (vp.width != placed_for_.width || vp.height != placed_for_.height)) {
         // The whole of what is there was shown (as it started, or since): it still is.
         const Camera towards = motion_ ? motion_->target() : camera_;
-        const bool whole = s && s->size() > 0 && placed_for_.width > 0 && (refit_ || towards == Camera::fit(start_rect(*s), placed_for_, 24, props.min_zoom, props.max_zoom));
+        const bool all = s && s->size() > 0 && placed_for_.width > 0 && (refit_ || towards == whole(start_rect(*s), placed_for_));
         placed_for_ = vp;
-        if (whole) {
-            const Camera fitted = Camera::fit(start_rect(*s), vp, 24, props.min_zoom, props.max_zoom);
+        if (all) {
+            const Camera fitted = whole(start_rect(*s), vp);
             if (motion_) animate_to(fitted);
             else set_camera(fitted);
         } else {
@@ -489,7 +494,7 @@ void Canvas::laid_out() {
     if (!s || s->size() == 0 || vp.width <= 0 || vp.height <= 0) return;
     if (props.start == "fit" || props.start.starts_with("fit:")) {
         started_ = true;
-        set_camera(Camera::fit(start_rect(*s), vp, 24, props.min_zoom, props.max_zoom));
+        set_camera(whole(start_rect(*s), vp));
         refit_ = true;
     } else if (props.start.starts_with("preset:")) {
         started_ = true;
@@ -834,7 +839,7 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
         }
         const NodeRef n = items[static_cast<std::size_t>(next)];
         focused_ = std::string(s.key(n));
-        animate_to(Camera::fit(s.rect(n), vp, 24, props.min_zoom, props.max_zoom));
+        animate_to(whole(s.rect(n), vp));
         services().invalidate_paint(node());
         services().invalidate_semantics(node());
         return true;
@@ -849,7 +854,7 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
             case Key::equal: camera_.zoom_at({vp.width / 2, vp.height / 2}, 1.25, vp, props.min_zoom, props.max_zoom); break;
             case Key::minus: camera_.zoom_at({vp.width / 2, vp.height / 2}, 0.8, vp, props.min_zoom, props.max_zoom); break;
             case Key::digit0:
-                if (world::Scene* s = scene()) animate_to(Camera::fit(s->bounds(), vp, 24, props.min_zoom, props.max_zoom));
+                if (world::Scene* s = scene()) animate_to(whole(s->bounds(), vp));
                 return true;
             default: return false;
         }
@@ -897,7 +902,7 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
                 if (world::Scene* s = scene()) {
                     const auto w = camera_.to_world(at, vp);
                     if (auto hit = s->hit(w[0], w[1])) emit_activated(std::string(s->key(hit->node)));
-                    else animate_to(Camera::fit(s->bounds(), vp, 24, props.min_zoom, props.max_zoom));
+                    else animate_to(whole(s->bounds(), vp));
                 }
                 return true;
             }
@@ -1067,7 +1072,7 @@ bool Canvas::reveal(std::string_view key) {
     const auto n = s->find(key);
     if (!n) return false;
     focused_ = std::string(key);
-    set_camera(Camera::fit(s->rect(*n), viewport(), 24, props.min_zoom, props.max_zoom));
+    set_camera(whole(s->rect(*n), viewport()));
     return true;
 }
 
@@ -1130,7 +1135,7 @@ ActResult Canvas::fit(ActContext&, const Value& target) {
         else if (auto n = s->find(t)) r = s->rect(*n);
         else return ActResult::fail(std::format("no node has the key `{}`", t));
     }
-    animate_to(Camera::fit(r, viewport(), 24, props.min_zoom, props.max_zoom));
+    animate_to(whole(r, viewport()));
     return ActResult::done();
 }
 
@@ -1139,7 +1144,7 @@ ActResult Canvas::focus_node(ActContext&, const Value& key) {
     const auto n = s ? s->find(key.as_string()) : std::nullopt;
     if (!n) return ActResult::fail(std::format("no node has the key `{}`", key.as_string()));
     focused_ = std::string(key.as_string());
-    animate_to(Camera::fit(s->rect(*n), viewport(), 24, props.min_zoom, props.max_zoom));
+    animate_to(whole(s->rect(*n), viewport()));
     services().invalidate_semantics(node());
     return ActResult::done();
 }

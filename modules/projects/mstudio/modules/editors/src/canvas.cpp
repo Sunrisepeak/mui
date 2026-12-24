@@ -24,6 +24,7 @@ constexpr double name_room = 0.34;     // between two rows, of the height of the
 constexpr double groups_apart = 200;   // between what is of one subject and what is of the next
 constexpr double least_row = 2400;     // a row goes on to here at least
 constexpr float  name_tall = 22;       // over each, on screen, as tall however near it is seen
+constexpr float  tools_high = 36;       // of what lies at its foot, more than what is left round all of it
 constexpr std::array designed{720.0, 450.0};  // as large as what its designer shows lies there
 constexpr float  least_named = 28;     // on screen: one narrower says no name
 constexpr double rests_after = 0.25;   // seconds: the camera stands, and where it looks is kept
@@ -207,7 +208,7 @@ void Held::lay() {
     }
     empty.set(lying.empty());
     // Seen whole, it still is with what came or went: the camera goes there.
-    if (other && host && !lying.empty() && kept == std::array{0.0, 0.0, 1.0}) host->animate_to(world::Camera::fit(scene->bounds(), host->viewport(), 24, 0.01, 16));
+    if (other && host && !lying.empty() && kept == std::array{0.0, 0.0, 1.0}) host->animate_to(host->whole(scene->bounds()));
 }
 
 // The document what is chosen is in, by its key; empty where nothing on the canvas is.
@@ -242,7 +243,7 @@ void Held::look() {
     if (!host || now == kept) return;
     kept = now;
     const omui::Size shown = host->viewport();
-    if (now == std::array{0.0, 0.0, 1.0}) return host->set_camera(world::Camera::fit(scene->bounds(), shown, 24, 0.01, 16));  // the whole of what is there
+    if (now == std::array{0.0, 0.0, 1.0}) return host->set_camera(host->whole(scene->bounds()));  // the whole of what is there
     host->set_camera({.x = view.x + shown.width / 2 / view.zoom, .y = view.y + shown.height / 2 / view.zoom, .zoom = view.zoom});
 }
 
@@ -258,7 +259,7 @@ void Held::moved(const world::Camera& camera) {
         // (Of a canvas shown before this one, or on its way still: not where it stands.)
         if (!held->host || !(held->host->camera() == camera)) return;
         const omui::Size shown = held->host->viewport();
-        const world::Camera whole = world::Camera::fit(held->scene->bounds(), shown, 24, 0.01, 16);
+        const world::Camera whole = held->host->whole(held->scene->bounds());
         const bool all = std::abs(whole.zoom - camera.zoom) < 1e-6 && std::abs(whole.x - camera.x) < 0.01 && std::abs(whole.y - camera.y) < 0.01;
         const std::array<double, 3> now = all ? std::array{0.0, 0.0, 1.0} : std::array{camera.x - shown.width / 2 / camera.zoom, camera.y - shown.height / 2 / camera.zoom, camera.zoom};
         if (std::ranges::equal(now, held->kept, [](double one, double other) { return std::abs(one - other) < 1e-4; })) return;
@@ -300,7 +301,7 @@ public:
             dragged_ = std::string(host.scene().key(*named));
             from_ = input.world, was_ = host.scene().rect(*named);
             if (input.clicks == 2) {  // twice: the whole of it
-                host.animate_to(world::Camera::fit(was_, host.viewport(), 48, 0.01, 16));
+                host.animate_to(host.whole(was_, 48));
                 dragged_.clear();
             }
             return world::Claim::take;
@@ -333,7 +334,7 @@ public:
     bool key(world::Host& host, const omui::KeyEvent& pressed) override {
         const auto held = held_.lock();
         if (!held || pressed.mods.has(omui::Modifier::ctrl) || pressed.mods.has(omui::Modifier::meta) || pressed.mods.has(omui::Modifier::alt)) return false;
-        const auto see = [&](const world::WorldRect& of, float margin) { host.animate_to(world::Camera::fit(of, host.viewport(), margin, 0.01, 16)); };
+        const auto see = [&](const world::WorldRect& of, float margin) { host.animate_to(host.whole(of, margin)); };
         if (pressed.key == omui::Key::digit1 && host.scene().size() > 0) return see(host.scene().bounds(), 24), true;
         if (pressed.key == omui::Key::space) {
             const auto plays = held->players.find(held->playable.peek());
@@ -542,6 +543,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                          .label = words("canvas.label"),
                                          .live_input = "shared",
                                          .promotion = "always",
+                                         .covered_bottom = tools_high,
                                          .scene = held->name,
                                          .start = chosen ? "" : "fit",
                                          .on_camera_changed = [weak = std::weak_ptr(held)](double x, double y, double zoom) {
@@ -563,7 +565,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                                    .variant = omui::ButtonVariant::ghost,
                                                    .on_activated = [weak = std::weak_ptr(held)] {
                                                        if (const auto held = weak.lock(); held && held->host && held->scene->size() > 0)
-                                                           held->host->animate_to(world::Camera::fit(held->scene->bounds(), held->host->viewport(), 24, 0.01, 16));
+                                                           held->host->animate_to(held->host->whole(held->scene->bounds()));
                                                    }}),
                                      tool(id + ".nearer", "plus", spoken("canvas.nearer"), [nearer] { nearer(1.25); })});
     tools.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));

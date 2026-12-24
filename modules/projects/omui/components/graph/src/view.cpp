@@ -90,7 +90,7 @@ world::Camera GraphEditor::camera() const noexcept {
     if (held_ || props.x != 0 || props.y != 0 || props.zoom != 1) return in_range(given);
     const graph::Bounds bounds = extent();
     if (bounds.empty() || drawn_.empty()) return in_range(given);
-    return in_range(world::Camera::fit({bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y}, drawn_, 32, 0.05, 1));
+    return in_range(world::Camera::fit({bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y}, drawn_, Insets::all(32), 0.05, 1));
 }
 Point GraphEditor::screen_of(Vec at) const noexcept { return camera().to_screen(at.x, at.y, drawn_); }
 Vec GraphEditor::graph_at(Point screen) const noexcept {
@@ -113,7 +113,7 @@ void GraphEditor::fit_view() {
     const graph::Bounds bounds = extent();
     if (bounds.empty()) return;
     const world::WorldRect area{bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y};
-    write_camera(world::Camera::fit(area, drawn_, 32, 0.05, 4));
+    write_camera(world::Camera::fit(area, drawn_, Insets::all(32), 0.05, 4));
 }
 
 std::optional<Point> GraphEditor::port_on_screen(std::string_view id, std::string_view port, bool output) const {

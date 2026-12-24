@@ -43,13 +43,13 @@ void Camera::wheel(const WheelEvent& turned, Point at, Size viewport, double min
     zoom_at(at, std::exp(-static_cast<double>(turned.delta.y) * (turned.precise ? 0.01 : 0.0025)), viewport, min, max);
 }
 
-Camera Camera::fit(const WorldRect& r, Size viewport, float margin, double min, double max) noexcept {
+Camera Camera::fit(const WorldRect& r, Size viewport, const Insets& margin, double min, double max) noexcept {
     Camera c;
     if (r.empty()) return c;
-    const double w = std::max(1.0, viewport.width - 2.0 * margin), h = std::max(1.0, viewport.height - 2.0 * margin);
+    const double w = std::max(1.0, static_cast<double>(viewport.width) - margin.horizontal()), h = std::max(1.0, static_cast<double>(viewport.height) - margin.vertical());
     c.zoom = std::clamp(std::min(w / r.width, h / r.height), min, max);
-    c.x = r.x + r.width / 2;
-    c.y = r.y + r.height / 2;
+    c.x = r.x + r.width / 2 + (margin.right - margin.left) / 2 / c.zoom;
+    c.y = r.y + r.height / 2 + (margin.bottom - margin.top) / 2 / c.zoom;
     return c;
 }
 

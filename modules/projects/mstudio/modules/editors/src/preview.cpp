@@ -34,7 +34,7 @@ std::optional<Camera> view_in(std::string_view state) {
     return Camera{.x = *x, .y = *y, .zoom = std::clamp(*zoom, farthest, nearest)};
 }
 Camera camera_of(const std::optional<Camera>& view, double width, double height, omui::Size shown, float round = margin) {
-    return view ? *view : Camera::fit({0, 0, width, height}, shown, round, 1e-6, 1e6);
+    return view ? *view : Camera::fit({0, 0, width, height}, shown, omui::Insets::all(round), 1e-6, 1e6);
 }
 
 // Where the document ends, seen on a ground of its own colour too.

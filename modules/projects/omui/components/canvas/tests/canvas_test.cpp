@@ -133,8 +133,12 @@ UTest cases{"ui.canvas", [] {
         seen.wheel(wheel, cursor, vp, 0.01, 100);
         expect(seen.zoom > near);
         // Fit: the rectangle whole, centred.
-        const auto f = world::Camera::fit({0, 0, 1600, 600}, vp, 0, 0.01, 100);
+        const auto f = world::Camera::fit({0, 0, 1600, 600}, vp, {}, 0.01, 100);
         expect(f.zoom == 0.5 && f.x == 800 && f.y == 300);
+        // Less room at the foot: whole above it, in the middle of what is left.
+        const auto above = world::Camera::fit({0, 0, 1600, 600}, vp, {.top = 20, .bottom = 60}, 0.01, 100);
+        expect(above.to_screen(0, 0, vp).y >= 20 - 1e-3f && above.to_screen(1600, 600, vp).y <= vp.height - 60 + 1e-3f);
+        expect(std::abs((above.to_screen(0, 0, vp).y - 20) - (vp.height - 60 - above.to_screen(1600, 600, vp).y)) < 1e-2f);
         // A spring arrives exactly, and is between before.
         const world::CameraMotion m({0, 0, 1}, {1000, 500, 4}, hanim::seconds(1));
         expect(m.at(hanim::seconds(1)) == world::Camera{0, 0, 1});

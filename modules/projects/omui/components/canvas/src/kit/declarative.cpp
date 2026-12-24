@@ -1248,14 +1248,14 @@ private:
             }
             case Op::fit: {
                 if (a[0].type() == Value::Type::text && a[0].as_string() == "all") {
-                    if (s.size()) h.animate_to(world::Camera::fit(s.bounds(), h.viewport(), 24, 1e-9, 1e9));
+                    if (s.size()) h.animate_to(h.whole(s.bounds()));
                     break;
                 }
                 const auto nodes = targets(s, a[0], problem);
                 if (nodes.empty()) break;
                 WorldRect r = s.rect(nodes.front());
                 for (NodeRef n : nodes) r = r.united(s.rect(n));
-                h.animate_to(world::Camera::fit(r, h.viewport(), 24, 1e-9, 1e9));
+                h.animate_to(h.whole(r));
                 break;
             }
             case Op::preset: {

@@ -96,6 +96,8 @@ public:
 
 private:
     void changed(bool record = true);   // after the camera moved: placed, redrawn, told (and remembered)
+    static constexpr float around = 24;  // screen pixels round what is shown whole
+    [[nodiscard]] world::Camera whole(const world::WorldRect& of, Size shown, float margin = around) const noexcept;
     void keep_in(world::Camera& camera) const;  // `bounded`: the camera kept to the scene
     [[nodiscard]] world::WorldRect start_rect(const world::Scene& s) const;
     // The camera's past (D-60): from when it rested where, or moved how — the
@@ -129,6 +131,7 @@ private:
         Size viewport() const override { return c->viewport(); }
         void set_camera(const world::Camera& cam) override { c->set_camera(cam); }
         void animate_to(const world::Camera& cam) override { c->animate_to(cam); }
+        world::Camera whole(const world::WorldRect& r, float around) const override { return c->whole(r, c->viewport(), around); }
         Services& services() override { return c->services(); }
         NodeId node() const override { return c->node(); }
         void redraw() override { c->services().invalidate_paint(c->node()); }

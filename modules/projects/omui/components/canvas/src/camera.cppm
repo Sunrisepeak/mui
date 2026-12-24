@@ -34,8 +34,8 @@ struct Camera {
     // As a wheel or a trackpad moves a view: a mouse's wheel zooms about the cursor (`at`), nearer as it is turned away;
     // a trackpad pans, and zooms with ⌃ or ⌘ held, which is how a pinch reaches a window.
     void wheel(const WheelEvent& turned, Point at, Size viewport, double min, double max) noexcept;
-    // The view that shows `r` whole, `margin` screen pixels inside the edges.
-    [[nodiscard]] static Camera fit(const WorldRect& r, Size viewport, float margin, double min, double max) noexcept;
+    // The view that shows `r` whole and in the middle of what `margin` (screen pixels, from each edge) leaves.
+    [[nodiscard]] static Camera fit(const WorldRect& r, Size viewport, const Insets& margin, double min, double max) noexcept;
 
     friend constexpr bool operator==(const Camera& a, const Camera& b) noexcept { return a.x == b.x && a.y == b.y && a.zoom == b.zoom; }
 };

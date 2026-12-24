@@ -64,6 +64,11 @@ export default defineContract({
         default: false,
         doc: "The camera keeps to the scene: never farther out than all of it, never panned past its edges; a wheel or a trackpad that would take it farther goes on to the page (a canvas in a page scrolls with it).",
       },
+      covered_bottom: {
+        type: "f64",
+        default: 0,
+        doc: "How high at its foot something lies over it (a row of tools), in pixels: what is shown whole, by the start, an action or a key, keeps clear of that.",
+      },
       start: {
         type: "string",
         default: "",

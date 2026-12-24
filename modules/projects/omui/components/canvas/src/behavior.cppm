@@ -49,6 +49,8 @@ public:
     [[nodiscard]] virtual Size viewport() const = 0;
     virtual void set_camera(const Camera& c) = 0;
     virtual void animate_to(const Camera& c) = 0;
+    // The camera that shows `r` whole, `around` pixels inside what of the canvas nothing lies over (`covered_bottom`).
+    [[nodiscard]] virtual Camera whole(const WorldRect& r, float around = 24) const = 0;
     [[nodiscard]] virtual Services& services() = 0;
     // The canvas's own node (the keyboard given to it: `services().focus(node())`).
     [[nodiscard]] virtual NodeId node() const { return {}; }

@@ -16,7 +16,7 @@ static UTest cases{"devtools.gpu", [] {
     };
 
     "an ELF library's machine from its header; anything else is not ELF"_test = [] {
-        const auto scratch = std::filesystem::temp_directory_path() / "omui-devtools-gpu-test";
+        const auto scratch = std::filesystem::temp_directory_path() / std::format("omui-devtools-gpu-{:08x}", std::random_device{}());
         std::filesystem::create_directories(scratch);
         const auto write = [&](std::string_view name, std::uint8_t data, std::uint16_t machine) {
             std::array<unsigned char, 64> header{0x7F, 'E', 'L', 'F', 2, data};

@@ -16,7 +16,7 @@ std::filesystem::path root() { return std::filesystem::path(std::source_location
 static UTest cases{"devtools.lint", [] {
     "each rule catches its planted violation, and nothing else complains there"_test = [] {
         std::ostringstream said;
-        const auto scratch = std::filesystem::temp_directory_path() / "omui-devtools-lint-test";
+        const auto scratch = std::filesystem::temp_directory_path() / std::format("omui-devtools-lint-{:08x}", std::random_device{}());  // its own: two runs at once share nothing
         const int failed = lint::self_test(root(), scratch, said);
         std::filesystem::remove_all(scratch);
         expect(eq(failed, 0)) << said.str();

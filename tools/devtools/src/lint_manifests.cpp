@@ -860,6 +860,7 @@ std::vector<Problem> check_repos(const Workspace& workspace) {
         add(std::string(repos_table), read.error());
         return problems;
     }
+    if (!*read) return problems;  // gone since it was looked for: a tree without one
     const repos::Table& table = **read;
     for (const auto& problem : table.problems) add(std::string(repos_table), problem);
     const auto& repositories = table.repositories;

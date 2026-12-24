@@ -1582,7 +1582,7 @@ namespace omui {
 namespace omui {
   struct ReviewTools {
     std::function<std::expected<Value, std::string>(std::string_view request)> ask;
-    std::function<void(bool held)> hold;
+    std::vector<std::string> live, hidden;
     std::function<std::string(NodeId element)> built_at;
     std::string subject = "ui";
   };
@@ -1595,7 +1595,9 @@ namespace omui {
     std::optional<Rect> part;
     std::vector<std::vector<Point>> ink;
     std::string words;
+    std::map<std::string, std::string> puts;
     std::string asks = "change";
+    std::string kept;
     [[nodiscard]] bool says() const noexcept;
   };
   [[nodiscard]] std::string review_request(const ReviewMark& mark, std::string_view subject, Size window, float scale, std::string_view source);

@@ -40,7 +40,10 @@ namespace mstudio::editors {
     [[nodiscard]] std::string written_in(std::string_view subject);
     [[nodiscard]] std::optional<meng::agent::SourcePlace> place_of(std::string_view address, std::string_view subject = {…});
     [[nodiscard]] std::uint64_t changes_seen() const;
-    [[nodiscard]] std::int64_t hue_since(std::uint64_t seen);
+    struct Lines {
+      std::int64_t from = 0, to = 0, hue = -1;
+    };
+    [[nodiscard]] std::vector<Lines> lines_since(std::uint64_t seen, std::string_view source, Lines whole);
     void after(double wait, std::function<void()> run);
     [[nodiscard]] std::vector<std::string> designs() const;
     [[nodiscard]] std::string domain() const;
@@ -68,6 +71,10 @@ namespace mstudio::editors {
     void draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make, std::filesystem::path kept = {…});
     [[nodiscard]] bool apart(std::string_view subject = {…}) const;
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
+    struct Beginning {
+      std::function<std::expected<void, std::string>()> write;
+      std::string command;
+    } beginning;
     void leads(std::string_view subject);
     void draws(std::string_view subject, Drawer drawer, std::function<void()> device_leaves = {…});
     void device_leaves();
@@ -145,6 +152,8 @@ namespace mstudio::editors {
     void say(std::string why);
     omui::Signal<omui::Value> status = omui::signal<omui::Value>({…});
     void read_status(double now);
+    void read_reviews(omui::Runtime& runtime, const std::filesystem::path& project);
+    void keep_reviews(omui::Runtime& runtime, bool now);
     omui::Signal<bool> quiet = omui::signal(true);
     omui::Signal<bool> alone = omui::signal(false);
     omui::Signal<std::int64_t> at_it_for = omui::signal<std::int64_t>(0);

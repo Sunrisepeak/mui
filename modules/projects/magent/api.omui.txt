@@ -564,6 +564,7 @@ namespace meng::agent {
     std::vector<std::vector<double>> ink;
     std::vector<std::string> pictures;
     std::vector<std::string> with;
+    std::map<std::string, std::string> puts;
     std::string marked;
     Seen seen;
     std::string taker;
@@ -633,6 +634,8 @@ namespace meng::agent {
     [[nodiscard]] std::string work(std::string_view participant, const Changes& changes);
     [[nodiscard]] std::string whole(std::uint64_t id, const Changes& changes) const;
     [[nodiscard]] std::string list(std::string_view participant, bool open, const Changes& changes) const;
+    [[nodiscard]] std::string kept(double now, double wall) const;
+    std::expected<void, std::string> restore(std::string_view text, double now, double wall, std::uint64_t cursor);
     void set_pictures(std::filesystem::path directory);
     [[nodiscard]] const std::filesystem::path& pictures() const noexcept;
   };
@@ -1602,6 +1605,7 @@ namespace meng::agent {
   struct Requests {
     bool recorded = false;
     std::string began;
+    std::string window;
     FileStates files;
     std::vector<Requested> requests;
   };
@@ -1611,6 +1615,7 @@ namespace meng::agent {
     std::function<std::map<std::string, std::string>()> texts;
     std::string name;
     std::string began;
+    std::string window;
     bool persons_pointer = false;
     bool watched = false;
     std::function<bool(const Act& act)> view;

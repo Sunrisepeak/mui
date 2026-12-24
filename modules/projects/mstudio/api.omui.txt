@@ -6,6 +6,7 @@ export import :script;
 export import :service;
 export import :scaffold;
 export import :host;
+export import :plugin_files;
 export import :plugin_design;
 export import :plugin_catalog;
 export import :project_history;
@@ -66,6 +67,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_place{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_move{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_arrange{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_view{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_expand{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_collapse{…};
@@ -90,7 +92,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_shared{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
   inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 48> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 49> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -383,6 +385,23 @@ namespace mstudio {
     struct Impl;
   };
 }
+== mstudio:plugin_files
+namespace mstudio {
+  class PluginFiles final : public meng::agent::Carded<meng::agent::DesignSubject> {
+    PluginFiles(PluginHost& host, std::filesystem::path project, std::vector<std::string> held);
+    ~PluginFiles() override;
+    PluginFiles(const PluginFiles&) = delete;
+    PluginFiles& operator=(const PluginFiles&) = delete;
+    void by(const openas::Actor& actor);
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+  };
+}
 == mstudio:project_catalog
 namespace mstudio::project_catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_edit{…};
@@ -430,6 +449,7 @@ namespace mstudio {
     [[nodiscard]] std::string_view listing() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    void on_ask(std::function<void(const openas::Actor& by)> told);
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;
     [[nodiscard]] std::set<std::string, std::less<>> domains() const;

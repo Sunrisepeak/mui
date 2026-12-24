@@ -177,6 +177,32 @@ UTest cases{"ui.canvas", [] {
         expect(std::abs(width(640) - 640) < 0.5) << "back at the whole: " << zoom;
     };
 
+    "what lies over the foot of a canvas covers nothing that is shown whole: from the start, resized, and by its actions"_test = [] {
+        auto& sc = world::scene("covered");
+        sc.clear();
+        sc.kind("item", world::Kind{.tiers = {{0, world::Tier::Draw::box}}});
+        for (const double y : {0.0, 900.0}) (void)sc.add({.kind = "item", .x = 0, .y = y, .width = 200, .height = 300, .key = std::format("i{:.0f}", y)});
+        world::Camera camera;
+        Headless h({.size = {800, 600}});
+        h.mount("main", canvas({.id = "board", .covered_bottom = 40, .scene = "covered", .start = "fit", .on_camera_changed = [&](double x, double y, double zoom) { camera = {x, y, zoom}; }}).prop("grow", Source(Value(1.0))));
+        h.settle();
+        const auto within = [&](const world::WorldRect& of, float high, std::string_view when) {
+            const Rect shown = camera.to_screen(of, {800, high});
+            expect(std::abs(shown.y - 24) < 0.5 && std::abs(shown.bottom() - (high - 64)) < 0.5) << when << ": " << shown.y << " to " << shown.bottom() << " of " << high;
+        };
+        const world::WorldRect all{0, 0, 200, 1200};
+        within(all, 600, "from the start");
+        h.runtime().resize({800, 400}, 1);
+        h.settle();
+        within(all, 400, "resized");
+        expect(eq(act(h, "main", "fit", Value{}.set("target", "i900")), std::int64_t{0}));
+        h.settle();
+        within({0, 900, 200, 300}, 400, "one of them");
+        expect(eq(act(h, "main", "fit", Value{}.set("target", "all")), std::int64_t{0}));
+        h.settle();
+        within(all, 400, "all again");
+    };
+
     "the keyboard: Tab from item to item in reading order (the camera going to each), Enter activates, past the last the page goes on"_test = [] {
         auto& sc = world::scene("keys");
         sc.clear();

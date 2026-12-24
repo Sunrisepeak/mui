@@ -1826,6 +1826,11 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->ask(R"({"op":"workbench.canvas.place","editor":"outline","x":700,"y":0,"w":240,"h":6000,"id":"tall"})").done);
         desk.headless.settle();
         expect(desk.bounds("canvas.preview.tools").height > 0 && desk.bounds("canvas.preview.tools").bottom() <= 480) << desk.bounds("canvas.preview.tools").bottom();
+        // Its whole, asked for: clear of those tools, and kept as the whole, not as a view someone chose.
+        expect(desk.press("canvas.preview.zoom"));
+        desk.headless.advance(omui::seconds(2)), desk.headless.settle();
+        expect(seen("card.tall").bottom() < desk.bounds("canvas.preview.tools").y) << seen("card.tall").bottom() << desk.bounds("canvas.preview.tools").y;
+        expect(canvas().x == 0 && canvas().y == 0 && canvas().zoom == 1) << canvas().x << canvas().y << canvas().zoom;
         expect(desk.press("card.tree.expand"));
         desk.headless.settle();
         expect(card_of("tree") == nullptr && std::ranges::any_of(mstudio::areas_of(desk.workbench.layout()), [](const mstudio::Area* each) { return each->id == "tree"; }));

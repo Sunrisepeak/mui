@@ -5,6 +5,8 @@ compile_commands.json
 *.swp
 .DS_Store
 .xlings/
+# written from .xlings.json by xlings; that file is the declaration here
+/xlings.toml
 .template-check/
 __pycache__/
 *.pyc

@@ -76,6 +76,22 @@ std::string read(const std::filesystem::path& file) { return mcpplibs::os::fs::r
 }  // namespace
 
 static UTest cases{"mstudio.plugin_design", [] {
+    "a folder counts what is directly in it, whatever lies deeper"_test = [] {
+        const auto directory = made("plugin-folders", "folders");
+        for (const std::string_view name : {"one", "two", "three"}) {
+            std::filesystem::create_directories(directory / "ui" / "fixtures");
+            expect(mcpplibs::os::fs::write_atomic(directory / "ui" / "fixtures" / std::format("{}.txt", name), "x").has_value());
+        }
+        Held held{directory};
+        for (const std::string folder : {"ui", "ui/fixtures"}) {
+            const auto inside = held.design->children(folder), beside = held.design->children(folder == "ui" ? "" : "ui");
+            expect(fatal(inside.has_value() && beside.has_value()));
+            const auto told = std::ranges::find(*beside, folder, &agent::DesignNode::address);
+            expect(fatal(told != beside->end())) << folder;
+            expect(eq(told->children, inside->size())) << folder;
+        }
+    };
+
     "an agent edits a view through the design service; the plugin reloaded, its state kept; undo puts the bytes back"_test = [] {
         const auto directory = made("design-edit", "notes");
         Held held(directory);

@@ -173,17 +173,18 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> PluginDesign::c
         return std::unexpected(std::format("`{}` is no file or folder of `{}`: ask plugin.sources", address, impl_->name));
     std::vector<meng::agent::DesignNode> out;
     const std::string prefix = address.empty() ? std::string() : std::format("{}/", address);
-    std::map<std::string, std::size_t> folders;
+    std::map<std::string, std::set<std::string>> folders;  // each with what is directly in it, by name
     for (const auto& [path, text] : texts) {
         if (!path.starts_with(prefix)) continue;
         const std::string rest = path.substr(prefix.size());
         if (const auto slash = rest.find('/'); slash != std::string::npos) {
-            ++folders[prefix + rest.substr(0, slash)];
+            const std::string below = rest.substr(slash + 1);
+            folders[prefix + rest.substr(0, slash)].insert(below.substr(0, below.find('/')));
             continue;
         }
         out.push_back({.address = path, .kind = kind_of(path), .label = rest, .children = 0});
     }
-    for (const auto& [folder, count] : folders) out.push_back({.address = folder, .kind = "folder", .label = folder.substr(prefix.size()), .children = count});
+    for (const auto& [folder, inside] : folders) out.push_back({.address = folder, .kind = "folder", .label = folder.substr(prefix.size()), .children = inside.size()});
     return out;
 }
 

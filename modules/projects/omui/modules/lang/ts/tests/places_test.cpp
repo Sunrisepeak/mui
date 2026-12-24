@@ -176,6 +176,18 @@ UTest cases{"lang.ts.places", [] {
         expect(eq(met(gone, wrapped), std::string("`note`")));
     };
 
+    "a text written over several lines keeps them as they are, wrapped by the other; a change of only its blanks is a change"_test = [] {
+        const std::string base = "const all = [\n  verse({ id: \"v\", text: `one\n    two\n\n  three` }),\n  last,\n];\n";
+        const std::string wrapped = "const all = [\n  row([\n    verse({ id: \"v\", text: `one\n    two\n\n  three` }),\n  ]),\n  last,\n];\n";
+        const std::string spaced = "const all = [\n  verse({ id: \"v\", text: `one\n      two\n\n  three` }),\n  last,\n];\n";
+        const std::string whole = "const all = [\n  row([\n    verse({ id: \"v\", text: `one\n      two\n\n  three` }),\n  ]),\n  last,\n];\n";
+        for (const auto& [my, running] : {std::pair{wrapped, spaced}, std::pair{spaced, wrapped}}) {
+            const auto merged = ts::merge_places(base, my, running);
+            expect(fatal(merged && merged->conflicts.empty()));
+            expect(eq(merged->text, whole));
+        }
+    };
+
     "what is said of an item at the end of its line, or over it, goes with the item"_test = [] {
         const std::string base = "const all = [\n  one,  // first\n  two,  // second\n];\n";
         const std::string mine = "const all = [\n  one,  // first\n  two,  // second\n  // the last\n  three,  // third\n];\n";

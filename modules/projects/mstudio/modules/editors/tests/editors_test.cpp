@@ -90,6 +90,13 @@ struct Cards final : agent::DesignSubject {
 // refused.
 struct Modules final : agent::DesignSubject, agent::Sources {
     std::map<std::string, std::string> all{{"src/one.ts", "const a = 1;\nconst b = 2;\nconst c = 3;\n"}};
+    bool slow = false;  // answers only when `answer` is called, as one does that has another program do the work
+    std::optional<std::pair<agent::Answer, std::string>> owed;
+    void answer() {
+        auto [reply, now] = std::move(*std::exchange(owed, std::nullopt));
+        now.contains("bad") ? reply.fail("invalid-argument", "src/one.ts:2: `bad` is no name") : (all["src/one.ts"] = now, reply.data("{}"));
+        reply.result();
+    }
 
     std::string_view name() const noexcept override { return "modules"; }
     std::string_view interface_name() const noexcept override { return "modules@1"; }
@@ -108,6 +115,7 @@ struct Modules final : agent::DesignSubject, agent::Sources {
     }
     void operate(std::string_view, const agent::Request& request, agent::Answer& answer) override {
         const std::string file(request["file"].text().value_or("")), now(request["now"].text().value_or(""));
+        if (slow) return void(owed.emplace(answer.later(), now));
         if (now.contains("bad")) return answer.fail("invalid-argument", file + ":2: `bad` is no name");
         const std::string was = std::exchange(all[file], now);
         answer.changed(file, "text", "set", agent::json_text(now));
@@ -1047,6 +1055,20 @@ static UTest cases{"mstudio.editors", [] {
         expect(modules.all["src/one.ts"].contains("b = 3") && desk.headless.text("source.outline.refused").contains("the same lines")) << desk.headless.text("source.outline.refused");
         expect(desk.press("source.outline.drop"));
         expect(eq(shown(), modules.all["src/one.ts"]));
+        // The same where the answer comes later: refused, what was typed is there again, and why.
+        modules.slow = true;
+        type("const a = 10;\nbad\nconst c = 3;\n");
+        expect(desk.press("source.outline.keep"));
+        expect(fatal(modules.owed.has_value()));
+        modules.answer();
+        desk.headless.settle();
+        expect(desk.headless.text("source.outline.refused").contains("`bad` is no name") && shown().contains("bad")) << desk.headless.text("source.outline.refused") << shown();
+        type("const a = 11;\nconst b = 3;\nconst c = 3;\n");
+        expect(desk.press("source.outline.keep"));
+        expect(fatal(modules.owed.has_value()));
+        modules.answer();
+        desk.headless.settle();
+        expect(eq(shown(), modules.all["src/one.ts"]) && shown().contains("a = 11") && desk.bounds("source.outline.keep").width == 0) << shown();
     };
 
     test("governed: the status bar's level, a request waiting answered from the participants, history reviewed, activity with its basis") = [] {

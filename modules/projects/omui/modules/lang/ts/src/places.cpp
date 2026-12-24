@@ -43,9 +43,26 @@ struct Tree {
     Group root;
 };
 
-// Lines without their indentation, the empty ones left out. (Every item's text is made this way:
-// no more than appends.)
-std::string plain(std::string_view text) {
+// The literals written over several lines, in order. What stands on a line that begins in one is what the literal says:
+// no indentation.
+using Literals = std::vector<std::pair<std::size_t, std::size_t>>;
+
+Literals literals_of(const Code& code) {
+    Literals out;
+    for (std::size_t token = 0; token < code.size(); ++token)
+        if (code.token(token).kind == Kind::literal && code.word(token).contains('\n'))
+            out.emplace_back(code.token(token).begin, code.token(token).end);
+    return out;
+}
+
+bool in_literal(const Literals& literals, std::size_t at) {
+    const auto past = std::ranges::upper_bound(literals, at, {}, [](const auto& each) { return each.first; });
+    return past != literals.begin() && std::prev(past)->first < at && at < std::prev(past)->second;
+}
+
+// Lines without their indentation, the empty ones left out; those of a literal as they are (`from`: where in the text
+// the literals were read of this one begins). (Every item's text is made this way: no more than appends.)
+std::string plain(std::string_view text, const Literals& literals = {}, std::size_t from = 0) {
     constexpr auto blank = [](char letter) { return letter == ' ' || letter == '\t' || letter == '\r'; };
     std::string out;
     out.reserve(text.size());
@@ -54,10 +71,12 @@ std::string plain(std::string_view text) {
         std::size_t end = text.find('\n', at);
         if (end == std::string_view::npos)
             end = text.size();
+        const bool begins_in = !literals.empty() && in_literal(literals, from + at);
+        const bool ends_in = !literals.empty() && in_literal(literals, from + end);
         std::size_t first = at, last = end;
-        while (first < end && blank(data[first])) ++first;
-        while (last > first && blank(data[last - 1])) --last;
-        if (last > first) {
+        while (!begins_in && first < last && blank(data[first])) ++first;
+        while (!ends_in && last > first && blank(data[last - 1])) --last;
+        if (last > first || begins_in) {
             if (!out.empty())
                 out += '\n';
             out.append(data + first, last - first);
@@ -139,6 +158,10 @@ bool block(const Code& code, std::size_t open) {
 
 struct Reader {
     const Code& code;
+    const Literals literals = literals_of(code);
+
+    // What is written from `begin` to `end`, without its indentation.
+    std::string written(std::size_t begin, std::size_t end) const { return plain(code.text().substr(begin, end - begin), literals, begin); }
 
     // The id a call's object or an object literal gives, "" none.
     std::string id_of(std::size_t first, std::size_t last) const {
@@ -201,9 +224,7 @@ struct Reader {
                          ? 1
                          : 0;
             if (word(at).starts_with('.'))  // a spread
-                return named(plain(code.text().substr(code.token(first).begin,
-                                                      code.token(last).end -
-                                                          code.token(first).begin)));
+                return named(written(code.token(first).begin, code.token(last).end));
             return named(unquoted(word(at)));
         }
         if (!unit.id.empty())
@@ -273,7 +294,6 @@ struct Reader {
 
     void fill(Unit& unit, const Group& in, std::size_t first, std::size_t last,
               const SourcePlace& outer) const {
-        const std::string_view text = code.text();
         unit.place = outer;
         unit.place.key = outer.key;
         if (!outer.key.empty())
@@ -297,7 +317,7 @@ struct Reader {
                                    : std::format("{} > {}", outer.inner, unit.key);
             unit.place.property.clear();
         }
-        unit.text = plain(text.substr(unit.begin, unit.end - unit.begin));
+        unit.text = written(unit.begin, unit.end);
         std::string shape;
         std::size_t from = unit.begin;
         for (std::size_t token = first; token <= last; ++token) {
@@ -306,18 +326,18 @@ struct Reader {
             const std::size_t close = code.partner(token);
             const bool list = block(code, token);
             Group inner = group(token, close, list, unit.place);
-            shape += text.substr(from, inner.open - from);
+            shape += written(from, inner.open);
             // What is written after the last item belongs to the shape.
             const std::size_t tail = close > token + 1 ? code.token(close - 1).end : inner.open;
-            std::string rest = plain(text.substr(tail, inner.close - tail));
+            std::string rest = written(tail, inner.close);
             std::erase(rest, ',');
             shape += std::format("\n{}\n", rest);
             from = inner.close;
             unit.groups.push_back(std::move(inner));
             token = close;
         }
-        shape += text.substr(from, unit.end - from);
-        unit.shape = plain(shape);
+        shape += written(from, unit.end);
+        unit.shape = std::move(shape);
     }
 };
 
@@ -556,18 +576,31 @@ struct Merger {
         return std::string(text.substr(start, std::min(first, text.size()) - start));
     }
 
-    // The later lines of `text`, indented by `from` where it stood, for a place indented by `to`.
+    // The later lines of `text`, indented by `from` where it stood, for a place indented by `to`: a literal's lines are
+    // what it says, and stay.
     static std::string indented(std::string text, std::string_view from, std::string_view to) {
-        if (from == to)
+        if (from == to || !text.contains('\n'))
             return text;
-        for (std::size_t line = text.find('\n'); line != std::string::npos;
-             line = text.find('\n', line + 1 + to.size())) {
-            if (std::string_view(text).substr(line + 1).starts_with(from))
-                text.replace(line + 1, from.size(), to);
-            else
-                break;
+        Literals literals;
+        if (text.contains('`')) {
+            const auto code = Code::of_script(text);
+            if (!code)
+                return text;
+            literals = literals_of(*code);
         }
-        return text;
+        std::string out;
+        out.reserve(text.size());
+        for (std::size_t at = 0; at < text.size();) {
+            const std::size_t end = std::min(text.find('\n', at), text.size() - 1) + 1;
+            std::string_view line = std::string_view(text).substr(at, end - at);
+            if (at > 0 && line != "\n" && line != "\r\n" && line.starts_with(from) && !in_literal(literals, at)) {
+                out += to;
+                line.remove_prefix(from.size());
+            }
+            out += line;
+            at = end;
+        }
+        return out;
     }
 
     // `unit`'s bytes of `tree`, its later lines indented for a place indented by `indent`.

@@ -61,7 +61,15 @@ Studio::Reply keep(Studio& studio, const std::string& name) {
         const meng::agent::TextMerge both = over(typed->second, now->second);
         const auto request = meng::agent::fill(*writes, {.value = mlibs::quote::json(both.text), .parent = {}, .address = {}, .index = {}});
         if (both.conflict) reply.text = words("source.apart");
-        else if (request) reply = studio.ask(*request);
+        else if (request)
+            // Where the answer comes later — a service, another machine — it is put away by then, and there again if refused:
+            // unless something else was typed there meanwhile, which is theirs.
+            reply = studio.ask(*request, false, [&studio, name, sent = typed->second](const Studio::Reply& answer) {
+                if (answer.done || studio.typed.peek().contains(name)) return;
+                Studio::Typed refused = sent;
+                refused.refused = answer.text.empty() ? answer.code : answer.text;
+                put_typed(studio, name, std::move(refused));
+            });
     }
     if (reply.done || reply.later) return put_typed(studio, name, std::nullopt), reply;
     Studio::Typed refused = typed->second;

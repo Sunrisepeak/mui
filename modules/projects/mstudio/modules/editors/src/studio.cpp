@@ -1260,16 +1260,20 @@ Studio::Told told_of(const Studio::Reply& reply) {
     return {.text = words("window.also", omui::Value{}.set("count", static_cast<double>(count))), .more = std::move(which), .refused = false};
 }
 
-Studio::Reply Studio::ask(std::string_view request, bool written) { return asked(impl_->current(), request, written); }
+Studio::Reply Studio::ask(std::string_view request, bool written, std::function<void(const Reply&)> later) {
+    return asked(impl_->current(), request, written, std::move(later));
+}
 
 Studio::Reply Studio::ask_as(const openas::Actor& by, std::string_view request) { return asked(impl_->of(by), request, true); }
 
-Studio::Reply Studio::asked(meng::agent::SubjectSession& session, std::string_view request, bool written) {
+Studio::Reply Studio::asked(meng::agent::SubjectSession& session, std::string_view request, bool written, std::function<void(const Reply&)> later) {
     // (Held by the answer too: one that comes later — a service's — outlives this call.)
     const auto said = std::make_shared<Reply>();
     said->later = true;
     ++impl_->asking;
-    const meng::agent::Reply answered = [said](std::string_view record) {
+    const auto returned = std::make_shared<bool>(false);
+    const meng::agent::Reply answered = [said, returned, this, still = std::weak_ptr<int>(impl_->alive), request = std::string(request),
+                                         later = std::move(later)](std::string_view record) {
         Reply& out = *said;
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed) return;
@@ -1281,20 +1285,30 @@ Studio::Reply Studio::asked(meng::agent::SubjectSession& session, std::string_vi
             out.text = root["text"].text().value_or("");
             if (root["next"]) out.next = root["next"].dump();
         }
-        if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0, out.later = false;
+        if (kind != "result") return;
+        out.done = root["exitCode"].integer().value_or(-1) == 0, out.later = false;
+        // One that comes later does what it would have done here, and is told whoever waits for it.
+        if (!*returned || still.expired()) return;
+        answers(request, out);
+        if (later) later(out);
     };
     written ? session.request(request, answered) : session.look(request, answered);
     if (--impl_->asking == 0) impl_->retired.clear();
+    *returned = true;
     Reply out = *said;
+    if (!out.later) answers(request, out);
+    return out;
+}
+
+void Studio::answers(std::string_view request, const Reply& out) {
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
     const std::string operation = meng::agent::operation_of(request);
     // Taken elsewhere by the person, the window goes along with no one.
     if (out.done && operation == "workbench.area.switch" && !impl_->along.going() && !following.peek().empty()) following.set("");
     // (The person's own pointer changes nothing they are shown.)
     const bool changing = operation == "undo" || operation == "redo" || (operation != "point" && impl_->changes(operation));
-    if (changing && !out.later) out.done ? tell(told_of(out)) : say(out.text.empty() ? out.code : out.text);
+    if (changing) out.done ? tell(told_of(out)) : say(out.text.empty() ? out.code : out.text);
     if (out.done && (changing || operation == "select")) refresh(operation);
-    return out;
 }
 
 void Studio::tell(Told what) {

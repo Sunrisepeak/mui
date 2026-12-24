@@ -422,13 +422,10 @@ void Canvas::place() {
     }
     // The same nodes: only their transforms follow the camera.
     if (promoted_.empty() || !s) return;
-    if (services().children(node()).size() < promoted_.size()) {
-        // Composed and not built yet (the camera moved in the same frame, as
-        // a start view does): composed again where the camera is now.
-        services().recompose(node());
-        return;
-    }
     follow(vp);
+    // Composed and not in the tree yet (the camera moved in the same frame, as a start view does): composed again
+    // where the camera is now.
+    if (composed_anew_) services().recompose(node());
 }
 
 void Canvas::follow(Size vp) {
@@ -484,6 +481,7 @@ std::vector<Element> Canvas::compose() {
         const bool stays = before != composed_.end() && before->second == one;
         made.emplace(key, one);
         if (!stays) {
+            composed_anew_ = true;
             out.push_back(whole());
             continue;
         }
@@ -493,13 +491,13 @@ std::vector<Element> Canvas::compose() {
         out.push_back(std::move(same));
     }
     composed_ = std::move(made);
-    composed_anew_ = !out.empty();
     return out;
 }
 
 // `start`: the camera placed once the canvas has its size (layout gives it)
 // and its scene something to show.
 void Canvas::laid_out() {
+    composed_anew_ = false;  // what was composed is in the tree
     const Size vp = viewport();
     // A new size moves every screen position: the live nodes follow at once.
     world::Scene* s = scene();
@@ -515,11 +513,7 @@ void Canvas::laid_out() {
         } else {
             place();
         }
-    } else if (composed_anew_) {
-        // What was composed is in the tree now: the camera may have moved since, with what it replaced.
-        follow(vp);
     }
-    composed_anew_ = false;
     if (started_ || props.start.empty()) return;
     if (!s || s->size() == 0 || vp.width <= 0 || vp.height <= 0) return;
     if (props.start == "fit" || props.start.starts_with("fit:")) {

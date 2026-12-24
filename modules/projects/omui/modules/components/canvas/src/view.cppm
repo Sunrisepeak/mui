@@ -202,7 +202,7 @@ private:
     static constexpr double              promote_after = 0.12;
     hanim::seconds                        last_motion_{-1e9};
     std::uint64_t                        promote_timer_ = 0;
-    bool                                 composed_anew_ = false;  // live nodes composed and not placed since they are in the tree
+    bool                                 composed_anew_ = false;  // a live node is composed and not in the tree yet
     FrameDemandLease                     pace_;
     bool                                 writing_ = false;
     bool                                 started_ = false;  // `start` has placed the camera

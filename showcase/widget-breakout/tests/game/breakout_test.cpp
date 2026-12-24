@@ -567,8 +567,20 @@ static UTest cases{"showcase.widget_breakout", [] {
             expect(eq(g.h.runtime().get(shown, "checked").as_bool(), brick.on != 0)) << std::format("{}: the brick is {}", def.bricks[brick.id].label, brick.on != 0 ? "on" : "off");
         });
         std::println("    {} live switches", switches);
+        // … and every live card stands where its brick does, by the camera the wires and arrows are drawn with.
+        std::size_t live_cards = 0;
+        for (std::size_t i = 0; i < def.bricks.size(); ++i) {
+            const NodeId live = g.h.runtime().find(std::format("{}/{}", g.h.runtime().path(cloud), bo::brick_id(i)));
+            if (!g.h.runtime().valid(live)) continue;
+            ++live_cards;
+            const Rect at = g.h.runtime().screen_bounds(live);
+            const double top = bo::field_h - (g.state().height - def.bricks[i].y) * g.state().zoom;
+            expect(std::abs(at.y - top) < 0.5 && std::abs(at.height - def.bricks[i].height * g.state().zoom) < 0.5)
+                << std::format("{}: at {}, {} tall; its brick at {}, {}", def.bricks[i].label, at.y, at.height, top, def.bricks[i].height * g.state().zoom);
+        }
+        expect(live_cards > 3);
         std::println("    chamber {:016x}", chamber);
-        expect(eq(chamber, std::uint64_t{0xe59fbd4073a0798f}));  // GCC (LLVM: CI)
+        expect(eq(chamber, std::uint64_t{0x9b1354e162731165}));  // GCC (LLVM: CI)
     };
 
     "room 4: dark but round the ball and the paddle; the X-ray shows what hides, then recharges; the gate comes round"_test = [] {

@@ -120,7 +120,8 @@ FrameOutput Runtime::frame(const FrameInput& input) {
     // What this frame showed asks for no other: only what changed after its bounds were taken does (its meaning alone is
     // read from the revision, without a frame).
     const bool changed_since = !d.dirty_regions.empty() || (d.dirty & (dirty_paint | dirty_layout | dirty_tree));
-    const bool more = !d.animating.empty() || moving_morph || d.frame_requested || changed_since || d.fading.has_value() ||
+    const bool leaves = std::ranges::any_of(d.removing, [&](NodeId one) { return d.has_left(one); });
+    const bool more = !d.animating.empty() || moving_morph || d.frame_requested || changed_since || leaves || d.fading.has_value() ||
                       d.options.debug.hud || !d.flashes.empty();
     // What frames are wanted for from now on (D-70).
     {

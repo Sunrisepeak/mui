@@ -1025,6 +1025,7 @@ struct Runtime::Impl {
     void   assign_segments(NodeId parent, bool joined_or_left = true);
     void   rebuild_paths();
     void   start_removal(NodeId id);
+    [[nodiscard]] bool has_left(NodeId id) const;
     void   finish_removals();
 
     // properties (props.cpp)

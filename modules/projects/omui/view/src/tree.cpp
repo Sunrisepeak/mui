@@ -455,13 +455,17 @@ void Runtime::Impl::start_removal(NodeId id) {
     touch(dirty_tree | dirty_layout | dirty_paint);
 }
 
+// One that was removed has done its leaving, or is gone already: the next frame takes it out of the tree.
+bool Runtime::Impl::has_left(NodeId id) const {
+    if (!alive(id)) return true;
+    const Node& n = at(id);
+    return n.exiting ? n.exit_begun && !n.morph : (n.moving & (1u << static_cast<unsigned>(Field::opacity))) == 0;
+}
+
 void Runtime::Impl::finish_removals() {
     std::vector<NodeId> done;
-    for (NodeId r : removing) {
-        if (!alive(r)) done.push_back(r);
-        else if (const Node& n = at(r); n.exiting ? (n.exit_begun && !n.morph) : (n.moving & (1u << static_cast<unsigned>(Field::opacity))) == 0)
-            done.push_back(r);
-    }
+    for (NodeId r : removing)
+        if (has_left(r)) done.push_back(r);
     for (NodeId r : done) {
         if (!alive(r)) {
             std::erase(removing, r);

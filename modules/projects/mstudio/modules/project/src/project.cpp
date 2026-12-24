@@ -482,6 +482,10 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         told(std::format("this project lists {} as installed and you have not agreed to run it: found, not enabled. Enabling it in the window (Plugins) is the agreement, or "
                          "{{\"op\":\"workbench.plugin.enable\",\"name\":…,\"answer\":\"yes\"}} asked as a person",
                          unagreed));
+    // The plugins the project is made of are there to be designed and enabled: found, and run only once a person enables them.
+    if (const auto own = dir / "plugins"; std::filesystem::is_directory(own, error) &&
+                                          std::ranges::none_of(opening.plugins, [&](const auto& given) { return std::filesystem::equivalent(given, own, error); }))
+        discover(own);
     if (!opening.carried.empty())
         for (const auto& folder : std::filesystem::directory_iterator(opening.carried, error)) {
             if (!folder.is_directory()) continue;

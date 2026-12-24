@@ -9,6 +9,7 @@ import mlibs.json;
 import mlibs.testing;
 import meng.agent;
 import openas;
+import omui.view;
 import omui.host.headless;
 import hanim;
 import mrender.raster;
@@ -511,6 +512,20 @@ operation("reach.one", () => 1);
         }
         const auto again = open();
         expect(again->plugins().find("reach")->state != mstudio::PluginState::found && told.empty()) << (told.empty() ? std::string() : told.front());
+    };
+
+    "the plugins a project is made of are found as it opens, their words with them, and run once a person enables them"_test = [] {
+        const auto directory = made();
+        const auto plugin = directory / "plugins" / "tally";
+        std::filesystem::create_directories(plugin);
+        expect(fatal(mcpplibs::os::fs::write_atomic(plugin / "tally.plugin.xdef.json", R"({"$format":"plugin@1","plugin":{"name":"tally","version":"0.1.0","role":"view","tier":"script","contributes":{"messages":{"en":{"count":"So many"}}}}})").has_value()));
+        std::vector<std::string> told;
+        const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .told = [&](std::string_view what) { told.emplace_back(what); }});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        const mstudio::PluginEntry* const found = (*opened)->plugins().find("tally");
+        expect(fatal(found != nullptr)) << (told.empty() ? std::string("nothing told") : told.front());
+        expect(found->state == mstudio::PluginState::found);
+        expect(eq(omui::translate("tally.count", {}), std::string("So many")));
     };
 
     "what stops it is its error, what does not is told"_test = [] {

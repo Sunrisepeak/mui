@@ -1439,12 +1439,16 @@ std::vector<meng::agent::DesignBox> Studio::boxes(std::string_view view, std::st
     return now && !impl_->services->device() ? last->boxes : std::vector<meng::agent::DesignBox>{};
 }
 
+std::optional<meng::agent::Design::Extent> Studio::said_extent(std::string_view of, std::string_view named) {
+    meng::agent::Subject* const subject = impl_->designed(named);
+    meng::agent::Design* const design = subject ? subject->design() : nullptr;
+    return design ? design->extent(of) : std::nullopt;
+}
+
 std::optional<meng::agent::Design::Extent> Studio::extent(std::string_view of, double time, std::string_view named) {
+    if (const auto said = said_extent(of, named)) return said;
     const meng::agent::Subject* const subject = impl_->designed(named);
-    meng::agent::Design* const design = subject ? impl_->designed(named)->design() : nullptr;
-    if (!design) return std::nullopt;
-    if (const auto said = design->extent(of)) return said;
-    if (impl_->drawn_elsewhere(subject)) return std::nullopt;
+    if (!subject || impl_->drawn_elsewhere(subject)) return std::nullopt;
     const auto drawn = picture(of, time, 1, named);
     if (!drawn || !*drawn) return std::nullopt;
     return meng::agent::Design::Extent{static_cast<double>((*drawn)->width()), static_cast<double>((*drawn)->height())};

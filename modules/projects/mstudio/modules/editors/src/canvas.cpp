@@ -76,24 +76,33 @@ std::vector<Lying> documents(Studio& studio) {
     std::vector<Lying> out;
     for (const std::string& subject : studio.designs()) {
         if (subject == "work") continue;  // records of what was done, not what is made
-        // One that is a single picture is that; else each document of it that has one.
-        if (const auto whole = studio.extent({}, 0, subject); whole && whole->width > 0 && whole->height > 0) {
-            out.push_back({.name = subject, .subject = subject, .of = {}, .editor = "preview", .card = {}, .document = true, .at = {0, 0, whole->width, whole->height}});
-            continue;
-        }
+        const auto lay = [&](std::string name, std::string of, const std::optional<meng::agent::Design::Extent>& size) {
+            if (!size || !(size->width > 0) || !(size->height > 0)) return false;
+            out.push_back({.name = std::move(name), .subject = subject, .of = std::move(of), .editor = "preview", .card = {}, .document = true, .at = {0, 0, size->width, size->height}});
+            return true;
+        };
         const auto answer = studio.ask(std::format(R"({{"op":"tree","subject":{},"depth":1,"limit":400}})", json(subject)));
         const auto tree = mlibs::json::Document::parse(answer.data.empty() ? std::string_view("{}") : std::string_view(answer.data), "tree");
-        if (!answer.done || !tree) continue;
-        for (const auto& node : tree->root()["nodes"].items()) {
-            std::string of = node["address"].text().value_or("");
-            auto size = of.empty() ? std::nullopt : studio.extent(of, 0, subject);
-            // An interface in every state it is designed for, side by side, where it has some.
-            if (const auto states = size ? studio.extent(of + "@*", 0, subject) : std::nullopt) size = states, of += "@*";
-            if (!size || !(size->width > 0) || !(size->height > 0)) continue;
-            // Named by the last of its address: the project's directories say nothing beside the picture.
-            const std::string whole = of.substr(0, of.rfind('@')), label = whole.substr(whole.find_last_of("/#") + 1);
-            out.push_back({.name = label, .subject = subject, .of = of, .editor = "preview", .card = {}, .document = true, .at = {0, 0, size->width, size->height}});
-        }
+        if (!answer.done || !tree || tree->root()["nodes"].items().empty()) continue;
+        // Its documents: what it says the size of. One that says none is a single picture, itself; else what of it draws.
+        const auto each = [&](bool said) {
+            bool some = false;
+            for (const auto& node : tree->root()["nodes"].items()) {
+                std::string of = node["address"].text().value_or("");
+                if (of.empty()) continue;
+                // Named by the last of its address: the project's directories say nothing beside the picture.
+                std::string_view name = of;
+                name.remove_prefix(name.find_last_of("/#") + 1);
+                if (name.ends_with(".ts")) name.remove_suffix(3);
+                std::string called(name);
+                // An interface in every state it is designed for, side by side, where it has some.
+                auto size = said ? studio.said_extent(of, subject) : studio.extent(of, 0, subject);
+                if (const auto states = size ? studio.said_extent(of + "@*", subject) : std::nullopt) size = states, of += "@*";
+                if (lay(std::move(called), std::move(of), size)) some = true;
+            }
+            return some;
+        };
+        if (!each(true) && !lay(subject, {}, studio.extent({}, 0, subject))) (void)each(false);
     }
     return out;
 }
@@ -362,7 +371,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                              if (const auto held = weak.lock()) held->moved({.x = x, .y = y, .zoom = zoom});
                                          }});
     // (What lies on it is as large as it is: not what the canvas is made as large as.)
-    ground.prop("grow", omui::Source(omui::Value(1.0))).prop("basis", omui::Source(omui::Value(0.0))).prop("min_width", omui::Source(omui::Value(0.0))).prop("min_height", omui::Source(omui::Value(0.0)));
+    ground.prop("grow", omui::Source(omui::Value(1.0))).prop("min_width", omui::Source(omui::Value(0.0))).prop("min_height", omui::Source(omui::Value(0.0)));
     const auto nearer = [weak = std::weak_ptr(held)](double factor) {
         const auto held = weak.lock();
         if (!held || !held->host) return;
@@ -381,7 +390,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                                    }}),
                                      tool(id + ".nearer", "plus", spoken("canvas.nearer"), [nearer] { nearer(1.25); })});
     tools.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
-    omui::Element whole = omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
+    return omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
                      {std::move(ground), std::move(tools),
                       // What is chosen, by its properties, over the canvas for as long as something is.
                       omui::when([&studio] { return !studio.selection.get().empty(); }, [&studio, id] {
@@ -401,8 +410,6 @@ omui::Element canvas(Studio& studio, const Area& area) {
                           none.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(16.0))).prop("top", omui::Source(omui::Value(16.0)));
                           return none;
                       })});
-    whole.prop("basis", omui::Source(omui::Value(0.0)));
-    return whole;
 }
 
 }  // namespace mstudio::editors

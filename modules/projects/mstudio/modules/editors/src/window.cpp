@@ -243,7 +243,7 @@ omui::Element window(Studio& studio, bool barred) {
         return data ? std::move(*data) : omui::Value{omui::Value::Map{}};
     };
     rows.push_back(omui::review_layer("workbench.review", studio.reviewing, std::move(tools)));
-    omui::Element whole = omui::column({.id = "workbench.window", .grow = 1, .background = "background"}, std::move(rows));
+    omui::Element whole = omui::column({.id = "workbench.window", .min_height = 0, .grow = 1, .background = "background"}, std::move(rows));
     // The window's keys run its commands; one that wants something said is asked for in the palette.
     return omui::command_keys({.id = "workbench", .keymap = studio.command_set(), .set = studio.command_set(),
                                .on_asked = [&studio](std::string) { studio.finding.set(true); },

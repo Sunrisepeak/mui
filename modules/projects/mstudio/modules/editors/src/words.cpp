@@ -61,7 +61,8 @@ void take_words(const PluginHost& plugins) {
     std::map<std::string, std::uint64_t, std::less<>>& given = words_given();
     for (const PluginEntry* entry : plugins.plugins()) {
         const Manifest& manifest = entry->manifest;
-        if (manifest.messages.empty() || (entry->state != PluginState::enabled && entry->state != PluginState::active)) continue;
+        // One found and not enabled too: its words are data, and its views are designed before they are used.
+        if (manifest.messages.empty() || entry->state == PluginState::refused) continue;
         if (const auto known = given.find(manifest.name); known != given.end() && known->second == entry->code) continue;
         given.insert_or_assign(manifest.name, entry->code);
         for (const EditorContribution& editor : manifest.editors)

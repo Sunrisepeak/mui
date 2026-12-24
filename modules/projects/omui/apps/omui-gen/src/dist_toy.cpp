@@ -622,7 +622,8 @@ if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
   // Which events given on were the person's own: asked by the host (omui_web.js), written here alone.
   Object.defineProperty(window, 'omuiGiven', {value: function (event) { return given.has(event); }});
   // The frames go on at once; what was held is given after the first of them, in which a program does what it put off
-  // until its first picture was up (a key given before would find nobody). No frame comes in a hidden tab: by the clock.
+  // until its first picture was up (a key given before would find nobody): as the second asks whether it waits. A hidden
+  // tab makes no frame until it is sent something: by the clock.
   var give = function () {
     if (!window.omuiHeld) return;
     window.omuiHeld = null;
@@ -630,9 +631,12 @@ if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
     held.forEach(function (each) { try { each(); } catch (error) { console.warn(String(error)); } });
   };
   omuiSecond.came = function () {
-    window.omuiWaits = null;
-    requestAnimationFrame(function () { setTimeout(give); });
-    setTimeout(give, 200);
+    var frames = 0;
+    window.omuiWaits = function () {
+      if (frames++ > 0) { window.omuiWaits = null; give(); }
+      return false;
+    };
+    setTimeout(function () { if (document.hidden) give(); }, 200);
   };
 })();
 // What an agent's request waits for: null once the agents' part is in (or the program has none), else when it is.

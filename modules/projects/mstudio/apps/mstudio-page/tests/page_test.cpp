@@ -137,23 +137,21 @@ UTest cases{"mstudio.page", [] {
         (void)page.browser->value("window.asked = null; window.omui.request({op: 'workbench.saved'}).then((answer) => { window.asked = answer.exitCode; }); true");
         for (const char* kind : {"mouseMoved", "mousePressed", "mouseReleased"})
             (void)page.browser->call("Input.dispatchMouseEvent", {{"type", kind}, {"x", 400}, {"y", 300}, {"button", std::string_view(kind) == "mouseMoved" ? "none" : "left"}, {"clickCount", 1}});
+        // (A key the program takes as the person's is not the browser's as well: its default is prevented.)
+        (void)page.browser->value("window.keys = []; window.addEventListener('keydown', (event) => window.keys.push([event.key, event.defaultPrevented])); true");
         for (const char* kind : {"rawKeyDown", "keyUp"})
-            (void)page.browser->call("Input.dispatchKeyEvent", {{"type", kind}, {"modifiers", 2}, {"key", "k"}, {"code", "KeyK"}, {"windowsVirtualKeyCode", 75}});
+            (void)page.browser->call("Input.dispatchKeyEvent", {{"type", kind}, {"key", "ArrowDown"}, {"code", "ArrowDown"}, {"windowsVirtualKeyCode", 40}});
         page.browser->pump(std::chrono::milliseconds(500));
-        expect(cdp::truthy(page.browser->value("window.asked === null && window.omuiDeferredState !== 'instantiated' && !window.omuiDeferredEarly").value_or(json(false))))
+        expect(cdp::truthy(page.browser->value("window.asked === null && window.keys.length === 0 && window.omuiDeferredState !== 'instantiated' && !window.omuiDeferredEarly").value_or(json(false))))
             << "nothing called for the second half: " << page.browser->value("String(window.omuiDeferredEarly)").value_or(json("")).dump();
         (void)page.browser->value("window.letIn(); true");
         expect(until("window.asked === 0")) << "the request, answered once it is in";
-        expect(until("window.omui.request({op: 'ui.snapshot'}).then((all) => JSON.stringify(all).includes('workbench.commands/'))")) << "Ctrl+K, pressed before: the palette is open";
+        expect(until("JSON.stringify(window.keys) === '[[\"ArrowDown\",true]]'")) << "the key pressed before, taken as the person's: " << page.browser->value("JSON.stringify(window.keys)").value_or(json("")).dump();
         // An event a script made is still nobody's, whatever it says of itself.
-        for (const char* kind : {"rawKeyDown", "keyUp"})
-            (void)page.browser->call("Input.dispatchKeyEvent", {{"type", kind}, {"key", "Escape"}, {"code", "Escape"}, {"windowsVirtualKeyCode", 27}});
-        const std::string_view shut = "window.omui.request({op: 'ui.snapshot'}).then((all) => !JSON.stringify(all).includes('workbench.commands/'))";
-        expect(fatal(until(shut)));
         (void)page.browser->value("try { window.omuiGiven = () => true; } catch {} document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', "
-                                  "{key: 'k', code: 'KeyK', keyCode: 75, ctrlKey: true, bubbles: true, cancelable: true})); true");
-        page.browser->pump(std::chrono::milliseconds(500));
-        expect(cdp::truthy(page.browser->value(shut).value_or(json(false)))) << "a script's Ctrl+K opens nothing";
+                                  "{key: 'ArrowUp', code: 'ArrowUp', keyCode: 38, bubbles: true, cancelable: true})); true");
+        expect(cdp::truthy(page.browser->value("JSON.stringify(window.keys.slice(1)) === '[[\"ArrowUp\",false]]'").value_or(json(false))))
+            << "a script's key is not taken: " << page.browser->value("JSON.stringify(window.keys)").value_or(json("")).dump();
         expect(page.thrown->empty()) << (page.thrown->empty() ? "" : page.thrown->front());
     };
 

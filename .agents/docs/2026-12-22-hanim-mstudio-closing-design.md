@@ -370,7 +370,7 @@ PL1 ─► PL4 ─► SD3
 | 15 设计器 | 已测 | 五个设计器的用例、`designers_live_test`、`mstudio.plugin.cts` |
 | 16 回放编辑 | 已测 | `workbench_test`、`page_test` 的回放用例 |
 | 17 多窗口 | 待测、待矩阵 | 用例已有；每窗口的帧 p99 与 14 一起重测；macOS、Windows |
-| 18 Web 版 | 已测 | `page_test`、`join_test`（Chromium）；Firefox、WebKit 手工 |
+| 18 Web 版 | 已测 | `page_test`、`join_test`（Chromium，分包后的页面，2026-12-25，D-494）；Firefox、WebKit 手工，分包后待重做 |
 | 19 远程协作 | 已测 | `shared_test`、`remote_test`、`join_test`；台账 CO1 |
 | 20 认证与授予 | 已测 | `meng.agent.remote` 与 `mlibs.crypto` 的套件 |
 | 21 哈希链 | 已测 | `workbench_test`（CO3）、`subject_test` |

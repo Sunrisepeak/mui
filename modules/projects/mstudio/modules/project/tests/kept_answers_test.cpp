@@ -54,6 +54,7 @@ static UTest cases{"mstudio.project.kept_answers", [] {
         const fs::path directory = temp_dir() / "kept-answers", kept = temp_dir() / "kept-answers.kept";
         std::error_code error;
         fs::remove_all(directory, error), fs::remove_all(kept, error);
+        write(directory / "mcpp.toml", "[package]\nname = \"kept\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\"]\n[package.metadata.openmui.entries]\none = \"src/one.ts\"\ntwo = \"src/two.ts\"\n");
         write(directory / "src" / "colours.ts", "export const warm = \"#ff8a3d\";\nexport const deep = \"#141a33\";\n");
         write(directory / "src" / "one.ts", "import { animation, parallel, sequence } from \"hanim\";\nimport { deep, warm } from \"./colours\";\nexport const one = animation({ size: [320, 180], background: deep,\n"
                                             "  objects: [{ id: \"dot\", shape: { circle: 18 }, at: [40, 90], fill: warm }, { id: \"name\", text: \"One\", at: [160, 40], fill: \"#ffffff\" }],\n"

@@ -2,7 +2,7 @@
 
 People and agents design one project together, an application, an animation, a film or a world, and the work itself plays back and becomes a film.
 
-![The window on the film One Dot: its shots in the outline, the picture, the properties of what is chosen, and three agents at work](media/window.webp)
+![The window on the film One Dot: its shots on the canvas, the properties of what is chosen, and three agents at work, each marked where they are](media/window.webp)
 
 ```sh
 mstudio new hello                 # a project whose film renders as it is

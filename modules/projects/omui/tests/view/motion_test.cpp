@@ -612,4 +612,32 @@ static UTest cases{"view.motion", [] {
                 << std::format("the last made goes first: its box at {:.3f} s, the panel at {:.3f} s", fill_began, strip_began);
         }
     };
+
+    "a design change a press makes is held in the very frame of the press, as one an agent asked for is"_test = [] {
+        Runtime rt(options());
+        auto wide = signal(40.0);
+        expect(rt.verbs()
+                   .add({.name = "widen", .effect = Effect::reversible},
+                        [&](const Value&) -> VerbResult {
+                            rt.follow_design(Runtime::Followed{"person", 1});
+                            rt.set_design_presentation({.changes = true});
+                            rt.present_design();
+                            wide.set(160.0);
+                            rt.follow_design(std::nullopt);
+                            return Value{};
+                        })
+                   .has_value());
+        rt.mount("main", column({.gap = 10}, {
+                                                 box({.id = "press", .width = 40, .height = 20, .label = "Press"}).prop("verb", Source{Value("widen"), {}, {}}),
+                                                 dynamic([wide] { return std::vector<Element>{box({.id = "bar", .width = static_cast<float>(wide()), .height = 20, .background = "#c83c28"})}; }),
+                                             }));
+        (void)rt.frame({seconds(0), {}});
+        (void)rt.frame({seconds(0.01), {}});
+        const auto at = rt.drawn_bounds(rt.find("main/press")).center();
+        (void)rt.frame({seconds(0.02), {PointerEvent{.position = at}, PointerEvent{.kind = PointerKind::down, .position = at, .button = MouseButton::left, .buttons = 1},
+                                        PointerEvent{.kind = PointerKind::up, .position = at, .button = MouseButton::left}}});
+        expect(eq(wide.peek(), 160.0) && rt.unshown().places == 1) << rt.unshown().places;
+        const Rect bar = rt.drawn_bounds(rt.find("main/bar"));
+        expect(draw(rt).at(100, static_cast<int>(bar.center().y)) == mrender::raster::Rgba8{255, 255, 255, 255}) << "seen as it was";
+    };
 }};

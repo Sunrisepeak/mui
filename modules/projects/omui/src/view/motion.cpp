@@ -284,6 +284,8 @@ void Runtime::Impl::run_motion() {
             mlibs::log::info("motion: a change shows at once, this program has no morphs ({}: {})", morphs_slot.info.id, morphs_slot.info.absent);
     }
     if (!repainted) return;
+    // (Asked here: a change made in this frame — by a press, a timer — is held in it.)
+    holding = std::exchange(hold_armed, false);
     if (morphs) {
         morphs->move(*this);
         morphs->project(*this);

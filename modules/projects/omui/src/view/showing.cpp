@@ -135,7 +135,6 @@ std::optional<NodeId> Runtime::Impl::held_at(Point window) const {
 }
 
 void Runtime::Impl::advance_showing() {
-    holding = std::exchange(hold_armed, false);
     if (held_places.empty() && unshown.empty()) return;
     const double t = now().count();
     std::erase_if(held_places, [&](const auto& entry) {

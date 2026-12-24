@@ -469,13 +469,13 @@ omui::Element nothing_yet(Studio& studio, const std::string& id) {
     if (!beginning.path.empty())
         said.push_back(omui::button({.id = id + ".begin", .text = words("canvas.begin"), .variant = omui::ButtonVariant::primary, .on_activated = [&studio] {
             const Studio::Beginning& beginning = studio.beginning;
-            if (const Reply made = studio.ask(std::format(R"({{"op":"project.edit","texts":{{{}:{}}}}})", json(beginning.path), json(beginning.text))); !made.done) studio.say(made.text);
+            if (const Studio::Reply made = studio.ask(std::format(R"({{"op":"project.edit","texts":{{{}:{}}}}})", json(beginning.path), json(beginning.text))); !made.done) studio.say(made.text);
         }}));
     if (!beginning.command.empty()) {
         said.push_back(omui::text({.id = id + ".reach", .text = words("canvas.reach"), .style = "caption", .color = "text_muted"}));
         said.push_back(omui::text({.id = id + ".command", .text = beginning.command, .style = "code", .color = "text"}));
     }
-    omui::Element whole = omui::column({.id = id + ".nothing", .gap = 12, .align = "center", .justify = "center"}, std::move(said));
+    omui::Element whole = omui::column({.id = id + ".nothing", .gap = 12, .justify = "center", .align = "center"}, std::move(said));
     whole.prop("position", omui::Source(omui::Value(std::string("absolute"))));
     for (const char* side : {"left", "top", "right", "bottom"}) whole.prop(side, omui::Source(omui::Value(0.0)));
     return whole;

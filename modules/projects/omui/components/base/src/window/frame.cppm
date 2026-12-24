@@ -60,6 +60,8 @@ private:
     [[nodiscard]] bool buttons_at_start() const;
     [[nodiscard]] bool traffic() const;
     [[nodiscard]] bool has_buttons() const;
+    [[nodiscard]] bool titled() const;         // whether a title bar shows: the drawn frame's, or the system's with a bar
+    [[nodiscard]] float buttons_room() const;  // what the window's buttons take of the end they are on
     // Tells the window what the buttons take at each end, and its host where the frame begins.
     void tell_window();
     ActResult run(std::string_view verb, Value args = {});

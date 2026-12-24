@@ -14,6 +14,7 @@ export module omui.view:window;
 import std;
 import omui.core;
 import :runtime;
+import :element;
 
 export namespace omui {
 
@@ -84,6 +85,12 @@ public:
     // Set by the frame that draws the window's buttons: what they take at each end of the title bar, logical pixels.
     void set_bar_room(float start, float end);
 
+    // The host program's own elements in the title bar (a development player's: what the design did, who is here), not
+    // the application's: the frame builds them at the end of the bar, before the window's buttons, and counts their width
+    // into `room_end`. An empty function takes them away.
+    void set_tools(std::function<View()> build);
+    [[nodiscard]] const std::function<View()>& tools() const noexcept { return tools_; }
+
     // Read by views (signals: what reads them follows the window).
     [[nodiscard]] WindowState state() const;
     [[nodiscard]] bool active() const;
@@ -108,8 +115,10 @@ public:
     Signal<bool>        is_shown;
     Signal<bool>        is_tiled;
     Signal<Value>       bar_room;  // a view document's host gives it to the document (a `"provided": true` signal)
+    Signal<int>         tools_changes;  // counted up by set_tools: what shows the tools follows it
 
 private:
+    std::function<View()> tools_;
     WindowHost* host_ = nullptr;
 };
 

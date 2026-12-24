@@ -291,28 +291,14 @@ std::string window_mode(const AppSpec& app, const RunOptions& o) {
     return app.bar ? "framework" : "native";
 }
 
-// The bar as the first row, where no frame is drawn (a page, a terminal): the slot "window" above the view, the
-// nodes where the frame has them.
-void mount_bar(Runtime& rt, const AppSpec& app) {
-    const WindowFrameProps fallback;
-    const double height = app.frame.title_bar.is_set() ? untracked([&] { return app.frame.title_bar.source().current(); }).as_double(fallback.title_bar) : fallback.title_bar;
-    rt.mount_beneath("window", column({}, {window_bar(app.bar(), height, 0)}));
-    rt.set_slot_insets("main", Insets{static_cast<float>(height), 0, 0, 0});
-}
-
-// The framework's frame around the application, when it may show (D-75), and the application's bar in it. A page is its
-// own window: no frame there (hosting::frames_window), its bar the first row.
+// The framework's frame around the application, when it may show (D-75), and the application's bar in it. Without a
+// bar only a window whose frame may be the interface's has one: a page is its own window.
 std::unique_ptr<FramedWindow> frame_of(Runtime& rt, const AppSpec& app, std::string_view mode) {
-    if constexpr (!hosting::frames_window) {
-        if (app.bar) mount_bar(rt, app);
-        return nullptr;
-    } else {
-        if (mode == "native" && !app.bar) return nullptr;
-        WindowFrameOptions f = app.frame;
-        if (!f.title.is_set()) f.title = app.title;
-        if (app.bar) return std::make_unique<FramedWindow>(rt, std::move(f), app.bar());
-        return std::make_unique<FramedWindow>(rt, std::move(f));
-    }
+    if (!app.bar && (!hosting::frames_window || mode == "native")) return nullptr;
+    WindowFrameOptions f = app.frame;
+    if (!f.title.is_set()) f.title = app.title;
+    if (app.bar) return std::make_unique<FramedWindow>(rt, std::move(f), app.bar());
+    return std::make_unique<FramedWindow>(rt, std::move(f));
 }
 
 // A headless run's window (a frame drawn as it would be on a desktop, for
@@ -662,14 +648,14 @@ int run(AppSpec given, const RunOptions& o) {
     if (o.terminal)
         return hosting::terminal(app, o, [&](Runtime& rt) -> std::shared_ptr<void> {
             struct Kept {
-                Prepared prepared;
-                TearDown teardown;  // declared last: it goes first
-                Kept(AppSpec& a, Runtime& r, Prepared p) : prepared(std::move(p)), teardown(a, r) {}
+                std::unique_ptr<FramedWindow> frame;  // the application's bar, where it has one
+                Prepared                      prepared;
+                TearDown                      teardown;  // declared last: it goes first
+                Kept(AppSpec& a, Runtime& r, std::unique_ptr<FramedWindow> f, Prepared p) : frame(std::move(f)), prepared(std::move(p)), teardown(a, r) {}
             };
             if (!opened(app)) return nullptr;
             auto prepared = prepare(rt, app, access);
-            if (app.bar) mount_bar(rt, app);
-            return std::make_shared<Kept>(app, rt, std::move(prepared));
+            return std::make_shared<Kept>(app, rt, frame_of(rt, app, "native"), std::move(prepared));
         });
     // A window on the desktop, the page's canvas on the Web (src/host/<where>/shown.cpp).
     const std::string mode = window_mode(app, o);

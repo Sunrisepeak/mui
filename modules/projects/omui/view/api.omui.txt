@@ -1759,6 +1759,8 @@ namespace omui {
     void set_shown(bool shown);
     void set_tiled(bool tiled);
     void set_bar_room(float start, float end);
+    void set_tools(std::function<View()> build);
+    [[nodiscard]] const std::function<View()>& tools() const noexcept;
     [[nodiscard]] WindowState state() const;
     [[nodiscard]] bool active() const;
     [[nodiscard]] bool closing() const;
@@ -1778,6 +1780,7 @@ namespace omui {
     Signal<bool> is_shown;
     Signal<bool> is_tiled;
     Signal<Value> bar_room;
+    Signal<int> tools_changes;
   };
   [[nodiscard]] Window& window();
   class WindowScope {

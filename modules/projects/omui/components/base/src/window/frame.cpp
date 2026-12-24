@@ -23,9 +23,9 @@ constexpr float edge_inset = 12;       // the buttons' distance from the title b
 
 // The texts the frame shows or names, as keys with the English text in the
 // source catalog and Chinese beside it.
-constexpr std::string_view messages_en = R"({"$format": "messages@1", "messages": {"window": {"minimize": "Minimize", "maximize": "Maximize", "restore": "Restore", "close": "Close"}}})";
-constexpr std::string_view messages_zh_hans = R"({"$format": "messages@1", "messages": {"window": {"minimize": "最小化", "maximize": "最大化", "restore": "还原", "close": "关闭"}}})";
-constexpr std::string_view messages_zh_hant = R"({"$format": "messages@1", "messages": {"window": {"minimize": "最小化", "maximize": "最大化", "restore": "還原", "close": "關閉"}}})";
+constexpr std::string_view messages_en = R"({"$format": "messages@1", "messages": {"window": {"minimize": "Minimize", "maximize": "Maximize", "restore": "Restore", "close": "Close", "tools": "Window tools"}}})";
+constexpr std::string_view messages_zh_hans = R"({"$format": "messages@1", "messages": {"window": {"minimize": "最小化", "maximize": "最大化", "restore": "还原", "close": "关闭", "tools": "窗口工具"}}})";
+constexpr std::string_view messages_zh_hant = R"({"$format": "messages@1", "messages": {"window": {"minimize": "最小化", "maximize": "最大化", "restore": "還原", "close": "關閉", "tools": "視窗工具"}}})";
 
 std::string_view kind_name(CaptionButtonKind k) {
     switch (k) {
@@ -71,6 +71,7 @@ void WindowFrame::mounted() {
         (void)window().is_active.get();
         (void)window().is_transparent.get();
         (void)window().is_tiled.get();
+        (void)window().tools_changes.get();
         if (std::exchange(first, false)) return;
         untracked([this] {
             services().restyle(node());
@@ -127,16 +128,22 @@ bool WindowFrame::has_buttons() const {
     return drawn() && props.controls != WindowFrameControls::none && window().state() != WindowState::fullscreen;
 }
 
+float WindowFrame::buttons_room() const {
+    if (!has_buttons()) return 0;
+    const Theme& theme = services().theme();
+    const int count = 1 + (props.minimizable ? 1 : 0) + (props.maximizable ? 1 : 0);
+    return traffic() ? 2 * edge_inset + static_cast<float>(count) * theme.scaled(traffic_size) + static_cast<float>(count - 1) * traffic_gap
+                     : static_cast<float>(count) * theme.scaled(standard_width);
+}
+
 void WindowFrame::tell_window() {
     float start = 0, end = 0;
-    if (has_buttons()) {
-        const Theme& theme = services().theme();
-        const int count = 1 + (props.minimizable ? 1 : 0) + (props.maximizable ? 1 : 0);
-        const float width = traffic() ? 2 * edge_inset + static_cast<float>(count) * theme.scaled(traffic_size) + static_cast<float>(count - 1) * traffic_gap
-                                      : static_cast<float>(count) * theme.scaled(standard_width);
-        (buttons_at_start() ? start : end) = width;
-    }
+    (buttons_at_start() ? start : end) = buttons_room();
+    // The host's tools are always at the end.
+    if (const NodeId tools = services().find(services().path(node()) + "/tools"); tools != NodeId{}) end += services().bounds(tools).width;
+    const bool moved = window().room_start() != start || window().room_end() != end;
     window().set_bar_room(start, end);
+    if (moved && !props.bar) services().invalidate_paint(node());  // the title is placed in the room left
     if (WindowHost* host = window().host()) {
         host->set_shadow_reach(inset());
         if (!has_buttons() || !props.maximizable) host->set_maximize_button({});
@@ -154,11 +161,13 @@ Insets WindowFrame::content_insets(const WindowFrameProps& p) {
 }
 
 Rect WindowFrame::title_bar() const {
-    if (!attached() || (!drawn() && !props.bar) || window().state() == WindowState::fullscreen) return {};
+    if (!attached() || !titled()) return {};
     const Rect b = services().bounds(node());
     const float i = inset();
     return {i, i, std::max(0.0f, b.width - 2 * i), static_cast<float>(props.title_bar)};
 }
+
+bool WindowFrame::titled() const { return (drawn() || props.bar) && window().state() != WindowState::fullscreen; }
 
 void WindowFrame::style(const Theme&, mlibs::layout::Style& s) const {
     s.direction = mlibs::layout::Direction::column;
@@ -199,11 +208,11 @@ void WindowFrame::paint(PaintContext& ctx) const {
         if (!props.bar && !props.title.empty()) {
             const Color text = mix(t.color("text_muted"), t.color("text"), active);
             const Size s = title_.measure(ctx.services, text);
-            // Centred on the window, as macOS and GNOME do; never under the buttons.
+            // Centred on the window, as macOS and GNOME do; never under the buttons or the host's tools.
+            const float start = untracked([] { return window().room_start(); }), end = untracked([] { return window().room_end(); });
             float x = bar.x + (bar.width - s.width) / 2;
-            const float reserve = props.controls == WindowFrameControls::none ? 0 : traffic() ? edge_inset + 3 * traffic_size + 2 * traffic_gap + 12 : 3 * standard_width;
-            if (props.controls != WindowFrameControls::none && !buttons_at_start()) x = std::min(x, bar.x + bar.width - reserve - s.width - 8);
-            if (props.controls != WindowFrameControls::none && buttons_at_start()) x = std::max(x, bar.x + reserve + 8);
+            if (end > 0) x = std::min(x, bar.x + bar.width - end - s.width - 8);
+            if (start > 0) x = std::max(x, bar.x + start + 8);
             title_.paint(ctx, {std::max(bar.x + 8, x), bar.y + (bar.height - s.height) / 2}, text);
         }
     }
@@ -216,7 +225,20 @@ void WindowFrame::semantics(SemanticsContext&, spec::SemanticNode& node) const {
 }
 
 std::vector<Element> WindowFrame::compose() {
-    if (!has_buttons()) return {};
+    std::vector<Element> out;
+    const float i = inset();
+    const float h = static_cast<float>(props.title_bar);
+    // The host's own tools (window().set_tools): at the end of the bar, before the buttons there, in the bar's colours.
+    if (const auto& build = window().tools(); build && titled()) {
+        Element tools = row({.id = "tools", .height = Dim(h), .padding = Edges(0.0f, 8.0f), .gap = 4.0f, .align = "center"}, {build()});
+        tools.prop("role", Source{Value("toolbar"), {}, {}});
+        tools.prop("label", tr("window.tools"));
+        tools.prop("position", Source{Value("absolute"), {}, {}});
+        tools.prop("top", Source{Value(static_cast<double>(i)), {}, {}});
+        tools.prop("right", Source{Value(static_cast<double>(i + (buttons_at_start() ? 0 : buttons_room()))), {}, {}});
+        out.push_back(std::move(tools));
+    }
+    if (!has_buttons()) return out;
     const bool circles = traffic();
     const bool start = buttons_at_start();
     const std::string look = circles ? "traffic" : "standard";
@@ -240,13 +262,12 @@ std::vector<Element> WindowFrame::compose() {
     buttons.push_back(button("close", "close", "window.close"));
     // macOS's order at the start: close, minimize, maximize.
     if (start) std::ranges::rotate(buttons, buttons.end() - 1);
-    const float i = inset();
-    const float h = static_cast<float>(props.title_bar);
     Element bar = row({.id = "controls", .height = Dim(h), .gap = circles ? traffic_gap : 0.0f, .align = "center"}, std::move(buttons));
     bar.prop("position", Source{Value("absolute"), {}, {}});
     bar.prop("top", Source{Value(static_cast<double>(i)), {}, {}});
     bar.prop(start ? "left" : "right", Source{Value(static_cast<double>(i + (circles ? edge_inset : 0))), {}, {}});
-    return {std::move(bar)};
+    out.push_back(std::move(bar));
+    return out;
 }
 
 bool WindowFrame::on_event(EventContext& ctx, const InputEvent& e) {

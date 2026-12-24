@@ -85,11 +85,12 @@ struct Attached {
         window().set_state(WindowState::normal);
         window().set_tiled(false);
         window().set_bar_room(0, 0);
+        window().set_tools({});
     }
 };
 
 // An application's bar: its name, a button that is operated, and the room the window's buttons take at its two ends.
-Element tools(std::shared_ptr<int> pressed) {
+Element app_bar(std::shared_ptr<int> pressed) {
     return row({.id = "tools", .align = "center"},
                {box({.id = "keep_start", .width = derive([] { return window().room_start(); })}), text({.id = "name", .text = "Notes"}),
                 box({.id = "gap", .grow = 1.0f}), button({.id = "save", .text = "Save", .on_activated = [pressed] { ++*pressed; }}),
@@ -255,7 +256,7 @@ static UTest cases{"ui.window", [] {
         Headless h(options({640, 300}));
         Attached a(h.runtime());
         auto pressed = std::make_shared<int>(0);
-        h.mount("main", window_frame({.title = "Notes"}, tools(pressed), {text({.id = "body", .text = "Milk"})}));
+        h.mount("main", window_frame({.title = "Notes"}, app_bar(pressed), {text({.id = "body", .text = "Milk"})}));
         h.settle();
         Runtime& rt = h.runtime();
         const Rect bar = rt.bounds(rt.find("main/bar"));
@@ -310,7 +311,7 @@ static UTest cases{"ui.window", [] {
     "the buttons and their look are where the system puts them: at the start as circles where the host says so"_test = [] {
         Headless h(options({640, 300}));
         Attached a(h.runtime(), true, true);
-        h.mount("main", window_frame({.title = "Notes"}, tools(std::make_shared<int>(0)), {text({.id = "body", .text = "Milk"})}));
+        h.mount("main", window_frame({.title = "Notes"}, app_bar(std::make_shared<int>(0)), {text({.id = "body", .text = "Milk"})}));
         h.settle();
         Runtime& rt = h.runtime();
         const Rect close = rt.bounds(rt.find("main/controls/close"));
@@ -325,7 +326,7 @@ static UTest cases{"ui.window", [] {
         Headless h(options({640, 300}));
         Attached a(h.runtime(), false);
         auto pressed = std::make_shared<int>(0);
-        h.mount("main", window_frame({.title = "Notes"}, tools(pressed), {text({.id = "body", .text = "Milk"})}));
+        h.mount("main", window_frame({.title = "Notes"}, app_bar(pressed), {text({.id = "body", .text = "Milk"})}));
         h.settle();
         Runtime& rt = h.runtime();
         const Rect bar = rt.bounds(rt.find("main/bar"));
@@ -338,12 +339,54 @@ static UTest cases{"ui.window", [] {
         expect(a.host.asked.empty() && a.host.menus.empty()) << "nothing of the frame's answers it";
     };
 
+    "the host program's tools: at the end of the bar before the buttons, their room kept, there whatever the application's bar shows"_test = [] {
+        auto opened = std::make_shared<int>(0);
+        const auto changes = [opened] { return button({.id = "changes", .text = "+12 -3", .on_activated = [opened] { ++*opened; }}); };
+        {
+            Headless h(options({640, 300}));
+            Attached a(h.runtime());
+            window().set_tools(changes);
+            h.mount("main", window_frame({.title = "Notes"}, app_bar(std::make_shared<int>(0)), {text({.id = "body", .text = "Milk"})}));
+            h.settle();
+            Runtime& rt = h.runtime();
+            const auto node = h.tree().node("main/tools");
+            expect(node && node->role == Role::toolbar && node->name == "Window tools") << "a toolbar a reader finds";
+            const Rect bar = rt.bounds(rt.find("main/bar")), tools = rt.bounds(rt.find("main/tools"));
+            expect(tools.y == bar.y && tools.height == bar.height && tools.x + tools.width == bar.x + bar.width - 3 * 46) << std::format("{} {}", tools.x, tools.width);
+            expect(window().room_end() == 3 * 46 + tools.width) << window().room_end();
+            const Rect save = rt.bounds(rt.find("main/bar/tools/save"));
+            expect(save.x + save.width <= tools.x) << "the application's bar keeps clear of both";
+            expect(window_area_at(rt, centre(h, "main/tools/changes"), {640, 300}) == WindowArea::client);
+            double at = 1;
+            click(rt, at, centre(h, "main/tools/changes"));
+            expect(*opened == 1) << "over the application's bar, and operated";
+            // A bar that shows nothing (a document that did not read) takes nothing from them; the plain title bar has them too.
+            h.mount("main", window_frame({.title = "Notes"}, box({}), {text({.id = "body", .text = "Milk"})}));
+            h.settle();
+            expect(h.tree().node("main/tools/changes").has_value()) << "an empty bar";
+            h.mount("main", notes());
+            h.settle();
+            expect(h.tree().node("main/tools/changes").has_value() && window().room_end() > 3 * 46) << window().room_end();
+            window().set_tools({});
+            h.settle();
+            expect(!h.tree().node("main/tools") && window().room_end() == 3 * 46) << "taken away";
+        }
+        Headless h(options({640, 300}));
+        Attached a(h.runtime(), false);
+        h.mount("main", window_frame({.title = "Notes"}, app_bar(std::make_shared<int>(0)), {text({.id = "body", .text = "Milk"})}));
+        h.settle();
+        window().set_tools(changes);  // given later: the frame follows
+        h.settle();
+        const Rect tools = h.runtime().bounds(h.runtime().find("main/tools"));
+        expect(tools.x + tools.width == 640 && tools.y == 0 && window().room_end() == tools.width) << std::format("{} {}", tools.x, tools.width);
+    };
+
     "around an application with a bar: the bar in the slot window, the application under it, in a native window as well"_test = [] {
         Headless h(options({480, 300}));
         Attached a(h.runtime());
         h.mount("main", column({}, {text({.id = "body", .text = "Milk"})}));
         {
-            FramedWindow framed(h.runtime(), {.title = "Notes"}, tools(std::make_shared<int>(0)));
+            FramedWindow framed(h.runtime(), {.title = "Notes"}, app_bar(std::make_shared<int>(0)));
             h.settle();
             Runtime& rt = h.runtime();
             const Rect main = rt.bounds(rt.find("main"));

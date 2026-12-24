@@ -19,13 +19,13 @@ What an application carries is its **world**, a feature of this package ([`mlibs
 
 ```cpp
 app.bar = [] {
-    return omui::row({.align = "center"}, {omui::box({.width = omui::derive([] { return omui::window().room_start(); })}),
+    return omui::row({.align = "center"}, {omui::box({.width = omui::derive([] { return omui::window().room_start(); }), .shrink = 0.0f}),
                                            omui::text({.id = "name", .text = "Notes"}),
-                                           omui::box({.width = omui::derive([] { return omui::window().room_end(); })})});
+                                           omui::box({.width = omui::derive([] { return omui::window().room_end(); }), .shrink = 0.0f})});
 };
 ```
 
-A bar laid out by a view document takes the room from a map signal the application provides: a signal declared `{"type": "map", "provided": true}`, given `omui::window().bar_room` by `LoadOptions::provide`, read as `room.start` and `room.end`.
+The two boxes that keep the room must not shrink (`.shrink = 0.0f`): in a narrow window the rest of the bar gives way, not the room under the buttons. A bar laid out by a view document takes the room from a map signal the application provides: a signal declared `{"type": "map", "provided": true}`, given `omui::window().bar_room` by `LoadOptions::provide`, read as `room.start` and `room.end`.
 
 ## Agent surface
 

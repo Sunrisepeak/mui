@@ -21,7 +21,7 @@ std::string_view name(WindowState s) noexcept { return state_names[static_cast<s
 Window::Window()
     : state_name(signal(std::string("normal"))), is_active(signal(true)), is_closing(signal(false)), is_framework(signal(false)),
       is_transparent(signal(true)), is_shown(signal(true)), is_tiled(signal(false)),
-      bar_room(signal(Value{}.set("start", 0.0).set("end", 0.0))) {}
+      bar_room(signal(Value{}.set("start", 0.0).set("end", 0.0))), tools_changes(signal(0)) {}
 
 void Window::attach(WindowHost* host, Verbs& verbs) {
     host_ = host;
@@ -72,6 +72,10 @@ void Window::set_shown(bool shown) {
 }
 void Window::set_tiled(bool tiled) {
     if (is_tiled.peek() != tiled) is_tiled.set(tiled);
+}
+void Window::set_tools(std::function<View()> build) {
+    tools_ = std::move(build);
+    tools_changes.set(tools_changes.peek() + 1);
 }
 void Window::set_bar_room(float start, float end) {
     Value next = Value{}.set("start", static_cast<double>(start)).set("end", static_cast<double>(end));

@@ -101,7 +101,8 @@ Nodes read_nodes(Studio& studio, const Area& area, const std::string& query, con
     for (std::size_t index = 0; index < out.all.size(); ++index) {
         const Nodes::One node = out.all[index];
         if (node.children == 0) continue;
-        const bool open = kept ? std::ranges::contains(*kept, node.name) : out.all.size() + node.children <= opened_first;
+        // (Records of work stay closed: what was done, not what is worked on.)
+        const bool open = kept ? std::ranges::contains(*kept, node.name) : node.subject != "work" && out.all.size() + node.children <= opened_first;
         if (!open) continue;
         out.open.push_back(node.name);
         if (node.address.empty()) std::ranges::move(std::exchange(tops[static_cast<std::size_t>(std::ranges::find(subjects, node.subject) - subjects.begin())], {}), std::back_inserter(out.all));

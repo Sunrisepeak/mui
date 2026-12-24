@@ -217,6 +217,10 @@ struct Project::Impl {
     std::unique_ptr<editors::Following> following;
     bool watches = true;             // Opening::watches
     std::unique_ptr<Notice> notice;  // the project's files, told of as they are saved, while a window shows it
+    struct {
+        std::uint64_t look = 0;  // meng.agent.documents' `Look`
+        std::chrono::steady_clock::time_point at;
+    } looked;                         // the last the frames looked at the files in, and when it began
     std::string link;   // how it follows, as the status bar last said it
     std::string trust;  // what its file has of the keys the authority decided about, and when it is looked at again
     double trust_at = 0;
@@ -621,6 +625,20 @@ void Project::attach(omui::Runtime& runtime) {
             if (const auto text = mcpplibs::os::fs::read(entry.path())) (void)impl_->studio->ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
     impl_->follow(runtime);
     impl_->runtime = &runtime;
+    // A frame asks the same of the same files for every picture and every list: it looks at them once; told of what
+    // changes there (`watches`), once a second whatever it is told.
+    impl_->looked = {};
+    runtime.around_frames([look = std::make_shared<std::optional<meng::agent::documents::Look>>(), impl = impl_.get()](bool begins) {
+        const auto here = std::chrono::steady_clock::now();
+        if (begins) {
+            const bool stands = impl->notice && here - impl->looked.at < std::chrono::seconds(1);
+            if (!stands) impl->looked.at = here;
+            look->emplace(stands ? impl->looked.look : 0);
+        } else {
+            impl->looked.look = meng::agent::documents::Look::here();
+            look->reset();
+        }
+    });
     impl_->tell_time();
     // A file another program saves is on the window at its next frame.
     if (impl_->watches) impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
@@ -629,6 +647,8 @@ void Project::attach(omui::Runtime& runtime) {
             *owed = false;
             if (still.expired()) return;
             if (impl->recorder) impl->recorder->look(runtime.now().count());  // what another program wrote is a step of the record
+            impl->looked = {};  // looked at again
+            meng::agent::documents::Look::again();
             impl->reload_written();
             impl->studio->refresh();
         });
@@ -676,6 +696,7 @@ void Project::detach(omui::Runtime& runtime) {
         impl_->studio->remove_subject(&impl_->authority->subject());
         impl_->authority.reset();
     }
+    runtime.around_frames({});
     impl_->runtime = nullptr;
     impl_->tell_time();
     impl_->save();

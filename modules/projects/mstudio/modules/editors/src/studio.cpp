@@ -1528,6 +1528,13 @@ std::optional<meng::agent::Design::Extent> Studio::said_extent(std::string_view 
     return design ? design->extent(of) : std::nullopt;
 }
 
+double Studio::lasts(std::string_view of, std::string_view named) {
+    meng::agent::Subject* const subject = impl_->designed(named);
+    meng::agent::Design* const design = subject && subject->design() && subject->design()->facets().time ? subject->design() : nullptr;
+    const auto timed = design ? design->time(of) : std::expected<meng::agent::DesignTime, std::string>(std::unexpected(std::string()));
+    return timed ? timed->duration : 0;
+}
+
 std::optional<meng::agent::Design::Extent> Studio::extent(std::string_view of, double time, std::string_view named) {
     if (const auto said = said_extent(of, named)) return said;
     const meng::agent::Subject* const subject = impl_->designed(named);

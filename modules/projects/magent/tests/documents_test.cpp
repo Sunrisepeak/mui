@@ -403,6 +403,32 @@ UTest cases{"meng.agent.documents", [] {
         expect(hashes.of(file).has_value() && hashes.of(file) != first);
     };
 
+    "in one look a file is asked of the disk once, however often it is read; what this program writes is seen at once, what another does in the next look"_test = [] {
+        const auto file = fresh("one-look") / "f";
+        documents::DiskTexts& texts = documents::disk_texts();
+        const auto read = [&] { return documents::read_through(nullptr, file).value_or("none"); };
+        write(file, "one");  // written this moment: without a look each reading asks and reads
+        expect(read() == "one");
+        {
+            const documents::Look look;
+            const std::uint64_t asked = texts.asked(), reads = texts.reads();
+            for (int again = 0; again < 100; ++again) expect(read() == "one");
+            expect(eq(texts.asked() - asked, 1u) && eq(texts.reads() - reads, 1u));
+            const documents::Look within;  // the same one
+            expect(read() == "one" && eq(texts.asked() - asked, 1u));
+            expect(documents::write_through(nullptr, file, "two").has_value());
+            expect(eq(read(), std::string("two"))) << "its own write";
+            documents::Writes behind;
+            const auto through = [&] { return documents::read_through(&behind, file).value_or("none"); };
+            behind.write(file, "three");
+            expect(eq(through(), std::string("three"))) << "waiting to be written";
+            behind.flush();
+            expect(eq(through(), std::string("three"))) << "and once it is";
+            write(file, "four");
+        }
+        expect(eq(read(), std::string("four"))) << "another program's, after it";
+    };
+
     "a file looked at again and again is read once while it stays; changed, or written a moment ago, it is read again"_test = [] {
         const auto file = fresh("disk-texts") / "f";
         documents::DiskTexts texts(1024);

@@ -68,6 +68,8 @@ bool project_name(std::string_view name);
 std::expected<std::vector<std::string>, std::string> write_project(const std::filesystem::path& directory, std::string_view kind, std::string_view name);
 int project_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
 int project_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// What the manifest of the project at `dir` lacks for its code to be read: the entry to write into it (empty: nothing).
+[[nodiscard]] std::string missing_entry(const std::filesystem::path& dir);
 int project_render(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // mstudio design sync (design.cpp): Live Design's history (.omui/design) carried into git as design/<branch>.
 int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);

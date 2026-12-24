@@ -171,6 +171,18 @@ int project_new(const meng::agent::Arguments& a, const openas::Actor& actor, std
     return 0;
 }
 
+std::string missing_entry(const std::filesystem::path& dir) {
+    const auto made = opened(dir);
+    if (!made || !made->package.entries.empty()) return {};
+    std::error_code error;
+    std::vector<std::string> modules;
+    for (const auto& file : std::filesystem::directory_iterator(made->package.dir / "src", error))
+        if (file.path().extension() == ".ts") modules.push_back(os::fs::utf8(file.path().stem()));
+    if (modules.empty()) return {};
+    std::ranges::sort(modules);
+    return std::format("[package.metadata.openmui.entries]\n{0} = \"src/{0}.ts\"", modules.front());
+}
+
 int project_check(const meng::agent::Arguments& a, std::ostream& out, std::ostream& err) {
     const auto made = opened(os::fs::from_utf8(a.value("dir").value_or(".")));
     if (!made) {
@@ -200,7 +212,12 @@ int project_check(const meng::agent::Arguments& a, std::ostream& out, std::ostre
         out << std::format(R"({{"entry":{},"ok":{},"read":{}}})", mlibs::quote::json(entry.name), checked.code == 0,
                            checked.data.empty() ? mlibs::quote::json(checked.error) : checked.data) << '\n';
     }
-    if (made->package.entries.empty()) err << "it names no entry: [package.metadata.openmui.entries] film = \"src/film.ts\" says what it starts from\n";
+    if (made->package.entries.empty()) {
+        const std::string missing = missing_entry(made->package.dir);
+        out << Value{}.set("rule", "entries").set("where", "mcpp.toml").set("problem", "the project names no entry: its code is not read")
+                   .set("fix", missing.empty() ? "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"" : missing).json() << '\n';
+        ok = ok && missing.empty();  // (a project of data alone starts from none)
+    }
     return ok ? 0 : 1;
 }
 

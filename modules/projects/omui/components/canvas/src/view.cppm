@@ -172,7 +172,17 @@ private:
     // The frame's view of the scene.
     mutable std::vector<world::NodeRef> visible_;
     std::vector<std::string>             promoted_;   // keys composed as live components
+    std::vector<std::string>             promoted_sorted_;  // the same, in order: whether one is live is asked for each node of each frame
+    [[nodiscard]] bool live(std::string_view key) const { return std::ranges::binary_search(promoted_sorted_, key, std::less<>{}); }
     std::vector<std::uint64_t>           promoted_revisions_;  // their content revisions when composed (Scene::touch)
+    struct Composed {
+        const world::Scene* scene = nullptr;
+        std::uint64_t       content = 0;
+        double              width = 0, height = 0;
+        friend bool operator==(const Composed&, const Composed&) = default;
+    };
+    std::map<std::string, Composed, std::less<>> composed_;  // what each was last built of
+    void follow(Size vp);  // the live nodes' transforms, as the camera is
     mutable Stats                        stats_;
     // A kind's drawing as the camera will ask for it some frames on, made now into a list no frame
     // shows: what a drawing makes the first time it is asked (a label shaped) is made a few nodes a

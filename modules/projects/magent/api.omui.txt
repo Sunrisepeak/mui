@@ -222,6 +222,14 @@ namespace meng::agent::documents {
     std::expected<void, std::string> settle(const std::filesystem::path& directory);
     struct State;
   };
+  class Look {
+    explicit Look(std::uint64_t resumed = 0) noexcept;
+    ~Look();
+    Look(const Look&) = delete;
+    Look& operator=(const Look&) = delete;
+    [[nodiscard]] static std::uint64_t here() noexcept;
+    static void again() noexcept;
+  };
   struct DiskText {
     std::string text;
     std::uint64_t hash = 0;
@@ -229,7 +237,9 @@ namespace meng::agent::documents {
   class DiskTexts {
     explicit DiskTexts(std::size_t most = 64 * 1024 * 1024) : most_(most);
     [[nodiscard]] std::shared_ptr<const DiskText> text(const std::filesystem::path& file);
+    void written(const std::filesystem::path& file);
     [[nodiscard]] std::uint64_t reads() const;
+    [[nodiscard]] std::uint64_t asked() const;
   };
   [[nodiscard]] DiskTexts& disk_texts();
   [[nodiscard]] std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file);
@@ -252,6 +262,7 @@ namespace meng::agent::documents {
   [[nodiscard]] std::uint64_t text_hash(std::string_view text);
   template <class T> class Kept {
     [[nodiscard]] T* find(std::string_view name, std::string_view text);
+    [[nodiscard]] T* of(std::string_view name, std::uint64_t text);
     [[nodiscard]] bool has(std::string_view name) const;
     T& keep(std::string_view name, std::string_view text, T value);
     void drop(std::string_view name);

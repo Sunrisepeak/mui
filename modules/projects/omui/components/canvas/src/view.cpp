@@ -391,7 +391,7 @@ void Canvas::place() {
             const std::size_t t = tier_of(k, camera_.to_screen(s->rect(n), vp), key == focused_);
             if (k.tiers[t].draw != world::Tier::Draw::promote) continue;
             if (never && key != focused_) continue;
-            if (moving && key != focused_ && std::ranges::find(promoted_, key) == promoted_.end()) deferred = true;
+            if (moving && key != focused_ && !live(key)) deferred = true;
             else {
                 keys.emplace_back(key);
                 revisions.push_back(s->content_revision(n));
@@ -407,27 +407,34 @@ void Canvas::place() {
         });
     if (keys != promoted_ || revisions != promoted_revisions_) {
         // A node going back to its texture is drawn again as it is now: what was done in it while live shows.
-        std::vector<std::string> left;
+        std::vector<std::string> now = keys, left;
+        std::ranges::sort(now);
         for (const std::string& k : promoted_)
-            if (std::ranges::find(keys, k) == keys.end()) left.push_back(k);
-        promoted_ = std::move(keys);
+            if (!std::ranges::binary_search(now, k)) left.push_back(k);
+        promoted_ = std::move(keys), promoted_sorted_ = std::move(now);
         promoted_revisions_ = std::move(revisions);
         if (s)
             for (const std::string& k : left)
                 if (const auto n = s->find(k)) s->touch(*n);
+        follow(vp);  // those that stay are not built again (compose)
         services().recompose(node());
         return;
     }
     // The same nodes: only their transforms follow the camera.
     if (promoted_.empty() || !s) return;
-    const auto live = services().children(node());
-    if (live.size() < promoted_.size()) {
+    if (services().children(node()).size() < promoted_.size()) {
         // Composed and not built yet (the camera moved in the same frame, as
         // a start view does): composed again where the camera is now.
         services().recompose(node());
         return;
     }
-    for (const NodeId child : live) {
+    follow(vp);
+}
+
+void Canvas::follow(Size vp) {
+    const world::Scene* const s = scene();
+    if (!s) return;
+    for (const NodeId child : services().children(node())) {
         const std::string path = services().path(child);
         const std::string_view key = std::string_view(path).substr(path.rfind('/') + 1);
         const auto n = s->find(key);
@@ -452,22 +459,40 @@ std::vector<Element> Canvas::compose() {
     std::vector<Element> out;
     world::Scene* s = scene();
     if (!s) return out;
-    const Size vp = viewport();
+    std::map<std::string, Composed, std::less<>> made;
     for (const std::string& key : promoted_) {
         const auto n = s->find(key);
         if (!n) continue;
         const world::Kind& k = s->kind_of(*n);
         if (!k.promote) continue;
         const world::WorldRect r = s->rect(*n);
-        const auto [tx, ty, scale] = placement(*s, *n, vp);
-        out.push_back(box({.id = key,
-                           .width = static_cast<float>(r.width),
-                           .height = static_cast<float>(r.height),
-                           .translate_x = tx,
-                           .translate_y = ty,
-                           .scale = scale},
-                          {k.promote(*s, *n)}));
+        const auto whole = [this, s, key] {
+            const auto at = s->find(key);
+            const world::WorldRect of = s->rect(*at);
+            const auto [tx, ty, scale] = placement(*s, *at, viewport());
+            return box({.id = key,
+                        .width = static_cast<float>(of.width),
+                        .height = static_cast<float>(of.height),
+                        .translate_x = tx,
+                        .translate_y = ty,
+                        .scale = scale},
+                       {s->kind_of(*at).promote(*s, *at)});
+        };
+        // One that is live already, of the same content and size, stays as it was built.
+        Composed one{.scene = s, .content = s->content_revision(*n), .width = r.width, .height = r.height};
+        const auto before = composed_.find(key);
+        const bool stays = before != composed_.end() && before->second == one;
+        made.emplace(key, one);
+        if (!stays) {
+            out.push_back(whole());
+            continue;
+        }
+        Element same;
+        same.key = key;
+        same.kept = whole;
+        out.push_back(std::move(same));
     }
+    composed_ = std::move(made);
     return out;
 }
 
@@ -550,7 +575,7 @@ void Canvas::paint(PaintContext& ctx) const {
     auto tier = [&](NodeRef n, const world::Kind& k, Rect screen) {
         std::size_t t = tier_of(k, screen, s->key(n) == focused_);
         // Not live yet (the camera is moving): the tier below it meanwhile.
-        if (k.tiers[t].draw == world::Tier::Draw::promote && t > 0 && std::ranges::find(promoted_, s->key(n)) == promoted_.end()) --t;
+        if (k.tiers[t].draw == world::Tier::Draw::promote && t > 0 && !live(s->key(n))) --t;
         return t;
     };
     const bool lists = props.content == "lists" || (props.content == "auto" && services().on_device());
@@ -779,7 +804,7 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
         if (props.live_input != "shared" && !w->mods.has(Modifier::ctrl) && !w->mods.has(Modifier::meta))
             if (world::Scene* s = scene()) {
                 const auto wp = camera_.to_world(at, vp);
-                if (const auto h = s->hit(wp[0], wp[1]); h && std::ranges::find(promoted_, s->key(h->node)) != promoted_.end()) return true;
+                if (const auto h = s->hit(wp[0], wp[1]); h && live(s->key(h->node))) return true;
             }
         world::Camera next = camera_;
         next.wheel(*w, at, vp, props.min_zoom, props.max_zoom);
@@ -911,7 +936,7 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
             if (pointers_.empty() && props.live_input != "shared")
                 if (world::Scene* s = scene()) {
                     const auto w = camera_.to_world(at, vp);
-                    if (const auto h = s->hit(w[0], w[1]); h && std::ranges::find(promoted_, s->key(h->node)) != promoted_.end() && p->type != PointerType::touch)
+                    if (const auto h = s->hit(w[0], w[1]); h && live(s->key(h->node)) && p->type != PointerType::touch)
                         return false;
                 }
             motion_.reset();

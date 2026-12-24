@@ -557,6 +557,9 @@ public:
     // read them, and replace, add or remove stages between frames.
     [[nodiscard]] mlibs::pipeline::Pipeline& frame_pipeline() noexcept;
     [[nodiscard]] mlibs::pipeline::Registry& stage_plugins() noexcept;
+    // Told as each frame begins and as it is done, whatever became of it: what is asked once a frame and answered from
+    // then on is held between the two (none: nobody).
+    void around_frames(std::function<void(bool begins)> told);
     void set_debug(DebugOptions debug);
     [[nodiscard]] const DebugOptions& debug() const noexcept;
     // Everything the runtime knows of a node, for tools (`omui agent inspect`):

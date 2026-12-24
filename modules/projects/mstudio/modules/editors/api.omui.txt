@@ -69,12 +69,14 @@ namespace mstudio::editors {
     [[nodiscard]] std::expected<Shown, std::string> shown(std::string_view view, std::string_view of, double time, double scale, std::string_view subject = {…}, bool moving = false, double rate = 0);
     [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of, double time, std::string_view subject = {…});
     [[nodiscard]] std::optional<meng::agent::Design::Extent> said_extent(std::string_view of, std::string_view subject = {…});
+    [[nodiscard]] double lasts(std::string_view of, std::string_view subject = {…});
     [[nodiscard]] std::vector<meng::agent::DesignBox> boxes(std::string_view view, std::string_view of, double time, std::string_view subject = {…});
     void draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make, std::filesystem::path kept = {…});
     [[nodiscard]] bool apart(std::string_view subject = {…}) const;
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
     struct Beginning {
       std::function<std::expected<void, std::string>()> write;
+      std::function<std::string()> missing;
       std::string command;
     } beginning;
     void leads(std::string_view subject);
@@ -218,7 +220,7 @@ namespace mstudio::editors {
     [[nodiscard]] double rate() const noexcept;
     [[nodiscard]] omui::Element strip(std::vector<omui::Element> more = {…});
   };
-  [[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, std::shared_ptr<Playing>& playing);
+  [[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, const omui::Signal<bool>& stands, std::shared_ptr<Playing>& playing);
   [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element over_ground(Studio& studio, const std::string& id, std::function<std::shared_ptr<Playing>()> playing);
   [[nodiscard]] omui::Element designer_ground(Studio& studio, omui::Element areas);

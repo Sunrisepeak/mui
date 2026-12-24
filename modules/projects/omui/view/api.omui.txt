@@ -1306,6 +1306,7 @@ namespace omui {
     [[nodiscard]] std::string_view renderer() const noexcept override;
     [[nodiscard]] mlibs::pipeline::Pipeline& frame_pipeline() noexcept;
     [[nodiscard]] mlibs::pipeline::Registry& stage_plugins() noexcept;
+    void around_frames(std::function<void(bool begins)> told);
     void set_debug(DebugOptions debug);
     [[nodiscard]] const DebugOptions& debug() const noexcept;
     [[nodiscard]] Value inspect(NodeId node) const;

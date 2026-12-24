@@ -183,6 +183,15 @@ std::uint64_t Project::sources_key(const mlibs::ts::Contents& contents) const {
 }
 
 const Project::Now* Project::now() {
+    if (const std::uint64_t look = Look::here(); look == 0 || look != look_) {
+        const Now* const read = read_now();
+        look_ = look;
+        return read;
+    }
+    return now_ ? &*now_ : nullptr;
+}
+
+const Project::Now* Project::read_now() {
     if (directory_.empty()) return nullptr;
     // The manifest, opened again when it changes: a project's entries are its words, and one that did not open is tried
     // then.
@@ -282,7 +291,7 @@ void Project::carry(std::span<const mlibs::ts::NamedModule> modules) {
     for (const auto& module : modules) {
         if (std::ranges::contains(modules_, module.name, &mlibs::ts::NamedModule::name)) continue;
         modules_.push_back(module);
-        manifest_ = 0;  // opened again with it
+        manifest_ = 0, look_ = 0;  // opened again with it
         now_.reset();
     }
 }
@@ -327,6 +336,7 @@ std::expected<void, std::string> Project::keep(const std::map<fs::path, std::opt
             else {
                 std::error_code error;
                 fs::remove(file, error);
+                disk_texts().written(file), Look::again();
                 if (error) return std::unexpected(std::format("{}: {}", module_path(file), error.message()));
             }
             continue;

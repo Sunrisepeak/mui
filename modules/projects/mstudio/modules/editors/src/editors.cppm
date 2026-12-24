@@ -219,6 +219,8 @@ public:
     [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of, double time, std::string_view subject = {});
     // The same, only where its subject says so: nothing is drawn to know it.
     [[nodiscard]] std::optional<meng::agent::Design::Extent> said_extent(std::string_view of, std::string_view subject = {});
+    // How long a document lasts, in seconds, as it says itself (0: it does not, or no time passes in it).
+    [[nodiscard]] double lasts(std::string_view of, std::string_view subject = {});
     // Where a document's nodes are in its picture at a moment (the facet `space`), for a view. Of a subject drawn apart
     // those that take long are found there, once the moment has stood (`boxes_found` tells).
     [[nodiscard]] std::vector<meng::agent::DesignBox> boxes(std::string_view view, std::string_view of, double time, std::string_view subject = {});
@@ -233,9 +235,11 @@ public:
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
     // What a project with nothing to see yet offers on its canvas: something small written into it to begin with (error:
-    // why not), and the command an agent reaches this window by. Empty: not offered.
+    // why not), what its manifest lacks for its code to be read, and the command an agent reaches this window by. Empty:
+    // not offered.
     struct Beginning {
         std::function<std::expected<void, std::string>()> write;
+        std::function<std::string()> missing;
         std::string command;
     } beginning;
     // The subject that comes first where the window lists or picks them: what the project starts from (empty: as given).
@@ -547,8 +551,8 @@ private:
     std::uint64_t timer_ = 0;
 };
 // A document by itself, from edge to edge, as it lies on a canvas (preview.cpp): `near`, the canvas's zoom, which its
-// picture is as sharp as; `playing`, what plays it, for the canvas to show.
-[[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, std::shared_ptr<Playing>& playing);
+// picture is as sharp as; `stands`, whether its camera does; `playing`, what plays it, for the canvas to show.
+[[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, const omui::Signal<bool>& stands, std::shared_ptr<Playing>& playing);
 // The project on one infinite canvas (canvas.cpp, D-491): each document that has a picture, running, at its own size and
 // under its name, laid out by what it is until someone moves it; and the layout's cards, each an editor. A name dragged
 // moves what it names (one workbench.canvas.move, or place), the ground dragged and the wheel move the view (one

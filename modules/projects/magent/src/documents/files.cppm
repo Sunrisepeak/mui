@@ -66,6 +66,26 @@ private:
     std::jthread writer_;
 };
 
+// One look at the files: while it lives, on its thread, a file is asked of the disk once, and what a project is made of is
+// compared with it once, however many questions follow. A window has one for each frame it makes, where a hundred pictures
+// ask the same of the same files; a request has none, and sees what was written a moment before. What this program itself
+// writes meanwhile is seen at once.
+class Look {
+public:
+    // `resumed`: a look before, gone on with where nothing was written since (a window told of every change of its files
+    // looks at none until it is told); else a new one.
+    explicit Look(std::uint64_t resumed = 0) noexcept;
+    ~Look();
+    Look(const Look&) = delete;
+    Look& operator=(const Look&) = delete;
+    // The thread's look now (0: none), another after each write.
+    [[nodiscard]] static std::uint64_t here() noexcept;
+    static void again() noexcept;  // (a write says so)
+
+private:
+    std::uint64_t before_;
+};
+
 // A text file as it is on disk, with its hash (`text_hash`).
 struct DiskText {
     std::string text;
@@ -80,19 +100,23 @@ public:
     explicit DiskTexts(std::size_t most = 64 * 1024 * 1024) : most_(most) {}
     // None: the file is not there, or does not read.
     [[nodiscard]] std::shared_ptr<const DiskText> text(const std::filesystem::path& file);
-    // How many times a file was read.
+    // Written by this program just now: asked of the disk again, whatever look is on.
+    void written(const std::filesystem::path& file);
+    // How many times a file was read, and how many the disk was asked whether it changed.
     [[nodiscard]] std::uint64_t reads() const;
+    [[nodiscard]] std::uint64_t asked() const;
 
 private:
     struct One {
         std::uintmax_t size = 0;
         std::filesystem::file_time_type when;
         std::shared_ptr<const DiskText> text;
+        std::uint64_t look = 0;  // the last that found it as it was
     };
     mutable std::mutex mutex_;
     std::map<std::filesystem::path, One> known_;
     std::size_t most_, held_ = 0;
-    std::uint64_t reads_ = 0;
+    std::uint64_t reads_ = 0, asked_ = 0;
 };
 // The program's: what `Folder`, `Writes` and `read_through` read through.
 [[nodiscard]] DiskTexts& disk_texts();
@@ -145,9 +169,11 @@ template <class T>
 class Kept {
 public:
     // What is kept for `name`, made of this very text (none: nothing, or of another text).
-    [[nodiscard]] T* find(std::string_view name, std::string_view text) {
+    [[nodiscard]] T* find(std::string_view name, std::string_view text) { return of(name, text_hash(text)); }
+    // The same, by the text's hash.
+    [[nodiscard]] T* of(std::string_view name, std::uint64_t text) {
         const auto found = kept_.find(name);
-        return found != kept_.end() && found->second.text == text_hash(text) ? &found->second.value : nullptr;
+        return found != kept_.end() && found->second.text == text ? &found->second.value : nullptr;
     }
     // Something is kept for `name`, of whatever text.
     [[nodiscard]] bool has(std::string_view name) const { return kept_.contains(name); }

@@ -24,7 +24,11 @@ std::string held_state(const Studio& studio, std::string_view area) {
     return found == states.end() ? std::string() : found->second;
 }
 
-double time_in(std::string_view state) { return read_state(state).root()["time"].number().value_or(0); }
+namespace {
+// The moment a state holds. (Asked several times for each picture of each frame, and most states hold none.)
+std::optional<double> held_time(std::string_view state) { return state.contains("\"time\"") ? read_state(state).root()["time"].number() : std::nullopt; }
+}  // namespace
+double time_in(std::string_view state) { return held_time(state).value_or(0); }
 
 void keep_state(Studio& studio, std::string_view area_id, std::string_view member, std::string_view json) {
     for (const Area* each : areas_of(studio.workbench().layout()))
@@ -38,11 +42,7 @@ void keep_state(Studio& studio, std::string_view area_id, std::string_view membe
 }
 
 Playing::Playing(Studio& studio, const Area& area, std::string subject, bool on_canvas)
-    : studio_(studio), area_(area), subject_(std::move(subject)), on_canvas_(on_canvas), length_([this] {
-          const auto timed = mlibs::json::Document::parse(
-              studio_.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::quote::json(studio_.reads(area_)), mlibs::quote::json(area_.of))).data, "time");
-          return timed ? timed->root()["duration"].number().value_or(0) : 0.0;
-      }) {}
+    : studio_(studio), area_(area), subject_(std::move(subject)), on_canvas_(on_canvas), length_([this] { return studio_.lasts(area_.of, studio_.reads(area_)); }) {}
 
 Playing::~Playing() {
     if (timer_ && services_) services_->cancel(timer_);
@@ -52,7 +52,7 @@ double Playing::stated() const { return time_in(held_state(studio_, area_.id)); 
 
 // Nobody has been to a moment of it: on a canvas what it is is seen better well into it than at its first frame, which
 // is often still empty.
-bool Playing::untouched() const { return on_canvas_ && !read_state(held_state(studio_, area_.id)).root()["time"].number(); }
+bool Playing::untouched() const { return on_canvas_ && !held_time(held_state(studio_, area_.id)); }
 double Playing::stands() const { return untouched() ? length_.peek() * well_into : stated(); }
 
 double Playing::moment() const { return on_ ? clock_.peek() : studio_.missed_moment(area_.id).value_or(stands()); }

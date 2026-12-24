@@ -362,8 +362,11 @@ struct Documents::Held {
     // How large a document's picture is, as its text says it: nothing of it is prepared (none: no such document, or one
     // that does not read).
     [[nodiscard]] std::optional<agent::Design::Extent> size_of(std::string_view stem) {
+        if (const Read* const same = read_of(stem))
+            if (const auto* const kept = sizes.of(stem, same->text)) return *kept;
         const auto text = text_of(stem);
         if (!text) return std::nullopt;
+        if (!fixed && in_code(stem)) read_.insert_or_assign(std::string(stem), Read{.project = project->revision(), .text = agent::documents::text_hash(text->second)});
         if (const auto* kept = sizes.find(text->first, text->second)) return *kept;
         const auto document = read(text->second, extensions());
         if (!document) return std::nullopt;
@@ -437,10 +440,33 @@ struct Documents::Held {
         if (found == all->end()) return std::unexpected(std::format("`{}` has no character there: name a world's node that has one (`<doc>/world/<node>`)", address.document));
         return std::move(*found);
     }
+    // A document made in code, by its address: its text's hash as of the project's state it was read at. While the project
+    // stays, what was made of it is found by that alone, its text neither copied nor compared.
+    struct Read {
+        std::uint64_t project = 0, text = 0;
+    };
+    std::map<std::string, Read, std::less<>> read_;
+    [[nodiscard]] const Read* read_of(std::string_view stem) {
+        if (fixed || !in_code(stem) || !code()) return nullptr;
+        const auto found = read_.find(stem);
+        return found != read_.end() && found->second.project == project->revision() ? &found->second : nullptr;
+    }
+    // The boxes of a document's objects at a moment, the last asked for: another view of it, or the same one come back,
+    // asks for them again.
+    struct Boxes {
+        std::uint64_t project = 0;
+        double time = 0;
+        std::vector<agent::DesignBox> boxes;
+    };
+    std::map<std::string, Boxes, std::less<>> boxes_;
+
     // The document of a stem, opened (kept while its text is the same).
     [[nodiscard]] std::expected<Studio*, std::string> studio_of(std::string_view stem) {
+        if (const Read* const same = read_of(stem))
+            if (Studio* const kept = opened->of(stem, same->text)) return kept;
         auto text = text_of(stem);
         if (!text) return std::unexpected(text.error());
+        if (!fixed && in_code(stem)) read_.insert_or_assign(std::string(stem), Read{.project = project->revision(), .text = agent::documents::text_hash(text->second)});
         if (Studio* kept = opened->find(text->first, text->second)) return kept;
         auto studio = Studio::open(text->second, directory);
         if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
@@ -1248,6 +1274,9 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
     const Address split_address = split(of);
     auto studio = held_->studio_of(split_address.document);
     if (!studio) return std::unexpected(studio.error());
+    const Held::Read* const same = held_->read_of(split_address.document);
+    if (const auto kept = held_->boxes_.find(split_address.document); same && kept != held_->boxes_.end() && kept->second.project == same->project && kept->second.time == time)
+        return kept->second.boxes;
     const Document& document = (*studio)->document();
     const int width = std::max(1, static_cast<int>(std::ceil(document.width))), height = std::max(1, static_cast<int>(std::ceil(document.height)));
     auto drawn = (*studio)->drawn(seconds(time), width, height);
@@ -1290,6 +1319,7 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
         }
         out.push_back(std::move(box));
     }
+    if (same) held_->boxes_.insert_or_assign(split_address.document, Held::Boxes{.project = same->project, .time = time, .boxes = out});
     return out;
 }
 

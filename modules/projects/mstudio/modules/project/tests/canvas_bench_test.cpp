@@ -17,6 +17,9 @@ static Bench hundred_cards{"studio/canvas-100", at_most{"pan.p99", 0.001}, at_mo
     std::error_code error;
     std::filesystem::remove_all(directory, error);
     std::filesystem::create_directories(directory / "src");
+    std::string entries = "[package.metadata.openmui.entries]\n";
+    for (int each = 0; each < 100; ++each) entries += std::format("shot{0:03} = \"src/shot{0:03}.ts\"\n", each);
+    expect(mcpplibs::os::fs::write_atomic(directory / "mcpp.toml", "[package]\nname = \"hundred\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\"]\n" + entries).has_value());
     for (int each = 0; each < 100; ++each)
         expect(mcpplibs::os::fs::write_atomic(directory / "src" / std::format("shot{:03}.ts", each),
                                               std::format("import {{ animation }} from \"hanim\";\nexport const shot = animation({{ size: [320, 180], background: \"#141a33\",\n"
@@ -42,6 +45,15 @@ static Bench hundred_cards{"studio/canvas-100", at_most{"pan.p99", 0.001}, at_mo
         wheel.position = over, wheel.delta = by, wheel.precise = precise;
         window.step({wheel});
     };
+    // What is measured happens: a turn of the wheel is a camera elsewhere in the same frame.
+    const std::string card = "preview.canvas.document.src.shot044.ts_shot";
+    const omui::Rect before = window.bounds(card);
+    turned({12, 0}, true);
+    const omui::Rect panned = window.bounds(card);
+    turned({0, -40}, false);
+    const omui::Rect zoomed = window.bounds(card);
+    expect(before.width > 0 && std::abs(panned.x - before.x) > 5) << "panned: " << before.x << " to " << panned.x;
+    expect(zoomed.width > panned.width) << "zoomed: " << panned.width << " to " << zoomed.width;
     int frame = 0;
     bench::each("pan", [&](bench::lap&) { turned({frame++ % 40 < 20 ? 12.0f : -12.0f, 0}, true); });
     bench::each("zoom", [&](bench::lap&) { turned({0, frame++ % 40 < 20 ? 8.0f : -8.0f}, false); });

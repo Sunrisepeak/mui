@@ -43,6 +43,15 @@ FrameOutput Runtime::frame(const FrameInput& input) {
     FrameTimings& t = d.stats.timings;
     const auto started = std::chrono::steady_clock::now();
     mlibs::trace::Span whole("frame", "frame");
+    struct Around {
+        const std::function<void(bool)>& told;
+        explicit Around(const std::function<void(bool)>& tells) : told(tells) {
+            if (told) told(true);
+        }
+        ~Around() {
+            if (told) told(false);
+        }
+    } const around(d.around);
     if (input.time) d.clock.set(*input.time);
     else if (d.clock.kind() == hanim::ClockKind::interactive) d.clock.begin_frame(input.present_at.value_or(started));
     d.shown.now = d.clock.now();
@@ -293,6 +302,7 @@ std::vector<FrameStats> Runtime::frame_history() const {
     return out;
 }
 
+void Runtime::around_frames(std::function<void(bool begins)> told) { impl_->around = std::move(told); }
 void Runtime::set_debug(DebugOptions debug) {
     impl_->options.debug = debug;
     impl_->touch(dirty_paint);

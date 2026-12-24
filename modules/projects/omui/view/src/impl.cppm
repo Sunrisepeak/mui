@@ -817,6 +817,7 @@ struct Runtime::Impl {
     [[nodiscard]] std::optional<Point> press_shift(Point window) const;  // to the newest place of what is drawn there
     void need_at(Point window, Need how);                   // the deepest waiting place there
     [[nodiscard]] std::optional<NodeId> held_at(Point window) const;  // the element drawn there, not the newest
+    std::function<void(bool)>   around;  // around_frames
     RecordLevel                 record_level = RecordLevel::errors;
     std::deque<InteractionRecord> recorded;
     std::size_t                 record_capacity = 4096;

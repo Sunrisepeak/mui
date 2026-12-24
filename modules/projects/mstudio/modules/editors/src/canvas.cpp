@@ -53,6 +53,7 @@ struct Held {
     std::map<std::string, std::array<double, 2>, std::less<>> places;  // where each document was laid first: it stays there
     omui::Signal<double> near = omui::signal(1.0);               // the camera's zoom, once it stands: pictures are as sharp
     omui::Signal<double> zoom = omui::signal(1.0);
+    omui::Signal<bool> stands = omui::signal(true);              // the camera does
     omui::Signal<bool> empty = omui::signal(false);
     std::map<std::string, std::shared_ptr<Playing>, std::less<>> players;          // what plays each document that is live, by key
     omui::Signal<std::string> playable = omui::signal(std::string());  // the chosen document's key, where it has a length
@@ -131,6 +132,15 @@ std::vector<Lying> documents(Studio& studio) {
         };
         shown(*tree, true);
         if (out.size() == before && !lay(subject, {}, studio.extent({}, 0, subject))) each(false);
+    }
+    // Several of one name (every module's `shot`) are told apart by their files.
+    std::map<std::pair<std::string, std::string>, int> called;
+    for (const Lying& one : out) ++called[{one.subject, one.name}];
+    for (Lying& one : out) {
+        const std::string_view file = std::string_view(one.of).substr(0, one.of.find('#'));
+        if (called[{one.subject, one.name}] < 2 || file.empty() || file.size() == one.of.size()) continue;
+        const std::string_view last = file.substr(file.find_last_of('/') + 1);
+        one.name = std::format("{} · {}", last.substr(0, last.find('.')), one.name);
     }
     return out;
 }
@@ -256,9 +266,11 @@ void Held::look() {
 void Held::moved(const world::Camera& camera) {
     zoom.set(camera.zoom);
     if (!host) return;
+    if (moves > 0) stands.set(false);  // (first it is placed: that is no way there)
     (void)host->services().ambient_after(omui::seconds(rests_after), [weak = canvases()[name], mine = ++moves, camera] {
         const auto held = weak.lock();
         if (!held || held->moves != mine) return;
+        held->stands.set(true);
         held->near.set(camera.zoom);
         // (Of a canvas shown before this one, or on its way still: not where it stands.)
         if (!held->host || !(held->host->camera() == camera)) return;
@@ -483,7 +495,7 @@ std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
                                        const Lying* const one = of(scene, node);
                                        if (!one) return omui::box({});
                                        if (one->editor != "preview") return designed_view(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = one->editor, .of = one->of, .state = {}, .subject = one->subject});
-                                       return document(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = "preview", .of = one->of, .state = {}, .subject = one->subject}, own->near,
+                                       return document(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = "preview", .of = one->of, .state = {}, .subject = one->subject}, own->near, own->stands,
                                                        own->players[std::string(scene.key(node))]);
                                    },
                                    .role = omui::Role::group});
@@ -517,6 +529,10 @@ omui::Element nothing_yet(Studio& studio, const std::string& id) {
             if (const auto written = studio.beginning.write(); !written) studio.say(written.error());
             studio.refresh();
         }}));
+    if (const std::string missing = beginning.missing ? beginning.missing() : std::string(); !missing.empty()) {
+        said.push_back(omui::text({.id = id + ".unread", .text = words("canvas.unread"), .style = "body", .color = "text"}));
+        said.push_back(omui::text({.id = id + ".missing", .text = missing, .style = "code", .color = "text"}));
+    }
     if (!beginning.command.empty()) {
         said.push_back(omui::text({.id = id + ".reach", .text = words("canvas.reach"), .style = "caption", .color = "text_muted"}));
         said.push_back(omui::text({.id = id + ".command", .text = beginning.command, .style = "code", .color = "text"}));

@@ -73,13 +73,39 @@ std::optional<Stamp> stamp_of(const std::filesystem::path& file) {
 
 }  // namespace
 
+namespace {
+thread_local std::uint64_t look_here = 0;
+std::atomic<std::uint64_t> looks{0};
+}  // namespace
+
+Look::Look(std::uint64_t resumed) noexcept : before_(look_here) {
+    if (look_here == 0) look_here = resumed != 0 && looks.load() == resumed ? resumed : ++looks;  // (one within another is the outer one)
+}
+Look::~Look() {
+    if (before_ == 0) look_here = 0;
+}
+std::uint64_t Look::here() noexcept { return look_here; }
+void Look::again() noexcept {
+    const std::uint64_t next = ++looks;
+    if (look_here != 0) look_here = next;
+}
+
 std::shared_ptr<const DiskText> DiskTexts::text(const std::filesystem::path& file) {
+    const std::uint64_t look = Look::here();
+    if (look != 0) {
+        const std::scoped_lock lock(mutex_);
+        if (const auto found = known_.find(file); found != known_.end() && found->second.look == look) return found->second.text;
+    }
     // The stamp before the text: a write between the two leaves another stamp for the next look.
     const auto stamp = stamp_of(file);
     const std::scoped_lock lock(mutex_);
+    ++asked_;
     const auto found = known_.find(file);
     if (found != known_.end()) {
-        if (stamp && found->second.size == stamp->size && found->second.when == stamp->when) return found->second.text;
+        if (stamp && found->second.size == stamp->size && found->second.when == stamp->when) {
+            found->second.look = look;
+            return found->second.text;
+        }
         held_ -= found->second.text->text.size();
         known_.erase(found);
     }
@@ -89,12 +115,21 @@ std::shared_ptr<const DiskText> DiskTexts::text(const std::filesystem::path& fil
     if (!read) return nullptr;
     const std::uint64_t hash = text_hash(*read);
     const auto text = std::make_shared<const DiskText>(DiskText{.text = std::string(std::move(*read)), .hash = hash});
-    if (stamp->sure && text->text.size() == stamp->size && text->text.size() <= most_ / 4) {
+    const bool stands = stamp->sure && text->text.size() == stamp->size;  // else it is this look's alone
+    if ((stands || look != 0) && text->text.size() <= most_ / 4) {
         if (held_ + text->text.size() > most_) known_.clear(), held_ = 0;
         held_ += text->text.size();
-        known_.emplace(file, One{.size = stamp->size, .when = stamp->when, .text = text});
+        known_.emplace(file, One{.size = stamp->size, .when = stands ? stamp->when : std::filesystem::file_time_type::min(), .text = text, .look = look});
     }
     return text;
+}
+void DiskTexts::written(const std::filesystem::path& file) {
+    const std::scoped_lock lock(mutex_);
+    if (const auto found = known_.find(file); found != known_.end()) found->second.look = 0;
+}
+std::uint64_t DiskTexts::asked() const {
+    const std::scoped_lock lock(mutex_);
+    return asked_;
 }
 std::uint64_t DiskTexts::reads() const {
     const std::scoped_lock lock(mutex_);
@@ -126,6 +161,8 @@ std::expected<void, std::string> write_through(Writes* writes, const std::filesy
     if (std::error_code error; file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), error);  // (the write says what is wrong with it)
     if (writes) writes->write(file, std::string(text));
     else if (auto written = os::fs::write_atomic(file, text); !written) return std::unexpected(written.error().message());
+    disk_texts().written(file);
+    Look::again();
     return {};
 }
 
@@ -166,6 +203,7 @@ Writes::Writes() : state_(std::make_shared<State>()) {
                 if (error) why = error.message();
             }
             const bool kept = why.empty();
+            disk_texts().written(file);  // before its readers are sent to the disk
             lock.lock();
             --state->writing;
             if (kept) state->failed.erase(file);
@@ -194,6 +232,7 @@ void Writes::write(const std::filesystem::path& given, std::optional<std::string
         state_->order.push_back(file);
     }
     state_->wake.notify_one();
+    Look::again();
 }
 
 std::optional<std::string> Writes::read(const std::filesystem::path& given) const {
@@ -373,6 +412,7 @@ std::expected<std::string, std::string> Folder::apply(const std::map<std::string
             else {
                 std::error_code error;
                 std::filesystem::remove(there.at(name), error);
+                disk_texts().written(there.at(name)), Look::again();
             }
         }
         removed.push_back(name);

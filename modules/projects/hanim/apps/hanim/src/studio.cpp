@@ -574,7 +574,13 @@ struct Studio::Data {
         if (auto recorded = recorder.record(engine, playback, on, time, seek_to, into); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
         return {};
     }
-    std::expected<void, Problems> record(seconds time) { return record(time, list); }
+    std::optional<seconds> listed;  // when `list` is the stage at
+    std::expected<void, Problems> record(seconds time) {
+        listed.reset();
+        auto done = record(time, list);
+        if (done) listed = time;
+        return done;
+    }
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return on.cast.on_stage(index, time); }
     // The moment of the program an object is at: `time`, or where time was turned back to.
     [[nodiscard]] seconds moment_of(std::size_t object, seconds time) const noexcept { return on.goes_on(object) ? time : seconds(on.turned_back(time.count())); }
@@ -1641,7 +1647,9 @@ std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds tim
     if (!data_->pictures.empty())
         return std::unexpected(Problems{{std::format("/objects/{}/shape/picture", data_->document.objects[data_->pictures.front().object].shape.written),
                                          "a picture is drawn as pixels: this document's vectors are not the whole of it (take its picture: `document.render`, without `svg`)"}});
-    if (auto recorded = data_->record(time); !recorded) return std::unexpected(std::move(recorded.error()));
+    // (A window that moves over a document that stands asks for the same moment every frame.)
+    if (data_->listed != time)
+        if (auto recorded = data_->record(time); !recorded) return std::unexpected(std::move(recorded.error()));
     return &data_->list;
 }
 

@@ -247,6 +247,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         project = std::move(*opened);
         // Nothing to see in it yet: a small film to begin with, where it is no project yet, and how an agent gets here.
         project->studio().beginning.command = std::format("mstudio agent call {} '{{\"op\":\"subjects\"}}' --actor agent:<name>", options.agent_name);
+        project->studio().beginning.missing = [place] { return cli::missing_entry(place); };
         if (std::error_code none; !std::filesystem::exists(place / "mcpp.toml", none))
             project->studio().beginning.write = [place, name]() -> std::expected<void, std::string> {
                 return write_project(place, "film", project_name(name) ? name : "film").transform([](const auto&) {});

@@ -116,7 +116,8 @@ std::expected<std::vector<std::string>, std::string> box_writes(Studio& studio, 
 // person's gesture — snapped to each other's edges and centres and to the picture's — each node's move and resize
 // written by the properties its box names, together in one transaction; the moved properties held from agents while
 // the hand is down. A box pressed selects its node, as a pixel pressed did. None where the domain has no `space`.
-omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::optional<Camera>> view, float round, bool on_canvas, std::shared_ptr<const Playing> playing) {
+omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::optional<Camera>> view, float round, std::optional<omui::Signal<bool>> stands, std::shared_ptr<const Playing> playing) {
+    const bool on_canvas = stands.has_value();
     auto chosen = omui::signal<std::vector<std::string>>({});
     // The boxes drawn, and the person's selection as those of them it is, whoever changed it: it is another choice of the
     // same boxes, and none of them is made again (a hand may be down on one).
@@ -135,7 +136,10 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         const std::vector<std::string> selected = studio.chosen(studio.domain(area));
         omui::untracked([&] { drawn->choose(chosen, selected); });
     });
-    return omui::dynamic([&studio, area, area_id = area.id, of = area.of, view, chosen, drawn, round, on_canvas, playing = std::move(playing)]() mutable {
+    return omui::dynamic([&studio, area, area_id = area.id, of = area.of, view, chosen, drawn, round, on_canvas, stands = std::move(stands), begun = false, playing = std::move(playing)]() mutable {
+        // Come into sight as the camera moves: what a hand could take of it is found once the camera stands.
+        if (stands && !begun && !stands->peek()) return (void)stands->get(), std::vector<omui::Element>();
+        begun = true;
         const std::string domain = studio.reads(area);
         (void)studio.states.get();
         std::vector<omui::Element> out;
@@ -278,7 +282,7 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
 
 // A document drawn, looked at, played and taken by hand. On a canvas (`near`: how near its camera is) it is the document
 // alone, from edge to edge: the canvas looks nearer and moves, and what plays it is handed to the canvas (`played`).
-omui::Element drawn_view(Studio& studio, const Area& area, const std::string& domain, const omui::Signal<double>* near = nullptr, std::shared_ptr<Playing>* played = nullptr) {
+omui::Element drawn_view(Studio& studio, const Area& area, const std::string& domain, const omui::Signal<double>* near = nullptr, const omui::Signal<bool>* stands = nullptr, std::shared_ptr<Playing>* played = nullptr) {
     const std::string area_id = area.id, of = area.of;
     const float round = near ? 0 : margin;
     const auto nearness = [near = near ? std::optional(*near) : std::nullopt] { return near ? std::max(1e-3, near->peek()) : 1.0; };
@@ -524,7 +528,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                                                     (x->as_double() - placed->dest.x) / placed->scale, (y->as_double() - placed->dest.y) / placed->scale));
                                                    }},
                                                   {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
-                                          {std::move(picture), manipulation(studio, area, view, round, near != nullptr, playing),
+                                          {std::move(picture), manipulation(studio, area, view, round, near ? std::optional(*stands) : std::nullopt, playing),
                                            // Where it cannot be drawn, why not, in the place it would have: words of one size, however near a canvas looks.
                                            omui::when([why = placed->why] { return !why.get().empty(); }, [why = placed->why, area_id, nearer = near ? std::optional(*near) : std::nullopt] {
                                                const auto as_seen = [nearer](float size) { return [nearer, size] { return nearer ? size / static_cast<float>(std::max(1e-3, nearer->get())) : size; }; };
@@ -595,13 +599,15 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                   (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(drawn)));
                                               }},
                                              {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
-                                     {std::move(picture), manipulation(studio, area, view, round, near != nullptr, playing)}),
+                                     {std::move(picture), manipulation(studio, area, view, round, std::nullopt, playing)}),
                          controls()});
 }
 
 }  // namespace
 
-omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, std::shared_ptr<Playing>& playing) { return drawn_view(studio, area, studio.domain(area), &near, &playing); }
+omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, const omui::Signal<bool>& stands, std::shared_ptr<Playing>& playing) {
+    return drawn_view(studio, area, studio.domain(area), &near, &stands, &playing);
+}
 
 omui::Element preview(Studio& studio, const Area& area) {
     // What it draws is the subject's to say: one that draws nothing here says why (a directory: name a document), and is

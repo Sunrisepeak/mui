@@ -55,7 +55,7 @@ public:
         std::string problem;  // why it does not evaluate now (the contents are the last that did)
     };
     // None: the directory is no project with content made in code.
-    [[nodiscard]] const Now* now();
+    [[nodiscard]] const Now* now();  // (in one `Look`, compared with the files once)
     // Counts each evaluation held: what was worked out on one is stale when it moved.
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
     // Counts each evaluation tried, held or not: one that failed is tried again only when something it could read changed.
@@ -113,6 +113,8 @@ private:
     std::vector<mlibs::ts::NamedModule> modules_;
     std::unique_ptr<Writes> writes_;
     std::optional<Now> now_;
+    [[nodiscard]] const Now* read_now();
+    std::uint64_t look_ = 0;      // the last `now` was compared with the files in
     std::uint64_t key_ = 0;       // of the files' texts as read; 0: to be read
     std::uint64_t failed_ = 0;    // of what the last evaluation that failed could read; 0: none
     std::uint64_t manifest_ = 0;  // of the manifest as opened; 0: not opened (or none)

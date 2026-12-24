@@ -355,13 +355,14 @@ static UTest cases{"ui.base.agent_presence", [] {
     };
 
     "words a node draws itself (Element::written): a name stands clear of them, as of a text's"_test = [] {
-        // The pixels that differ over the button, where a name would rather stand: some, and none once words are there.
+        // The pixels that differ over a button at the window's foot, where a name would rather stand: some, and none once words
+        // are there.
         const auto differ = [](bool written) {
             const auto pressed = [&](bool shown) {
-                auto h = std::make_unique<Headless>(HeadlessOptions{.size = {360, 160}, .fonts = &fonts()});
+                auto h = std::make_unique<Headless>(HeadlessOptions{.size = {360, 140}, .fonts = &fonts()});
                 if (shown) h->mount(agent_presence_slot, agent_presence({.id = "presence"}));
-                Element page = column({.id = "page", .justify = "center", .align = "center", .background = "surface"}, {button({.id = "stop", .text = "Stop", .width = 110})});
-                if (written) page.written = [](const NodeIn&) { return std::vector<Rect>{{0, 0, 360, 58}}; };
+                Element page = column({.id = "page", .justify = "end", .align = "end", .background = "surface"}, {button({.id = "stop", .text = "Stop", .width = 110})});
+                if (written) page.written = [](const NodeIn&) { return std::vector<Rect>{{0, 0, 360, 100}}; };
                 h->mount("main", std::move(page));
                 h->settle();
                 expect(act(*h, "main/stop", "activate") == 0);
@@ -370,7 +371,7 @@ static UTest cases{"ui.base.agent_presence", [] {
             };
             const auto alone = pressed(false), marked = pressed(true);
             std::size_t over = 0;
-            for (int y = 0; y < 58; ++y)
+            for (int y = 0; y < 100; ++y)
                 for (int x = 0; x < 360; ++x) over += std::memcmp(&alone->pixels().row(y)[x], &marked->pixels().row(y)[x], sizeof(alone->pixels().row(y)[x])) != 0;
             return over;
         };

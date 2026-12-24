@@ -486,10 +486,12 @@ private:
         return expected.absent == tree.find(expected.query).empty();
     }
 
-    // A text two made together is tried in a stand-in before it runs here: that it runs, and that what either expects
-    // of it (design.expect; a motion is not measured here) still holds.
+    // A text two made together is tried in a stand-in before it runs here, where something is expected of it
+    // (design.expect; a motion is not measured here): that it runs, and that what either expects still holds. With
+    // nothing expected no stand-in is made: the edit itself refuses a text that does not run.
     std::expected<void, Failure> merged_holds(const std::string& path, const std::string& sent, const std::string& merged) {
-        if (!player.options().twin) return {};  // no stand-in here: the edit itself says whether it runs
+        const bool expected_here = std::ranges::any_of(expectations, [](const Expectation& expected) { return !expected.motion; });
+        if (!player.options().twin || !expected_here) return {};
         const std::string who = participant();
         const auto other = known.another(who, path);
         const std::string with = other ? other->who : std::string("another");
@@ -1651,6 +1653,10 @@ private:
                 if (auto tried = merged_holds(path, *sent, after); !tried) return std::unexpected(tried.error());
             }
             auto done = step(edit_source(path, after, std::format("edited {}", path)), std::format("edit {}", path));
+            if (!done && merged) {
+                const auto other = known.another(participant(), path);
+                done.error().message = std::format("`{}`: merged with {}'s change: {}", path, other ? other->who : std::string("another"), done.error().message);
+            }
             if (!done) return done;
             insisted(*done, path, after, over_others);
             // What the asker has now: what it sent (merged, the running text is another, which it has not read).

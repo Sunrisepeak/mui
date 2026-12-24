@@ -112,8 +112,10 @@ std::vector<Lying> documents(Studio& studio) {
             }
             return some;
         };
-        if (each(true) || lay(subject, {}, studio.extent({}, 0, subject)) || each(false)) continue;
-        // No picture of them, but a designer that shows them: each it opens (of a file of several, each of those).
+        if (each(true)) continue;
+        // None says how large it is, but a designer shows them: each it opens (of a file of several, each of those). (Before a
+        // picture of them is tried, which may take a whole work played again.)
+        const std::size_t before = out.size();
         const auto shown = [&](this const auto& shown, const mlibs::json::Document& nodes, bool inside) -> void {
             for (const auto& node : nodes.root()["nodes"].items()) {
                 const std::string of(node["address"].text().value_or(""));
@@ -128,6 +130,7 @@ std::vector<Lying> documents(Studio& studio) {
             }
         };
         shown(*tree, true);
+        if (out.size() == before && !lay(subject, {}, studio.extent({}, 0, subject))) each(false);
     }
     return out;
 }

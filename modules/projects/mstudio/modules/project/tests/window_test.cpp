@@ -249,6 +249,8 @@ UTest cases{"mstudio.project.window", [] {
         expect(window.bounds("states").width > 0) << "the machine's graph";
         expect(!window.find("inputs.title")) << "nothing over it on the canvas";
         expect(window.text("preview.canvas.document.torn.why").contains("nowhere.glb")) << "why there is no picture of it: " << window.text("preview.canvas.document.torn.why");
+        const float tall = window.bounds("preview.canvas.document.torn.why").height;
+        expect(tall > 12 && tall < 90) << "in words of one size, however far off it is seen: " << tall;
         // Pressed twice, it is entered; Escape goes back.
         const omui::Point at = window.bounds("states").center();
         for (const int clicks : {1, 2})

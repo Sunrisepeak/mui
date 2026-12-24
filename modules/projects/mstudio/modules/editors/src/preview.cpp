@@ -527,8 +527,9 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                           {std::move(picture), manipulation(studio, area, view, round, near != nullptr, playing),
                                            // Where it cannot be drawn, why not, in the place it would have: words of one size, however near a canvas looks.
                                            omui::when([why = placed->why] { return !why.get().empty(); }, [why = placed->why, area_id, nearer = near ? std::optional(*near) : std::nullopt] {
-                                               const float across = nearer ? static_cast<float>(std::max(1e-3, nearer->get())) : 1.0f;
-                                               return omui::box({.padding = omui::Edges(12 / across)}, {omui::text({.id = "preview." + id_of(area_id) + ".why", .text = omui::derive([why] { return why.get(); }), .style = "body", .color = "danger", .size = 13 / across})});
+                                               const auto as_seen = [nearer](float size) { return [nearer, size] { return nearer ? size / static_cast<float>(std::max(1e-3, nearer->get())) : size; }; };
+                                               return omui::box({.padding = omui::derive([padding = as_seen(12)] { return omui::Edges(padding()); })},
+                                                                {omui::text({.id = "preview." + id_of(area_id) + ".why", .text = omui::derive([why] { return why.get(); }), .style = "body", .color = "danger", .size = omui::derive(as_seen(13))})});
                                            })});
         // The document as a place: named itself, by its file, or by what is in it and has no box of its own here.
         alone.shows = [domain, whole = of.substr(0, of.rfind('@'))](const omui::Showing& asked) -> std::optional<omui::Rect> {

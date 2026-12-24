@@ -275,10 +275,10 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         boxes.shows = [domain, of, placed, width, height, view, round](const omui::Showing& asked) -> std::optional<omui::Rect> {
             if (asked.target.subject != domain) return std::nullopt;
             if (asked.place && asked.place->count == 2 && asked.target.at == of) {
-                const omui::Rect area = asked.services.bounds(asked.node);
+                const omui::Rect area = asked.services.bounds(asked.node), seen = asked.services.drawn_bounds(asked.node);
                 const omui::Point at = camera_of(view.peek(), width, height, area.size(), round).to_screen(asked.place->at[0], asked.place->at[1], area.size());
-                if (at.x < 0 || at.y < 0 || at.x > area.width || at.y > area.height) return std::nullopt;  // out of what is looked at
-                return omui::Rect{area.x + at.x, area.y + at.y, 0, 0};
+                if (area.empty() || at.x < 0 || at.y < 0 || at.x > area.width || at.y > area.height) return std::nullopt;  // out of what is looked at
+                return omui::Rect{seen.x + at.x * seen.width / area.width, seen.y + at.y * seen.height / area.height, 0, 0};
             }
             for (const auto& [id, place] : *placed) {
                 if (place.address != asked.target.at) continue;
@@ -624,6 +624,14 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                    }},
                                                   {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
                                           {std::move(picture), manipulation(studio, area, view, round, near != nullptr)});
+        // The document as a place: named itself, by its file, or by what is in it and has no box of its own here.
+        alone.shows = [domain, whole = of.substr(0, of.rfind('@'))](const omui::Showing& asked) -> std::optional<omui::Rect> {
+            const std::string_view at = asked.target.at;
+            const bool inside = at.starts_with(whole) && (at.size() == whole.size() || at[whole.size()] == '/' || whole.empty());
+            const bool file = !at.empty() && whole.starts_with(at) && whole.size() > at.size() && whole[at.size()] == '#';
+            if (asked.target.subject != domain || asked.place || !(inside || file)) return std::nullopt;
+            return asked.services.drawn_bounds(asked.node);
+        };
         if (player) *player = {.strip = [controls] { return controls(true); },
                                .toggle =
                                    [run, start, stop, stated] {

@@ -509,12 +509,12 @@ UTest cases{"viewdoc", [] {
         h.runtime().mount("main", column({.id = "page"}, {std::move(placed), box({.id = "rest"})}));
         h.step();
         // (What is placed stands in a node of its own, which has no id: named by its kind and place.)
-        const auto there = [&](std::string_view id) { return h.runtime().valid(h.runtime().find(std::format("main/page/view_document:0/{}", id))); };
-        expect(there("bar") && there("bar/people") && h.runtime().valid(h.runtime().find("main/page/rest")));
-        const NodeId people = h.runtime().find("main/page/view_document:0/bar/people");
+        const auto there = [&](std::string_view id) { return h.runtime().valid(h.runtime().find(std::format("main/view_document:0/{}", id))); };
+        expect(there("bar") && there("bar/people") && h.runtime().valid(h.runtime().find("main/rest")));
+        const NodeId people = h.runtime().find("main/view_document:0/bar/people");
         text.set(of(R"j({"slot": "people"}, {"type": "text", "id": "branch", "props": {"text": "main"}})j"));
         h.settle();
-        expect(there("bar/branch") && !there("bar/name") && h.runtime().find("main/page/view_document:0/bar/people") == people) << "in place: what stays is the same node";
+        expect(there("bar/branch") && !there("bar/name") && h.runtime().find("main/view_document:0/bar/people") == people) << "in place: what stays is the same node";
         text.set(of(R"j({"type": "text", "id": "alone", "props": {"text": "No one"}})j"));
         h.settle();
         expect(there("bar/branch") && there("bar/people") && !there("bar/alone") && refused.size() == 1u && refused.front().contains("people")) << (refused.empty() ? std::string() : refused.front());
@@ -534,7 +534,7 @@ UTest cases{"viewdoc", [] {
             const auto found = h.runtime().shown(target, nullptr);
             return found.empty() ? NodeId{} : found.front().first;
         };
-        expect(shown("notes-bar/bar") == h.runtime().find("main/page/view_document:0/bar") && shown("notes-bar/bar/name") == h.runtime().find("main/page/view_document:0/bar/name"));
+        expect(shown("notes-bar/bar") == h.runtime().find("main/view_document:0/bar") && shown("notes-bar/bar/name") == h.runtime().find("main/view_document:0/bar/name"));
         expect(shown("notes-bar/bar/1/then/0") != NodeId{} && shown("notes-bar/bar/nobody") == NodeId{}) << "one without an id by its place";
         text.set(of(R"j({"type": "row", "id": "start", "children": [{"type": "text", "id": "name", "props": {"text": "Notes"}}]})j"));
         h.settle();

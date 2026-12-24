@@ -119,7 +119,7 @@ Element fact(std::string_view name, std::string value, std::string_view color = 
 // Whether someone is at work here, or here at all.
 bool busy_now(Studio& studio) {
     const Value now = studio.status.get();
-    return at(now, {"activity", "under_way"}).as_bool() || !list_at(now, {"people"}).empty();
+    return !studio.alone.get() && (at(now, {"activity", "under_way"}).as_bool() || !list_at(now, {"people"}).empty());
 }
 
 // Whether what is the person's is on disk, said once it has stood a moment.
@@ -204,7 +204,7 @@ std::string done_said(const Value& now) {
 // nothing is news. `mine`: the person's own.
 Value doing_now(Studio& studio) {
     const Value now = at(studio.status.get(), {"activity"});
-    if (studio.quiet.get() || text_at(now, {"who"}).empty()) return Value{}.set("who", "").set("name", "").set("number", std::int64_t{0}).set("words", "").set("mine", false).set("seconds", std::int64_t{0});
+    if (studio.quiet.get() || studio.alone.get() || text_at(now, {"who"}).empty()) return Value{}.set("who", "").set("name", "").set("number", std::int64_t{0}).set("words", "").set("mine", false).set("seconds", std::int64_t{0});
     const std::string kind = text_at(now, {"kind"}), said = text_at(now, {"words"});
     const std::string line = kind == "ask" ? words("bar.asks") : kind == "refuse" ? (at(now, {"own"}).as_bool() ? words("bar.refused", Value{}.set("what", said)) : words("bar.refused_one")) : at(now, {"own"}).as_bool() ? said : done_said(now);
     return Value{}.set("who", text_at(now, {"who"})).set("name", text_at(now, {"name"})).set("number", static_cast<std::int64_t>(count_at(now, {"number"}))).set("words", line)
@@ -326,9 +326,9 @@ Element people_card(Studio& studio) {
 
 Element people_item(Studio& studio) {
     const auto people = part(studio, "people");
-    const auto count = [people] { return list_at(people.get(), {}).size(); };
-    return omui::when([count] { return count() > 0; }, [&studio, people, count] {
-        return leaving(item({.id = "workbench.people", .label = omui::derive([count] { return words("bar.here", Value{}.set("count", static_cast<double>(count()))); }), .card = [&studio] { return people_card(studio); }},
+    const auto count = [&studio, people] { return studio.alone.get() ? std::size_t{0} : list_at(people.get(), {}).size(); };
+    Element here = omui::when([count] { return count() > 0; }, [&studio, people, count] {
+        return item({.id = "workbench.people", .label = omui::derive([count] { return words("bar.here", Value{}.set("count", static_cast<double>(count()))); }), .card = [&studio] { return people_card(studio); }},
                     {omui::row({.gap = -5, .align = "center", .shrink = 0.0f}, {omui::dynamic([people] {
                          std::vector<Element> out;
                          const std::vector<Value> all = in_order(list_at(people.get(), {}));
@@ -339,8 +339,10 @@ Element people_item(Studio& studio) {
                          }
                          if (all.size() > most_faces) out.push_back(omui::row({.padding = omui::Edges(omui::Insets{0, 0, 0, 9})}, {quiet_text("workbench.people.more", std::format("+{}", all.size() - most_faces))}));
                          return out;
-                     })})}), 40);
+                     })})});
     });
+    // In a place of its own, there whether anyone is or not: the addresses of what follows do not move as people come.
+    return leaving(omui::row({.align = "center", .shrink = 0.0f, .overflow = "fold"}, {std::move(here)}), 40);
 }
 
 // What waits for the person's answer, answered where it is told: there only while something waits.

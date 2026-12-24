@@ -136,7 +136,8 @@ std::string status_of(Workbench& workbench, std::string_view self) {
     const std::string people = people_json(rule, self, waiting);
     const WindowStatus window = workbench.window_status().value_or(WindowStatus{.runs = "null", .doing = {}});
     const std::optional<Activity> now = activity_of(rule, window.doing);
-    std::string out = std::format(R"({{"project":{},"activity":{},"people":{},"waiting":{},"review":{},"level":{},"plugins":{},"window":{})", project_json(workbench), activity_json(now, now && rule.presence ? rule.presence->number(now->who) : 0),
+    std::string out = std::format(R"({{"project":{},"activity":{},"people":{},"waiting":{},"review":{},"level":{},"plugins":{},"window":{})", project_json(workbench), activity_json(now, now && rule.presence && meng::agent::participant_of(now->who) != self ? rule.presence->number(now->who) : 0),  // (one's own takes no colour)
+                                 
                                   people, waiting, review_json(rule, self), rule.levels ? json_text(meng::agent::control::level_name(rule.levels->level)) : std::string("null"), plugins_json(workbench), window.runs);
     for (const auto& [member, json] : workbench.status_told()) out += std::format(",{}:{}", json_text(member), json);
     return out + "}";

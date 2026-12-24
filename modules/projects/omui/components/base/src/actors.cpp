@@ -366,7 +366,7 @@ struct Where {
 };
 std::optional<Where> where_shown(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place) {
     if (const NodeId node = node_of(services, target)) {
-        const Rect box = services.bounds(node);
+        const Rect box = services.drawn_bounds(node);
         if (box.empty()) return std::nullopt;
         if (place && place->count == 2) return Where{node, {box.x + static_cast<float>(place->at[0]), box.y + static_cast<float>(place->at[1]), 0, 0}};
         return Where{node, box};
@@ -374,8 +374,11 @@ std::optional<Where> where_shown(const Services& services, const meng::agent::Ta
     std::optional<Where> out;
     float largest = 0;
     for (const auto& [node, at] : services.shown(target, place)) {
-        const Rect box = services.bounds(node);
-        if (const float area = box.width * box.height; area > largest) largest = area, out = Where{node, at};
+        const Rect box = services.drawn_bounds(node);
+        // Of nodes as large — what draws a document and the boxes laid over it —, the one that says it more closely.
+        const float area = box.width * box.height;
+        const bool alike = out && std::abs(area - largest) <= largest * 0.001f;
+        if (alike ? at.width * at.height < out->at.width * out->at.height : area > largest) largest = std::max(largest, area), out = Where{node, at};
     }
     return out;
 }
@@ -408,7 +411,7 @@ AgentPresenceState presence_of(const Services& services, const JournalRead& jour
     const auto theirs = [&](std::string_view other) { return meng::agent::participant_of(other) == actor; };
     const auto step_of = [&](const JournalRead::Act& e) {
         PresenceStep step{e.path, e.action, {}, e.at};
-        if (const NodeId n = services.find(e.path); n) step.bounds = services.bounds(n);
+        if (const NodeId n = services.find(e.path); n) step.bounds = services.drawn_bounds(n);
         return step;
     };
     std::span<const JournalRead::Act> acted;  // theirs, oldest first
@@ -429,7 +432,7 @@ AgentPresenceState presence_of(const Services& services, const JournalRead& jour
     if (known && known->pointer) {
         const meng::agent::Target& target = known->pointer->target;
         const NodeId n = node_of(services, target);
-        const std::optional<Rect> at = n ? std::optional<Rect>(services.bounds(n)) : place_shown(services, target, nullptr);
+        const std::optional<Rect> at = n ? std::optional<Rect>(services.drawn_bounds(n)) : place_shown(services, target, nullptr);
         if (at) {
             // A domain's place is said by its subject and address.
             PresenceStep step{n ? services.path(n) : std::format("{}/{}", target.subject, target.at), {}, *at, known->pointed};
@@ -445,7 +448,7 @@ AgentPresenceState presence_of(const Services& services, const JournalRead& jour
     }
     // A note that names a node points there while they are nowhere else (a replay's step: its maker at what it built).
     if (!out.now && out.note && !out.note->node.empty())
-        if (const NodeId n = services.find(out.note->node); n) out.now = PresenceStep{out.note->node, "", services.bounds(n), out.note->at};
+        if (const NodeId n = services.find(out.note->node); n) out.now = PresenceStep{out.note->node, "", services.drawn_bounds(n), out.note->at};
 
     // The steps before, one a node: a slider dragged in ten writes is one step.
     std::string_view last = out.now ? std::string_view(out.now->path) : std::string_view();
@@ -480,7 +483,7 @@ void name_one(std::span<ParticipantMark> marks, const Says& says) {
 
 // Where the place of a step is now: a node's box, or what shows a domain's place, said as its subject and address.
 Rect place_of_step(const Services& services, std::string_view path) {
-    if (const NodeId node = services.find(path)) return services.bounds(node);
+    if (const NodeId node = services.find(path)) return services.drawn_bounds(node);
     const auto slash = path.find('/');
     if (slash == std::string_view::npos) return {};
     return place_shown(services, {std::string(path.substr(0, slash)), std::string(path.substr(slash + 1))}, nullptr).value_or(Rect{});

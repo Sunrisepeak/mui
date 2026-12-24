@@ -392,7 +392,7 @@ namespace mstudio {
     ~PluginFiles() override;
     PluginFiles(const PluginFiles&) = delete;
     PluginFiles& operator=(const PluginFiles&) = delete;
-    void by(const openas::Actor& actor);
+    void by(const std::optional<openas::Actor>& actor, bool elsewhere = false);
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
@@ -449,7 +449,7 @@ namespace mstudio {
     [[nodiscard]] std::string_view listing() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
-    void on_ask(std::function<void(const openas::Actor& by)> told);
+    void on_ask(std::function<void(const meng::agent::Request& request)> told);
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;
     [[nodiscard]] std::set<std::string, std::less<>> domains() const;
@@ -639,6 +639,7 @@ namespace mstudio {
     std::shared_ptr<meng::agent::Acts> acts;
     std::function<double()> clock;
     std::shared_ptr<Roles> roles;
+    bool binds_person = false;
   };
   struct Unsaved {
     std::size_t files = 0;

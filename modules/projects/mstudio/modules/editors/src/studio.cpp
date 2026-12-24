@@ -265,7 +265,7 @@ struct Studio::Impl {
         const Governance rule = governance.value_or(Governance{});
         // What agents may do bounds agents: the person at the window keeps their own hands, whatever they allow others.
         const bool at_the_window = actor.kind == openas::Kind::person && openas::format(actor) == openas::format(person);
-        return {.access = at_the_window ? nullptr : rule.access,
+        return {.access = at_the_window && !rule.binds_person ? nullptr : rule.access,
                 .actor = actor,
                 .facts = rule.facts,
                 .changes = rule.changes,

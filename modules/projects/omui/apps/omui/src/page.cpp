@@ -251,6 +251,7 @@ struct Found {
 };
 std::expected<Found, std::string> find_bridge(const std::optional<std::filesystem::path>& dir) {
     Found f;
+    if (const auto where = state_file(dir).parent_path(); agent::anothers(where)) return std::unexpected(std::format("{} is another user's: no bridge there is yours", utf8(where)));
     auto text = mcpplibs::os::fs::read(state_file(dir));
     if (!text) return std::unexpected(std::format("no bridge is running ({} is not there): start one with `omui connect --code CODE`", utf8(state_file(dir))));
     auto v = parse_json(*text);
@@ -321,7 +322,7 @@ std::expected<std::uint16_t, std::string> run_bridge(const BridgeStart& start, s
     }
     const std::filesystem::path state = state_file(start.dir);
     std::error_code ec;
-    std::filesystem::create_directories(state.parent_path(), ec);
+    if (auto own = agent::own_directory(state.parent_path()); !own) return std::unexpected(own.error());
     if (auto w = os::fs::write_atomic(state, Value{}.set("port", static_cast<std::int64_t>(port)).set("token", b.token).json()); !w) return std::unexpected(w.error().message());
     // Stopped: the waits woken, and the accept by a connection of its own (closing a listener does not wake one everywhere).
     std::stop_callback on_stop(stop, [&] {

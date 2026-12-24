@@ -129,6 +129,7 @@ struct PluginFiles::Impl final : meng::agent::Sources {
     std::filesystem::path project;
     std::vector<std::string> held;
     std::optional<openas::Actor> by;
+    bool elsewhere = false;
 
     // The plugins inside the project and not among those installed in it, each by its directory's path in the project.
     [[nodiscard]] std::map<std::string, const PluginEntry*> own() const {
@@ -206,7 +207,14 @@ struct PluginFiles::Impl final : meng::agent::Sources {
             if (before == wanted[within]) continue;
             const std::string name = plugin->manifest.name;
             // A script this user agreed to run is agreed to as edited here (D-455), as far as it asks no more than it did.
-            const bool runs = plugin->state != PluginState::found, keeps = plugin->manifest.tier == Tier::script && host->agreed(name);
+            const bool runs = plugin->state != PluginState::found, keeps = !elsewhere && plugin->manifest.tier == Tier::script && host->agreed(name);
+            if (runs && elsewhere) {
+                if (auto stopped = host->disable(name); !stopped) return back(stopped.error());
+                mlibs::log::log(mlibs::log::Level::warning, "studio.plugin",
+                                std::format("`{}` was changed from elsewhere{}: it stopped, and runs again once the person here enables it", name,
+                                            by ? std::format(" by {}", openas::short_form(*by)) : std::string()),
+                                std::source_location::current());
+            }
             const std::vector<std::string> effects = plugin->manifest.effects;
             const std::vector<std::string> written = plugin_files::write(plugin->directory, wanted[within], before);
             were.emplace_back(plugin, std::move(before));
@@ -252,7 +260,7 @@ PluginFiles::PluginFiles(PluginHost& host, std::filesystem::path project, std::v
     impl_->held = std::move(held);
 }
 PluginFiles::~PluginFiles() = default;
-void PluginFiles::by(const openas::Actor& actor) { impl_->by = actor; }
+void PluginFiles::by(const std::optional<openas::Actor>& actor, bool elsewhere) { impl_->by = actor, impl_->elsewhere = elsewhere; }
 
 std::uint64_t PluginFiles::state_hash() const {
     mlibs::hash::Fnv1a hash;  // (as they were read: a file changed beside the window is read again, and its plugin with it)

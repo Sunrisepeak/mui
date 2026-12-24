@@ -49,9 +49,13 @@ struct EndpointOptions {
     std::size_t per_connection = 0;
 };
 
-// The per-user directory endpoints live in: the runtime directory (XDG),
-// else a temporary one, plus "openmui".
+// The per-user directory endpoints live in: the runtime directory (XDG), else one of this user's own among the temporary
+// ones, plus "openmui".
 [[nodiscard]] std::filesystem::path default_directory();
+// The directory made where it is not, for this user alone. Error: it is another user's (whoever makes a directory every
+// user may make can be first): nothing is served there, nor looked for.
+std::expected<void, std::string> own_directory(const std::filesystem::path& directory);
+[[nodiscard]] bool anothers(const std::filesystem::path& directory);
 
 struct EndpointInfo {
     std::string           name;

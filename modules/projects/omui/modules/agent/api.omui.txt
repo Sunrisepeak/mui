@@ -130,6 +130,7 @@ namespace omui::agent {
     std::optional<std::uint16_t> loopback;
   };
   [[nodiscard]] std::filesystem::path default_directory();
+  using meng::agent::own_directory, meng::agent::anothers;
   struct EndpointInfo {
     std::string name;
     std::string app;

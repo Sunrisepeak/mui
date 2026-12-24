@@ -2,6 +2,7 @@ module meng.agent;
 
 import std;
 import mlibs.log;
+import mlibs.hash;
 import mlibs.json;
 import mcpplibs.os;
 
@@ -43,12 +44,25 @@ struct Accepting {
 }  // namespace
 
 std::filesystem::path default_directory() {
-    auto base = mcpplibs::os::dirs::runtime();
-    return (base ? *base : mcpplibs::os::dirs::temp()) / "openmui";
+    if (auto base = mcpplibs::os::dirs::runtime()) return *base / "openmui";
+    // Every user's in one place there: a name of this user's own (their home's).
+    const auto home = mcpplibs::os::dirs::home();
+    return mcpplibs::os::dirs::temp() / std::format("openmui-{}", mlibs::hash::sha256_hex(home ? utf8(*home) : std::string()).substr(0, 12));
+}
+
+bool anothers(const std::filesystem::path& directory) { return mcpplibs::os::fs::owner_of(directory) == mcpplibs::os::fs::owner::another_user; }
+
+std::expected<void, std::string> own_directory(const std::filesystem::path& directory) {
+    std::error_code error;
+    const bool made = std::filesystem::create_directories(directory, error);
+    if (anothers(directory)) return std::unexpected(std::format("{} is another user's: give a directory of your own", utf8(directory)));
+    if (made) std::filesystem::permissions(directory, std::filesystem::perms::owner_all, error);
+    return {};
 }
 
 std::vector<EndpointInfo> list(const std::filesystem::path& directory) {
     std::vector<EndpointInfo> out;
+    if (anothers(directory)) return out;
     std::error_code ec;
     for (auto each = std::filesystem::directory_iterator(directory, ec); !ec && each != std::default_sentinel; each.increment(ec)) {
         const auto& entry = *each;
@@ -163,7 +177,7 @@ std::expected<void, std::string> Endpoint::start() {
     Impl& d = *impl_;
     if (d.running) return {};
     std::error_code ec;
-    std::filesystem::create_directories(d.directory, ec);
+    if (auto own = own_directory(d.directory); !own) return own;
     auto listening = ipc::listener::listen(d.directory, d.options.name);
     if (!listening) {
         // A local socket's address is the directory's whole path with the name on a system that binds by path
@@ -326,6 +340,7 @@ Connection& Connection::operator=(Connection&&) noexcept = default;
 Connection::~Connection() = default;
 
 std::expected<Connection, std::string> Connection::connect(std::string_view name, const std::filesystem::path& directory) {
+    if (anothers(directory)) return std::unexpected(std::format("{} is another user's: no endpoint there is this user's", utf8(directory)));
     auto opened = ipc::connection::connect(directory, name);
     if (!opened) return std::unexpected(std::format("no endpoint '{}' in {}: {}", name, utf8(directory), opened.error().message()));
     auto impl = std::make_unique<Impl>();

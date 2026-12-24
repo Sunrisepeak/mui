@@ -215,17 +215,27 @@ int install(const meng::agent::Arguments& arguments, const openas::Actor& actor,
         return 1;
     }
     // A service's program is a file to run: a bundle keeps bytes, not whether they run.
+    bool service = false;
     for (const auto& file : std::filesystem::directory_iterator(staged, ignored))
         if (const std::string name = os::fs::utf8(file.path().filename()); name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json"))
             if (const auto manifest = load_manifest(file.path()); manifest && manifest->tier == Tier::service) {
+                service = true;
+                if (!meng::agent::documents::below(manifest->entry)) {
+                    err << std::format("mstudio install: `{}` names a program outside of its own directory (`{}`): not installed\n", bundle->name, manifest->entry);
+                    std::filesystem::remove_all(staged, ignored);
+                    return 1;
+                }
                 const std::filesystem::path program = os::fs::from_utf8(manifest->entry);
                 for (const auto& each : std::filesystem::recursive_directory_iterator(staged / program.parent_path(), ignored))
                     if (each.path().filename() == program.filename())
                         std::filesystem::permissions(each.path(), std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec, std::filesystem::perm_options::add, ignored);
             }
+    // The suite runs what it checks. A program is run by a person's asking alone — installing it is that —, never by an
+    // agent's: then it is placed unchecked, and waits for the person, who enables it.
+    const bool checks = !service || actor.kind == openas::Kind::person;
     mstudio::editors::register_components();
-    const mlibs::cts::Tally tally = plugin::cts::check(staged, project_plugins());
-    if (!tally.ok()) {
+    const mlibs::cts::Tally tally = checks ? plugin::cts::check(staged, project_plugins()) : mlibs::cts::Tally{};
+    if (checks && !tally.ok()) {
         out << plugin::cts::report(tally, staged);
         err << std::format("mstudio install: `{}` does not pass the suite: not installed\n", bundle->name);
         std::filesystem::remove_all(staged, ignored);
@@ -269,8 +279,8 @@ int install(const meng::agent::Arguments& arguments, const openas::Actor& actor,
             if (const auto kept_agreement = host.agree(bundle->name); !kept_agreement) err << std::format("mstudio install: {}\n", kept_agreement.error());
             else agreed = true;
     }
-    out << std::format(R"({{"kind":"plugin","name":{},"version":{},"publisher":"{}","passed":{},"at":{},"enabled":true,"agreed":{}}})", json_text(bundle->name),
-                       json_text(bundle->version), bundle->publisher, tally.count(mlibs::cts::Status::passed), json_text(os::fs::utf8(place)), agreed)
+    out << std::format(R"({{"kind":"plugin","name":{},"version":{},"publisher":"{}","checked":{},"passed":{},"at":{},"enabled":true,"agreed":{}}})", json_text(bundle->name),
+                       json_text(bundle->version), bundle->publisher, checks, tally.count(mlibs::cts::Status::passed), json_text(os::fs::utf8(place)), agreed)
         << '\n';
     return 0;
 }

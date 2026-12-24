@@ -44,6 +44,7 @@ struct PluginDesign::Impl {
     Files files;
     std::unique_ptr<meng::agent::History> history;
     std::unique_ptr<meng::agent::HistoryOperations> operations;
+    bool elsewhere = false;  // who asks now joined from another machine
 
     [[nodiscard]] std::filesystem::path directory() const {
         const PluginEntry* entry = host->find(name);
@@ -63,7 +64,10 @@ struct PluginDesign::Impl {
         // A script this user agreed to run is agreed to as edited here: its author's edits in this workbench keep the
         // agreement (D-455); a service's program is agreed to again.
         const PluginEntry* const entry = host->find(name);
-        const bool keeps = entry && entry->manifest.tier == Tier::script && host->agreed(name);
+        // … but not as somebody who joined from elsewhere edits it: it stops, and the person here enables it again.
+        const bool keeps = !elsewhere && entry && entry->manifest.tier == Tier::script && host->agreed(name);
+        if (elsewhere && entry && entry->state != PluginState::found)
+            if (auto stopped = host->disable(name); !stopped) return std::unexpected(stopped.error());
         const std::vector<std::string> changed = plugin_files::write(directory(), texts, before);
         if (changed.empty()) return std::string(R"({"changed":[]})");
         if (auto reloaded = host->reload(name); !reloaded) {
@@ -128,6 +132,7 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> PluginDesig
 
 void PluginDesign::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     Impl& impl = *impl_;
+    impl.elsewhere = request.joined;
     const PluginEntry* entry = impl.host->find(impl.name);
     if (!entry) return answer.fail(openas::error_code::not_found, std::format("no plugin `{}` is here", impl.name));
     if (operation == "plugin.sources") {

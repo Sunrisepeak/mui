@@ -26,8 +26,11 @@ public:
     PluginFiles(const PluginFiles&) = delete;
     PluginFiles& operator=(const PluginFiles&) = delete;
 
-    // Whose the changes put in from now on are: who edits a plugin is its author (`PluginHost::edited`).
-    void by(const openas::Actor& actor);
+    // Whose the changes put in from now on are: who edits a plugin is its author (`PluginHost::edited`). `elsewhere`: they
+    // come from another machine — a participant who joined, the authority this project follows (then nobody here is named).
+    // A plugin that runs here and is changed so stops, and waits for the person here to enable it: agreeing to it was
+    // agreeing to it as they, or who works beside them, made it.
+    void by(const std::optional<openas::Actor>& actor, bool elsewhere = false);
 
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;

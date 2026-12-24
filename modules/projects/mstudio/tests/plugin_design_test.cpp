@@ -213,7 +213,7 @@ static UTest cases{"mstudio.plugin_design", [] {
         expect(host.agree("notes").has_value() && host.enable("notes").has_value() && host.activate("notes").has_value());
         mstudio::PluginFiles files(host, project, {".view.xdef.ts"});
         mstudio::ProjectHistory history([&] { return std::vector<agent::Subject*>{&files}; }, project / ".mstudio" / "history");
-        history.on_ask([&](const openas::Actor& by) { files.by(by); });
+        history.on_ask([&](const meng::agent::Request& request) { files.by(request.actor, request.joined); });
         agent::SubjectSession helper({&history, &files}, {.actor = {openas::Kind::agent, "helper", {}}, .changes = std::make_shared<agent::Changes>()});
 
         // What it brings is told whole: its languages among it.
@@ -243,6 +243,18 @@ static UTest cases{"mstudio.plugin_design", [] {
         expect(!more.done && more.text.contains("external") && more.text.contains("person") && read(manifest) == was) << more.text;
         const Reply broken = edit("effects:", "effects");
         expect(!broken.done && read(manifest) == was && host.find("notes")->state == mstudio::PluginState::active) << broken.text;
+
+        // Changed by one who joined from elsewhere, it stops: it runs again once the person here enables it (their yes was to
+        // it as it was made here), and a person who joined is not that person.
+        agent::SubjectSession ben({&history, &files}, {.actor = {openas::Kind::person, "ben", {}}, .changes = std::make_shared<agent::Changes>(), .proven = true, .joined = true});
+        const Reply theirs = ask(ben, std::format(R"({{"op":"project.edit","texts":{{"{}":{{"find":"Add a note","put":"Put a note"}}}}}})", at));
+        expect(fatal(theirs.done)) << theirs.text;
+        expect(host.find("notes")->state == mstudio::PluginState::found && !host.agreed("notes"));
+        agent::SubjectSession bens({&workbench}, {.actor = {openas::Kind::person, "ben", {}}, .proven = true, .joined = true});
+        const Reply enables = ask(bens, R"({"op":"workbench.plugin.enable","name":"notes","answer":"yes"})");
+        expect(!enables.done && host.find("notes")->state == mstudio::PluginState::found) << enables.text;
+        agent::SubjectSession ana({&workbench}, {.actor = {openas::Kind::person, "ana", {}}});
+        expect(ask(ana, R"({"op":"workbench.plugin.enable","name":"notes","answer":"yes"})").done && host.agreed("notes"));
 
         // A new one is found, not run; a file of none is refused, and so is taking one away whole.
         std::string another = was;

@@ -326,12 +326,19 @@ private:
         return {};
     }
 
-    // A path a request names that does not stay in the copy (the members that name files).
+    // A path a request names that does not stay in the copy (the members that name files, wherever in it they are).
     static std::string leaves(std::string_view request) {
         const auto parsed = mlibs::json::Document::parse(request, "request");
-        if (!parsed) return {};
-        for (const std::string_view member : {"file", "path", "out", "dir", "directory", "from", "to", "source"}) {
-            const std::string value = parsed->root()[member].text().value_or("");
+        return parsed ? leaves(parsed->root()) : std::string();
+    }
+    static std::string leaves(const mlibs::json::Node& node) {
+        constexpr std::array<std::string_view, 12> names_files{"file", "path", "out", "dir", "directory", "from", "to", "source", "script", "replay", "work", "bundle"};
+        for (const auto& item : node.items())
+            if (std::string outside = leaves(item); !outside.empty()) return outside;
+        for (const auto& [member, one] : node.members()) {
+            if (std::string outside = leaves(one); !outside.empty()) return outside;
+            if (!std::ranges::contains(names_files, std::string_view(member))) continue;
+            const std::string value = one.text().value_or("");
             if (value.empty()) continue;
             std::string parted = value;
             std::ranges::replace(parted, '\\', '/');
@@ -353,6 +360,7 @@ private:
         rule.access = std::make_shared<control::Access>(std::move(policy));
         rule.levels = nullptr;
         rule.approvals = nullptr;
+        rule.binds_person = true;
         project_->workbench().govern(rule);
         project_->studio().share(rule);
         project_->plugins().agrees_to_nothing();

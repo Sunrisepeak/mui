@@ -120,7 +120,7 @@ struct ProjectHistory::Impl {
     std::unique_ptr<meng::agent::History> history;
     std::unique_ptr<meng::agent::HistoryOperations> operations;
     std::uint64_t revision = 1;
-    std::function<void(const openas::Actor& by)> asked;
+    std::function<void(const meng::agent::Request& request)> asked;
 };
 
 ProjectHistory::ProjectHistory(std::function<std::vector<meng::agent::Subject*>()> served, std::filesystem::path directory) : impl_(std::make_unique<Impl>()) {
@@ -146,11 +146,11 @@ meng::agent::Sources* ProjectHistory::sources() noexcept { return &impl_->domain
 std::set<std::string, std::less<>> ProjectHistory::domains() const { return impl_->domains.served().second; }
 std::uint64_t ProjectHistory::state_hash() const { return impl_->revision; }
 
-void ProjectHistory::on_ask(std::function<void(const openas::Actor& by)> told) { impl_->asked = std::move(told); }
+void ProjectHistory::on_ask(std::function<void(const meng::agent::Request& request)> told) { impl_->asked = std::move(told); }
 
 void ProjectHistory::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     Impl& impl = *impl_;
-    if (impl.asked) impl.asked(request.actor);
+    if (impl.asked) impl.asked(request);
     const std::string as_it_is = std::format("[{}]", meng::agent::way_out("the project's texts as they are", R"({"op":"sources","subject":"project"})"));
     // What put sources in: each source changed, and the request that puts them back.
     const auto put_in = [&](const SourceChanges& changed, const std::string& undo) {

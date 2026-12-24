@@ -439,9 +439,23 @@ addToLibrary({
                  annotations: { readOnlyHint: reads }, execute: run };
       };
       var str = { type: 'string' }, obj = { type: 'object' }, arr = { type: 'array' }, bool = { type: 'boolean' };
+      // What an agent gives a tool: the members the tool declares, and no others. Whether a person agrees is never among
+      // them (`answer`, `approval`): that is asked on the page.
+      var given = function (i, properties) {
+        var out = {};
+        Object.keys(properties || {}).forEach(function (name) { if (i && name !== 'answer' && name !== 'approval' && i[name] !== undefined) out[name] = i[name]; });
+        return out;
+      };
+      var steps = function (i) {
+        return (Array.isArray(i && i.steps) ? i.steps : []).map(function (step) {
+          var one = Object.assign({}, step);
+          delete one.answer; delete one.approval; delete one.actor;
+          return one;
+        });
+      };
       var tools = [
         tool('ui_snapshot', 'The interface as a tree of semantic nodes: role, name, value, state, actions, bounds.',
-             { root: str, depth: { type: 'number' } }, [], true, function (i) { return omui.snapshot(i || {}).then(words); }),
+             { root: str, depth: { type: 'number' } }, [], true, function (i) { return omui.snapshot({ root: (i && i.root) || undefined, depth: (i && i.depth) || undefined }).then(words); }),
         tool('ui_find', 'Nodes matching a query: {role, name (wildcards), id, state}.', { q: obj }, ['q'], true,
              function (i) { return omui.find(i.q).then(words); }),
         tool('ui_act', 'Performs an action a node offers (activate, toggle, set_value…); dry_run says what it would do.',
@@ -455,9 +469,9 @@ addToLibrary({
                return omui.request(request).then(function (a) { return decided(request, a); });
              }),
         tool('ui_transaction', 'Steps performed as one: all done, or all taken back.', { steps: arr, label: str }, ['steps'], false,
-             function (i) { return omui.request({ op: 'transaction', steps: i.steps, label: i.label || '', actor: actor }).then(words); }),
+             function (i) { return omui.request({ op: 'transaction', steps: steps(i), label: i.label || '', actor: actor }).then(words); }),
         tool('ui_preview', 'What steps would make, shown before anything is allowed: the pictures before and after and the changes; nothing stays.',
-             { steps: arr }, ['steps'], true, function (i) { return omui.request({ op: 'preview', steps: i.steps, actor: actor }).then(withPictures); }),
+             { steps: arr }, ['steps'], true, function (i) { return omui.request({ op: 'preview', steps: steps(i), actor: actor }).then(withPictures); }),
         tool('ui_undo', 'Takes back the last step of the history (redo: puts it forward again).', { redo: bool, scope: str }, [], false,
              function (i) { return omui.request({ op: i && i.redo ? 'redo' : 'undo', scope: (i && i.scope) || undefined, actor: actor }).then(words); }),
         tool('ui_capture', 'The pixels of the page, or of a node, as a PNG.', { node: str }, [], true, function (i) {
@@ -474,7 +488,7 @@ addToLibrary({
         return tool(String(listed.name).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64), listed.description || '',
                     (listed.inputSchema && listed.inputSchema.properties) || {}, (listed.inputSchema && listed.inputSchema.required) || [],
                     listed.effect === 'read', function (i) {
-                      var request = Object.assign({}, i || {}, { op: listed.name, actor: actor });
+                      var request = Object.assign(given(i, listed.inputSchema && listed.inputSchema.properties), { op: listed.name, actor: actor });
                       return omui.request(request).then(function (a) { return decided(request, a); });
                     });
       };

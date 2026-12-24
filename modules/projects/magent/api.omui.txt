@@ -309,6 +309,11 @@ namespace meng::agent::remote {
     std::map<std::string, mlibs::crypto::PublicKey, std::less<>> bound;
     std::vector<mlibs::crypto::PublicKey> revoked;
     std::vector<std::string> withdrawn;
+    struct Inviter {
+      std::string by, invitation;
+      mlibs::crypto::PublicKey key;
+    };
+    std::map<std::string, Inviter, std::less<>> invited_by;
     [[nodiscard]] std::string json() const;
   };
   [[nodiscard]] std::expected<Trust, std::string> read_trust(std::string_view json);
@@ -1012,6 +1017,8 @@ namespace meng::agent {
     std::size_t per_connection = 0;
   };
   [[nodiscard]] std::filesystem::path default_directory();
+  std::expected<void, std::string> own_directory(const std::filesystem::path& directory);
+  [[nodiscard]] bool anothers(const std::filesystem::path& directory);
   struct EndpointInfo {
     std::string name;
     std::string app;
@@ -1062,6 +1069,7 @@ namespace meng::agent {
     std::string answer;
     openas::Actor actor{…};
     std::string through;
+    bool joined = false;
     std::uint64_t approved = 0;
     [[nodiscard]] bool persons_own() const noexcept;
     std::shared_ptr<const mlibs::json::Document> document;
@@ -1575,6 +1583,7 @@ namespace meng::agent {
     bool command_line = false;
     std::function<std::string(const mlibs::hash::Head& head)> sign_head;
     bool proven = false;
+    bool joined = false;
     Acting acting;
     std::function<std::shared_ptr<const Role>(const openas::Actor& actor)> role_of;
   };

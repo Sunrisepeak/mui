@@ -618,6 +618,7 @@ if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
       var again = new event.constructor(event.type, event);
       if (event.isTrusted) given.add(again);
       target.dispatchEvent(again);
+      given.delete(again);  // theirs once: whoever keeps it cannot send it again as theirs
     };
     give.moves = moves ? event.type : null;
     held.push(give);
@@ -645,6 +646,8 @@ if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
     setTimeout(function () { if (document.hidden) give(); }, 200);
   };
 })();
+// (Where nothing is held, no event is given on: and no other script says one was.)
+if (!('omuiGiven' in window)) Object.defineProperty(window, 'omuiGiven', {value: function () { return false; }});
 // What an agent's request waits for: null once the agents' part is in (or the program has none), else when it is.
 window.omuiAsked = function () {
   if (!omuiAgents.about || omuiAgents.done) return null;

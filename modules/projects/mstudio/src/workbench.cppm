@@ -48,6 +48,9 @@ struct Governance {
     std::shared_ptr<meng::agent::Acts> acts;
     std::function<double()> clock;
     std::shared_ptr<Roles> roles;
+    // The person at the window is bounded by `access` too: where what they ask is not theirs to have asked — a record played
+    // again, which says it was (else their own hands are free, whatever they let others do).
+    bool binds_person = false;
 };
 
 // What of a project's files is not yet where they last, and why a write of them failed ("" none did).

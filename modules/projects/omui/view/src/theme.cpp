@@ -90,6 +90,7 @@ Theme light_theme() {
     c("text_disabled", 0x94a3b8);
     c("border", 0xcbd5e1);
     c("border_strong", 0x94a3b8);
+    c("seam", 0xcbd5e1);
     c("accent", 0x4f46e5);
     c("accent_hover", 0x4338ca);
     c("accent_pressed", 0x3730a3);
@@ -160,6 +161,7 @@ Theme Theme::dark_theme() {
     c("text_disabled", 0x475569);
     c("border", 0x334155);
     c("border_strong", 0x475569);
+    c("seam", 0x334155);
     c("accent", 0x818cf8);
     c("accent_hover", 0x6366f1);
     c("accent_pressed", 0x4f46e5);

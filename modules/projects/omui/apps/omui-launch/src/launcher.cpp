@@ -196,7 +196,7 @@ int launch(const Launch& what) {
     return 0;
 }
 
-int main(int argc, char** argv) {
+int run(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;
     auto parsed = App("omui-launch")
                       .version(std::string(launcher_version))

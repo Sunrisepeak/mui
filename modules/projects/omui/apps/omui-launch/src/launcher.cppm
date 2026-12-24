@@ -71,6 +71,6 @@ struct Launch {
 int launch(const Launch& what);
 
 // `omui-launch [--which] [APP] [-- ARGS]` (mcpplibs.cmdline): its exit code.
-int main(int argc, char** argv);
+int run(int argc, char** argv);
 
 }  // namespace omui::launcher

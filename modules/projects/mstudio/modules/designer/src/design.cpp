@@ -13,12 +13,16 @@ import omui.abi;
 import omui.semantic;
 import omui.agent;
 import omui.player;
+import omui.ui.base;
 import omui.film;
+import mlibs.error;
 import mlibs.image;
 import meng.agent;
 import mrender.raster;
 import hanim.core;
 import hanim.timeline;
+import :steps;
+import :texts;
 import :views;
 
 namespace mstudio::designer {
@@ -82,6 +86,12 @@ hanim::timeline::Timeline shot_cut(Size window, int fps, std::int64_t frames, co
 class Design final : public player::Designer, private DesignSources {
 public:
     explicit Design(Player& designed) : player(designed), rt(designed.runtime()), history(designed.manifest().base / ".omui" / "design") { verbs(); }
+    // A source read again from its file (the player's): a change no participant made here.
+    void reloaded(std::string_view path) override {
+        known.saved(path);
+        steps.drop(path);  // its file was written: nothing of it differs from what is on disk
+        publish();
+    }
     ~Design() override {
         // Its verbs and its overlays go with it.
         for (const auto& name : added) (void)rt.verbs().remove(name);
@@ -96,6 +106,57 @@ private:
     meng::agent::History history;
     HistoryVerbs  held{rt, history, *this};  // the history's verbs, over the player's sources (DesignSources below)
     std::string   intent;  // what the design session is doing (design.begin): each step's commit says it
+    Texts         known;   // the texts each participant had, and who changed each source since
+    Steps         steps;   // each step since the files were last written
+    Signal<DesignChanges> changes;  // what the mark, the card and the window show: the steps, and the net lines
+
+    // Each source's net lines in and out against its file: what a person sees in a diff of the files.
+    struct Net {
+        std::string             path;
+        meng::agent::LineCounts counts;
+    };
+    std::vector<Net> net_lines() const {
+        std::vector<Net> out;
+        for (const Player::Source& source : player.sources()) {
+            if (!source.edited) continue;
+            const auto running = player.text(source.path);
+            const auto disk = read_file(player.source_file(source.path));
+            if (!running || !disk) continue;
+            const auto counts = meng::agent::line_counts(meng::agent::text_hunks(*disk, *running));
+            if (counts.added != 0 || counts.removed != 0) out.push_back({source.path, counts});
+        }
+        return out;
+    }
+    void publish() {
+        DesignChanges now{.steps = steps.all()};
+        for (const Net& net : net_lines()) now.added += net.counts.added, now.removed += net.counts.removed;
+        changes.set(std::move(now));
+    }
+    // The steps made since the last call are kept with their commit ("" where none) and in `words` (empty: their own).
+    void stepped(const std::string& commit, const std::string& words = {}) {
+        steps.named(commit, words);
+        publish();
+    }
+    // Who asks, whatever they came through (meng.agent's participant).
+    std::string participant() const {
+        const auto by = rt.current_invocation();
+        return by ? meng::agent::participant_of(by->actor.text()) : std::string("person");
+    }
+    // A source's text run as the player runs an edit, and known as the asker's change, said as its maker does (`say`), else
+    // as `words` say.
+    std::expected<Value, Failure> edit_source(const std::string& path, std::string_view text, std::string_view words) {
+        const std::string before = player.text(path).value_or(std::string());
+        auto done = player.edit(path, text);
+        if (!done) return done;
+        const auto by = rt.current_invocation();
+        const Value* say = by ? by->args.get("say") : nullptr;
+        const std::string said(say && say->type() == Value::Type::text && !say->as_string().empty() ? say->as_string() : words);
+        const std::string after = player.text(path).value_or(std::string()), who = participant();
+        known.changed(who, path, before, after, said);
+        const Value* node = done->get("node");
+        steps.record(who, said, path, before, after, node ? std::string(node->as_string()) : std::string(), rt.now().count());
+        return done;
+    }
     // What the person expects of the design, in their words and as a query
     // that holds or does not (design.expect); design.check reads them against
     // the tree as it is — facts, not an account of them.
@@ -221,6 +282,7 @@ private:
                                      by ? by->actor.text() : std::string("person"), agent::tree_hash(tree), std::nullopt,
                                      changes ? changes->json() : std::string());
         if (commit) done->set("commit", commit->id);
+        stepped(commit ? commit->id : std::string(), what);
         held.see();  // the branch's last commit, the step's
         refresh_timeline();
         mark(done->get("changes"), by ? by->actor.text() : std::string("person"), what);
@@ -239,6 +301,45 @@ private:
                 for (const Value& node : *list->list())
                     if (const Value* id = node.get("id"); id && rt.valid(rt.find(id->as_string())))
                         return rt.note({.actor = actor, .text = std::string(what), .node = std::string(id->as_string())});
+    }
+
+    // One step taken back, what came after it kept; a step of its own.
+    VerbResult take_back(std::uint64_t id) {
+        const DesignStep* found = steps.find(id);
+        if (!found) return std::unexpected(Failure{mlibs::error::Kind::not_found, std::format("no step {} is listed", id), "design.changes lists the steps"});
+        const std::string path = found->path, words = found->say;
+        const std::string before = player.text(path).value_or(std::string());
+        auto without = steps.without(id, before);
+        if (!without)
+            return std::unexpected(Failure{mlibs::error::Kind::stale, without.error(), "take the later steps back first, or change the lines with design.edit"});
+        auto done = step(edit_source(path, *without, "took a step back"), std::format("took back: {}", words));
+        if (done) done->set("source", changed_lines(before, *without));
+        return done;
+    }
+    static Value step_value(const DesignStep& step) {
+        Value::List hunks;
+        for (const meng::agent::TextHunk& hunk : step.hunks) {
+            Value::List gone, come;
+            for (const std::string& line : hunk.removed) gone.push_back(Value(line));
+            for (const std::string& line : hunk.added) come.push_back(Value(line));
+            hunks.push_back(Value{}
+                                .set("line", static_cast<std::int64_t>(hunk.line))
+                                .set("before_line", static_cast<std::int64_t>(hunk.before_line))
+                                .set("removed", Value(std::move(gone)))
+                                .set("added", Value(std::move(come))));
+        }
+        return Value{}
+            .set("id", static_cast<std::int64_t>(step.id))
+            .set("who", step.who)
+            .set("say", step.say)
+            .set("path", step.path)
+            .set("line", static_cast<std::int64_t>(step.line))
+            .set("added", static_cast<std::int64_t>(step.added))
+            .set("removed", static_cast<std::int64_t>(step.removed))
+            .set("hunks", Value(std::move(hunks)))
+            .set("node", step.node.empty() ? Value{} : Value(step.node))
+            .set("at", step.at)
+            .set("commit", step.commit.empty() ? Value{} : Value(step.commit));
     }
 
     // DesignSources: the player's sources, an edit run at once.
@@ -272,10 +373,13 @@ private:
             ~Back() { rt.set_design_presentation({Runtime::DesignPresentation::Kind::edit, pace}); }
         } back{rt, pace};
         Value::List changed;
+        const std::string_view words = kind == Runtime::DesignPresentation::Kind::undo        ? "took steps back"
+                                       : kind == Runtime::DesignPresentation::Kind::switch_to ? "showed another state of the design"
+                                                                                               : "put texts in";
         for (const auto& [path, text] : texts) {
             const auto now = player.text(path);
             if (now && *now == text) continue;
-            auto done = player.edit(path, text);
+            auto done = edit_source(path, text, words);
             if (!done) return std::unexpected(std::format("{}: {}", path, done.error()));
             changed.push_back(done->set("path", path));
         }
@@ -482,6 +586,7 @@ private:
         }
         auto applied = apply_texts(*texts, Runtime::DesignPresentation::Kind::switch_to);
         if (!applied) return std::unexpected(applied.error());
+        stepped({});
         held.see(id);
         if (const auto commit = history.commit_of(id)) timeline_note = std::format("{} — {}", id.substr(0, 8), commit->message);
         refresh_timeline();
@@ -1092,7 +1197,7 @@ private:
         if (!text) return std::unexpected(std::format("{} cannot be read", place->path));
         auto changed = change(*language, *text, *place);
         if (!changed) return std::unexpected(Failure{changed.error().kind, std::format("{}:{}: {}", place->path, place->line, changed.error().message)});
-        auto done = player.edit(place->path, *changed);
+        auto done = edit_source(place->path, *changed, std::format("changed {}", node));
         if (!done) return std::unexpected(done.error());
         done->set("path", place->path).set("source", changed_lines(*text, *changed));
         return done;
@@ -1108,6 +1213,10 @@ private:
             if (name.starts_with("design.history.") || name.starts_with("design.variants"))
                 fn = [this, inner = std::move(fn)](const Value& args) -> VerbResult {
                     auto done = inner(args);
+                    // What a history's verb changed is a step too, kept with the commit it made, where it made one.
+                    const Value* made = done ? done->get("commit") : nullptr;
+                    const Value* id = made && made->map() ? made->get("id") : made;
+                    stepped(id && id->type() == Value::Type::text ? std::string(id->as_string()) : std::string());
                     refresh_timeline();
                     return done;
                 };
@@ -1118,7 +1227,12 @@ private:
             Value::List scripts, modules;
             for (const Player::Source& source : player.sources()) {
                 const auto text = player.text(source.path);
-                Value one = Value{}.set("path", source.path).set("text", text ? *text : std::string()).set("edited", source.edited);
+                if (text) known.had(participant(), source.path, *text);
+                Value one = Value{}
+                                .set("path", source.path)
+                                .set("text", text ? *text : std::string())
+                                .set("hash", meng::agent::source_hash(text ? *text : std::string()))
+                                .set("edited", source.edited);
                 if (source.imported_by.empty()) scripts.push_back(one.set("language", source.language));
                 else modules.push_back(one.set("imported_by", source.imported_by));
             }
@@ -1169,6 +1283,8 @@ private:
             // The whole new text, or one stretch of the script there is.
             const Value *text = args.get("text"), *find = args.get("find"), *put = args.get("put");
             std::string after;
+            std::optional<std::string> sent;  // a whole text, as it was sent
+            bool merged = false;
             if (find || put) {
                 const auto words = [](const Value* value) { return value && value->type() == Value::Type::text; };
                 if (!words(find) || !words(put) || !there) return std::unexpected(std::string("`find` and `put`, both strings, change one stretch of the script at `path`, which is there"));
@@ -1177,11 +1293,26 @@ private:
                 after = std::move(*made);
             } else if (text && text->type() == Value::Type::text) {
                 after = text->as_string();
+                // Made from a text that is another by now: merged by lines, or refused; nothing of another's written over.
+                if (there) {
+                    const Value* from = args.get("from");
+                    auto over = known.over(participant(), path, after,
+                                           from && from->type() == Value::Type::text && !from->as_string().empty() ? std::optional(from->as_string()) : std::nullopt, before);
+                    if (!over) return std::unexpected(Failure{mlibs::error::Kind::stale, over.error().why, over.error().way});
+                    sent = std::move(after);
+                    after = std::move(over->text);
+                    merged = over->merged;
+                }
             } else {
                 return std::unexpected(std::string("the new text is `text`, a string — or one stretch of it, `find` and `put`"));
             }
-            auto done = step(player.edit(path, after), std::format("edit {}", path));
-            if (done) done->set("source", changed_lines(before, after));
+            auto done = step(edit_source(path, after, std::format("edited {}", path)), std::format("edit {}", path));
+            if (!done) return done;
+            // What the asker has now: what it sent (merged, the running text is another, which it has not read).
+            if (sent) known.had(participant(), path, *sent);
+            done->set("source", changed_lines(before, after));
+            done->set("hash", meng::agent::source_hash(player.text(path).value_or(std::string())));
+            if (merged) done->set("merged", true);
             return done;
         });
         add("design.set", [this](const Value& args) -> VerbResult {
@@ -1417,8 +1548,50 @@ private:
                         if (auto one = expectation_of(x)) expected.push_back(std::move(*one));
                 return check_expectations(expected).set("steps", Value(std::move(done)));
             });
-        add("design.discard", [this](const Value&) -> VerbResult { return player.discard_edits(); });
-        add("design.commit", [this](const Value&) -> VerbResult { return player.commit_edits(); });
+        add("design.discard", [this](const Value&) -> VerbResult {
+            const Value dropped = player.discard_edits();
+            if (const Value* list = dropped.get("discarded"); list && list->list())
+                for (const Value& one : *list->list()) {
+                    const std::string path(one.get("path")->as_string());
+                    known.changed(participant(), path, one.get("text")->as_string(), player.text(path).value_or(std::string()), "discarded the edits");
+                }
+            steps.clear();
+            publish();
+            return dropped;
+        });
+        add("design.commit", [this](const Value&) -> VerbResult {
+            auto written = player.commit_edits();
+            if (written) steps.clear();  // the files say what runs: the steps begin anew
+            publish();
+            return written;
+        });
+        add("design.changes", [this](const Value& args) -> VerbResult {
+            const Value *limit = args.get("limit"), *actor = args.get("actor");
+            const std::string who = actor && actor->type() == Value::Type::text && !actor->as_string().empty() ? meng::agent::participant_of(actor->as_string()) : std::string();
+            std::vector<const DesignStep*> matching;
+            for (const DesignStep& step : steps.all())
+                if (who.empty() || step.who == who) matching.push_back(&step);
+            const std::size_t most = limit && limit->is_number() && limit->as_double() >= 0 ? static_cast<std::size_t>(limit->as_double()) : 50;
+            Value::List listed;
+            for (std::size_t index = matching.size() - std::min(most, matching.size()); index < matching.size(); ++index) listed.push_back(step_value(*matching[index]));
+            Value::List files;
+            std::size_t added = 0, removed = 0;
+            for (const Net& net : net_lines()) {
+                files.push_back(Value{}.set("path", net.path).set("added", static_cast<std::int64_t>(net.counts.added)).set("removed", static_cast<std::int64_t>(net.counts.removed)));
+                added += net.counts.added, removed += net.counts.removed;
+            }
+            return Value{}
+                .set("steps", Value(std::move(listed)))
+                .set("total", static_cast<std::int64_t>(matching.size()))
+                .set("files", Value(std::move(files)))
+                .set("added", static_cast<std::int64_t>(added))
+                .set("removed", static_cast<std::int64_t>(removed));
+        });
+        add("design.changes.revert", [this](const Value& args) -> VerbResult {
+            const Value* given = args.get("step");
+            if (!given || !given->is_number()) return std::unexpected(std::string("design.changes.revert takes a `step` of design.changes, by its id"));
+            return take_back(static_cast<std::uint64_t>(given->as_double()));
+        });
     }
 };
 

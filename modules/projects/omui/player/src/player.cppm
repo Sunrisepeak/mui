@@ -164,6 +164,9 @@ using TwinFn = std::function<std::expected<std::unique_ptr<Twin>, Failure>(bool 
 class Designer {
 public:
     virtual ~Designer() = default;
+    // A source (a script, or a module it imports) read again from its file, by the name design.sources has it: the
+    // file was saved, and an edit not committed to it is gone.
+    virtual void reloaded(std::string_view path) { (void)path; }
 };
 using DesignerFactory = std::unique_ptr<Designer> (*)(Player& player);
 void provide_designer(DesignerFactory factory) noexcept;

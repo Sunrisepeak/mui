@@ -121,3 +121,15 @@ The gallery test pins the pixels of every component in its states: the same
 bytes with GCC and LLVM, on Linux, macOS and Windows.
 
 A drag that changed a value and is taken away (`cancel`: a scroll taking a touch, the person taking over what an agent drags, D-419) puts the value back as it was at the press, tells `changed` of it where the drag had, and records nothing in the history — one rule for every component (`parts::end_drag`).
+
+## What a design changed
+
+`omui.ui.base:changes` (D-469) is a model of a design's steps since its files were last written (`DesignChanges`: who, in what words, which file and line, lines in and out, the runs of lines) and three elements over it, so that none of it lies over the design. Whoever keeps the steps sets the signal (`omui dev`'s designer, Meng Studio).
+
+| Element | Shows |
+|---|---|
+| `changes_mark` | for a bar: the `changes` icon and `+n −m`, a button; nothing at all where nothing changed |
+| `changes_card` | at most twelve steps, newest first: whose, the words, `file:line`, their lines |
+| `changes_view` | the steps beside the chosen step's lines, each with its number, a sign and a colour; it follows the newest until a step is chosen; by participant; take back and show where, where the host gives them; panes one above the other below 560 wide |
+
+Their words are in English and Simplified and Traditional Chinese.

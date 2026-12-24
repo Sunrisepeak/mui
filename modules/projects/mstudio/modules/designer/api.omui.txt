@@ -6,8 +6,10 @@ export import :catalog;
 namespace mstudio::designer::ops {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_begin{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_pace{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_changes{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_changes_revert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_locate{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_design_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_design_edit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_remove{…};
@@ -48,7 +50,7 @@ namespace mstudio::designer::ops {
   inline constexpr std::array<std::string_view, 1> examples_design_replay{…};
   inline constexpr std::array<std::string_view, 1> examples_design_commit{…};
   inline constexpr std::array<meng::agent::control::Way, 1> next_design_history_offer{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 35> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 37> catalog{…};
   inline constexpr std::array<std::string_view, 1> steps_begin_a_design{…};
   inline constexpr std::array<std::string_view, 3> steps_read_before_writing{…};
   inline constexpr std::array<std::string_view, 3> steps_change_in_the_smallest_form{…};

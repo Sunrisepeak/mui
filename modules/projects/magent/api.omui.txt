@@ -250,6 +250,7 @@ namespace meng::agent::documents {
     [[nodiscard]] bool has(std::string_view name) const;
     T& keep(std::string_view name, std::string_view text, T value);
     void drop(std::string_view name);
+    void each(const std::function<void(T&)>& with);
   };
   class FileHashes {
     [[nodiscard]] std::optional<std::string> of(const std::filesystem::path& file);
@@ -783,6 +784,8 @@ namespace meng::agent {
     double time = 0;
     std::string format;
     double scale = 1;
+    bool moving = false;
+    std::stop_token let_go;
   };
   struct Picture {
     std::string format;
@@ -839,6 +842,10 @@ namespace meng::agent {
     [[nodiscard]] virtual std::expected<DesignTime, std::string> time(std::string_view at);
     [[nodiscard]] virtual std::vector<std::string> formats() const;
     [[nodiscard]] virtual std::expected<Picture, std::string> preview(const PreviewAsk& ask);
+    struct Extent {
+      double width = 0, height = 0;
+    };
+    [[nodiscard]] virtual std::optional<Extent> extent(std::string_view of);
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time);
@@ -1091,6 +1098,16 @@ namespace meng::agent {
     bool conflict = false;
   };
   [[nodiscard]] TextMerge merge_text(std::string_view base, std::string_view ours, std::string_view theirs);
+  struct TextHunk {
+    std::size_t line = 1;
+    std::size_t before_line = 1;
+    std::vector<std::string> removed, added;
+  };
+  [[nodiscard]] std::vector<TextHunk> text_hunks(std::string_view before, std::string_view after);
+  struct LineCounts {
+    std::size_t added = 0, removed = 0;
+  };
+  [[nodiscard]] LineCounts line_counts(std::span<const TextHunk> hunks);
   struct LineChange {
     std::size_t line = 1;
     std::string before, after;

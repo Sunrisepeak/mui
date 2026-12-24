@@ -148,6 +148,29 @@ constexpr int configure_notify = 22;  // ConfigureNotify
 
 }  // namespace
 
+std::optional<unsigned long> alpha_visual() {
+    static const auto x11 = library::open("libX11.so.6");
+    if (!x11) return std::nullopt;
+    const auto open = reinterpret_cast<void* (*)(const char*)>(x11->symbol("XOpenDisplay"));
+    const auto screen = reinterpret_cast<int (*)(void*)>(x11->symbol("XDefaultScreen"));
+    const auto match = reinterpret_cast<int (*)(void*, int, int, int, void*)>(x11->symbol("XMatchVisualInfo"));
+    const auto close = reinterpret_cast<int (*)(void*)>(x11->symbol("XCloseDisplay"));
+    if (!open || !screen || !match || !close) return std::nullopt;
+    void* display = open(nullptr);
+    if (!display) return std::nullopt;
+    struct VisualInfo {  // XVisualInfo
+        void*         visual;
+        unsigned long id;
+        int           screen, depth, kind;
+        unsigned long red, green, blue;
+        int           colormap_size, bits_per_rgb;
+    } found{};
+    constexpr int true_colour = 4;  // TrueColor
+    const bool there = match(display, screen(display), 32, true_colour, &found) != 0;
+    close(display);
+    return there ? std::optional(found.id) : std::nullopt;
+}
+
 std::uint64_t resize_counter(const X11& w) {
     const Xlib* x = xlib();
     const Xsync* sync = xsync();

@@ -57,17 +57,39 @@ in its title bar) and says what lies under a point (`window_area_at`); the syste
 
 | | Linux X11 | Wayland | Windows | macOS |
 |---|---|---|---|---|
-| window | borderless and transparent | the same | borderless; the system's shadow and corners kept (a one-pixel DWM frame) | the system's style, its title bar clear over the content, its three buttons hidden |
+| window | borderless: opaque and square where a device may draw it, else see-through (a visual with alpha) | borderless: opaque and square where a device may draw it, else see-through | borderless; the system's shadow and corners kept (a one-pixel DWM frame) | the system's style, its title bar clear over the content, its three buttons hidden |
 | move, edge resize | the system's (`_NET_WM_MOVERESIZE`) | `xdg_toplevel` | the system's hit test | the system's |
 | double click on the bar | the host: two presses the window manager took, close and soon; the move asked by the second is called off (`_NET_WM_MOVERESIZE_CANCEL`) | the interface's own, where the press reaches it | the system's | the system's |
 | right click on the bar | the window manager's menu (`_GTK_SHOW_WINDOW_MENU`) | `xdg_toplevel`'s menu | the system's | none |
 | maximize button | — | — | answered as `HTMAXBUTTON`: snap layouts | — |
-| shadow and snapping | `_GTK_FRAME_EXTENTS`: the frame is snapped, not the shadow; none when maximized or tiled; none without a compositor | the compositor's | the system's | the system's |
+| shadow and snapping | opaque: the compositor's shadow. Transparent: the interface's, `_GTK_FRAME_EXTENTS` (the frame is snapped, not the shadow; none when maximized or tiled; none without a compositor) | the compositor's | the system's | the system's |
 
 Linux X11 is run here; Windows and macOS are written to their documented interfaces and not run
-(`docs/release.platforms.xdef.json`, `own-frame`). SDL's GPU device does not claim a transparent
-window (SDL_ClaimWindowForGPUDevice, SDL 3.4.18), so on Linux a window with the interface's frame is drawn by the
-CPU renderer.
+(`docs/release.platforms.xdef.json`, `own-frame`).
+
+**The frame's look does not take the device away** (D-187). Where a device may draw, a window with the
+interface's frame is opaque and square by default, with a one-point line and the compositor's shadow, and the
+device draws it. Its corners and shadow are kept where no device may draw (`renderer = cpu`, a program without
+the GPU path) and where the program asks for them (`DesktopOptions::transparent_frame`). On X11 such a window
+is see-through by its visual alone (32 bits, with alpha), not by SDL's transparent flag: SDL chooses that
+visual for OpenGL windows alone, and its GPU device refuses the windows it made transparent
+(SDL_ClaimWindowForGPUDevice, SDL 3.4.18). So the device draws it too, premultiplied, and the compositor blends
+it (measured on an RTX 4080 under GNOME Shell: corners and shadow right, a 640x400 frame 0.1 ms). On Wayland
+SDL's device cannot claim a see-through window: the option leaves it opaque there.
+
+## A window made larger
+
+A window being made larger never shows an area nothing has drawn (design §8.9):
+
+| | what holds it |
+|---|---|
+| X11 | the window manager's resize handshake (`_NET_WM_SYNC_REQUEST`, an XSync counter): it shows a new size once the frame of that size has been presented. SDL answers it only for OpenGL windows, so the host does. And for a size changed without asking: the server keeps the old picture at the top left (bit gravity) over the theme's ground (the window's background pixel). The window's surface SDL makes anew for the new size is blank: it is not sent before a frame is in it |
+| Wayland | the protocol: a window has a new size when the client commits a picture of that size |
+| Windows | not written: frames are to be drawn from inside the system's modal size loop (an SDL event watch), over a background brush of the theme's ground |
+| macOS | not written: the layer presents with the transaction (`presentsWithTransaction`) while the window is resized live |
+
+`framed_window_test` (in [`gpu`](gpu)) holds it under mutter: the interface's and the system's frame swept by
+their edges, and the width changed in steps at 30, 60 and 120 a second, the composed screen read all the while.
 
 Frames are drawn by the GPU renderer (mrender.vector's `GpuRenderer` on an
 omui.rhi device that claimed the window) into a texture the swapchain shows,

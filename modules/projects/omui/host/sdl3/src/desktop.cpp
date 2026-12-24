@@ -253,18 +253,23 @@ struct Desktop::Impl {
 
 namespace {
 
+// Whether a device can draw a see-through window here (SDL is brought up to say which system this is).
+bool device_sees_through(const DesktopOptions& o) { return platform::start(o.video_driver).has_value() && platform::claims_see_through(); }
+
 // Whether the window is made see-through: a frame of the interface's own with corners and a shadow (Linux; macOS and
-// Windows keep the system's edge). A GPU device cannot claim such a window (SDL), and the frame's look never takes the
-// device away (D-187): where a device may draw, the window is opaque, unless the program asks for the corners.
+// Windows keep the system's edge). Where a device may draw, the window is opaque and square unless the program asks for
+// the corners, and then only where the device can draw them: the frame's look never takes the device away (D-187).
 bool see_through(const DesktopOptions& o) {
-    if (o.frame != DesktopOptions::Frame::framework || o.renderer == DesktopOptions::Renderer::gpu) return false;
-    return o.transparent_frame || o.renderer == DesktopOptions::Renderer::cpu || !mlibs::compose::process().get(gpu_slot);
+    if (o.frame != DesktopOptions::Frame::framework) return false;
+    if (o.renderer == DesktopOptions::Renderer::cpu || !mlibs::compose::process().get(gpu_slot))
+        return o.renderer != DesktopOptions::Renderer::gpu;
+    return o.transparent_frame && device_sees_through(o);
 }
 
 // Whether a device may come to draw this window: the program has the GPU path (or insists on it) and the window takes one.
 bool may_draw_on_device(const DesktopOptions& o) {
     if (o.renderer == DesktopOptions::Renderer::gpu) return true;
-    return o.renderer != DesktopOptions::Renderer::cpu && mlibs::compose::process().get(gpu_slot) && !see_through(o);
+    return o.renderer != DesktopOptions::Renderer::cpu && mlibs::compose::process().get(gpu_slot);
 }
 
 }  // namespace
@@ -513,7 +518,7 @@ struct DesktopWindow::Impl final : WindowHost {
     // woke the loop): the window claimed — then its framebuffer let go —, the renderer its thread made. What is on
     // screen is the CPU's frame of the same list, the same picture by the one contract (D-184): nothing is drawn again
     // until the list changes. No device, a software one (the CPU renderer is faster), or a window the device cannot
-    // claim (a transparent one): the CPU goes on drawing, as it would have without a GPU.
+    // claim: the CPU goes on drawing, as it would have without a GPU.
     // The claim holds the loop: SDL syncs the window with its manager and the driver makes the swapchain (75 ms on an
     // RTX 4080 under X11). So it is taken at rest — the loop asleep, no input come and nothing moved for half a second:
     // a hand between two presses, a page filling in, is no rest — or, where something keeps moving, a second after the

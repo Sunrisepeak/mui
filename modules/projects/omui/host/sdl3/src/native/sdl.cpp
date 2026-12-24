@@ -193,6 +193,7 @@ struct Window {
     std::uint64_t           heard_ns = 0;      // the last hit test SDL told
     Point                   pressed_at{};
     std::uint32_t           reach = 0;         // the shadow's reach told to the window manager, pixels
+    bool                    alpha = false;     // X11: made with a visual that has an alpha channel
     system::X11             x11{};             // X11: the window's display and id
     std::uint64_t           counter = 0;       // ... its resize handshake's counter (platform.cppm)
     std::int64_t            asked = 0;         // ... the number the manager said, until the window has its new size
@@ -294,6 +295,8 @@ std::string_view video_driver() {
 
 }  // namespace
 
+bool claims_see_through() { return video_driver() == "x11"; }
+
 bool own_framebuffer() { return sdl_ready && std::ranges::contains(framebuffer_drivers, video_driver()); }
 
 void release_framebuffer(Window& w) {
@@ -311,17 +314,23 @@ bool take_framebuffer(Window& w) {
 
 namespace {
 
+// A window surface that holds a whole frame is marked: SDL makes a new one, blank, when the window's size changes, and
+// sent as it is (at the next exposure) it would show black where the window has been made larger.
+constexpr const char* holding = "omui.holds_a_frame";
+
 // The window's surface, of the window's size now. SDL keeps a surface it made while it holds it valid, but the image
 // behind it (X11's: shared memory) has the size the window had when it was made: where the two differ, sending the whole
 // window asks the server for more than the image holds (BadValue from MIT-SHM, which ends the program), so it is made
-// again, and nothing of it has been shown yet.
+// again. A surface made anew holds no frame: nothing of it has been shown.
 SDL_Surface* window_surface(Window& w) {
     SDL_Surface* surface = SDL_GetWindowSurface(w.window);
     int width = 0, height = 0;
-    if (!surface || !SDL_GetWindowSizeInPixels(w.window, &width, &height) || (surface->w == width && surface->h == height)) return surface;
-    (void)SDL_DestroyWindowSurface(w.window);
-    w.shown = false;
-    return SDL_GetWindowSurface(w.window);
+    if (surface && SDL_GetWindowSizeInPixels(w.window, &width, &height) && (surface->w != width || surface->h != height)) {
+        (void)SDL_DestroyWindowSurface(w.window);
+        surface = SDL_GetWindowSurface(w.window);
+    }
+    if (surface && !SDL_GetBooleanProperty(SDL_GetSurfaceProperties(surface), holding, false)) w.shown = false;
+    return surface;
 }
 
 // Red 158: SDL's X11 driver asks the X server at its start for XInput2's raw motion, raw buttons and raw touches on
@@ -440,7 +449,10 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
     if (o.framework && video_driver() != "cocoa") flags |= SDL_WINDOW_BORDERLESS;
-    if (o.framework && o.see_through && video_driver() != "cocoa" && video_driver() != "windows") flags |= SDL_WINDOW_TRANSPARENT;
+    // X11 shows what is behind a window where its visual has an alpha channel (below); SDL's own flag is not set there,
+    // which would keep a GPU device from claiming it.
+    if (o.framework && o.see_through && video_driver() != "cocoa" && video_driver() != "windows" && video_driver() != "x11")
+        flags |= SDL_WINDOW_TRANSPARENT;
     if (!o.focusable) flags |= SDL_WINDOW_NOT_FOCUSABLE;
     const auto beside = open_at();
     const bool quiet = o.quiet || beside.has_value();
@@ -466,7 +478,13 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     // into its surface, and a GPU device claims it (Metal views, Vulkan
     // surfaces) — so SDL loads no default backend (OpenGL on macOS) for it.
     if (software || o.gpu) SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
+    // A see-through window on X11: a visual with an alpha channel (where the server has one), which SDL chooses by
+    // itself for OpenGL windows alone. The compositor blends what is drawn there, premultiplied, whoever draws it.
+    const std::optional<unsigned long> alpha = o.framework && o.see_through && video == "x11" ? system::alpha_visual() : std::nullopt;
+    if (alpha) SDL_SetHint(SDL_HINT_VIDEO_X11_WINDOW_VISUALID, std::to_string(*alpha).c_str());
     w->window = SDL_CreateWindowWithProperties(props);
+    if (alpha) SDL_ResetHint(SDL_HINT_VIDEO_X11_WINDOW_VISUALID);
+    w->alpha = alpha.has_value();
     SDL_DestroyProperties(props);
     if (!w->window) return std::unexpected(std::format("SDL_CreateWindow: {}", SDL_GetError()));
     // The size asked for is logical (DesktopOptions::size). Where window coordinates are the screen's pixels (X11,
@@ -553,7 +571,8 @@ void set_framed(Window& w, bool framed) {
 }
 
 bool transparent(Window& w) {
-    return (SDL_GetWindowFlags(w.window) & SDL_WINDOW_TRANSPARENT) != 0 && (video_driver() != "x11" || system::composited(x11_of(w.window)));
+    if (video_driver() == "x11") return w.alpha && system::composited(x11_of(w.window));
+    return (SDL_GetWindowFlags(w.window) & SDL_WINDOW_TRANSPARENT) != 0;
 }
 
 bool tiled(Window& w) {
@@ -1032,6 +1051,7 @@ void present(Window& w, const mrender::raster::Surface& frame, std::optional<std
         else if (!w.bands.empty()) (void)SDL_UpdateWindowSurfaceRects(w.window, w.bands.data(), static_cast<int>(w.bands.size()));
         w.surface = surface;
         w.shown = true;
+        SDL_SetBooleanProperty(SDL_GetSurfaceProperties(surface), holding, true);
         return;
     }
     if (!w.renderer) return;
@@ -1065,7 +1085,9 @@ void present_band(Window& w, const mrender::raster::Surface& frame, mrender::Row
     const SDL_Rect sent{0, top, width, bottom - top};
     (void)SDL_UpdateWindowSurfaceRects(w.window, &sent, 1);
     w.shown = bottom == height && surface->w == frame.width() && surface->h == frame.height();
-    if (w.shown) w.surface = surface;
+    if (!w.shown) return;
+    w.surface = surface;
+    SDL_SetBooleanProperty(SDL_GetSurfaceProperties(surface), holding, true);
 }
 
 bool input_waiting() {
@@ -1296,7 +1318,8 @@ void synthesize(Window& w, std::span<const InputEvent> events) {
 std::expected<mrender::raster::Surface, std::string> read_back(Window& w) {
     if (w.framebuffer) {
         // The window's surface keeps the frame shown last: its pixels back as R, G, B, A.
-        SDL_Surface* surface = w.shown ? SDL_GetWindowSurface(w.window) : nullptr;
+        SDL_Surface* surface = w.shown ? window_surface(w) : nullptr;
+        if (!w.shown) surface = nullptr;  // made anew since: blank
         if (!surface) return std::unexpected("nothing shown yet");
         mrender::raster::Surface out(surface->w, surface->h);
         const bool locked = SDL_MUSTLOCK(surface) && SDL_LockSurface(surface);

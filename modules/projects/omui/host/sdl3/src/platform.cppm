@@ -67,6 +67,9 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& options);
 // Whether a window of the video driver SDL is up with keeps a framebuffer of its own (X11, Windows, offscreen): the
 // CPU's frames shown there need no renderer, so a GPU device can claim the window later (UI9).
 [[nodiscard]] bool own_framebuffer();
+// Whether a GPU device can claim a see-through window of the video driver SDL is up with: X11, where the window is
+// see-through by its visual alone (SDL_GPU refuses the windows SDL itself made transparent).
+[[nodiscard]] bool claims_see_through();
 // The window's framebuffer let go, so that a GPU device claims the window: what it shows stays until the device
 // presents (no renderer was made for it).
 void release_framebuffer(Window& w);
@@ -186,6 +189,8 @@ struct X11 {
 void frame_extents(const X11& w, std::uint32_t reach);
 [[nodiscard]] bool tiled(const X11& w);
 [[nodiscard]] bool composited(const X11& w);
+// A visual with an alpha channel (32 bits, true colour) of the default screen; none where the server has none.
+[[nodiscard]] std::optional<unsigned long> alpha_visual();
 // The move the window manager was asked for by the press just heard is called off (EWMH's _NET_WM_MOVERESIZE_CANCEL).
 void cancel_move(const X11& w);
 void maximize_button(void* hwnd, std::array<int, 4> at);  // left, top, right, bottom, client pixels; all 0: none

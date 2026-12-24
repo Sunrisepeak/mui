@@ -603,6 +603,7 @@ bool persons_yes(const meng::agent::Request& request, meng::agent::Answer& answe
 
 struct Workbench::Impl {
     Layout project, layout;
+    std::optional<LayoutNode> come_back_to;                     // what the main window showed before a designer's own interface
     PluginHost* plugins = nullptr;
     std::vector<EditorType> builtin;
     std::map<std::string, View> views;                          // by participant: where each looks
@@ -950,11 +951,15 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             area.id = impl.fresh_id(area.id);
             if (area.of == "@") area.of = entered, area.subject = subject;
         });
+        // What the window showed is come back to: the canvas and what the person had opened beside it (from one designer into
+        // another, still that).
+        const bool canvas = std::ranges::any_of(areas_of(next), [](const Area* area) { return area->editor == "canvas"; });
         impl.layout.windows.front().root = std::move(*root);
         if (const auto problems = check_editors(impl.layout, impl.editor_ids()); !problems.empty()) {
             impl.layout = std::move(next);
             return wrong(to_text(problems));
         }
+        if (canvas || !impl.come_back_to) impl.come_back_to = std::move(next.windows.front().root);
         return looked(std::format("\"editor\":{},\"of\":{},\"subject\":{}", json_text(type->id), json_text(entered), json_text(subject)), std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before));
     }
     if (operation == "workbench.designer.leave") {
@@ -962,8 +967,13 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         LayoutNode root = impl.project.windows.front().root;
         if (impl.project.home == "canvas" && std::ranges::none_of(areas_of(impl.project), [](const Area* area) { return area->editor == "canvas"; }))
             root = {.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "canvas", .editor = "canvas", .of = {}, .state = {}, .subject = {}}};
-        impl.layout.windows.front().root = std::move(root);
+        std::swap(impl.layout.windows.front().root, root);
         impl.layout.windows.front().maximized.clear();
+        // As it was before the designer, where every editor of that is still here.
+        if (auto before_it = std::exchange(impl.come_back_to, std::nullopt)) {
+            std::swap(impl.layout.windows.front().root, *before_it);
+            if (!check_editors(impl.layout, impl.editor_ids()).empty()) std::swap(impl.layout.windows.front().root, *before_it);
+        }
         return looked("", std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before));
     }
     if (operation == "workbench.editors") {

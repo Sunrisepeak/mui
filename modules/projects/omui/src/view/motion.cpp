@@ -709,8 +709,21 @@ void Runtime::Impl::move_by_morphs() {
                 n.morph.reset();
                 continue;
             } else if (!(before == n.screen)) kind = ChangeKind::moved;
-            n.clock = {.at = t, .at_local = n.morph->start(), .rate = 1, .paused = true, .held = true};
             const std::string path = self.path(id);
+            // A place holds one: of what goes and what comes under its name — a button that became a switch, the rows after
+            // one taken out — what is there now is held, and what goes is gone at once.
+            const auto at_once = [&](Node& leaving) { leaving.morph.reset(), leaving.ghost = false; };
+            if (const auto other = held_places.find(path); other != held_places.end() && other->second.node != id && alive(other->second.node)) {
+                Node& held_there = at(other->second.node);
+                if (held_there.morph && held_there.clock.held) {
+                    if (kind == ChangeKind::removed) {
+                        at_once(n);
+                        continue;
+                    }
+                    if (held_there.exiting || held_there.ghost) at_once(held_there);
+                }
+            }
+            n.clock = {.at = t, .at_local = n.morph->start(), .rate = 1, .paused = true, .held = true};
             std::string words;
             std::uint32_t step = 0;
             for (std::string_view at = path; !at.empty(); at = at.substr(0, at.rfind('/') == std::string_view::npos ? 0 : at.rfind('/')))

@@ -1204,12 +1204,13 @@ std::vector<NodeId> Runtime::Impl::focus_order() const {
     auto walk = [&](auto& self, NodeId id) -> void {
         const Node& n = at(id);
         if (!displayed(id) || n.state.removing || n.state.disabled || windows_own(id)) return;
-        if (id != root && is_focusable(id)) out.push_back(id);
+        // Under a picture held for a review nothing is seen, nor gone to: what is live over it alone.
+        if (id != root && is_focusable(id) && !(still && still->shown && !named_in(id, still->live))) out.push_back(id);
         for (NodeId c : n.children) self(self, c);
     };
-    // A modal overlay keeps Tab inside it.
+    // A modal overlay keeps Tab inside it (one under a held picture keeps nobody).
     const NodeId modal = topmost_modal();
-    walk(walk, modal ? modal : root);
+    walk(walk, modal && !(still && still->shown && !named_in(modal, still->live)) ? modal : root);
     return out;
 }
 

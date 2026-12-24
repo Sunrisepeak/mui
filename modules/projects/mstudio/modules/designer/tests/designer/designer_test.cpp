@@ -531,6 +531,14 @@ static UTest cases{"designer", [] {
         const Value newest = changes(Value{}.set("limit", 1));
         expect(steps(newest).size() == 1 && steps(newest)[0].get("who")->as_string() == "agent:ben" && newest.get("total")->as_int() == 2) << newest.json();
 
+        // Taking back writes as an edit does: not at a place another holds.
+        const std::string place(one.get("node")->as_string());
+        expect(h.runtime().claim({.part = place, .intent = "the header's words", .seconds = 60}, {"agent", "ben", {}}).has_value()) << place;
+        const std::string as_it_was = running();
+        const Envelope held = as("cal", "design.changes.revert", Value{}.set("step", *one.get("id")));
+        expect(!ok(held) && held.ndjson().contains("the header's words") && eq(running(), as_it_was)) << held.ndjson();
+        expect(h.runtime().release_claim(place, "", {"agent", "ben", {}}));
+
         // Ada's step taken back: ben's change stays, and the taking back is a step.
         const Envelope back = as("cal", "design.changes.revert", Value{}.set("step", *one.get("id")));
         expect(ok(back)) << back.ndjson();
@@ -1660,6 +1668,26 @@ static UTest cases{"designer", [] {
         expect(seen.size() >= 4 && at_once.h->runtime().take_shown_places().empty()) << seen.size();
         expect(std::ranges::all_of(seen, [](const auto& one) { return one.made <= one.began && one.began < one.ended && one.place.starts_with("side/") && !one.who.empty(); }));
         expect(followed.h->runtime().take_shown_places().empty()) << "told once";
+    };
+
+    "an element that became another kind of its name, followed: one is shown there in the end, and nothing of what it was"_test = [] {
+        const std::string button = R"j({"type": "button", "id": "inc", "props": {"text": "+1"}, "on": {"activated": [{"set": "count", "expr": "count + 1"}]}})j";
+        std::string other = press_page(true);
+        const auto place = other.find(button);
+        expect(fatal(place != std::string::npos)) << other;
+        other.replace(place, button.size(), R"j({"type": "text", "id": "inc", "props": {"text": "counted elsewhere"}})j");
+        App at_once("kind-at-once", press_page(true)), followed("kind-followed", press_page(true));
+        followed.followed();
+        for (const std::string& page : {other, press_page(true), other}) {
+            expect(eq(at_once.whole(page).exit_code().value_or(-1), 0) && eq(followed.whole(page).exit_code().value_or(-1), 0));
+            (void)at_once.h->step();
+            (void)followed.h->step();
+        }
+        (void)at_once.h->advance(seconds(10));
+        (void)followed.h->advance(seconds(10));
+        expect(eq(followed.waiting(), std::size_t{0}));
+        const Rect whole{0, 0, 320, 240};
+        expect(followed.band(whole) == at_once.band(whole)) << "both show the same";
     };
 
     "a place the person points at is there within 1.2 s, one pressed within 0.2 s; what nobody needs waits its turn (F8)"_test = [] {

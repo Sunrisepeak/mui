@@ -146,6 +146,22 @@ static UTest cases{"ui.base.reviewing", [] {
         expect(std::abs(drawn["ink"][0][0].number().value_or(0) - 0.1) < 0.02) << "in fractions of its node";
     };
 
+    "under the picture nothing is gone to by keys; a mark whose element is not here now keeps its drawing as it was put down"_test = [] {
+        Desk desk;
+        desk.review();
+        for (int turn = 0; turn < 24; ++turn) {
+            desk.headless.key(Key::tab, turn % 2 ? Modifiers{.shift = true} : Modifiers{});
+            desk.headless.settle();
+            const std::string at = desk.headless.runtime().path(desk.headless.runtime().focused());
+            expect(!at.contains("left/") && !at.contains("right/")) << at;
+        }
+        ReviewMark mark{.id = 7, .subject = {}, .at = "main/gone", .with = {}, .node = {}, .part = Rect{0, 0, 0, 0}, .ink = {{{1, 2}, {3, 4}}}, .words = "Closer", .puts = {}};
+        const std::string again = review_request(mark, "ui", {900, 600}, 1, "");
+        expect(again.contains("\"id\":7") && again.contains("Closer") && !again.contains("\"box\"") && !again.contains("\"ink\"")) << again;
+        mark.node = {100, 100, 200, 100}, mark.part = Rect{110, 110, 20, 20};
+        expect(review_request(mark, "ui", {900, 600}, 1, "").contains("\"box\":[0.0500,0.1000"));
+    };
+
     "several elements in one mark; what it asks; taken out again; and all of them handed over with a word on the whole"_test = [] {
         Desk desk;
         desk.review();

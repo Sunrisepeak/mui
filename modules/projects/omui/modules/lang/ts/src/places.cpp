@@ -556,22 +556,76 @@ struct Merger {
         return std::string(text.substr(start, std::min(first, text.size()) - start));
     }
 
-    // `unit`'s bytes of `tree`, its later lines indented for a place indented by `indent`.
-    static std::string raw(const Tree& tree, const Unit& unit, std::optional<std::string> indent) {
-        std::string out(tree.text.substr(unit.begin, unit.end - unit.begin));
-        if (!indent)
-            return out;
-        const std::string from = indent_at(tree.text, unit.begin);
-        if (from == *indent)
-            return out;
-        for (std::size_t line = out.find('\n'); line != std::string::npos;
-             line = out.find('\n', line + 1 + indent->size())) {
-            if (std::string_view(out).substr(line + 1).starts_with(from))
-                out.replace(line + 1, from.size(), *indent);
+    // The later lines of `text`, indented by `from` where it stood, for a place indented by `to`.
+    static std::string indented(std::string text, std::string_view from, std::string_view to) {
+        if (from == to)
+            return text;
+        for (std::size_t line = text.find('\n'); line != std::string::npos;
+             line = text.find('\n', line + 1 + to.size())) {
+            if (std::string_view(text).substr(line + 1).starts_with(from))
+                text.replace(line + 1, from.size(), to);
             else
                 break;
         }
-        return out;
+        return text;
+    }
+
+    // `unit`'s bytes of `tree`, its later lines indented for a place indented by `indent`.
+    static std::string raw(const Tree& tree, const Unit& unit, std::optional<std::string> indent) {
+        std::string out(tree.text.substr(unit.begin, unit.end - unit.begin));
+        return indent ? indented(std::move(out), indent_at(tree.text, unit.begin), *indent) : out;
+    }
+
+    // What one of the two put in (mine, or theirs), whole — and in it what it took from elsewhere, by
+    // its id, as the other has changed it: an element wrapped in a new one by one of them and given
+    // other words by the other comes out wrapped, with those words.
+    std::string taken(bool mines, const Unit& made, std::optional<std::string> indent) {
+        const Tree& from = mines ? mine : running;
+        const auto& elsewhere = mines ? in_running : in_mine;
+        struct Span {
+            std::size_t begin, end;
+            std::string text;
+        };
+        std::vector<Span> spans;
+        const auto look = [&](this const auto& look, const Unit& holder) -> void {
+            for (const Group& inner : holder.groups)
+                for (const Unit& held : inner.items) {
+                    const auto origin = held.key.starts_with('#') ? in_base.find(held.key) : in_base.end();
+                    if (origin == in_base.end()) {
+                        look(held);
+                        continue;
+                    }
+                    const Unit& was = *origin->second;
+                    const auto found = elsewhere.find(held.key);
+                    if (found == elsewhere.end()) {  // the other took it out
+                        conflict(held, &was, mines ? &held : nullptr, mines ? nullptr : &held);
+                        continue;
+                    }
+                    const Unit& other = *found->second;
+                    if (!same_place(other.place.key, was.place.key) && !same_place(other.place.key, held.place.key)) {
+                        conflict(held, &was, mines ? &held : &other, mines ? &other : &held);  // both put it elsewhere
+                        continue;
+                    }
+                    if (other.text == was.text)
+                        continue;
+                    std::string text = mines ? unit(was, held, other) : unit(was, other, held);
+                    if (mines)  // (laid out as it stands in the running text)
+                        text = indented(std::move(text), indent_at(running.text, other.begin), indent_at(mine.text, held.begin));
+                    spans.push_back({held.begin, held.end, std::move(text)});
+                }
+        };
+        look(made);
+        if (spans.empty())
+            return raw(from, made, std::move(indent));
+        std::string out;
+        std::size_t at = made.begin;
+        for (const Span& span : spans) {
+            out += from.text.substr(at, span.begin - at);
+            out += span.text;
+            at = span.end;
+        }
+        out += from.text.substr(at, made.end - at);
+        return indent ? indented(std::move(out), indent_at(from.text, made.begin), *indent) : out;
     }
 
     // One place as it comes out: the running text's, with what mine changed in it.
@@ -628,6 +682,8 @@ struct Merger {
             const auto origin = their_of[at];
             Entry entry{raw(running, their_unit, std::nullopt), at, std::nullopt};
             if (!origin) {  // theirs added it, here or from elsewhere
+                if (!in_base.contains(their_unit.key))
+                    entry.text = taken(false, their_unit, std::nullopt);
                 for (std::size_t index = 0; index < my.items.size(); ++index)
                     if (same[index] == at && !my_of[index] &&
                         my.items[index].text == their_unit.text)
@@ -673,7 +729,7 @@ struct Merger {
                 continue;
             conflict(origin_unit, &origin_unit, &my_unit, nullptr);
             if (over)
-                insert(entries, my, *in_my[index], their);
+                insert(entries, my, *in_my[index], their, raw_for(my_unit, their));
         }
 
         // What mine added, or moved here.
@@ -691,7 +747,7 @@ struct Merger {
                 if (there == in_running.end()) {
                     conflict(my_unit, &origin, &my_unit, nullptr);
                     if (over)
-                        insert(entries, my, index, their);
+                        insert(entries, my, index, their, raw_for(my_unit, their));
                     continue;
                 }
                 // Theirs may have moved it too: it stays where theirs put it.
@@ -724,6 +780,58 @@ struct Merger {
         return written(entries, my, their);
     }
 
+    // How deep what is put into `their` stands (none: as it stood in mine).
+    std::optional<std::string> indent_in(const Group& their) const {
+        return their.items.empty() ? std::nullopt : std::optional(indent_at(running.text, their.items.front().begin));
+    }
+    std::string raw_for(const Unit& my_unit, const Group& their) const { return raw(mine, my_unit, indent_in(their)); }
+
+    // What stands between two items, or after the last: the comma, what is said of the item before it at the end of its
+    // line, and the rest, which leads to the next (with what is said of that one on lines of its own).
+    struct Gap {
+        bool        comma = false;
+        std::string said, rest;
+    };
+    static bool comments(std::string_view text) { return text.contains("//") || text.contains("/*"); }
+    static Gap gap(std::string_view text) {
+        std::string line;  // up to the end of the item's line, without its comma
+        Gap out;
+        std::size_t at = 0;
+        while (at < text.size() && text[at] != '\n') {
+            const bool block = text.substr(at).starts_with("/*"), whole = text.substr(at).starts_with("//");
+            if (block || whole) {
+                const std::size_t found = block ? text.find("*/", at + 2) : text.find('\n', at);
+                const std::size_t end = found == std::string_view::npos ? text.size() : found + (block ? 2 : 0);
+                line += text.substr(at, end - at);
+                at = end;
+                continue;
+            }
+            if (text[at] == ',' && !out.comma)
+                out.comma = true;
+            else
+                line += text[at];
+            ++at;
+        }
+        const std::string_view rest = text.substr(at);
+        // On one line with the next, a comment is as likely that one's.
+        if (comments(line) && !rest.empty())
+            out.said = line.substr(0, line.find_last_not_of(" \t") + 1), out.rest = rest;
+        else
+            out.rest = line + std::string(rest);
+        return out;
+    }
+    static Gap gap_after(const Tree& tree, const Group& in, std::size_t item) {
+        const std::size_t begin = in.items[item].end, end = item + 1 < in.items.size() ? in.items[item + 1].begin : in.close;
+        return gap(tree.text.substr(begin, end - begin));
+    }
+    // The space alone, of what may say something too.
+    static std::string space(std::string_view text) {
+        if (!comments(text))
+            return std::string(text);
+        const auto line = text.rfind('\n');
+        return line == std::string_view::npos ? std::string(" ") : std::string(text.substr(line));
+    }
+
     // Mine's item `index`, after what comes before it in mine.
     void insert(std::vector<Entry>& entries, const Group& my, std::size_t index,
                 const Group& their, std::optional<std::string> text = std::nullopt) {
@@ -736,12 +844,8 @@ struct Merger {
                 break;
             }
         }
-        if (!text) {
-            const std::string indent = indent_at(
-                running.text, their.items.empty() ? their.open : their.items.front().begin);
-            text = raw(mine, my.items[index],
-                       their.items.empty() ? std::nullopt : std::optional(indent));
-        }
+        if (!text)
+            text = taken(true, my.items[index], indent_in(their));
         entries.insert(entries.begin() + static_cast<std::ptrdiff_t>(at),
                        Entry{std::move(*text), std::nullopt, index});
     }
@@ -800,33 +904,57 @@ struct Merger {
         }
         if (entries.empty())
             return {};
-        // The space before the first, between two, and after the last.
+        // The space before the first, between two, and after the last: the running text's, what is said of an item going
+        // where the item goes.
+        const Tree& laid_in = their.items.empty() ? mine : running;
         const Group& laid = their.items.empty() ? my : their;
-        const std::string_view from = their.items.empty() ? mine.text : running.text;
-        std::string lead, between, tail;
+        const std::string_view from = laid_in.text;
+        std::string lead, between;
+        Gap tail;
         if (!laid.items.empty()) {
             lead = from.substr(laid.open, laid.items.front().begin - laid.open);
-            tail = from.substr(laid.items.back().end, laid.close - laid.items.back().end);
+            tail = gap_after(laid_in, laid, laid.items.size() - 1);
         }
         if (laid.items.size() > 1)
-            between = from.substr(laid.items[0].end, laid.items[1].begin - laid.items[0].end);
+            between = space(gap_after(laid_in, laid, 0).rest);
         else if (their.statements)
             between = std::format("\n{}", laid.items.empty()
                                               ? std::string()
                                               : indent_at(from, laid.items.front().begin));
         else
-            between = lead.contains('\n') ? "," + lead : std::string(", ");
-        std::string out = lead + entries.front().text;
+            between = lead.contains('\n') ? space(lead) : std::string(" ");
+        // What is said of an item at the end of its line, and what leads to it.
+        const auto said_of = [&](const Entry& entry) {
+            return entry.of_running ? gap_after(running, their, *entry.of_running).said
+                   : entry.of_mine  ? gap_after(mine, my, *entry.of_mine).said
+                                    : std::string();
+        };
+        const auto leads_to = [&](const Entry& entry) {
+            if (entry.of_running && *entry.of_running > 0)
+                return gap_after(running, their, *entry.of_running - 1).rest;
+            if (entry.of_running)  // the first, which stands later now: with what is said over it
+                return comments(lead) && lead.starts_with('\n') ? lead : between;
+            if (entry.of_mine && *entry.of_mine > 0)
+                if (std::string own = gap_after(mine, my, *entry.of_mine - 1).rest; comments(own) && own.starts_with('\n'))
+                    return indented(std::move(own), indent_at(mine.text, my.items[*entry.of_mine].begin), indent_in(their).value_or(std::string()));
+            return between;
+        };
+        // A comment to the end of a line has its line end after it.
+        const auto after = [&](std::string said, std::string next) {
+            const bool open = said.contains("//") && !next.starts_with('\n');
+            return said + (open ? (between.starts_with('\n') ? space(between) : std::string("\n")) : std::string()) + next;
+        };
+        std::string out = (entries.front().of_running == std::size_t{0} || their.items.empty() ? lead : space(lead)) + entries.front().text;
+        const bool commas = !their.statements && (laid.items.size() < 2 || gap_after(laid_in, laid, 0).comma);
         for (std::size_t at = 1; at < entries.size(); ++at) {
-            const auto origin = entries[at].of_running;
-            if (origin && *origin > 0)
-                out += text.substr(their.items[*origin - 1].end,
-                                   their.items[*origin].begin - their.items[*origin - 1].end);
-            else
-                out += between;
+            if (commas)
+                out += ',';
+            out += after(said_of(entries[at - 1]), leads_to(entries[at]));
             out += entries[at].text;
         }
-        out += tail;
+        if (tail.comma)
+            out += ',';
+        out += after(said_of(entries.back()), tail.rest);
         return out;
     }
 

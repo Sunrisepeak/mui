@@ -694,6 +694,8 @@ private:
         auto without = steps.without(id, before);
         if (!without)
             return std::unexpected(Failure{mlibs::error::Kind::stale, without.error(), "take the later steps back first, or change the lines with design.edit"});
+        // It writes as any edit does: not over what another holds, nor back and forth without a word.
+        if (auto allowed = may_write(path, before, *without); !allowed) return std::unexpected(allowed.error());
         auto done = step(edit_source(path, *without, "took a step back"), std::format("took back: {}", words));
         if (done) done->set("source", changed_lines(before, *without));
         return done;

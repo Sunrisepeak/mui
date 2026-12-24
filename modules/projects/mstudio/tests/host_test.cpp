@@ -104,7 +104,7 @@ static UTest cases{"mstudio.host", [] {
         auto read = mstudio::read_layout(R"({"$format":"workbench@1","workbench":{"home":"canvas","windows":[{"id":"main","title":"P","root":{"area":"canvas","editor":"canvas"}}]}})", "layout");
         expect(fatal(read.has_value()));
         mstudio::Workbench workbench{*read, host};
-        for (const std::string_view editor : {"canvas", "properties"}) workbench.add_editor({.id = std::string(editor), .opens = {"design"}, .plugin = {}, .follows = false});
+        for (const std::string_view editor : {"canvas", "properties", "history"}) workbench.add_editor({.id = std::string(editor), .opens = {"design"}, .plugin = {}, .follows = false});
         workbench.add_editor({.id = "pen", .opens = {"shape"}, .plugin = {}, .follows = false});  // a tool of the canvas
         workbench.add_editor({.id = "layers", .opens = {"layer"}, .plugin = {}, .follows = false,
                               .layout = R"({"split":"row","sizes":[3,1],"children":[{"area":"layers","editor":"layers","of":"@"},{"area":"properties","editor":"properties"}]})"});
@@ -113,8 +113,10 @@ static UTest cases{"mstudio.host", [] {
         expect(eq(found->editor, std::string("layers")) && eq(found->of, std::string("sky"))) << found->editor << found->of;
         expect(!workbench.designer_of("poster", "sky/none").has_value() && !workbench.designer_of("nobody", "sky").has_value());
         agent::SubjectSession session({&workbench});
+        // What was opened beside the canvas is there again after it.
+        expect(std::ranges::any_of(asked(session, R"({"op":"workbench.area.open","editor":"history","side":"right"})"), [](const std::string& record) { return record.contains("\"exitCode\":0"); }));
         const std::string before = mstudio::write_layout(workbench.layout());
-        expect(!workbench.in_designer());
+        expect(before.contains("history") && !workbench.in_designer()) << before;
         const std::vector<std::string> entered = asked(session, R"({"op":"workbench.designer.enter","subject":"poster","of":"sky/sun"})");
         expect(workbench.in_designer()) << (entered.empty() ? std::string() : entered.front());
         const auto areas = mstudio::areas_of(workbench.layout());

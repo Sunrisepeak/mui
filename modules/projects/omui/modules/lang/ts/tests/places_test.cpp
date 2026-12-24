@@ -153,6 +153,46 @@ UTest cases{"lang.ts.places", [] {
         expect(eq(changes_of(moved), std::string("moved `note`")));
     };
 
+    "wrapped in a new one by one, given other words by the other: wrapped, with those words, either way round"_test = [] {
+        const std::string note = R"(    text({ id: "note", text: "Note", color: accent }),
+)";
+        const std::string wrapped = page_with(note, R"(    row({ gap: 4 }, [
+      text({ id: "note", text: "Note", color: accent }),
+      text({ id: "mark", text: "!" }),
+    ]),
+)");
+        const std::string changed = page_with(R"(text: "Note")", R"(text: "A note")");
+        for (const std::string& merged : {both(wrapped, changed), both(changed, wrapped)}) {
+            expect(merged.contains(R"(    row({ gap: 4 }, [
+      text({ id: "note", text: "A note", color: accent }),
+      text({ id: "mark", text: "!" }),
+    ]),
+)")) << merged;
+            expect(merged.find("\"note\"") == merged.rfind("\"note\"")) << merged;
+        }
+        // Wrapped by one and taken out by the other is told.
+        const std::string gone = page_with(note, "");
+        expect(eq(met(wrapped, gone), std::string("`note`")));
+        expect(eq(met(gone, wrapped), std::string("`note`")));
+    };
+
+    "what is said of an item at the end of its line, or over it, goes with the item"_test = [] {
+        const std::string base = "const all = [\n  one,  // first\n  two,  // second\n];\n";
+        const std::string mine = "const all = [\n  one,  // first\n  two,  // second\n  // the last\n  three,  // third\n];\n";
+        const std::string theirs = "const all = [\n  zero,  // none\n  one,  // first\n  two,  // second\n];\n";
+        const std::string whole = "const all = [\n  zero,  // none\n  one,  // first\n  two,  // second\n  // the last\n  three,  // third\n];\n";
+        for (const auto& [my, running] : {std::pair{mine, theirs}, std::pair{theirs, mine}}) {
+            const auto merged = ts::merge_places(base, my, running);
+            expect(merged && merged->conflicts.empty());
+            if (merged) expect(eq(merged->text, whole));
+        }
+        // The last without a comma after it, one more put in after it.
+        const std::string bare = "const all = [\n  one,  // first\n  two  // second\n];\n";
+        const auto more = ts::merge_places(bare, "const all = [\n  one,  // first\n  two,  // second\n  three\n];\n",
+                                           "const all = [\n  uno,  // first\n  two  // second\n];\n");
+        expect(more && more->text.contains("two,  // second\n  three\n]")) << (more ? more->text : std::string("not read"));
+    };
+
     "one taken out while another changes inside it is told, either way round"_test = [] {
         const std::string gone = page_with(R"(    text({ id: "hint", text: "Hint" }),
 )",

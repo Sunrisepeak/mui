@@ -65,10 +65,12 @@ std::string review_request(const ReviewMark& mark, std::string_view subject, Siz
     const auto down = [&](float y) { return mark.node.height > 0 ? (y - mark.node.y) / mark.node.height : 0.0f; };
     std::string out = mark.id ? std::format(R"({{"op":"annotate","id":{})", mark.id) : std::format(R"({{"op":"annotate","subject":{},"at":{})", json(subject), json(mark.at));
     out += std::format(R"(,"text":{},"asks":{})", json(mark.words), json(mark.asks));
-    if (mark.part)
+    // Where its element is not here now, its drawing is not measured anew: left out, it stays as it was put down.
+    const bool measured = !mark.id || !mark.node.empty();
+    if (mark.part && measured)
         out += std::format(R"(,"box":[{:.4f},{:.4f},{:.4f},{:.4f}])", across(mark.part->x), down(mark.part->y), mark.node.width > 0 ? mark.part->width / mark.node.width : 0.0f,
                            mark.node.height > 0 ? mark.part->height / mark.node.height : 0.0f);
-    if (!mark.ink.empty()) {
+    if (!mark.ink.empty() && measured) {
         out += R"(,"ink":[)";
         for (std::size_t line = 0; line < mark.ink.size(); ++line) {
             out += line ? ",[" : "[";

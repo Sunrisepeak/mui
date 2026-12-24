@@ -786,6 +786,28 @@ struct Runtime::Impl {
     std::vector<NodeId>                                   started;         // the morphs this pass started
     mrender::DisplayList                                  complete;        // the drawing without what is held
     std::pair<std::size_t, std::size_t>                   complete_history{};  // … and its history's range
+    // The picture held still (still.cpp): what stands live over it, what is left out of it.
+    struct Still {
+        NodeId                              owner;          // gone, the picture is let go
+        struct Named {
+            std::string name;  // a node's path, or its end
+            NodeId      node;
+        };
+        std::vector<Named>                  live, hidden;
+        seconds                             asked{0};
+        bool                                held = false;   // the picture taken
+        bool                                shown = false;  // `list` is the picture with what is live over it, `under` the application's
+        mrender::DisplayList                picture, under;
+        std::pair<std::size_t, std::size_t> history{};      // of `under`
+        std::vector<StillPlace>             places;
+    };
+    std::unique_ptr<Still> still;
+    [[nodiscard]] const mrender::DisplayList& live_list() const noexcept;  // what the application draws, shown or not
+    void show_still();                                      // a frame's end: the picture in the drawing's place
+    void leave_still();                                     // … and out of it, before the next is drawn
+    void find_named();                                      // the nodes named, where one was made again
+    [[nodiscard]] bool named_in(NodeId id, const std::vector<Still::Named>& names) const;
+    void copy(const mrender::DisplayList& from, mrender::DisplayList& into, bool live) const;
     void advance_showing();                                 // each frame: what is needed, what starts
     void show_together();                                   // which places would lie over each other apart
     void release_due(double t);                             // what starts at `t` moves from then

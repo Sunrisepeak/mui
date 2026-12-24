@@ -243,6 +243,8 @@ omui::Element window(Studio& studio, bool barred) {
         auto data = omui::parse_json(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data));
         return data ? std::move(*data) : omui::Value{omui::Value::Map{}};
     };
+    tools.live = {"workbench.bar", "workbench.commands"};
+    tools.hidden = {std::string(omui::agent_presence_slot)};
     rows.push_back(omui::review_layer("workbench.review", studio.reviewing, std::move(tools)));
     omui::Element whole = omui::column({.id = "workbench.window", .min_height = 0, .grow = 1, .background = "background"}, std::move(rows));
     // The window's keys run its commands; one that wants something said is asked for in the palette.

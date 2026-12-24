@@ -25,7 +25,6 @@ mlibs::text::FontCollection& fonts() {
 
 struct Desk {
     std::vector<std::string> asked;
-    bool                     held = false;
     int                      presses = 0;
     Value                    left;  // what `reviews` answers: a review left before
     std::uint64_t            last = 0;
@@ -45,7 +44,6 @@ struct Desk {
             if (request.contains("\"op\":\"reviews\"") && !left.is_null()) return left;
             return Value{Value::Map{}};
         };
-        tools.hold = [this](bool on) { held = on; };
         tools.built_at = [](NodeId) { return std::string("app/bar.ts:58"); };
         const auto card = [this](std::string id, float left) {
             Element out = row({.id = std::move(id), .width = 200, .height = 100, .padding = Edges(20), .gap = 10, .background = "surface_variant", .radius = 8},
@@ -57,6 +55,7 @@ struct Desk {
                                      {card("left", 100), card("right", 500), review_layer("review", reviewing, tools)}));
         headless.settle();
     }
+    [[nodiscard]] bool held() const { return !headless.runtime().still().empty(); }
     void review() { reviewing.set(true), headless.settle(); }
     Point middle(std::string_view path) { return headless.bounds(path).center(); }
     void point(PointerKind kind, Point at, Modifiers mods = {}) {
@@ -94,7 +93,7 @@ static UTest cases{"ui.base.reviewing", [] {
     "an element pressed is a mark at it, not a press of it; its words said, it is put down as the kernel has it"_test = [] {
         Desk desk;
         desk.review();
-        expect(desk.held && desk.asked.size() == 2u && desk.asked[0].contains("review.begin") && desk.asked[1].contains("reviews"));
+        expect(desk.held() && desk.asked.size() == 2u && desk.asked[0].contains("review.begin") && desk.asked[1].contains("reviews"));
         desk.press(desk.middle("left/first"));
         expect(eq(desk.presses, 0)) << "the design is looked at, not used";
         desk.says("Wider, please");
@@ -157,7 +156,7 @@ static UTest cases{"ui.base.reviewing", [] {
         expect(desk.headless.click("submit"));
         desk.headless.settle();
         expect(desk.asked.back() == R"({"op":"review.submit","words":"The bar first"})") << desk.asked.back();
-        expect(eq(desk.marks().size(), 1u) && !desk.reviewing.peek() && !desk.held);
+        expect(eq(desk.marks().size(), 1u) && !desk.reviewing.peek() && !desk.held());
         expect(!desk.headless.runtime().valid(desk.headless.find("review")) || desk.headless.settle() > 0);
         desk.press(desk.middle("left/first"));
         expect(eq(desk.presses, 1)) << "the design is there again";
@@ -178,7 +177,7 @@ static UTest cases{"ui.base.reviewing", [] {
         expect(eq(desk.marks().size(), 1u)) << (desk.asked.empty() ? "" : desk.asked.back());
         desk.headless.key(Key::escape);
         desk.headless.settle();
-        expect(desk.asked.back().contains("review.leave") && !desk.reviewing.peek() && !desk.held) << desk.asked.back();
+        expect(desk.asked.back().contains("review.leave") && !desk.reviewing.peek() && !desk.held()) << desk.asked.back();
     };
 
     "one left before, or with a window that closed, is gone on with: its marks at their elements, said again as the same; what is being written is put down as it rests"_test = [] {
@@ -205,5 +204,44 @@ static UTest cases{"ui.base.reviewing", [] {
         const auto marks = desk.marks();
         expect(fatal(marks.size() == 1u));
         expect(marks[0].root()["text"].text() == "Smaller" && marks[0].root()["at"].text().value_or("").ends_with("right/first"));
+    };
+
+    "what is reviewed stands still while the design goes on: not a pixel moves, a mark is at what is seen, and it is let go to what is there by then"_test = [] {
+        Desk desk;
+        const auto wide = [&](double to) { desk.headless.runtime().set(desk.headless.find("left"), "width", Value(to)); };
+        desk.review();
+        expect(fatal(desk.held()));
+        desk.headless.move({450, 500});
+        desk.headless.settle();
+        const auto pixels = [&] { return desk.headless.pixels().hash(); };
+        const auto seen = pixels();
+        const Rect first = desk.headless.bounds("left/second");
+        for (int step = 1; step <= 20; ++step) {
+            wide(200 + 5 * step);
+            desk.headless.runtime().set(desk.headless.find("left/second"), "background", Value(step % 2 ? "danger" : "success"));
+            desk.headless.step();
+            expect(fatal(pixels() == seen)) << "step " << step;
+        }
+        expect(desk.headless.bounds("left").width == 300) << "the design went on";
+        // Its place moved meanwhile; pressed where it is seen, it is the mark.
+        desk.headless.runtime().set(desk.headless.find("left"), "left", Value(400.0));
+        desk.headless.settle();
+        desk.press(first.center());
+        desk.says("This one");
+        desk.headless.key(Key::enter);
+        desk.headless.settle();
+        const auto marks = desk.marks();
+        expect(fatal(marks.size() == 1u));
+        expect(marks[0].root()["at"].text().value_or("").ends_with("left/second"));
+        desk.headless.key(Key::escape);
+        desk.headless.step();
+        desk.headless.settle();
+        expect(!desk.held() && pixels() != seen);
+        // The layer taken away without a word lets go as well.
+        desk.review();
+        expect(desk.held());
+        desk.reviewing.set(false);
+        desk.headless.settle();
+        expect(!desk.held());
     };
 }};

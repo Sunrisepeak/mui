@@ -102,10 +102,37 @@ Element review_layer(std::string id, Signal<bool> reviewing, ReviewTools tools) 
     });
 }
 
-namespace {
-// Whether a node is in the window still.
-bool there(const Services& services, NodeId node) { return node != NodeId{} && !services.path(node).empty(); }
-}  // namespace
+const StillPlace* ReviewLayer::stood(NodeId node) const {
+    const std::span<const StillPlace> still = services_->still();
+    const auto found = std::ranges::find(still, node, &StillPlace::node);
+    return found == still.end() ? nullptr : &*found;
+}
+// (The layer's own nodes are of no picture: they are as they are.)
+bool ReviewLayer::there(NodeId node) const { return node != NodeId{} && (stood(node) || !services_->path(node).empty()); }
+Rect ReviewLayer::box_of(NodeId node) const {
+    const StillPlace* const place = stood(node);
+    return place ? place->box : services_->drawn_bounds(node);
+}
+std::string ReviewLayer::path_of(NodeId node) const {
+    const StillPlace* const place = stood(node);
+    return place ? place->path : services_->path(node);
+}
+NodeId ReviewLayer::around_of(NodeId node) const {
+    const StillPlace* const place = stood(node);
+    return place ? place->parent : services_->parent(node);
+}
+std::vector<NodeId> ReviewLayer::inside_of(NodeId node) const {
+    std::vector<NodeId> out;
+    if (!stood(node)) return std::ranges::to<std::vector<NodeId>>(services_->children(node));
+    for (const StillPlace& place : services_->still())
+        if (place.parent == node) out.push_back(place.node);
+    return out;
+}
+NodeId ReviewLayer::found(std::string_view path) const {
+    const std::span<const StillPlace> still = services_->still();
+    const auto place = std::ranges::find(still, path, &StillPlace::path);
+    return place != still.end() ? place->node : services_->find(path);
+}
 
 void ReviewLayer::mount(Services& services, NodeId node) {
     services_ = &services;
@@ -115,14 +142,14 @@ void ReviewLayer::mount(Services& services, NodeId node) {
 // Once it stands in the window: the review begun and the keys its own; and the words of a mark, once their box is there.
 void ReviewLayer::laid_out() {
     if (!std::exchange(begun_, true)) {
-        if (tools.hold) tools.hold(true);
+        services_->hold_still(node_, tools.live, tools.hidden);
         if (tools.ask)
             if (const auto done = tools.ask(R"({"op":"review.begin"})"); !done) refused_.set(done.error());
-            else take_up();
         services_->focus(node_);
     }
+    if (!taken_up_ && !services_->still().empty()) taken_up_ = true, take_up();
     if (writes_)
-        if (const NodeId words = services_->find(services_->path(node_) + "/says/words"); there(*services_, words)) writes_ = false, services_->focus(words);
+        if (const NodeId words = found(path_of(node_) + "/says/words"); there(words)) writes_ = false, services_->focus(words);
 }
 
 void ReviewLayer::style(const Theme&, mlibs::layout::Style& s) const {
@@ -131,22 +158,22 @@ void ReviewLayer::style(const Theme&, mlibs::layout::Style& s) const {
 }
 
 Point ReviewLayer::origin() const {
-    const Rect own = services_->drawn_bounds(node_);
+    const Rect own = box_of(node_);
     return {own.x, own.y};
 }
 
 bool ReviewLayer::hits(Point, Size) const { return !asking_; }
 
 bool ReviewLayer::ours(NodeId node) const {
-    for (NodeId up = node; there(*services_, up); up = services_->parent(up))
+    for (NodeId up = node; there(up); up = around_of(up))
         if (up == node_) return true;
     return false;
 }
 
 // The nearest element with a name of its own: one the design's source names, so one an agent finds.
 NodeId ReviewLayer::named(NodeId node) const {
-    for (NodeId up = node; there(*services_, up); up = services_->parent(up)) {
-        const std::string path = services_->path(up);
+    for (NodeId up = node; there(up); up = around_of(up)) {
+        const std::string path = path_of(up);
         const std::string_view last = std::string_view(path).substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
         if (!last.empty() && !last.contains('#') && !last.contains(':')) return up;
     }
@@ -154,17 +181,23 @@ NodeId ReviewLayer::named(NodeId node) const {
 }
 
 NodeId ReviewLayer::under(Point window) const {
+    // Of a picture, the last drawn there; its own node is under none of it.
+    if (const std::span<const StillPlace> still = services_->still(); !still.empty()) {
+        for (const StillPlace& place : std::views::reverse(still))
+            if (place.seen.contains(window)) return named(place.node);
+        return {};
+    }
     asking_ = true;
     const NodeId hit = services_->hit_test(window);
     asking_ = false;
-    return there(*services_, hit) && !ours(hit) ? named(hit) : NodeId{};
+    return there(hit) && !ours(hit) ? named(hit) : NodeId{};
 }
 
 NodeId ReviewLayer::around(const Rect& window) const {
     NodeId element = under(window.center());
-    while (there(*services_, element) && !holds(services_->drawn_bounds(element), window)) {
-        const NodeId above = services_->parent(element);
-        if (!there(*services_, above)) break;
+    while (there(element) && !holds(box_of(element), window)) {
+        const NodeId above = around_of(element);
+        if (!there(above)) break;
         element = named(above);
     }
     return element;
@@ -183,7 +216,7 @@ void ReviewLayer::take_up() {
         if (text(review, "state") != "making" || !marks || !marks->list()) continue;
         for (const Value& one : *marks->list()) {
             ReviewMark mark{.id = static_cast<std::uint64_t>(one.get("id") ? one.get("id")->as_int() : 0), .at = text(one, "address"), .with = {}, .node = {}, .part = {}, .ink = {}, .words = {}, .asks = text(one, "asks")};
-            if (const NodeId element = services_->find(mark.at); there(*services_, element)) mark.node = services_->drawn_bounds(element);
+            if (const NodeId element = found(mark.at); there(element)) mark.node = box_of(element);
             const auto across = [&](double x) { return mark.node.x + static_cast<float>(x) * mark.node.width; };
             const auto down = [&](double y) { return mark.node.y + static_cast<float>(y) * mark.node.height; };
             const Value* const thread = one.get("thread");
@@ -216,15 +249,15 @@ void ReviewLayer::keep_soon() {
 }
 
 ReviewMark& ReviewLayer::begin(NodeId element) {
-    marks_.push_back({.id = 0, .at = services_->path(element), .with = {}, .node = services_->drawn_bounds(element), .part = {}, .ink = {}, .words = {}});
+    marks_.push_back({.id = 0, .at = path_of(element), .with = {}, .node = box_of(element), .part = {}, .ink = {}, .words = {}});
     count_.set(static_cast<std::int64_t>(marks_.size()));
     choose(marks_.size() - 1);
     return marks_.back();
 }
 
 void ReviewLayer::press(NodeId element, bool also) {
-    if (!there(*services_, element)) return;
-    const std::string path = services_->path(element);
+    if (!there(element)) return;
+    const std::string path = path_of(element);
     if (also && chosen_ && marks_[*chosen_].at != path) {
         std::vector<std::string>& with = marks_[*chosen_].with;
         if (const auto had = std::ranges::find(with, path); had != with.end()) with.erase(had);
@@ -240,15 +273,15 @@ void ReviewLayer::press(NodeId element, bool also) {
 
 void ReviewLayer::frame(const Rect& window) {
     const NodeId element = around(window);
-    if (!there(*services_, element)) return;
+    if (!there(element)) return;
     ReviewMark& mark = begin(element);
     mark.part = window;
     // The elements framed, the outermost of them.
     const std::function<void(NodeId)> gather = [&](NodeId from) {
-        for (const NodeId child : services_->children(from)) {
-            const Rect box = services_->drawn_bounds(child);
+        for (const NodeId child : inside_of(from)) {
+            const Rect box = box_of(child);
             if (box.width <= 0 || box.height <= 0 || ours(child) || mark.with.size() >= most_beside) continue;
-            if (holds(window, box) && named(child) == child) mark.with.push_back(services_->path(child));
+            if (holds(window, box) && named(child) == child) mark.with.push_back(path_of(child));
             else gather(child);
         }
     };
@@ -270,7 +303,7 @@ void ReviewLayer::line(std::vector<Point> points) {
         }
     }
     const NodeId element = around(box);
-    if (there(*services_, element)) begin(element).ink.push_back(one.front());
+    if (there(element)) begin(element).ink.push_back(one.front());
 }
 
 void ReviewLayer::choose(std::optional<std::size_t> mark) {
@@ -293,9 +326,9 @@ void ReviewLayer::choose(std::optional<std::size_t> mark) {
 void ReviewLayer::keep(std::size_t index) {
     ReviewMark& mark = marks_[index];
     if (!tools.ask || !mark.says()) return;
-    const NodeId element = services_->find(mark.at);
-    const Rect whole = services_->drawn_bounds(services_->parent(node_));
-    const auto request = [&] { return review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), there(*services_, element) && tools.built_at ? tools.built_at(element) : std::string()); };
+    const NodeId element = found(mark.at);
+    const Rect whole = box_of(around_of(node_));
+    const auto request = [&] { return review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), there(element) && tools.built_at ? tools.built_at(element) : std::string()); };
     const std::string says = request();
     if (says == mark.kept) return;  // as it was put down
     const auto done = tools.ask(says);
@@ -318,14 +351,14 @@ void ReviewLayer::hand_over() {
     if (marks_.empty() && whole_.empty()) return refused_.set(word("nothing"));
     if (tools.ask)
         if (const auto done = tools.ask(std::format(R"({{"op":"review.submit","words":{}}})", mlibs::quote::json(whole_))); !done) return refused_.set(done.error());
-    if (tools.hold) tools.hold(false);
+    services_->let_go();
     reviewing.set(false);
 }
 
 void ReviewLayer::leave() {
     choose(std::nullopt);
     if (tools.ask) (void)tools.ask(R"({"op":"review.leave"})");
-    if (tools.hold) tools.hold(false);
+    services_->let_go();
     reviewing.set(false);
 }
 
@@ -333,19 +366,19 @@ void ReviewLayer::leave() {
 
 // By keys alone: out of an element and into it, and along those beside it.
 void ReviewLayer::walk(Key key) {
-    NodeId at = there(*services_, hovered_) ? hovered_ : under(services_->drawn_bounds(node_).center());
-    if (!there(*services_, at)) return;
+    NodeId at = there(hovered_) ? hovered_ : under(box_of(node_).center());
+    if (!there(at)) return;
     const auto beside = [&](NodeId parent) {
         std::vector<NodeId> out;
-        for (const NodeId child : services_->children(parent))
-            if (const Rect box = services_->drawn_bounds(child); box.width > 0 && box.height > 0 && !ours(child)) out.push_back(child);
+        for (const NodeId child : inside_of(parent))
+            if (const Rect box = box_of(child); box.width > 0 && box.height > 0 && !ours(child)) out.push_back(child);
         return out;
     };
     if (key == Key::up) {
-        if (const NodeId above = services_->parent(at); there(*services_, above)) at = named(above);
+        if (const NodeId above = around_of(at); there(above)) at = named(above);
     } else if (key == Key::down) {
         if (const auto inside = beside(at); !inside.empty()) at = inside.front();
-    } else if (const auto along = beside(services_->parent(at)); !along.empty()) {
+    } else if (const auto along = beside(around_of(at)); !along.empty()) {
         const auto own = std::ranges::find(along, at);
         const std::size_t index = own == along.end() ? 0 : static_cast<std::size_t>(own - along.begin());
         at = along[(index + (key == Key::right ? 1 : along.size() - 1)) % along.size()];
@@ -429,7 +462,7 @@ void ReviewLayer::paint(PaintContext& ctx) const {
         style.width = 3, style.cap = mrender::LineCap::round, style.join = mrender::LineJoin::round;
         ctx.list.stroke_path(path, style, mrender::Paint::solid(color));
     };
-    if (there(*services_, hovered_) && !from_) outline(here(services_->drawn_bounds(hovered_)), theme.color("accent").with_alpha(0.6f), 1.5f);
+    if (there(hovered_) && !from_) outline(here(box_of(hovered_)), theme.color("accent").with_alpha(0.6f), 1.5f);
     for (std::size_t index = 0; index < marks_.size(); ++index) {
         const ReviewMark& mark = marks_[index];
         const Color tone = tone_of(theme, mark.asks);
@@ -437,7 +470,7 @@ void ReviewLayer::paint(PaintContext& ctx) const {
         ctx.list.fill_round_rect(box, CornerRadii::all(3), mrender::Paint::solid(tone.with_alpha(chosen_ == index ? 0.12f : 0.06f)));
         outline(box, tone, chosen_ == index ? 2.0f : 1.5f);
         for (const std::string& other : mark.with)
-            if (const NodeId node = services_->find(other); there(*services_, node)) outline(here(services_->drawn_bounds(node)), tone.with_alpha(0.7f), 1);
+            if (const NodeId node = found(other); there(node)) outline(here(box_of(node)), tone.with_alpha(0.7f), 1);
         for (const auto& points : mark.ink) stroke(points, tone);
         const Rect sign{std::clamp(box.x - sign_side / 2, 2.0f, std::max(2.0f, ctx.size.width - sign_side - 2)), std::clamp(box.y - sign_side / 2, 2.0f, std::max(2.0f, ctx.size.height - sign_side - 2)), sign_side, sign_side};
         ctx.list.fill_round_rect(sign, CornerRadii::all(sign_side / 2), mrender::Paint::solid(tone));
@@ -489,7 +522,7 @@ Element ReviewLayer::strip() {
 
 Element ReviewLayer::bubble(std::size_t index) {
     const ReviewMark& mark = marks_[index];
-    const Rect whole = services_->drawn_bounds(node_);
+    const Rect whole = box_of(node_);
     const Rect box = mark.part.value_or(mark.ink.empty() ? mark.node : united(mark.node, bounds_of(mark.ink)));
     // Beside what it marks, never over it: under it, else over it, within the window.
     constexpr float tall = 150;

@@ -628,6 +628,13 @@ public:
     void show_newest();  // all of them, as one transition
     // The drawing of the application as it is now, whole: what a capture takes while places are being shown.
     [[nodiscard]] const mrender::DisplayList& complete_list() const noexcept;
+    // The picture held still (D-482): the window stands as it is once what moves has arrived, half a second at most; the
+    // application and everybody at work in it go on, and what reads it (a capture, a node's place, the semantic tree) reads
+    // it as it is. `owner`, and `live`, the nodes (paths, or their ends) shown over the picture as they are, with what they open; `hidden`:
+    // those not shown meanwhile. Let go, or its owner gone, the window goes from the picture to the application as it is by then.
+    void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {}) override;
+    void let_go() override;
+    [[nodiscard]] std::span<const StillPlace> still() const noexcept override;
     // Whether a design edit's presentation moves what is mounted at `slot` (every slot's view, unless said so): a view
     // that reports on the design rather than being part of it — a replay's card and course, a maker's note, the
     // agents' presence — is not presented and keeps its own motion (its caption read as it changes, its course at the

@@ -761,6 +761,8 @@ std::optional<Rect> Runtime::Impl::reach_of(NodeId id) const {
 }
 
 void Runtime::Impl::paint() {
+    if (still && !alive(still->owner)) self.let_go();
+    leave_still();
     if(presentation_source_valid) {
         std::swap(list,presentation_source);
         history_range=presentation_source_history;
@@ -1329,6 +1331,7 @@ NodeId Runtime::hit_test(Point window) const {
     // Overlays first, top to bottom; a modal one hides what is below it.
     for (auto it = d.overlays.rbegin(); it != d.overlays.rend(); ++it) {
         if (!d.alive(*it) || !d.displayed(*it) || d.windows_own(*it)) continue;
+        if (d.still && d.still->shown && !d.named_in(*it, d.still->live)) continue;  // under the picture: not seen
         const Node& o = d.at(*it);
         bool inside_boundary = true;
         if (d.presentation_epoch != 0) inside_boundary = o.presented_epoch == d.presentation_epoch && d.presentation_contains(o, window);

@@ -152,7 +152,7 @@ omui::Element source(Studio& studio, const Area& area) {
         // Each for a moment of its own: what another changes elsewhere meanwhile takes no one's away.
         const auto mark = [&](const std::vector<Studio::Lines>& lines, bool place) {
             const std::uint64_t mine = ++shown->marking;
-            if (place) std::erase_if(shown->marks, &Shown::Mark::place);
+            if (place) std::erase_if(shown->marks, [](const Shown::Mark& each) { return each.place; });
             for (const Studio::Lines& each : lines) shown->marks.push_back({each, mine, place});
             studio.after(4.0, [shown, unmarked, mine] {
                 if (std::erase_if(shown->marks, [&](const Shown::Mark& each) { return each.which == mine; }) > 0) unmarked.set(unmarked.peek() + 1);

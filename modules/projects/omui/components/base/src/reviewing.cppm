@@ -16,8 +16,9 @@ export namespace omui {
 struct ReviewTools {
     // A request as the person's: its data, or why it was not done.
     std::function<std::expected<Value, std::string>(std::string_view request)> ask;
-    // The picture held still from now on (true) or let go again; none: it goes on under the marks.
-    std::function<void(bool held)> hold;
+    // The picture is held still under the marks (Services::hold_still), the application going on: these nodes (paths, or their ends) stay
+    // live over it — the window's bar —, and these are left out meanwhile (the marks of who is at work).
+    std::vector<std::string> live, hidden;
     // The source line that built an element (`app/bar.ts:58`); none: not known.
     std::function<std::string(NodeId element)> built_at;
     std::string subject = "ui";  // whose nodes are marked
@@ -66,6 +67,14 @@ public:
     [[nodiscard]] std::span<const ReviewMark> marks() const noexcept { return marks_; }
 
 private:
+    // The window as it is looked at: the picture held still, once there is one, else as it is.
+    [[nodiscard]] bool                there(NodeId node) const;
+    [[nodiscard]] Rect                box_of(NodeId node) const;
+    [[nodiscard]] std::string         path_of(NodeId node) const;
+    [[nodiscard]] NodeId              around_of(NodeId node) const;  // the node it is in
+    [[nodiscard]] std::vector<NodeId> inside_of(NodeId node) const;
+    [[nodiscard]] NodeId              found(std::string_view path) const;
+    [[nodiscard]] const StillPlace*   stood(NodeId node) const;
     [[nodiscard]] Point origin() const;            // of the layer, in the window
     [[nodiscard]] NodeId under(Point window) const;  // the element there: the nearest with a name of its own
     [[nodiscard]] NodeId named(NodeId node) const;
@@ -98,7 +107,7 @@ private:
     Signal<std::int64_t>       count_ = signal(std::int64_t{0});
     Signal<std::string>        refused_ = signal("");
     std::string                whole_;      // what is said of the whole
-    bool                       begun_ = false, writes_ = false;  // … its words' box to be focused
+    bool                       begun_ = false, taken_up_ = false, writes_ = false;  // … its words' box to be focused
     std::uint64_t              written_ = 0;  // how often something was written
     std::shared_ptr<int>       alive_ = std::make_shared<int>(0);
     mutable bool               asking_ = false;  // what lies beneath is asked for: the layer is not there

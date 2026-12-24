@@ -119,7 +119,7 @@ std::vector<Plugin> plugins() {
         {"motion", "each root that drew something else moves from what was on screen to what it draws (universal motion, D-93)",
          {tree(), display()}, {display()},
          [](Runtime::Impl& d, pl::Context&) {
-             if (d.bounds_ran) d.run_motion();
+             if (d.bounds_ran) d.run_motion(), d.show_still();
          }, 6000},
         {"debug", "the development overlays over the display list (DebugOptions), and the node pointed out (Services::point_out)", {tree(), bounds_port(), display()}, {display()},
          [](Runtime::Impl& d, pl::Context&) {

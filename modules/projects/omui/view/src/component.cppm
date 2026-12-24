@@ -146,6 +146,14 @@ using PictureReader = std::function<std::optional<std::expected<Picture, std::st
 
 class Services;
 
+// A node as it stood in a picture held still (Services::still), in window coordinates: its box as it was drawn, and what of
+// it is not clipped away.
+struct StillPlace {
+    NodeId      node, parent;
+    std::string path;
+    Rect        box, seen;
+};
+
 // One performed action, for audit (openas: who did what, with what result):
 // the journal's (Runtime::action_journal), oldest first.
 struct ActionEntry {
@@ -369,6 +377,11 @@ public:
     // Where it is drawn now (window coordinates): its box under its own
     // transform — a translate, a scale, a spring moving it — this frame.
     [[nodiscard]] virtual Rect drawn_bounds(NodeId node) const = 0;
+    // The picture held still (Runtime::hold_still): the window's nodes as they stood in it, in the order drawn, those of an
+    // overlay last. Empty: none is.
+    [[nodiscard]] virtual std::span<const StillPlace> still() const noexcept { return {}; }
+    virtual void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {}) { (void)owner, (void)live, (void)hidden; }
+    virtual void let_go() {}
     // Where the pointer is (window coordinates): none while it is outside
     // the window or has not come in. A node that follows it (a figure
     // watching the pointer) asks `watch_pointer` to be drawn again as it moves — or told

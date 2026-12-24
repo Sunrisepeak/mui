@@ -167,7 +167,7 @@ std::vector<LookProblem> Runtime::look_problems() const {
             const bool solid = with.kind == mrender::Paint::Kind::solid && !under_effect();
             painted.push_back({area, solid ? std::optional(with.color) : std::nullopt, opacity()});
         };
-        for (const mrender::Command& command : d.list.commands()) {
+        for (const mrender::Command& command : d.live_list().commands()) {
             if (const auto* begin = std::get_if<mrender::BeginNode>(&command)) {
                 const auto found = marked.find(begin->node);
                 open.push_back(found == marked.end() ? NodeId{} : found->second);

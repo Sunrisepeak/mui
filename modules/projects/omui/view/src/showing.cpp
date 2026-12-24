@@ -31,7 +31,7 @@ void Runtime::show_newest() {
 }
 
 const mrender::DisplayList& Runtime::complete_list() const noexcept {
-    return impl_->held_places.empty() || impl_->complete.size() == 0 ? impl_->list : impl_->complete;
+    return impl_->held_places.empty() || impl_->complete.size() == 0 ? impl_->live_list() : impl_->complete;
 }
 
 // Where the person sees each held place: its frame in the picture, held, moving or arrived. What is leaving may be

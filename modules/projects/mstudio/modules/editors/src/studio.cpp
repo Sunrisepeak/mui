@@ -821,6 +821,16 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
     shown.refused.set(refused);
 }
 
+void Studio::put_rows(const std::string& model, std::vector<omui::Row> rows) {
+    if (!impl_->services) return;
+    omui::Model& target = impl_->services->model(model);
+    if (std::ranges::equal(target.rows(), rows, [](const omui::Row& one, const omui::Row& other) { return one.key == other.key && one.fields == other.fields; })) return;
+    omui::batch([&] {
+        target.clear();
+        if (const auto pushed = target.push(std::move(rows)); !pushed) std::println(std::cerr, "mstudio.editors: {}: {}", model, pushed.error().message);
+    });
+}
+
 void Studio::take_bar() {
     const auto chosen = omui::parse_json(impl_->workbench->setting("window.bar"));
     const std::string name(chosen ? chosen->as_string() : std::string_view());

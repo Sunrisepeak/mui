@@ -446,12 +446,22 @@ static UTest cases{"ui.palette", [] {
         Stage stage("pinned", "pinned-map");
         expect(stage.open() && stage.act("main", "next"));
         stage.h.settle();
+        // The field's caret blinks by fading, on the window's clock: the picture is the one it stands in, between two fades.
+        const auto shown = [&] {
+            Hash hash;
+            const auto& px = stage.h.pixels();
+            for (int y = 0; y < px.height(); ++y) hash.bytes(std::as_bytes(std::span(px.row(y), static_cast<std::size_t>(px.width()))));
+            return std::stoull(hash.hex(), nullptr, 16);
+        };
+        std::uint64_t pixels = shown();
+        for (int still = 0; still < 8;) {
+            (void)stage.h.step();
+            const std::uint64_t next = shown();
+            still = next == pixels ? still + 1 : 0;
+            pixels = next;
+        }
         expect(stage.h.save_png(scratch_dir("ui-palette") / "palette.png").has_value());
-        Hash hash;
-        const auto& px = stage.h.pixels();
-        for (int y = 0; y < px.height(); ++y) hash.bytes(std::as_bytes(std::span(px.row(y), static_cast<std::size_t>(px.width()))));
-        const std::uint64_t pixels = std::stoull(hash.hex(), nullptr, 16);
         std::println("    palette {:016x}", pixels);
-        expect(eq(pixels, std::uint64_t{0xbc60af491f433fdb}));  // pinned on GCC here; the matrix checks the other compilers
+        expect(eq(pixels, std::uint64_t{0xa71cd1be159ef072}));  // pinned on GCC here; the matrix checks the other compilers
     };
 }};

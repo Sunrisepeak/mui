@@ -401,6 +401,8 @@ public:
     // The area the person's pointer entered last ("": none yet): what a command of the window's own acts on.
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
+    // The rows of a model of the window's, in place of those it has (a plugin's bar lists them); no window yet: nothing.
+    void put_rows(const std::string& model, std::vector<omui::Row> rows);
     // The view of an area whose editor type a script plugin contributes: the plugin's view document (`defineView`,
     // openmui's) as the window's elements, its buttons' verbs the plugin's operations — each sent as the person's
     // request through this studio's session. Read again, in place, when the plugin is reloaded. A view saying why

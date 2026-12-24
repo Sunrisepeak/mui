@@ -600,6 +600,7 @@ struct Workbench::Impl {
     Governance governance;
     std::function<std::string()> sharing;                       // how the project is shared, once told
     std::function<WindowStatus()> window;                       // what the window that shows it knows, once told
+    std::map<std::string, std::function<std::string()>, std::less<>> status_told;
     std::optional<Keeping> keeping;                              // how the files are kept, once told
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
@@ -727,6 +728,15 @@ void Workbench::keep(Keeping keeping) { impl_->keeping = std::move(keeping); }
 void Workbench::reads_acts(std::function<std::vector<ActsFault>(std::string_view)> reads) { impl_->reads_acts = std::move(reads); }
 void Workbench::sharing(std::function<std::string()> told) { impl_->sharing = std::move(told); }
 void Workbench::window_tells(std::function<WindowStatus()> told) { impl_->window = std::move(told); }
+void Workbench::status_tells(std::string member, std::function<std::string()> json) {
+    if (json) impl_->status_told.insert_or_assign(std::move(member), std::move(json));
+    else impl_->status_told.erase(member);
+}
+std::vector<std::pair<std::string, std::string>> Workbench::status_told() const {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& [member, json] : impl_->status_told) out.emplace_back(member, json());
+    return out;
+}
 std::optional<WindowStatus> Workbench::window_status() const { return impl_->window ? std::optional(impl_->window()) : std::nullopt; }
 std::optional<Unsaved> Workbench::unsaved() const {
     if (!impl_->keeping) return std::nullopt;

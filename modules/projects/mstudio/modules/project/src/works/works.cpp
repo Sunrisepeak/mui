@@ -641,6 +641,15 @@ void Works::operate(std::string_view operation, const meng::agent::Request& requ
 
 void Works::poll() { state_->poll(); }
 bool Works::owes() const { return std::ranges::contains(state_->jobs, JobState::running, &Job::state); }
+std::vector<std::string> Works::jobs() const {
+    std::vector<std::string> out;
+    for (const Job& job : state_->jobs) {
+        const double seconds = job.state == JobState::running ? std::chrono::duration<double>(Clock::now() - job.started).count() : job.seconds;
+        // (By whole seconds: what tells it tells it again as they go.)
+        out.push_back(std::format(R"({{"name":{},"state":"{}","seconds":{:.0f}{}}})", quoted_json(job.out), job_state_name(job.state), std::floor(seconds), job.error.empty() ? std::string() : std::format(R"(,"why":{})", quoted_json(job.error))));
+    }
+    return out;
+}
 
 // ── The design ──────────────────────────────────────────────────────────
 namespace {
@@ -987,7 +996,8 @@ struct WorksDomain final : Plugin {
 Domain works(work::Processes processes) {
     return {.manifest = domain_manifest("mstudio.work"),
             .make = [processes = std::move(processes)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<WorksDomain>(project, processes); },
-            .draws = {}};
+            .draws = {},
+            .jobs = [](Plugin& served) { return static_cast<WorksDomain&>(served).designed.jobs(); }};
 }
 
 }  // namespace mstudio

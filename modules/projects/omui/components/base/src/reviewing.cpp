@@ -12,7 +12,7 @@ namespace {
 
 constexpr float moved_enough = 4;    // a press that moves less is one
 constexpr float step_of_line = 1.5f;  // points nearer than this to the last add nothing to a line
-constexpr float badge = 18, bubble_width = 280;
+constexpr float sign_side = 18, bubble_width = 280;
 constexpr std::size_t most_beside = 8;
 
 constexpr std::array<std::string_view, 3> asks_words{"change", "question", "keep"};
@@ -102,6 +102,11 @@ Element review_layer(std::string id, Signal<bool> reviewing, ReviewTools tools) 
     });
 }
 
+namespace {
+// Whether a node is in the window still.
+bool there(const Services& services, NodeId node) { return node != NodeId{} && !services.path(node).empty(); }
+}  // namespace
+
 void ReviewLayer::mount(Services& services, NodeId node) {
     services_ = &services;
     node_ = node;
@@ -116,12 +121,12 @@ void ReviewLayer::laid_out() {
         services_->focus(node_);
     }
     if (writes_)
-        if (const NodeId words = services_->find(services_->path(node_) + "/says/words"); services_->valid(words)) writes_ = false, services_->focus(words);
+        if (const NodeId words = services_->find(services_->path(node_) + "/says/words"); there(*services_, words)) writes_ = false, services_->focus(words);
 }
 
 void ReviewLayer::style(const Theme&, mlibs::layout::Style& s) const {
     s.position = mlibs::layout::Position::absolute;
-    s.inset = {mlibs::layout::pt(0), mlibs::layout::pt(0), mlibs::layout::pt(0), mlibs::layout::pt(0)};
+    s.left = s.top = s.right = s.bottom = mlibs::layout::pt(0);
 }
 
 Point ReviewLayer::origin() const {
@@ -132,14 +137,14 @@ Point ReviewLayer::origin() const {
 bool ReviewLayer::hits(Point, Size) const { return !asking_; }
 
 bool ReviewLayer::ours(NodeId node) const {
-    for (NodeId up = node; services_->valid(up); up = services_->parent(up))
+    for (NodeId up = node; there(*services_, up); up = services_->parent(up))
         if (up == node_) return true;
     return false;
 }
 
 // The nearest element with a name of its own: one the design's source names, so one an agent finds.
 NodeId ReviewLayer::named(NodeId node) const {
-    for (NodeId up = node; services_->valid(up); up = services_->parent(up)) {
+    for (NodeId up = node; there(*services_, up); up = services_->parent(up)) {
         const std::string path = services_->path(up);
         const std::string_view last = std::string_view(path).substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
         if (!last.empty() && !last.contains('#') && !last.contains(':')) return up;
@@ -149,16 +154,16 @@ NodeId ReviewLayer::named(NodeId node) const {
 
 NodeId ReviewLayer::under(Point window) const {
     asking_ = true;
-    const NodeId there = services_->hit_test(window);
+    const NodeId hit = services_->hit_test(window);
     asking_ = false;
-    return services_->valid(there) && !ours(there) ? named(there) : NodeId{};
+    return there(*services_, hit) && !ours(hit) ? named(hit) : NodeId{};
 }
 
 NodeId ReviewLayer::around(const Rect& window) const {
     NodeId element = under(window.center());
-    while (services_->valid(element) && !holds(services_->bounds(element), window)) {
+    while (there(*services_, element) && !holds(services_->bounds(element), window)) {
         const NodeId above = services_->parent(element);
-        if (!services_->valid(above)) break;
+        if (!there(*services_, above)) break;
         element = named(above);
     }
     return element;
@@ -174,7 +179,7 @@ ReviewMark& ReviewLayer::begin(NodeId element) {
 }
 
 void ReviewLayer::press(NodeId element, bool also) {
-    if (!services_->valid(element)) return;
+    if (!there(*services_, element)) return;
     const std::string path = services_->path(element);
     if (also && chosen_ && marks_[*chosen_].at != path) {
         std::vector<std::string>& with = marks_[*chosen_].with;
@@ -191,7 +196,7 @@ void ReviewLayer::press(NodeId element, bool also) {
 
 void ReviewLayer::frame(const Rect& window) {
     const NodeId element = around(window);
-    if (!services_->valid(element)) return;
+    if (!there(*services_, element)) return;
     ReviewMark& mark = begin(element);
     mark.part = window;
     // The elements framed, the outermost of them.
@@ -221,7 +226,7 @@ void ReviewLayer::line(std::vector<Point> points) {
         }
     }
     const NodeId element = around(box);
-    if (services_->valid(element)) begin(element).ink.push_back(one.front());
+    if (there(*services_, element)) begin(element).ink.push_back(one.front());
 }
 
 void ReviewLayer::choose(std::optional<std::size_t> mark) {
@@ -246,7 +251,7 @@ void ReviewLayer::keep(std::size_t index) {
     if (!tools.ask || !mark.says()) return;
     const NodeId element = services_->find(mark.at);
     const Rect whole = services_->bounds(services_->parent(node_));
-    const auto done = tools.ask(review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), services_->valid(element) && tools.built_at ? tools.built_at(element) : std::string()));
+    const auto done = tools.ask(review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), there(*services_, element) && tools.built_at ? tools.built_at(element) : std::string()));
     if (!done) return refused_.set(done.error());
     refused_.set("");
     if (const Value* id = done->get("id"); id && !mark.id) mark.id = static_cast<std::uint64_t>(id->as_int());
@@ -280,8 +285,8 @@ void ReviewLayer::leave() {
 
 // By keys alone: out of an element and into it, and along those beside it.
 void ReviewLayer::walk(Key key) {
-    NodeId at = services_->valid(hovered_) ? hovered_ : under(services_->bounds(node_).center());
-    if (!services_->valid(at)) return;
+    NodeId at = there(*services_, hovered_) ? hovered_ : under(services_->bounds(node_).center());
+    if (!there(*services_, at)) return;
     const auto beside = [&](NodeId parent) {
         std::vector<NodeId> out;
         for (const NodeId child : services_->children(parent))
@@ -289,7 +294,7 @@ void ReviewLayer::walk(Key key) {
         return out;
     };
     if (key == Key::up) {
-        if (const NodeId above = services_->parent(at); services_->valid(above)) at = named(above);
+        if (const NodeId above = services_->parent(at); there(*services_, above)) at = named(above);
     } else if (key == Key::down) {
         if (const auto inside = beside(at); !inside.empty()) at = inside.front();
     } else if (const auto along = beside(services_->parent(at)); !along.empty()) {
@@ -375,7 +380,7 @@ void ReviewLayer::paint(PaintContext& ctx) const {
         style.width = 3, style.cap = mrender::LineCap::round, style.join = mrender::LineJoin::round;
         ctx.list.stroke_path(path, style, mrender::Paint::solid(color));
     };
-    if (services_->valid(hovered_) && !from_) outline(here(services_->bounds(hovered_)), theme.color("accent").with_alpha(0.6f), 1.5f);
+    if (there(*services_, hovered_) && !from_) outline(here(services_->bounds(hovered_)), theme.color("accent").with_alpha(0.6f), 1.5f);
     for (std::size_t index = 0; index < marks_.size(); ++index) {
         const ReviewMark& mark = marks_[index];
         const Color tone = tone_of(theme, mark.asks);
@@ -383,16 +388,16 @@ void ReviewLayer::paint(PaintContext& ctx) const {
         ctx.list.fill_round_rect(box, CornerRadii::all(3), mrender::Paint::solid(tone.with_alpha(chosen_ == index ? 0.12f : 0.06f)));
         outline(box, tone, chosen_ == index ? 2.0f : 1.5f);
         for (const std::string& other : mark.with)
-            if (const NodeId node = services_->find(other); services_->valid(node)) outline(here(services_->bounds(node)), tone.with_alpha(0.7f), 1);
+            if (const NodeId node = services_->find(other); there(*services_, node)) outline(here(services_->bounds(node)), tone.with_alpha(0.7f), 1);
         for (const auto& points : mark.ink) stroke(points, tone);
-        const Rect sign{std::clamp(box.x - badge / 2, 2.0f, std::max(2.0f, ctx.size.width - badge - 2)), std::clamp(box.y - badge / 2, 2.0f, std::max(2.0f, ctx.size.height - badge - 2)), badge, badge};
-        ctx.list.fill_round_rect(sign, CornerRadii::all(badge / 2), mrender::Paint::solid(tone));
+        const Rect sign{std::clamp(box.x - sign_side / 2, 2.0f, std::max(2.0f, ctx.size.width - sign_side - 2)), std::clamp(box.y - sign_side / 2, 2.0f, std::max(2.0f, ctx.size.height - sign_side - 2)), sign_side, sign_side};
+        ctx.list.fill_round_rect(sign, CornerRadii::all(sign_side / 2), mrender::Paint::solid(tone));
         parts::Label number;
         number.set_style("caption");
         number.set_text(std::format("{}{}", index + 1, mark.asks == "question" ? "?" : mark.asks == "keep" ? "=" : ""));
         const Color ink = theme.color("on_accent");
         const Size size = number.measure(ctx.services, ink);
-        number.paint(ctx, {sign.x + (badge - size.width) / 2, sign.y + (badge - size.height) / 2}, ink);
+        number.paint(ctx, {sign.x + (sign_side - size.width) / 2, sign.y + (sign_side - size.height) / 2}, ink);
     }
     if (framed_) outline(here(*framed_), theme.color("accent"), 1.5f);
     if (!drawn_.empty()) stroke(drawn_, theme.color("accent"));

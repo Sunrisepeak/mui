@@ -37,6 +37,9 @@ struct Domain {
     // Where it writes behind its answers: what is not written yet, and writing it now (none: what it answered is written).
     std::function<Unsaved(Plugin& served)> unsaved;
     std::function<void(Plugin& served)> save;
+    // What it has under way in other processes, the newest last, as `workbench.status` tells it: a JSON object each
+    // ({"name", "state", "seconds", "why"?}; none: it starts none).
+    std::function<std::vector<std::string>(Plugin& served)> jobs;
     // Told the clock of the window that shows it, and that there is none (empty) once none does: what changed a moment ago
     // did so on that clock, in a film as at work (none: it tells no time).
     std::function<void(Plugin& served, std::function<double()> now)> clock;

@@ -321,6 +321,14 @@ struct Project::Impl {
         for (const Domain& domain : domains)
             if (const auto active = served.find(domain.manifest.name); active != served.end() && domain.clock) domain.clock(*active->second, now());
     }
+    // What the domains have under way in other processes, as one JSON list.
+    [[nodiscard]] std::string jobs() const {
+        std::string out;
+        for (const Domain& domain : domains)
+            if (const auto active = served.find(domain.manifest.name); active != served.end() && domain.jobs)
+                for (const std::string& job : domain.jobs(*active->second)) out += (out.empty() ? "" : ",") + job;
+        return std::format("[{}]", out);
+    }
     [[nodiscard]] Unsaved unsaved() const {
         Unsaved out{.files = (personal_why.empty() ? 0u : 1u) + plugins->unsaved(), .why = personal_why};
         const auto add = [&out](Unsaved one) {
@@ -551,6 +559,8 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     impl.store = std::move(opening.store);
     impl.workbench->keep({.where = impl.store ? impl.store->where : std::string("disk"), .unsaved = [&impl] { return impl.unsaved(); }, .save = [&impl] { impl.save(); }});
     impl.workbench->sharing([&impl] { return impl.shared(); });
+    impl.workbench->status_tells("branch", [&impl] { return meng::agent::json_text(impl.history->branch()); });
+    impl.workbench->status_tells("jobs", [&impl] { return impl.jobs(); });
     const openas::Actor person = impl.follows ? impl.follows->invitation.grant.actor : opening.person.value_or(openas::Actor{openas::Kind::person, "you", {}});
     impl.studio = std::make_unique<editors::Studio>(*impl.workbench, std::move(domains), person);
     impl.studio->leads(starting_in);

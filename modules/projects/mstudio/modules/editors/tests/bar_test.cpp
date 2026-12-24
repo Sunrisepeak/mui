@@ -40,6 +40,7 @@ const std::filesystem::path& pictures() {
 struct Desk {
     mstudio::PluginHost plugins;
     agent::cts::Poster poster;
+    std::string jobs = "[]";  // what the program tells is under way
     mstudio::Workbench workbench{editors::first_layout({.document = {}, .subject = {}, .title = "One Dot"}), plugins};
     std::unique_ptr<editors::Studio> studio;
     omui::Headless headless{[] {
@@ -56,6 +57,8 @@ struct Desk {
             expect(plugins.enable("ribbon").has_value());
         }
         editors::add_editors(workbench);
+        workbench.status_tells("branch", [] { return std::string("\"main\""); });
+        workbench.status_tells("jobs", [this] { return jobs; });
         studio = std::make_unique<editors::Studio>(workbench, std::vector<agent::Subject*>{&poster});
         editors::attach(*studio, headless.runtime());
         headless.mount("main", editors::window(*studio));
@@ -112,7 +115,7 @@ std::filesystem::path ribbon(std::string_view where) {
 constexpr std::string_view put_ribbon = R"({"op":"workbench.settings.set","name":"window.bar","value":"ribbon"})", put_usual = R"({"op":"workbench.settings.set","name":"window.bar","value":""})";
 
 // What the bar may leave out, what it never does, in the order they stand.
-constexpr std::array<std::string_view, 12> in_order{"workbench.studio", "workbench.save", "workbench.undo", "workbench.redo", "workbench.bar.start.more", "workbench.find", "workbench.people",
+constexpr std::array<std::string_view, 13> in_order{"workbench.studio", "workbench.save", "workbench.branch", "workbench.undo", "workbench.redo", "workbench.bar.start.more", "workbench.find", "workbench.people",
                                                     "workbench.level", "workbench.stop", "workbench.plugins", "workbench.frames", "workbench.bar.end.more"};
 
 }  // namespace
@@ -185,6 +188,19 @@ static UTest cases{"mstudio.bar", [] {
         show("said");
         expect(lists("I go on with the light") && !lists("The house"));
         expect(!desk.status().contains(R"("unread":1)")) << desk.status();
+    };
+
+    test("what is under way in other processes is there while something is, how long each has run on its card") = [] {
+        Desk desk;
+        expect(!desk.shows("workbench.jobs") && desk.shows("workbench.branch"));
+        desk.jobs = R"([{"name":"out/teaser.webm","state":"done","seconds":41},{"name":"out/film.webm","state":"running","seconds":12}])";
+        desk.read();
+        expect(desk.shows("workbench.jobs") && desk.headless.text("workbench.jobs.count") == "1") << desk.headless.text("workbench.jobs.count");
+        expect(desk.press("workbench.jobs"));
+        expect(desk.headless.save_png(pictures() / "jobs.png").has_value());
+        desk.jobs = "[]";
+        desk.read();
+        expect(!desk.shows("workbench.jobs"));
     };
 
     test("how far agents may go is a press; the stop is always there") = [] {

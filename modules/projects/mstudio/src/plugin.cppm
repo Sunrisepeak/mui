@@ -84,6 +84,8 @@ inline constexpr std::array<std::string_view, 5> bar_places{"people", "waiting",
 // take back and do again; `reviewing`; `keys` {find, save, undo, redo} as this system writes them. What its items do are
 // verbs: `studio.find`, `studio.save`, `studio.undo`, `studio.redo`, `studio.open` {editor}.
 inline constexpr std::array<std::string_view, 8> bar_given{"room", "status", "project", "now", "busy", "steps", "reviewing", "keys"};
+// … and the lists of the status as models, a row each as it is there, for its loops.
+inline constexpr std::array<std::string_view, 3> bar_models{"people", "plugins", "jobs"};
 
 struct Setting {
     std::string name, type;  // a property type of meng.agent.design@1

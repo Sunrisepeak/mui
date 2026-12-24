@@ -625,6 +625,12 @@ std::vector<Diagnostic> not_placeable(std::string_view document, const PlacedOpt
     if (made.document->component) say("document", "", "a component's document is defined (define_component), not placed as a view");
     for (const SignalDecl& asked : made.document->signals)
         if (asked.provided && (!options.load.provide || !options.load.provide(asked.name))) say("provided", asked.pointer, std::format("the host provides no signal `{}`", asked.name));
+    for (const auto& [model, type] : made.document->models)
+        if (options.models && !std::ranges::contains(*options.models, model)) {
+            std::string there;
+            for (const std::string& one : *options.models) there += std::format("{}`{}`", there.empty() ? "" : ", ", one);
+            say("model", std::format("/view/models/{}", model), std::format("the host gives no model `{}` ({})", model, there.empty() ? "none here" : there));
+        }
     std::set<std::string, std::less<>> has;
     slots_in(made.document->root, has);
     for (const std::string& slot : options.needs)

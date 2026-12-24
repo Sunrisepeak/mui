@@ -534,6 +534,12 @@ UTest cases{"viewdoc", [] {
         const auto both = wrong(of(R"("weather": {"type": "map", "provided": true})", R"({"type": "box"})"));
         expect(both.size() == 2u && both.at(0).text().contains("weather") && both.at(1).text().contains("people")) << both.size();
         expect(wrong("{").size() == 1u);
+        const auto lists = [&](std::string_view model) {
+            return wrong(std::format(R"j({{"omui": "0.1", "view": {{"name": "bar", "models": {{"{}": "row"}}, "root": {{"type": "row", "id": "bar", "children": [{{"slot": "people"}}]}}}}}})j", model));
+        };
+        expect(lists("jobs").empty()) << "any, where none is said";
+        window.models.emplace(std::vector<std::string>{"plugins"});
+        expect(lists("plugins").empty() && lists("jobs").size() == 1u && lists("jobs").at(0).text().contains("`plugins`"));
     };
 
     "slots are filled by code, before or after mounting"_test = [] {

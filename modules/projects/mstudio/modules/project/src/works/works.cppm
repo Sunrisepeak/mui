@@ -56,6 +56,9 @@ public:
     void poll() override;
     // Whether an answer given later is still to come: a film.
     [[nodiscard]] bool owes() const;
+    // The films it had made since it was opened, the newest last, as `workbench.status` tells a job: {"name", "state",
+    // "seconds", "why"?}.
+    [[nodiscard]] std::vector<std::string> jobs() const;
 
     // The design: a record → each participant → their acts (`<record>/<actor>/#<number>`); their properties; a row a
     // participant and a marker an act.

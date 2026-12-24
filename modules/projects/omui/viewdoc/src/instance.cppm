@@ -82,13 +82,15 @@ struct PlacedOptions {
     std::vector<std::pair<std::string, Element>> slots;
     // The slots a text must have to be taken: what the program will not have left out of it.
     std::vector<std::string> needs;
+    // The models there are for its loops, by name; none said: any it names, empty until something is put in it.
+    std::optional<std::vector<std::string>> models;
     // Told of a text that was not taken (none: the log). What stood before it stays.
     std::function<void(const std::vector<Diagnostic>&)> refused;
 };
 // `document`: its text — a signal's: each new one is put in place, what it keeps keeping its state.
 [[nodiscard]] Element placed(Prop<std::string> document, PlacedOptions options = {});
-// What keeps a text from being taken there: it does not read, a slot it needs is not in it, a signal it asks for is not
-// given. Empty: nothing does.
+// What keeps a text from being taken there: it does not read, a slot it needs is not in it, a signal or a model it asks
+// for is not given. Empty: nothing does.
 [[nodiscard]] std::vector<Diagnostic> not_placeable(std::string_view document, const PlacedOptions& options, const Verbs* verbs = nullptr);
 
 // Defines (or, again, redefines) the component of a document with an

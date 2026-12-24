@@ -30,9 +30,9 @@ constexpr Face asleep{"................", "................", "................"
                       "obbbbbbbbbbbbbbo", "obbbbbbbbbbbbbbo", "obkbbbobbobbbkbo", "obbbbbboobbbbbbo", ".obbbbbbbbbbbbbo", "..oobbbbbbbbbbo.", "....oooooooooo..", "................"};
 // Her colours over a light window and over a dark one, as the brand's palettes have them.
 struct Colours {
-    std::string_view outline, body, light, blush;
+    std::uint32_t outline, body, light, blush;
 };
-constexpr Colours by_day{"#1e1b4b", "#4f46e5", "#818cf8", "#f9a8d4"}, by_night{"#05060a", "#8b85ff", "#b4b0ff", "#f9a8d4"};
+constexpr Colours by_day{0x1e1b4b, 0x4f46e5, 0x818cf8, 0xf9a8d4}, by_night{0x05060a, 0x8b85ff, 0xb4b0ff, 0xf9a8d4};
 
 // The cells of a face `drawn` says, as one path in a square of sixteen: a run of them in a row one box.
 mrender::Path path_of(const Face& face, std::string_view drawn) {
@@ -42,8 +42,7 @@ mrender::Path path_of(const Face& face, std::string_view drawn) {
             int end = column;
             while (end < cells && drawn.contains(face[static_cast<std::size_t>(row)][static_cast<std::size_t>(end)])) ++end;
             if (end == column) continue;
-            const float left = static_cast<float>(column), right = static_cast<float>(end), top = static_cast<float>(row);
-            out.move_to({left, top}).line_to({right, top}).line_to({right, top + 1}).line_to({left, top + 1}).close();
+            out.add_rect({static_cast<float>(column), static_cast<float>(row), static_cast<float>(end - column), 1});
             column = end;
         }
     return out;
@@ -106,8 +105,8 @@ struct Mui {
         const Layers& face = mood == Mood::asleep ? lying : up;
         const Colours& colours = ctx.theme.dark ? by_night : by_day;
         const Rect all{0, 0, ctx.size.width, ctx.size.height};
-        const auto ink = [](std::string_view hex) { return mrender::Paint::solid(omui::Color::hex(hex)); };
-        const auto put = [&](const mrender::Path& path, std::string_view hex) { ctx.list.fill_path(path, mrender::FillRule::nonzero, ink(hex)); };
+        const auto ink = [](std::uint32_t hex) { return mrender::Paint::solid(omui::Color::hex(hex)); };
+        const auto put = [&](const mrender::Path& path, std::uint32_t hex) { ctx.list.fill_path(path, mrender::FillRule::nonzero, ink(hex)); };
         ctx.list.push_transform(omui::parts::fitted({0, 0, cells, cells}, all));
         ctx.part({.role = "head", .id = "head", .allocation = {0, 0, cells, cells}}, [&] {
             put(face.whole, colours.outline);
@@ -115,14 +114,14 @@ struct Mui {
             put(face.light, colours.light);
             put(face.blush, colours.blush);
         });
-        const auto cell = [&](float x, float y, float width, float height, std::string_view hex) { ctx.list.fill_rect({x, y, width, height}, ink(hex)); };
+        const auto cell = [&](float x, float y, float width, float height, std::uint32_t hex) { ctx.list.fill_rect({x, y, width, height}, omui::Color::hex(hex)); };
         for (const auto& [side, at] : {std::pair{std::string_view("left"), 3.0f}, std::pair{std::string_view("right"), 11.0f}}) {
             const float x = at + (mood == Mood::awake ? static_cast<float>(across) : 0), y = 7 + (mood == Mood::awake ? static_cast<float>(down) : 0);
             ctx.part({.role = "eye", .id = side, .allocation = {x, y, 2, 2}}, [&] {
                 switch (mood) {
                     case Mood::awake:
                         cell(x, y, 2, 2, colours.outline);
-                        cell(x + 1, y, 1, 1, "#ffffff");
+                        cell(x + 1, y, 1, 1, 0xffffff);
                         break;
                     case Mood::glad:  // an arch
                         cell(x + 1, y, 1, 1, colours.outline);

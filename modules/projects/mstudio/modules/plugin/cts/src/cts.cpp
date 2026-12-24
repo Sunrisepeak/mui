@@ -568,6 +568,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                      if (!check.that(json.has_value(), json ? std::string() : json.error())) return;
                      omui::viewdoc::PlacedOptions window;
                      window.load.file = read->bar;
+                     window.models.emplace(bar_models.begin(), bar_models.end());
                      window.load.provide = [](std::string_view name) { return std::ranges::contains(bar_given, name) ? std::optional(omui::signal<omui::Value>({})) : std::nullopt; };
                      for (const omui::viewdoc::Diagnostic& wrong : omui::viewdoc::not_placeable(*json, window)) check.that(false, wrong.text(read->bar));
                      // What it places of the window's own, each once; any other slot stays empty.

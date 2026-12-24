@@ -1009,6 +1009,16 @@ static UTest cases{"mstudio.editors", [] {
         expect(whole.size() == 1 && whole[0].from == 1 && whole[0].hue == lines[1].hue) << "no lines told: all that differs, whoever changed last";
     };
 
+    test("a window with the bar in it: a review holds the picture under the bar, and the bar ends it") = [] {
+        Desk desk;
+        desk.govern(governed());
+        desk.headless.settle();
+        expect(fatal(desk.press("workbench.review.open") && desk.studio->reviewing.peek()));
+        expect(!desk.headless.runtime().still().empty()) << "held";
+        expect(desk.press("workbench.review.open") && !desk.studio->reviewing.peek()) << "pressed again: ended";
+        expect(desk.headless.runtime().still().empty());
+    };
+
     test("two tabs of one editor on one thing are told apart") = [] {
         Desk desk;
         expect(fatal(desk.studio->ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"home":"a","windows":[{"id":"main","title":"P","root":{"tabs":[{"area":"a","editor":"preview"},{"area":"b","editor":"preview"}]}}]}}})").done));

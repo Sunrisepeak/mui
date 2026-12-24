@@ -222,7 +222,6 @@ std::vector<std::string> FollowedWindows::open() const { return impl_->opened; }
 
 omui::Element window(Studio& studio, bool barred) {
     std::vector<omui::Element> rows;
-    if (barred) rows.push_back(bar(studio));
     rows.push_back(omui::separator());
     rows.push_back(omui::dynamic([&studio] {
         (void)studio.layout.get();
@@ -248,6 +247,8 @@ omui::Element window(Studio& studio, bool barred) {
     tools.hidden = {std::string(omui::agent_presence_slot)};
     rows.push_back(omui::review_layer("workbench.review", studio.reviewing, std::move(tools)));
     omui::Element whole = omui::column({.id = "workbench.window", .min_height = 0, .grow = 1, .background = "background"}, std::move(rows));
+    // (A bar in the window itself stands over that column: the layer, which fills it, leaves the bar to be pressed.)
+    if (barred) whole = omui::column({.min_height = 0, .grow = 1, .background = "background"}, {bar(studio), std::move(whole)});
     // The window's keys run its commands; one that wants something said is asked for in the palette.
     return omui::command_keys({.id = "workbench", .keymap = studio.command_set(), .set = studio.command_set(),
                                .on_asked = [&studio](std::string) { studio.finding.set(true); },

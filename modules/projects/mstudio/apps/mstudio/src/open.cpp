@@ -213,6 +213,13 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     options.devices = !arguments.flag("no_devices");
     options.agent_name = arguments.value("agent_name").value_or(name);
     if (const auto directory = arguments.value("agent_dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
+    if (const auto asked = arguments.value("agent_mode")) {
+        options.agent_mode = omui::parse_agent_mode(*asked);
+        if (!options.agent_mode) {
+            err << std::format("mstudio open: `--agent-mode {}` is \"development\" or \"dual-user\"\n", *asked);
+            return 2;
+        }
+    }
     if (const auto frames = arguments.value("frames")) {
         int count = 0;
         if (std::from_chars(frames->data(), frames->data() + frames->size(), count).ec != std::errc{} || count < 1) {

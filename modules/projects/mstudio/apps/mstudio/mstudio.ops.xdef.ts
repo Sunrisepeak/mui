@@ -107,6 +107,7 @@ export default defineOps({
         { name: "position", type: "string", doc: "where the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)", optional: true },
         { name: "agent_name", type: "string", doc: "the name agents reach the window by (`mstudio agent call NAME …`); absent: the project's, its directory's", optional: true },
         { name: "agent_dir", type: "path", doc: "the directory its endpoint is in; absent: this machine's default", optional: true },
+        { name: "agent_mode", type: "string", doc: "how far agents may go in this window: \"development\" (a person's input given by a test, too) or \"dual-user\"; absent: as the program was built", optional: true },
         { name: "frames", type: "integer", doc: "end after this many frames (a measured run)", optional: true },
         { name: "profile", type: "path", doc: "write the run's frame profile here when it ends", optional: true },
         { name: "share", type: "string", doc: "share the workbench with other machines: the window is the workspace's authority, listening at HOST:PORT (0.0.0.0:7700 for other machines; port 0 the system's choice); its address and key said as it starts, invitations from the participants panel", optional: true },

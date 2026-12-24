@@ -198,7 +198,7 @@ struct Run {
                                                mlibs::quote::json(scene.editor), mlibs::quote::json(scene.of), state);
         if (auto written = mcpplibs::os::fs::write_atomic(project / "studio.workbench.xdef.json", layout); !written)
             return std::unexpected(std::string("the layout could not be written"));
-        return Window::start(workbench, {"open", "--dir", mcpplibs::os::fs::utf8(project), "--plugins", mcpplibs::os::fs::utf8(plugins)}, work / "agents", open_at);
+        return Window::start(workbench, {"open", "--dir", mcpplibs::os::fs::utf8(project), "--plugins", mcpplibs::os::fs::utf8(plugins), "--agent-mode", "development"}, work / "agents", open_at);
     }
 
     void note(const Scene& scene, std::string_view target, std::string_view state, std::string fault, Difference difference = {}) {

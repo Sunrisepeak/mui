@@ -301,7 +301,7 @@ std::size_t Model::tidy(double aspect) {
     if (omui::Canvas* c = canvas()) {
         const auto b = s.bounds();
         const omui::Size vp = c->viewport();
-        c->animate_to(omui::world::Camera::fit(b, vp, 32, 0.02, 4));
+        c->animate_to(omui::world::Camera::fit(b, vp, omui::Insets::all(32), 0.02, 4));
     }
     keep();
     return after.size();

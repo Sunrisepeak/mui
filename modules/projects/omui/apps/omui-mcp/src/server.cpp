@@ -134,6 +134,8 @@ std::string_view str(const Value& args, std::string_view key) {
 constexpr std::array<std::string_view, 10> everyday_tools{"ui_apps",        "ui_snapshot", "ui_find", "ui_act",     "ui_invoke",
                                                          "ui_transaction", "ui_preview",  "ui_wait", "ui_capture", "ui_undo"};
 constexpr std::string_view more_tool = "find";  // the kernel's word for what answers an intent (D-323)
+// An application's own subjects — its documents, its workbench — asked in the kernel's requests, as `find` gives them.
+constexpr std::string_view ask_tool = "ask";
 bool everyday(const Value& listed) { return std::ranges::contains(everyday_tools, str(listed, "name")); }
 
 // A tool's arguments in one line, `name: type — what it is` (`?`: optional; `app` left out, every one takes it).
@@ -171,6 +173,7 @@ struct Answer {
     std::string code, message;
     Value       detail;    // the error record's data (the answer an action wants)
     Value       changes;   // what a step changed (report: "changes"), apart from its data
+    std::string next;      // the ways on it gives, a line each: why, and the request
     bool        delivered = false;  // a result came back
 };
 
@@ -217,6 +220,11 @@ std::string changes_text(const Value& changes) {
 
 Answer read_records(const std::vector<Value>& records) {
     Answer a;
+    const auto read_ways = [&](const Value& record) {
+        if (const Value* ways = record.get("next"); ways && ways->list())
+            for (const Value& way : *ways->list())
+                if (const Value* request = way.get("request")) a.next += std::format("\n- {}: ask {}", str(way, "why"), request->json());
+    };
     for (const Value& r : records) {
         const std::string_view kind = str(r, "kind");
         if (kind == "data") {
@@ -230,9 +238,11 @@ Answer read_records(const std::vector<Value>& records) {
             a.code = std::string(str(r, "code"));
             a.message = std::string(str(r, "text"));
             if (const Value* d = r.get("data")) a.detail = *d;
+            read_ways(r);
         } else if (kind == "result") {
             a.delivered = true;
             if (const Value* c = r.get("exitCode")) a.exit = static_cast<int>(c->as_int(1));
+            read_ways(r);
         }
     }
     return a;
@@ -425,7 +435,13 @@ struct Server::Impl {
             const std::size_t line = listed.find('\n', end);
             end = line == std::string::npos ? listed.size() : line + 1;
         }
-        std::string out = std::format("\n\n{} ({}) is running. Its {} now (id role \"name\" = value [states] {{actions}}): act on an id "
+        std::string own;
+        for (const std::string& subject : subjects_of(app)) own += std::format("{}{}", own.empty() ? "" : ", ", subject);
+        if (!own.empty())
+            own = std::format("\n\nWhat {} holds and does is asked of its subjects ({}): find (`q`, what you want) answers with the request, `ask` sends it. "
+                              "It is surer and shorter than working its interface by hand.",
+                              apps.front().app, own);
+        std::string out = own + std::format("\n\n{} ({}) is running. Its {} now (id role \"name\" = value [states] {{actions}}): act on an id "
                                       "with ui_act, no need to ask for the tree first; what an action changed comes back with it. Several steps: one "
                                       "ui_act with `steps` and `expect` (what must hold after), or ui_transaction for all or nothing.\n{}",
                                       apps.front().app, apps.front().interface_name, whole ? "tree" : "interactive nodes", listed.substr(0, end));
@@ -488,9 +504,13 @@ struct Server::Impl {
                 for (const auto& [key, property] : *schema->get("properties")->map()) more_words += std::format("{} {} ", key, str(property, "description"));
             candidates.push_back({.found = {.kind = "tool", .name = std::string(str(one, "name")), .text = std::string(str(one, "description"))}, .more = std::move(more_words)});
         }
-        const auto found = meng::agent::rank(std::move(candidates), intent, 5);
+        // What the application's own subjects answer it with, first: a request each, sent with `ask`.
+        const std::string own = asked_of_subjects(args, intent);
+        const auto found = meng::agent::rank(std::move(candidates), intent, own.empty() ? 5 : 2);
+        if (found.empty() && !own.empty()) return tool_result(own);
         if (found.empty()) return tool_result(std::format("nothing here answers \"{}\": find with no arguments lists every name", intent));
-        std::string out;
+        std::string out = own;
+        if (!own.empty()) out += "\nof this server's tools:\n";
         for (const auto& one : found) {
             out += std::format("- {} — {}\n", one.name, one.text);
             if (const auto listed = std::ranges::find_if(rest, [&](const Value& each) { return str(each, "name") == one.name; }); listed != rest.end())
@@ -498,6 +518,70 @@ struct Server::Impl {
         }
         out += "run one: find {tool, args}";
         return tool_result(std::move(out));
+    }
+
+    // The subjects an application has beyond its interface (`ui`, which the ui_* tools are).
+    std::vector<std::string> subjects_of(const std::string& app) {
+        std::vector<std::string> out;
+        const Answer listed = call(app, Value{}.set("op", "subjects").set("actor", actor), options.timeout);
+        if (const Value* subjects = listed.exit == 0 ? listed.data.get("subjects") : nullptr; subjects && subjects->list())
+            for (const Value& subject : *subjects->list())
+                if (const std::string_view name = str(subject, "name"); !name.empty() && name != "ui") out.emplace_back(name);
+        return out;
+    }
+    bool any_subjects() {
+        return std::ranges::any_of(running(), [&](const agent::EndpointInfo& app) { return !subjects_of(app.name).empty(); });
+    }
+    // What the subjects of the application meant answer an intent with (the kernel's `find`): each found, what it does and
+    // its request; empty when it has none, or none fits.
+    std::string asked_of_subjects(const Value& args, std::string_view intent) {
+        const auto app = resolve(args);
+        if (!app || subjects_of(*app).empty()) return {};
+        const Answer found = call(*app, Value{}.set("op", "find").set("q", intent).set("actor", actor), options.timeout);
+        const Value* listed_found = found.exit == 0 ? found.data.get("found") : nullptr;
+        std::string out;
+        if (listed_found && listed_found->list())
+            for (const Value& one : *listed_found->list()) {
+                if (str(one, "subject") == "ui") continue;  // the ui_* tools
+                out += std::format("- {} ({}) — {}\n", str(one, "name"), str(one, "kind") == "task" ? "a task, step by step" : str(one, "subject"), str(one, "summary"));
+                if (const Value* requests = one.get("requests"); requests && requests->list())
+                    for (const Value& request : *requests->list()) out += std::format("  ask {}\n", request.json());
+            }
+        return out;
+    }
+
+    // ask: a request to one of the application's subjects, as it is written; what cannot be undone is put to the person.
+    Value ask_subject(Transport& t, const std::string& app, const Value& args) {
+        const Value* given = args.get("request");
+        if (!given || !given->map() || str(*given, "op").empty())
+            return tool_result("ask needs `request`, an object with its `op`: find (`q`, what you want) gives one", true);
+        Value request = *given;
+        request.set("actor", actor);
+        if (const std::string_view answer = str(args, "answer"); !answer.empty()) request.set("answer", answer);
+        Answer a = call(app, request, options.timeout);
+        if (a.exit == 2) {
+            const Value* answers = a.detail.get("answer");
+            const std::string answer = answers && answers->list() && !answers->list()->empty() ? std::string(answers->list()->front().as_string()) : "yes";
+            if (!elicitation)
+                return tool_result(std::format("{} — this needs the user's confirmation. Ask the user; only if they agree, ask again with \"answer\": \"{}\" beside "
+                                               "`request`. Never answer for them.",
+                                               a.message, answer),
+                                   true, Value{}.set("needs_answer", Value{}.set("question", a.message).set("answer", answer)));
+            const std::optional<bool> allowed = ask(t, std::format("{} wants to: {}", actor, a.message));
+            if (!allowed) return tool_result(std::format("{} — the user could not be asked; nothing was done", a.message), true);
+            if (!*allowed) return tool_result(std::format("{} — the user declined; nothing was done. Do not try again unless they ask.", a.message), true);
+            request.set("answer", answer).set("actor", std::format("{};via=person:user", actor));
+            a = call(app, request, options.timeout);
+        }
+        if (a.exit != 0) return tool_result(std::format("{}: {}{}", a.code.empty() ? "failed" : a.code, a.message, a.next), true);
+        std::string out = a.data.is_null() ? std::string("done") : a.data.json();
+        constexpr std::size_t most = 24'000;  // of an answer in one turn
+        if (out.size() > most) {
+            std::size_t end = most;
+            while (end > 0 && (static_cast<unsigned char>(out[end]) & 0xC0) == 0x80) --end;
+            out = std::format("{}\n… {} bytes more: ask for less (a deeper `at`, a smaller `depth`, the `names` you need)", out.substr(0, end), out.size() - end);
+        }
+        return tool_result(out + changes_text(a.changes) + (a.next.empty() ? std::string() : "\nnext:" + a.next));
     }
 
     // The application a call means: its `app` (an endpoint's name or an app
@@ -999,6 +1083,7 @@ struct Server::Impl {
         }
         auto app = resolve(args);
         if (!app) return tool_result(app.error(), true);
+        if (name == ask_tool) return ask_subject(t, *app, args);
         if (const auto operation = protocol_operation(name)) return run_operation(t, *operation, args, *app);
         if (const auto listed_verb = verbs.find(std::string(name)); listed_verb != verbs.end()) {
             Value given = Value(Value::Map{});
@@ -1084,11 +1169,19 @@ Value::List Server::tools() const {
 
 Value::List Server::offered_tools() const {
     Value::List out = impl_->offered(tools());
+    if (impl_->options.way == Way::semantic && impl_->any_subjects())
+        out.push_back(tool(ask_tool, "The application's own subjects",
+                           "What an application holds and does beyond its interface — its documents, its workbench, whatever its subjects are — asked by a request: "
+                           "{\"op\":\"subjects\"} lists them, {\"op\":\"describe\",\"subject\":…} says what one is for and how a task goes, `find` gives the request for what you "
+                           "want. Reads and changes both; a change says what came of it and is taken back by the application's undo.",
+                           object_schema({{"request", prop("object", "the request, as `find` gives it: {\"op\": …} and its arguments")},
+                                          {"answer", prop("string", "the user's answer, only when they gave it")}, app_prop}),
+                           "ui.act"));
     if (impl_->options.way != Way::semantic || impl_->options.every_tool) return out;
-    const auto rest = std::ranges::count_if(out, [&](const Value& listed) { return !impl_->always_listed(listed); });
-    std::erase_if(out, [&](const Value& listed) { return !impl_->always_listed(listed); });
+    const auto rest = std::ranges::count_if(out, [&](const Value& listed) { return !impl_->always_listed(listed) && str(listed, "name") != ask_tool; });
+    std::erase_if(out, [&](const Value& listed) { return !impl_->always_listed(listed) && str(listed, "name") != ask_tool; });
     out.push_back(tool(more_tool, "Everything else, by intent",
-                       std::format("The {} other tools: redo, why something happened (explain, timeline), input as a person, "
+                       std::format("What the application's own subjects can do, as the request `ask` sends; and the {} other tools: redo, why something happened (explain, timeline), input as a person, "
                                    "recordings, hot reload, the clock, the verbs described, Live Design, generation, background jobs, the project's commands. "
                                    "`q`, a few words of what you want: the ones that fit, with their arguments. `tool` and `args`: run one.",
                                    rest),
@@ -1175,7 +1268,7 @@ void Server::handle(std::string_view line, Transport& t) {
         const std::string name(str(params, "name"));
         const Value args = params.get("arguments") && params.get("arguments")->map() ? *params.get("arguments") : Value(Value::Map{});
         const bool lean = d.options.way == Way::semantic && !d.options.every_tool;
-        const bool known = (lean && name == more_tool) || std::ranges::any_of(tools(), [&](const Value& tl) { return str(tl, "name") == name; });
+        const bool known = (lean && name == more_tool) || (d.options.way == Way::semantic && name == ask_tool) || std::ranges::any_of(tools(), [&](const Value& tl) { return str(tl, "name") == name; });
         if (!known) {
             t.write(failure(*id, invalid_params, std::format("no tool `{}`", name)).json());
             return;

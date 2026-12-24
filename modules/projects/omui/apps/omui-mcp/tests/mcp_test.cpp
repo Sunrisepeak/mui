@@ -9,6 +9,8 @@ import omui.mcp;
 import omui.agent;
 import omui.host.headless;
 import omui.ui.base;
+import meng.agent;
+import openlifa.openas;
 import mlibs.testing;
 import mcpplibs.mtest;
 import mlibs.base64;
@@ -107,6 +109,25 @@ void serve(Headless& h, mcp::Server& server, Client& client) {
     }
     t.join();
 }
+
+// A subject beside the window: a letter, written by its own operation.
+struct Letter final : meng::agent::Subject {
+    std::string text = "Dear Ada";
+    [[nodiscard]] std::string_view name() const noexcept override { return "letter"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return "test.letter@0.1"; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override {
+        static constexpr std::array<std::string_view, 1> written{R"({"op":"letter.write","text":"Dear Ada"})"};
+        static const std::array<meng::agent::control::CatalogEntry, 1> listed{
+            {{{"letter.write", openas::Effect::reversible, false}, "Write the letter", {}, "json", meng::agent::control::Cost::instant, "the text before", false, false, false, written}}};
+        return listed;
+    }
+    void operate(std::string_view, const meng::agent::Request& request, meng::agent::Answer& answer) override {
+        text = std::string(request["text"].text().value_or(""));
+        answer.data("{}");
+        answer.result();
+    }
+};
 
 struct Notes {
     Headless h;
@@ -266,6 +287,32 @@ UTest cases{"mcp", [] {
         expect(!c.error(9) && c.text(9).starts_with("done: 2 steps in order, 1 expectation held") && c.text(9).contains("~ prefs/volume value: 30 → 50")) << c.text(9);
         expect(c.error(10) && c.text(10).contains("the 1 step before it stays done") && volume.peek() == 55) << c.text(10);
         expect(init && init->get("instructions")->as_string().contains("Its tree now") && init->get("instructions")->as_string().contains("prefs/volume")) << "the whole tree, when it fits";
+    };
+
+    "an application's own subjects: said at the start, found by intent with their requests, asked as they are written; a wrong request is answered with what to send"_test = [] {
+        const auto dir = scratch_dir("mcp-subjects");
+        Letter letter;
+        Notes notes(dir);
+        if (!notes.h.endpoint()) return;
+        notes.h.runtime().add_subject(letter);
+        notes.h.step();
+        mcp::Server server({.directory = dir});
+        Client c;
+        c.in = {initialize(1, false),
+                request(2, "tools/list"),
+                call(3, "find", Value{}.set("q", "write the letter anew")),
+                call(4, "ask", Value{}.set("request", Value{}.set("op", "letter.write").set("text", "Dear Bo"))),
+                call(5, "ask", Value{}.set("request", Value{}.set("op", "letter.burn"))),
+                call(6, "ask", Value{}.set("text", "Dear Cy"))};
+        serve(notes.h, server, c);
+        const Value* init = c.reply(1) ? c.reply(1)->get("result") : nullptr;
+        expect(init && init->get("instructions") && init->get("instructions")->as_string().contains("its subjects (letter)")) << (init ? init->json() : std::string());
+        expect(c.reply(2) && c.reply(2)->json().contains(R"("name":"ask")")) << "listed where there is something to ask";
+        expect(!c.error(3) && c.text(3).starts_with("- letter.write (letter)") && c.text(3).contains(R"(ask {"op":"letter.write")")) << c.text(3);
+        expect(!c.error(4) && letter.text == "Dear Bo") << c.text(4);
+        expect(c.error(5) && letter.text == "Dear Bo" && c.text(5).contains("ask {")) << "what to send instead: " << c.text(5);
+        expect(c.error(6) && c.text(6).contains("find (`q`")) << c.text(6);
+        notes.h.runtime().remove_subject(letter);
     };
 
     "against a running application: apps, the tree, find, a verb, wait, capture — and an irreversible action refused to a client that cannot ask"_test = [] {

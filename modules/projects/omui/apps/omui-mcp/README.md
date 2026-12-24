@@ -19,7 +19,8 @@ omui mcp --app org.openmui.notes            # one application when a call names 
 | `ui_preview` | what steps would make, shown first: the pictures before and after, the semantic changes; nothing stays |
 | `ui_wait` | until a query `q` matches (or a query `absent` does not) and/or the interface settles |
 | `ui_capture` | the window's or a node's pixels, as a PNG image |
-| `find` | everything else, by a few words of what is wanted (`q`: the ones that fit, with their arguments, as the tool kernel's `find` ranks them) or by name (`tool`, `args`: run it) |
+| `ask` | a request to one of the application's own subjects — its documents, its workbench —, sent as `find` gives it: `{"op": …}`; listed where an application has any |
+| `find` | everything else, by a few words of what is wanted (`q`: what the application's own subjects answer it with first, each with its request for `ask`; then the tools that fit, with their arguments, as the tool kernel's `find` ranks them) or by name (`tool`, `args`: run it) |
 
 **Lean by default** (C7). Every turn carries the tool list, and a client defers a long one behind a search step, so the list is the tools most tasks use and `find`. The rest (redo, explain and the timeline, input as a person, the clock, recordings, hot reload, the verbs described, generation, tasks, the project's commands, and the verbs a tool above omui carries — Meng Studio's `design_*` under `mstudio mcp`) are found by intent, ranked the way `meng.agent`'s `find` ranks a catalog (with each catalog's keywords), and run by name. `--tools all` lists every one; listings given with `--ops` are always listed. At connect, with one application running, the instructions carry its tree as an outline (past 60 lines, its interactive nodes) and its verbs, so an agent acts on its first turn; an action's answer is what it changed (W4), and a value a query wants as a number matches a range's value now (`{"id": "volume", "value": 80}`).
 

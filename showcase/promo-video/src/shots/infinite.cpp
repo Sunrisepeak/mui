@@ -101,7 +101,7 @@ public:
         };
         anchors_.a = at(a_key_);
         anchors_.b = at(b_key_);
-        anchors_.overview = world::Camera::fit(scene.bounds(), vp, std::min(vp.width, vp.height) * 0.04f, 0.002, 8);
+        anchors_.overview = world::Camera::fit(scene.bounds(), vp, Insets::all(std::min(vp.width, vp.height) * 0.04f), 0.002, 8);
         hud_ = rt.find("main/type/hud");
     }
 

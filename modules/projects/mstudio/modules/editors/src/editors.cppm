@@ -639,13 +639,11 @@ constexpr float bar = 34, head = 28, tool = 22, tool_padding = 4, status = 24, r
 // An area under its head (heads.cpp): of a tab group the one in front, the group's tabs in the head (`group`); `main`,
 // in the main window; `maximized`, over the whole of its window.
 [[nodiscard]] omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* group, bool main, bool maximized);
-// The number an actor came in at (`came`, kept): their colour.
-[[nodiscard]] std::size_t number_in(std::vector<std::string>& came, std::string_view actor);
 // What a window that shows a studio knows and its workbench does not (status.cpp): how it runs, what its participants say they are at.
 [[nodiscard]] WindowStatus window_status(Studio& studio, const omui::Runtime& runtime);
 // Who else is here (people.cpp), and who set a place's properties last.
-[[nodiscard]] std::vector<Studio::Changed> changed_in(const Governance& rule, std::string_view self, std::vector<std::string>& came, std::string_view subject, std::string_view address);
-[[nodiscard]] std::vector<Studio::Person> people_in(const Governance& rule, std::string_view self, std::vector<std::string>& came);
+[[nodiscard]] std::vector<Studio::Changed> changed_in(const Governance& rule, std::string_view self, std::string_view subject, std::string_view address);
+[[nodiscard]] std::vector<Studio::Person> people_in(const Governance& rule, std::string_view self);
 // The window going along with another: the first preview on the nearest document around what they are at that is drawn.
 class Alongside {
 public:

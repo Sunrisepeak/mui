@@ -499,8 +499,10 @@ static UTest cases{"ui.base.agent_presence", [] {
         expect(coming != empty && coming != at_first) << "part-way in: neither nothing nor the drawing at rest";
         (void)moving.save_png(scratch_dir("agent-presence") / "entering.png");
         expect(!has(moving, "trail")) << "it has gone nowhere yet";
-        moving.advance(seconds(4));
-        expect(hash_of(moving.pixels()) == at_first) << "rested: exactly the drawing without motion";
+        // (Both past the few seconds their words stand.)
+        still.advance(seconds(5));
+        moving.advance(seconds(5));
+        expect(hash_of(moving.pixels()) == hash_of(still.pixels())) << "rested: exactly the drawing without motion";
 
         by_agent(moving, "main/body/second"), by_agent(still, "main/body/second");
         still.settle();
@@ -510,8 +512,9 @@ static UTest cases{"ui.base.agent_presence", [] {
         for (int frame = 0; frame < 20; ++frame) moving.step(), way.insert(hash_of(moving.pixels())), line = line || has(moving, "trail");
         expect(way.size() > 15 && !way.contains(at_second) && line) << std::format("{} pictures of its way, a line behind it", way.size());
         (void)moving.save_png(scratch_dir("agent-presence") / "going.png");
-        moving.advance(seconds(4));
-        expect(hash_of(moving.pixels()) == at_second) << "rested at Second, nothing left moving";
+        still.advance(seconds(5));
+        moving.advance(seconds(5));
+        expect(hash_of(moving.pixels()) == hash_of(still.pixels())) << "rested at Second, nothing left moving";
         expect(!has(moving, "trail"));
         const std::uint64_t rest = hash_of(moving.pixels());
         moving.advance(seconds(2));

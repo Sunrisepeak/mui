@@ -126,10 +126,9 @@ void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& la
 // (what agents and screen readers read). No marks: an empty element.
 [[nodiscard]] Element presence_marks(std::vector<ParticipantMark> marks, std::string id = {});
 // Everyone else's than `self`'s: each one's pointer, selection and focus from the presence book at `now` (its clock),
-// and what they hold, each where `place` shows it. Colours go by the order participants came, kept in `came` by whoever
-// draws over time (a colour stays as others go).
+// and what they hold, each where `place` shows it. Their colours are the book's numbers: the same wherever they are drawn.
 [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, std::span<const meng::agent::Claim> claims, std::string_view self, double now,
-                                                             const MarkPlace& place, std::vector<std::string>* came = nullptr);
+                                                             const MarkPlace& place);
 
 // ── Who is at work here, drawn over the application (D-160, D-419) ──
 // One participant, as a model every skin draws — the framework's (AgentPresence), another's (skin "none") — and tests
@@ -200,6 +199,7 @@ private:
         hanim::Vec2                  stands;
         std::vector<ParticipantMark> frames, leaving;
         double                       left = 0;
+        std::optional<std::pair<Rect, double>> cornered;  // the corners round the thing they are at or go to, since when
         // Of an act's words: where they stand, from where the pointer stood, found once; and their text, its colours apart.
         struct Words {
             std::uint64_t               act = 0;

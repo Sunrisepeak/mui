@@ -25,14 +25,7 @@ std::string name_of_actor(std::string_view actor) { return std::string(actor.sub
 
 }  // namespace
 
-std::size_t number_in(std::vector<std::string>& came, std::string_view actor) {
-    const auto found = std::ranges::find(came, actor);
-    if (found != came.end()) return static_cast<std::size_t>(found - came.begin());
-    came.emplace_back(actor);
-    return came.size() - 1;
-}
-
-std::vector<Studio::Changed> changed_in(const Governance& rule, std::string_view self, std::vector<std::string>& came, std::string_view subject, std::string_view address) {
+std::vector<Studio::Changed> changed_in(const Governance& rule, std::string_view self, std::string_view subject, std::string_view address) {
     std::vector<Studio::Changed> out;
     if (!rule.changes || !rule.acts) return out;
     for (const meng::agent::Delta& delta : rule.changes->read({.since = 0, .subject = std::string(subject), .at = std::string(address), .limit = 4096})) {
@@ -42,18 +35,18 @@ std::vector<Studio::Changed> changed_in(const Governance& rule, std::string_view
         std::erase_if(out, [&](const Studio::Changed& one) { return one.property == delta.property; });
         const std::string actor = openas::short_form(delta.actor);
         if (!act || actor == self) continue;
-        out.push_back({.property = delta.property, .name = name_of_actor(actor), .intent = act->intent, .hue = number_in(came, actor), .at = act->at});
+        out.push_back({.property = delta.property, .name = name_of_actor(actor), .intent = act->intent, .hue = rule.presence ? rule.presence->number(actor) : 0, .at = act->at});
     }
     return out;
 }
 
-std::vector<Studio::Person> people_in(const Governance& rule, std::string_view self, std::vector<std::string>& came) {
+std::vector<Studio::Person> people_in(const Governance& rule, std::string_view self) {
     std::vector<Studio::Person> out;
     if (!rule.presence) return out;
     const auto waiting = rule.approvals ? rule.approvals->list({}, true) : std::vector<meng::agent::Approval>{};
     for (const meng::agent::Participant& one : rule.presence->all()) {
         if (one.actor == self) continue;
-        Studio::Person person{.actor = one.actor, .name = name_of_actor(one.actor), .at = {}, .hue = number_in(came, one.actor), .waiting = 0};
+        Studio::Person person{.actor = one.actor, .name = name_of_actor(one.actor), .at = {}, .hue = rule.presence->number(one.actor), .waiting = 0};
         if (const meng::agent::Target* at = where_is(one)) person.at = at->at.empty() ? at->subject : at->at;
         person.waiting = static_cast<std::size_t>(std::ranges::count_if(waiting, [&](const meng::agent::Approval& asked) { return openas::short_form(asked.actor) == one.actor; }));
         out.push_back(std::move(person));

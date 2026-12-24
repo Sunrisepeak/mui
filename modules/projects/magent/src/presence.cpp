@@ -30,6 +30,14 @@ const Participant* Presence::of(std::string_view actor) const noexcept {
     return found == participants_.end() ? nullptr : &*found;
 }
 
+std::size_t Presence::number(std::string_view actor) const {
+    const std::string name = participant_of(actor);
+    const auto found = std::ranges::find(numbered_, name);
+    const std::size_t at = static_cast<std::size_t>(found - numbered_.begin());
+    if (found == numbered_.end()) numbered_.push_back(name);
+    return at;
+}
+
 void Presence::point(std::string_view actor, std::optional<Pointed> where, double now) {
     Participant& one = entry(actor);
     if (one.pointer == where) return;

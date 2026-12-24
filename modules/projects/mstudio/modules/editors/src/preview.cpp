@@ -525,9 +525,10 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                    }},
                                                   {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
                                           {std::move(picture), manipulation(studio, area, view, round, near != nullptr, playing),
-                                           // Where it cannot be drawn, why not, in the place it would have.
-                                           omui::when([why = placed->why] { return !why.get().empty(); }, [why = placed->why, area_id] {
-                                               return omui::box({.padding = omui::Edges(12)}, {omui::text({.id = "preview." + id_of(area_id) + ".why", .text = omui::derive([why] { return why.get(); }), .style = "body", .color = "danger"})});
+                                           // Where it cannot be drawn, why not, in the place it would have: words of one size, however near a canvas looks.
+                                           omui::when([why = placed->why] { return !why.get().empty(); }, [why = placed->why, area_id, nearer = near ? std::optional(*near) : std::nullopt] {
+                                               const float across = nearer ? static_cast<float>(std::max(1e-3, nearer->get())) : 1.0f;
+                                               return omui::box({.padding = omui::Edges(12 / across)}, {omui::text({.id = "preview." + id_of(area_id) + ".why", .text = omui::derive([why] { return why.get(); }), .style = "body", .color = "danger", .size = 13 / across})});
                                            })});
         // The document as a place: named itself, by its file, or by what is in it and has no box of its own here.
         alone.shows = [domain, whole = of.substr(0, of.rfind('@'))](const omui::Showing& asked) -> std::optional<omui::Rect> {

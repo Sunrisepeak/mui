@@ -213,6 +213,15 @@ static UTest cases{"meng", [] {
         }
         const Ran off = run({"video", "render", file.generic_string(), "--size", "240x150", "--frames", "2", "--out", (dir / "off").generic_string() + "/"});
         expect(eq(off.code, 1) && off.out.contains("the nearest size that fits is 240x101")) << off.out << off.err;
+        // In a cut it is drawn whole, as large as fits, black about it.
+        const auto cut = dir / "square.video.xdef.json";
+        std::ofstream(cut, std::ios::binary) << R"({"$format": "video@1", "video": {"width": 240, "height": 200, "fps": 30, "from": {"cut": [{"animation": "wide.animation.xdef.json", "seconds": 0.1}]}}})";
+        const Ran framed = run({"video", "render", cut.generic_string(), "--frames", "2", "--out", (dir / "square").generic_string() + "/"});
+        expect(fatal(eq(framed.code, 0))) << framed.out << framed.err;
+        const auto square = mlibs::image::load(dir / "square" / "frame-00000.png");
+        expect(fatal(square.has_value()) && eq(square->width, 240) && eq(square->height, 200));
+        const auto at = [&](int x, int y) { const auto pixel = square->row(y).subspan(static_cast<std::size_t>(x) * 4); return std::array{int{pixel[0]}, int{pixel[1]}, int{pixel[2]}}; };
+        expect(at(2, 10) == std::array{0, 0, 0} && at(2, 190) == std::array{0, 0, 0} && at(2, 100) == std::array{0x10, 0x20, 0x30} && at(120, 100) == std::array{0xff, 0x88, 0x00});
     };
 
     "an animation document is a film: as long and as large as it is, each frame the studio's own; one described at another size is drawn at it"_test = [] {

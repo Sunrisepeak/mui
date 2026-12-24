@@ -23,7 +23,7 @@ constexpr float port_radius = 4.5f, hit_port = 9, hit_edge = 6, arrow = 8;
 void GraphEditor::mounted() { read(); }
 
 void GraphEditor::prop_changed(GraphEditorProp p) {
-    if (p == GraphEditorProp::graph) read();
+    if (p == GraphEditorProp::graph || p == GraphEditorProp::flow) read();  // (a layout runs along the flow)
     changed();
 }
 

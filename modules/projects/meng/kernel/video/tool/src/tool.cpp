@@ -102,6 +102,35 @@ struct Loaded {
     vid::Description      d;
     std::filesystem::path file, base;
     std::string           name, text;  // the description's, where it is one: a problem's line in it
+    std::map<std::string, Source::Extent, std::less<>> extents;  // of a cut's sources, by what names them (`source_of`)
+};
+std::string source_of(const vid::Description& shot) { return std::format("{}|{}|{}", shot.kind, shot.with, shot.source); }
+
+// A shot of another shape than its film: whole, as large as fits, in the middle of black.
+class Framed final : public vid::FrameSource {
+public:
+    Framed(std::unique_ptr<vid::FrameSource> shot, int width, int height) : shot_(std::move(shot)), width_(width), height_(height) {}
+    std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
+        const auto drawn = shot_->frame(index);
+        if (!drawn) return drawn;
+        const std::size_t row = static_cast<std::size_t>(width_) * 4;
+        pixels_.assign(row * static_cast<std::size_t>(height_), 0);
+        for (std::size_t alpha = 3; alpha < pixels_.size(); alpha += 4) pixels_[alpha] = 255;
+        const int left = (width_ - drawn->width) / 2, top = (height_ - drawn->height) / 2;
+        for (int y = 0; y < drawn->height; ++y) {
+            const std::uint8_t* const from = drawn->rgba + static_cast<std::ptrdiff_t>(y) * drawn->stride;
+            std::uint8_t* const to = pixels_.data() + row * static_cast<std::size_t>(top + y) + static_cast<std::size_t>(left) * 4;
+            for (std::size_t at = 0; at < static_cast<std::size_t>(drawn->width) * 4; ++at) to[at] = at % 4 == 3 ? std::uint8_t{255} : from[at];
+        }
+        return mlibs::image::View{pixels_.data(), width_, height_, width_ * 4, mlibs::image::Alpha::premultiplied};
+    }
+    void begin(std::int64_t index) override { shot_->begin(index); }
+    [[nodiscard]] bool forward_only() const noexcept override { return shot_->forward_only(); }
+
+private:
+    std::unique_ptr<vid::FrameSource> shot_;
+    int                               width_, height_;
+    std::vector<std::uint8_t>         pixels_;
 };
 
 // The kinds of the sources a description draws, each once.
@@ -171,6 +200,7 @@ std::expected<void, int> read_sources(Loaded& l, Record& report, std::ostream& o
         alone.cut.clear(), alone.from = vid::FramesFrom::source, alone.kind = shot.kind, alone.source = shot.source, alone.with = shot.with;
         const auto extent = ask(alone, index);
         if (!extent) continue;
+        l.extents.insert_or_assign(source_of(alone), *extent);
         if (shot.seconds > 0) {
             const auto found = sources.kinds.find(shot.kind);
             const double left = extent->seconds - shot.start, frame = 1 / l.d.fps.fps();
@@ -285,11 +315,19 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
         if (const auto found = sources.kinds.find(kind); found != sources.kinds.end() && found->second.draw_on)
             if (auto chosen = found->second.draw_on(device); !chosen) return std::unexpected(chosen.error());
     // A source's frames for a film of it alone; read_sources has refused a kind none draws.
-    const auto made = [&sources, base = l.base](const vid::Description& shot, std::int64_t from) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
+    const auto made = [&sources, base = l.base, extents = l.extents](const vid::Description& shot, std::int64_t from) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
         const auto found = sources.kinds.find(shot.kind);
         if (found == sources.kinds.end() || !found->second.frames) return std::unexpected(std::format("no source draws `{}` here", shot.kind));
-        auto frames = found->second.frames(shot, base, from);
+        // In a cut, one of another shape is drawn as large as fits, black about it; a film of it alone is asked for its shape.
+        vid::Description fitted = shot;
+        if (const auto own = extents.find(source_of(shot)); own != extents.end() && own->second.width > 0 && own->second.height > 0) {
+            const double wide = own->second.width, high = own->second.height, scale = std::min(shot.width / wide, shot.height / high);
+            if (std::abs(shot.width * high - shot.height * wide) > wide)
+                fitted.width = std::clamp(static_cast<int>(std::lround(wide * scale)), 1, shot.width), fitted.height = std::clamp(static_cast<int>(std::lround(high * scale)), 1, shot.height);
+        }
+        auto frames = found->second.frames(fitted, base, from);
         if (!frames) return std::unexpected(frames.error().message);
+        if (fitted.width != shot.width || fitted.height != shot.height) return std::make_unique<Framed>(std::move(*frames), shot.width, shot.height);
         return std::move(*frames);
     };
     if (l.d.from == vid::FramesFrom::source) return made(l.d, first);

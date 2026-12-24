@@ -39,7 +39,7 @@ export interface Film {
     seconds?: number;
     frames?: number;
     from?: { card: "sync" } | { png: string } | Sourced;
-    /** Its shots, one after another: an animation, whole; or a source's, from `start`, `seconds` long, come to through `dissolve` seconds. */
+    /** Its shots, one after another: an animation, whole; or a source's, from `start`, `seconds` long, come to through `dissolve` seconds. One of another shape than the film is drawn whole, black about it. */
     cut?: (Content<"animation"> | (Sourced & { seconds?: number; start?: number; dissolve?: number }))[];
     audio?: {
         rate?: number;

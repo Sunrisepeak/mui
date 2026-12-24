@@ -244,10 +244,11 @@ UTest cases{"mstudio.project.window", [] {
         project.attach(window.runtime());
         window.mount("main", editors::window(project.studio()));
         window.settle();
+        window.step(), window.settle();  // (why one has no picture is said once it was tried)
         expect(window.save_png(pictures() / "designed.png").has_value());
         expect(window.bounds("states").width > 0) << "the machine's graph";
         expect(!window.find("inputs.title")) << "nothing over it on the canvas";
-        expect(window.text("torn.why").contains("nowhere.glb")) << "why there is no picture of it: " << window.text("torn.why");
+        expect(window.text("preview.canvas.document.torn.why").contains("nowhere.glb")) << "why there is no picture of it: " << window.text("preview.canvas.document.torn.why");
         // Pressed twice, it is entered; Escape goes back.
         const omui::Point at = window.bounds("states").center();
         for (const int clicks : {1, 2})

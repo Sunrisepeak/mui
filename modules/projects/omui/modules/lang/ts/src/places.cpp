@@ -86,6 +86,41 @@ std::string plain(std::string_view text, const Literals& literals = {}, std::siz
     return out;
 }
 
+// What stands between two items, or after the last: the comma, what is said of the item before it at the end of its
+// line, and the rest, which leads to the next (with what is said of that one on lines of its own).
+struct Gap {
+    bool        comma = false;
+    std::string said, rest;
+};
+bool comments(std::string_view text) { return text.contains("//") || text.contains("/*"); }
+Gap gap(std::string_view text) {
+    std::string line;  // up to the end of the item's line, without its comma
+    Gap out;
+    std::size_t at = 0;
+    while (at < text.size() && text[at] != '\n') {
+        const bool block = text.substr(at).starts_with("/*"), whole = text.substr(at).starts_with("//");
+        if (block || whole) {
+            const std::size_t found = block ? text.find("*/", at + 2) : text.find('\n', at);
+            const std::size_t end = found == std::string_view::npos ? text.size() : found + (block ? 2 : 0);
+            line += text.substr(at, end - at);
+            at = end;
+            continue;
+        }
+        if (text[at] == ',' && !out.comma)
+            out.comma = true;
+        else
+            line += text[at];
+        ++at;
+    }
+    const std::string_view rest = text.substr(at);
+    // On one line with the next, a comment is as likely that one's.
+    if (comments(line) && !rest.empty())
+        out.said = line.substr(0, line.find_last_not_of(" \t") + 1), out.rest = rest;
+    else
+        out.rest = line + std::string(rest);
+    return out;
+}
+
 bool opens(const Code& code, std::size_t token) {
     return code.is(token, "(") || code.is(token, "[") || code.is(token, "{");
 }
@@ -327,8 +362,11 @@ struct Reader {
             const bool list = block(code, token);
             Group inner = group(token, close, list, unit.place);
             shape += written(from, inner.open);
-            // What is written after the last item belongs to the shape.
-            const std::size_t tail = close > token + 1 ? code.token(close - 1).end : inner.open;
+            // What is written after the last item belongs to the shape, but what is said of that item on its line: it is
+            // the item's.
+            std::size_t tail = close > token + 1 ? code.token(close - 1).end : inner.open;
+            if (close > token + 1)
+                tail = inner.close - gap(code.text().substr(tail, inner.close - tail)).rest.size();
             std::string rest = written(tail, inner.close);
             std::erase(rest, ',');
             shape += std::format("\n{}\n", rest);
@@ -696,6 +734,7 @@ struct Merger {
     struct Entry {
         std::string text;
         std::optional<std::size_t> of_running, of_mine;  // its items there
+        std::optional<std::string> said = std::nullopt;  // of it at the end of its line, where that is mine's
     };
 
     std::string group(const Group& was, const Group& my, const Group& their) {
@@ -809,6 +848,24 @@ struct Merger {
             insert(entries, my, index, their);
         }
 
+        // What is said of an item at the end of its line, where mine says something else than it did.
+        for (Entry& entry : entries) {
+            if (!entry.of_running || !entry.of_mine || !their_of[*entry.of_running])
+                continue;
+            const Unit& their_unit = their.items[*entry.of_running];
+            const std::size_t origin = *their_of[*entry.of_running];
+            const std::string before = gap_after(base, was, origin).said, own = gap_after(mine, my, *entry.of_mine).said,
+                              now = gap_after(running, their, *entry.of_running).said;
+            if (own == before || own == now)
+                continue;
+            if (now != before) {
+                conflict(their_unit, &was.items[origin], &my.items[*entry.of_mine], &their_unit);
+                if (!over)
+                    continue;
+            }
+            entry.said = own;
+        }
+
         order(entries, was, in_my, in_their, their_of);
         return written(entries, my, their);
     }
@@ -819,40 +876,6 @@ struct Merger {
     }
     std::string raw_for(const Unit& my_unit, const Group& their) const { return raw(mine, my_unit, indent_in(their)); }
 
-    // What stands between two items, or after the last: the comma, what is said of the item before it at the end of its
-    // line, and the rest, which leads to the next (with what is said of that one on lines of its own).
-    struct Gap {
-        bool        comma = false;
-        std::string said, rest;
-    };
-    static bool comments(std::string_view text) { return text.contains("//") || text.contains("/*"); }
-    static Gap gap(std::string_view text) {
-        std::string line;  // up to the end of the item's line, without its comma
-        Gap out;
-        std::size_t at = 0;
-        while (at < text.size() && text[at] != '\n') {
-            const bool block = text.substr(at).starts_with("/*"), whole = text.substr(at).starts_with("//");
-            if (block || whole) {
-                const std::size_t found = block ? text.find("*/", at + 2) : text.find('\n', at);
-                const std::size_t end = found == std::string_view::npos ? text.size() : found + (block ? 2 : 0);
-                line += text.substr(at, end - at);
-                at = end;
-                continue;
-            }
-            if (text[at] == ',' && !out.comma)
-                out.comma = true;
-            else
-                line += text[at];
-            ++at;
-        }
-        const std::string_view rest = text.substr(at);
-        // On one line with the next, a comment is as likely that one's.
-        if (comments(line) && !rest.empty())
-            out.said = line.substr(0, line.find_last_not_of(" \t") + 1), out.rest = rest;
-        else
-            out.rest = line + std::string(rest);
-        return out;
-    }
     static Gap gap_after(const Tree& tree, const Group& in, std::size_t item) {
         const std::size_t begin = in.items[item].end, end = item + 1 < in.items.size() ? in.items[item + 1].begin : in.close;
         return gap(tree.text.substr(begin, end - begin));
@@ -923,7 +946,7 @@ struct Merger {
         const bool same_places =
             entries.size() == their.items.size() &&
             std::ranges::all_of(std::views::iota(std::size_t{0}, entries.size()),
-                                [&](std::size_t at) { return entries[at].of_running == at; });
+                                [&](std::size_t at) { return entries[at].of_running == at && !entries[at].said; });
         if (same_places) {
             std::string out;
             std::size_t from = their.open;
@@ -958,7 +981,8 @@ struct Merger {
             between = lead.contains('\n') ? space(lead) : std::string(" ");
         // What is said of an item at the end of its line, and what leads to it.
         const auto said_of = [&](const Entry& entry) {
-            return entry.of_running ? gap_after(running, their, *entry.of_running).said
+            return entry.said        ? *entry.said
+                   : entry.of_running ? gap_after(running, their, *entry.of_running).said
                    : entry.of_mine  ? gap_after(mine, my, *entry.of_mine).said
                                     : std::string();
         };

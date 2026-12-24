@@ -198,6 +198,14 @@ UTest cases{"lang.ts.places", [] {
             expect(merged && merged->conflicts.empty());
             if (merged) expect(eq(merged->text, whole));
         }
+        // Only what is said changed, by one; an item added by the other: both.
+        const std::string reworded = "const all = [\n  one,  // the first\n  two,  // the last\n];\n";
+        const std::string all = "const all = [\n  zero,  // none\n  one,  // the first\n  two,  // the last\n];\n";
+        for (const auto& [my, running] : {std::pair{reworded, theirs}, std::pair{theirs, reworded}}) {
+            const auto merged = ts::merge_places(base, my, running);
+            expect(merged && merged->conflicts.empty());
+            if (merged) expect(eq(merged->text, all));
+        }
         // The last without a comma after it, one more put in after it.
         const std::string bare = "const all = [\n  one,  // first\n  two  // second\n];\n";
         const auto more = ts::merge_places(bare, "const all = [\n  one,  // first\n  two,  // second\n  three\n];\n",

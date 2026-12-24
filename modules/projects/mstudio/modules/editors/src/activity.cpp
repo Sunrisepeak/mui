@@ -134,11 +134,11 @@ omui::Element granting_form(Studio& studio, const std::string& base, const std::
     return omui::column(
         {.id = base + ".grant", .padding = omui::Edges(6), .gap = 4, .background = "surface", .radius = 6},
         {omui::text({.text = words("grants.give_label"), .style = "label"}),
-         omui::row({.gap = 6, .align = "center"},
+         omui::row({.gap = 6, .align = "center", .wrap = "wrap"},
                    {box("who", form->who),
                     omui::field({.id = base + ".grant.effect", .type = "choice", .value = mlibs::quote::json(form->effect.peek()), .values = {"read", "reversible", "irreversible", "external"},
                                  .label = words("grants.effect"), .on_changed = [form](std::string chosen) { form->effect.set(chosen.size() > 1 ? chosen.substr(1, chosen.size() - 2) : chosen); }})}),
-         omui::row({.gap = 6}, {box("operations", form->operations), box("places", form->places)}),
+         omui::row({.gap = 6, .wrap = "wrap"}, {box("operations", form->operations), box("places", form->places)}),
          // A list left empty limits nothing: said before the grant is given.
          omui::dynamic([form, base] {
              const bool operations = !form->operations.get().empty(), places = !form->places.get().empty();
@@ -150,8 +150,8 @@ omui::Element granting_form(Studio& studio, const std::string& base, const std::
                                            .color = "warning"}));
              return out;
          }),
-         omui::row({.gap = 6}, {box("until", form->until), box("runs", form->runs), box("answers", form->answers)}),
-         omui::row({.gap = 6, .align = "center"},
+         omui::row({.gap = 6, .wrap = "wrap"}, {box("until", form->until), box("runs", form->runs), box("answers", form->answers)}),
+         omui::row({.gap = 6, .align = "center", .wrap = "wrap"},
                    {omui::button({.id = base + ".grant.give", .text = words("grants.give"), .variant = omui::ButtonVariant::primary,
                                   .on_activated =
                                       [&studio, form] {
@@ -198,7 +198,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                 (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::quote::json(name), chosen));
             };
         };
-        out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center"},
+        out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center", .wrap = "wrap"},
                                 {omui::field({.id = base + ".shown",
                                               .type = "choice",
                                               .value = studio.workbench().setting("participants.shown"),
@@ -249,7 +249,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                                            .on_changed = [&studio, actor](std::string chosen) {
                                                (void)studio.ask(std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", mlibs::quote::json(actor), chosen));
                                            }}));
-            out.push_back(omui::row({.id = id, .gap = 8, .align = "center"}, std::move(row)));
+            out.push_back(omui::row({.id = id, .gap = 8, .align = "center", .wrap = "wrap"}, std::move(row)));
             // Where they point and type (`participants`' answer; nothing said where there is neither).
             std::string where;
             for (const auto& [field, key] : {std::pair{"pointer", "participants.points"}, std::pair{"focus", "participants.types"}}) {

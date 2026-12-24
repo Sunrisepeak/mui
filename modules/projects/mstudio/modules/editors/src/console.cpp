@@ -137,7 +137,7 @@ omui::Element console(Studio& studio, const Area& area) {
                  return out;
              }),
              // The book of facts, as `log` answers it: the latest last, filtered by subject and to failures.
-             omui::row({.gap = 8, .align = "center"},
+             omui::row({.gap = 8, .align = "center", .wrap = "wrap"},
                        {omui::text({.text = spoken("console.log"), .style = "label"}),
                         omui::text_box({.id = base + ".subject", .label = spoken("console.subject"), .placeholder = spoken("console.every"),
                                         .text = subject,

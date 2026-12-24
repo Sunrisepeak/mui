@@ -124,6 +124,8 @@ static UTest cases{"mstudio.editors.plugin", [] {
         std::filesystem::remove_all(root, error);
         expect(fatal(mstudio::write_plugin(root / "notes", {.name = "notes", .role = mstudio::Role::view, .tier = mstudio::Tier::script, .author = {}}).has_value()));
         Window window(root / "notes");
+        window.headless.runtime().resize({1280, 800}, 1);  // the panel is a quarter of it: about 300 wide
+        window.headless.settle();
         const auto file = root / "notes" / "ui" / "notes.view.xdef.ts";
         const std::string first_text = mcpplibs::os::fs::read(file).value_or("");
         // An agent commits the plugin as written, then a retitled view.

@@ -198,18 +198,21 @@ omui::Element participants(Studio& studio, const Area& area) {
                 (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::quote::json(name), chosen));
             };
         };
+        const auto called = [](std::string_view name, omui::Element field) {
+            return omui::row({.gap = 6, .align = "center", .wrap = "wrap"}, {omui::text({.text = words(name), .style = "caption", .color = "text_muted"}), std::move(field)});
+        };
         out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center", .wrap = "wrap"},
-                                {omui::field({.id = base + ".shown",
+                                {called("participants.shown", omui::field({.id = base + ".shown",
                                               .type = "choice",
                                               .value = studio.workbench().setting("participants.shown"),
                                               .values = {"full", "pointer", "marks", "off"},
                                               .label = words("participants.shown"),
-                                              .on_changed = set("participants.shown")}),
-                                 omui::field({.id = base + ".pace",
+                                              .on_changed = set("participants.shown")})),
+                                 called("participants.pace", omui::field({.id = base + ".pace",
                                               .type = "number",
                                               .value = studio.workbench().setting("participants.pace"),
                                               .label = words("participants.pace"),
-                                              .on_changed = set("participants.pace")})}));
+                                              .on_changed = set("participants.pace")}))}));
         for (std::size_t index = 0; index < studio.left_out_of_acts().size(); ++index)
             out.push_back(omui::text({.id = std::format("{}.left_out.{}", base, index), .text = studio.left_out_of_acts()[index], .style = "caption", .color = "danger"}));
         const auto who = data_of(studio.ask(R"({"op":"workbench.participants"})"));

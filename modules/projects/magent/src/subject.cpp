@@ -426,6 +426,15 @@ void SubjectSession::request(std::string_view line, std::string_view seal, const
     seal_.clear();
 }
 
+void SubjectSession::look(std::string_view line, const Reply& reply) {
+    struct Looking {
+        bool& now;
+        bool  was;
+        ~Looking() { now = was; }
+    } const looking{looking_, std::exchange(looking_, true)};
+    request(line, reply);
+}
+
 void SubjectSession::request(std::string_view line, const Reply& reply) {
     mlibs::apart::bring_data();  // the catalogs' prose, where a page carries it apart
     if (!last_) last_ = std::make_shared<std::string>();
@@ -780,10 +789,11 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             if (named ? each->name() == *named : count == 1) designed = each;
         }
         if (!named && count > 1) designed = nullptr;
-        answer.ended([facts = options_.facts, fact = Fact{.id = 0, .subject = designed ? std::string(designed->name()) : std::string(), .operation = request.op,
+        if (looking_ && doing_) doing_->none = true;
+        answer.ended([looking = looking_, facts = options_.facts, fact = Fact{.id = 0, .subject = designed ? std::string(designed->name()) : std::string(), .operation = request.op,
                                                           .effect = openas::Effect::read, .actor = options_.actor, .through = on_behalf(), .outcome = {}, .text = {}, .request = std::string(line), .at = {}, .basis = {}, .seal = seal_}](
                          std::string_view code, std::string_view text) mutable {
-            if (code.empty()) return;  // a reading is on record when it failed
+            if (code.empty() || looking) return;  // a reading is on record when it failed
             fact.outcome = std::string(code);
             fact.text = std::string(text);
             facts->record(std::move(fact));
@@ -850,6 +860,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // The basis of the decision, when one was made: kept with what it decided.
     std::string basis;
     const auto fail = [&](openas::Effect effect, std::string_view code, const std::string& text, int exit_code, const std::string& next) {
+        if (looking_ && effect == openas::Effect::read) {
+            if (doing_) doing_->none = true;
+            return answer.fail(code, text, exit_code, next);
+        }
         const std::uint64_t number = options_.facts->reserve();
         answer.fact(number);
         if (doing_ && doing_->act.fact == 0) doing_->act.fact = number;
@@ -1113,7 +1127,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         nested->approved_ = approval;
         return nested;
     };
-    answer.ended([way, sent, subjects = reachable(), facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, claims = options_.claims, clock = options_.clock, mark, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
+    answer.ended([way, sent, looking = looking_, subjects = reachable(), facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, claims = options_.claims, clock = options_.clock, mark, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor,
                               .through = on_behalf(), .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
@@ -1169,7 +1183,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 if (doing) doing->took(*subject, *noted, published);
             }
         }
-        if (!changes && code.empty()) return;
+        if (!changes && (code.empty() || looking)) return;
         fact.outcome = code.empty() ? std::string("done") : std::string(code);
         fact.text = std::string(text);
         if (changes && code.empty()) fact.at = subject->recorded_at();  // where its own record has it: the two found from each other

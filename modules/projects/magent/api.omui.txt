@@ -1594,6 +1594,7 @@ namespace meng::agent {
     SubjectSession(std::vector<Subject*> subjects, SessionOptions options = {…});
     void request(std::string_view line, const Reply& reply) override;
     void request(std::string_view line, std::string_view seal, const Reply& reply);
+    void look(std::string_view line, const Reply& reply);
     void poll() override;
   };
   struct Conversed {

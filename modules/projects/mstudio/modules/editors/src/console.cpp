@@ -76,7 +76,7 @@ omui::Element console(Studio& studio, const Area& area) {
     const auto send = [&studio, sent, said](const std::string& line) {
         if (line.empty()) return;
         const std::string request = request_of(line);
-        const auto reply = studio.ask(request);
+        const auto reply = studio.ask(request, true);
         std::string answer = reply.done ? (reply.data.empty() ? std::string("done") : reply.data) : std::format("{}: {}", reply.code, reply.text);
         if (answer.size() > 600) answer = answer.substr(0, 600) + " …";
         sent->push_back({.request = request, .answer = std::move(answer), .done = reply.done});

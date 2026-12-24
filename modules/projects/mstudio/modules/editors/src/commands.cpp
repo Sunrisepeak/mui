@@ -43,7 +43,7 @@ void make_commands(Studio& studio) {
         omui::Value request = call.args.map() ? call.args : omui::Value(omui::Value::Map{});
         request.set("op", call.operation);
         if (!call.answer.empty()) request.set("answer", call.answer);
-        const Studio::Reply reply = call.actor.kind == "person" ? studio.ask(request.json()) : studio.ask_as(omui::to_openas(call.actor), request.json());
+        const Studio::Reply reply = call.actor.kind == "person" ? studio.ask(request.json(), true) : studio.ask_as(omui::to_openas(call.actor), request.json());
         auto data = omui::parse_json(reply.data.empty() ? std::string_view("null") : std::string_view(reply.data));
         return {.ok = reply.done, .text = reply.done ? std::string() : reply.text, .data = data ? std::move(*data) : omui::Value{}};
     };

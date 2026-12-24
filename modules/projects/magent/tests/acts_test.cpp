@@ -276,4 +276,30 @@ static UTest cases{"meng.agent.acts", [] {
         const std::string since = ask(ana, std::format(R"({{"op":"acts","since":{},"limit":1}})", told.ended.front().number));
         expect(since.contains("agent:ada") && !since.contains("person:ana")) << since;
     };
+
+    "what a program reads to show it is nobody's doing when it finds nothing; what a person asks, and any write, is on record"_test = [] {
+        const auto directory = fresh("looks");
+        write(directory / "one.tree.xdef.json", tree);
+        Trees subject(directory);
+        auto book = std::make_shared<agent::Acts>();
+        auto facts = std::make_shared<agent::Facts>();
+        Followed told(*book);
+        agent::SubjectSession window({&subject}, {.actor = {openas::Kind::person, "ana", {}}, .facts = facts, .acts = book});
+        const auto look = [&](std::string_view line) {
+            std::string out;
+            window.look(line, [&](std::string_view record) { out += record, out += '\n'; });
+            return out;
+        };
+        // An operation nobody has, a facet the subject lacks, a subject that is not here, a place that is not there.
+        for (const std::string_view line : {R"({"op":"elsewhere.who"})", R"({"op":"time","subject":"tree","at":"one"})", R"({"op":"tree","subject":"none"})", R"({"op":"props","subject":"none","at":"x"})"})
+            expect(look(line).contains(R"("kind":"error")")) << line;
+        expect(told.ended.empty() && facts->last() == 0) << told.ended.size() << " acts, " << facts->last() << " facts";
+        // The same asked for themselves.
+        expect(ask(window, R"({"op":"elsewhere.who"})").contains(R"("kind":"error")"));
+        expect(told.ended.size() == 1 && told.ended.back().kind == ActKind::refuse && facts->last() == 1);
+        // A write is on record however it is asked, refused or done.
+        expect(look(R"({"op":"tree.set","node":"one/none","property":"size","value":1})").contains(R"("kind":"error")"));
+        expect(look(R"({"op":"tree.set","node":"one/a","property":"size","value":3})").contains(R"("exitCode":0)"));
+        expect(told.ended.size() == 3 && facts->last() == 3) << told.ended.size() << " acts, " << facts->last() << " facts";
+    };
 }};

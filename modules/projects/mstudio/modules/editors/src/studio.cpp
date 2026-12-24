@@ -1260,16 +1260,16 @@ Studio::Told told_of(const Studio::Reply& reply) {
     return {.text = words("window.also", omui::Value{}.set("count", static_cast<double>(count))), .more = std::move(which), .refused = false};
 }
 
-Studio::Reply Studio::ask(std::string_view request) { return asked(impl_->current(), request); }
+Studio::Reply Studio::ask(std::string_view request, bool written) { return asked(impl_->current(), request, written); }
 
-Studio::Reply Studio::ask_as(const openas::Actor& by, std::string_view request) { return asked(impl_->of(by), request); }
+Studio::Reply Studio::ask_as(const openas::Actor& by, std::string_view request) { return asked(impl_->of(by), request, true); }
 
-Studio::Reply Studio::asked(meng::agent::SubjectSession& session, std::string_view request) {
+Studio::Reply Studio::asked(meng::agent::SubjectSession& session, std::string_view request, bool written) {
     // (Held by the answer too: one that comes later — a service's — outlives this call.)
     const auto said = std::make_shared<Reply>();
     said->later = true;
     ++impl_->asking;
-    session.request(request, [said](std::string_view record) {
+    const meng::agent::Reply answered = [said](std::string_view record) {
         Reply& out = *said;
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed) return;
@@ -1282,7 +1282,8 @@ Studio::Reply Studio::asked(meng::agent::SubjectSession& session, std::string_vi
             if (root["next"]) out.next = root["next"].dump();
         }
         if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0, out.later = false;
-    });
+    };
+    written ? session.request(request, answered) : session.look(request, answered);
     if (--impl_->asking == 0) impl_->retired.clear();
     Reply out = *said;
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
@@ -1312,7 +1313,7 @@ Studio::Reply Studio::look(std::string_view request) {
     now->later = true;
     at->asking = true;
     const auto returned = std::make_shared<bool>(false);
-    impl_->current().request(request, [now, returned, at, still = std::weak_ptr<int>(impl_->alive), this](std::string_view record) {
+    impl_->current().look(request, [now, returned, at, still = std::weak_ptr<int>(impl_->alive), this](std::string_view record) {
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed) return;
         const auto root = parsed->root();

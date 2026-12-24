@@ -103,8 +103,9 @@ public:
         std::string next;    // the ways out of a refusal, a JSON array of {why, request}
     };
     // A request as the person sends it: decided and recorded as an agent's. After a change, the signals below are
-    // read again.
-    Reply ask(std::string_view request);
+    // read again. A view reads by it too: a reading that finds nothing is on record only where it is one they wrote
+    // (`written`: the console, a command).
+    Reply ask(std::string_view request, bool written = false);
     // The same asked as another participant — a palette command an agent ran: decided by its own level and role, and
     // recorded as its own, never as the person's.
     Reply ask_as(const openas::Actor& by, std::string_view request);
@@ -455,7 +456,7 @@ public:
 
 private:
     [[nodiscard]] std::shared_ptr<void>& keeping(const std::string& key);
-    Reply asked(meng::agent::SubjectSession& session, std::string_view request);
+    Reply asked(meng::agent::SubjectSession& session, std::string_view request, bool written);
     [[nodiscard]] omui::Element plugin_element(const Area& area);
     // `only`: the subjects whose states are read again, the others as they were read last (none: every one).
     void read_again(std::string_view operation, const std::set<std::string, std::less<>>* only);

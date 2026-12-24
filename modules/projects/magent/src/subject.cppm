@@ -325,6 +325,9 @@ public:
     // A request its sender signed (meng.agent.remote, MK4): the same, each fact it makes keeping `seal` — the
     // signature the authority checked, a JSON object — so an audit verifies who asked from the book alone.
     void request(std::string_view line, std::string_view seal, const Reply& reply);
+    // What the program asks so as to show it: the same, but a reading that fails is nobody's doing — no fact, no act.
+    // What is no reading is on record as ever.
+    void look(std::string_view line, const Reply& reply);
     void poll() override;
 
 private:
@@ -449,6 +452,7 @@ private:
     };
     Sending                      sending_;
     std::string                  seal_;               // the request under way's signature, kept with its facts
+    bool                         looking_ = false;    // the request under way is the program's own look
     std::shared_ptr<const Asker> through_;            // the connection's own, while it asks in another's name
     std::shared_ptr<Doing>       doing_;              // the act under way, if the request is one
     bool                         inner_ = false;      // sending a request for one under way: part of its act, none of its own

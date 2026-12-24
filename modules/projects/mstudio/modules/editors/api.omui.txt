@@ -24,7 +24,7 @@ namespace mstudio::editors {
       std::string data, code, text;
       std::string next;
     };
-    Reply ask(std::string_view request);
+    Reply ask(std::string_view request, bool written = false);
     Reply ask_as(const openas::Actor& by, std::string_view request);
     Reply look(std::string_view request);
     omui::Signal<std::uint64_t> answered = omui::signal<std::uint64_t>(0);

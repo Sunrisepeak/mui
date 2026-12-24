@@ -43,15 +43,30 @@ static Moved moved(int cards) {
     window.settle();
     const omui::Point over = window.bounds("canvas.canvas").center();
     window.move(over);
-    window.scroll(over, {0, -240}, false);  // nearer than the whole: the cards read
-    window.settle();
+    // The card drawn nearest to the middle: those that lie outside have no place in the window.
+    const auto in_the_middle = [&] {
+        std::string nearest;
+        double least = std::numeric_limits<double>::infinity();
+        for (int each = 0; each < cards; ++each) {
+            const std::string id = std::format("preview.canvas.document.src.shot{:03}.ts_shot", each);
+            const omui::Rect box = window.bounds(id);
+            const double away = std::hypot(box.center().x - over.x, box.center().y - over.y);
+            if (box.width > 0 && away < least) least = away, nearest = id;
+        }
+        return nearest;
+    };
+    // As near on either canvas: the cards are as large, so there are as many on screen, and what differs is how many lie outside.
+    std::string card = in_the_middle();
+    for (int turn = 0; turn < 40 && window.bounds(card).width < 300; ++turn) window.scroll(over, {0, -40}, false), window.settle(), card = in_the_middle();
+    int shown = 0;
+    for (int each = 0; each < cards; ++each) shown += window.bounds(std::format("preview.canvas.document.src.shot{:03}.ts_shot", each)).width > 0;
+    std::println("  {} cards: {} on screen, {:.0f} wide", cards, shown, window.bounds(card).width);
     const auto turned = [&](omui::Point by, bool precise) {
         omui::WheelEvent wheel;
         wheel.position = over, wheel.delta = by, wheel.precise = precise;
         window.step({wheel});
     };
     // What is measured happens: a turn of the wheel is a camera elsewhere in the same frame.
-    const std::string card = std::format("preview.canvas.document.src.shot{:03}.ts_shot", cards * 44 / 100);
     const omui::Rect before = window.bounds(card);
     turned({12, 0}, true);
     const omui::Rect panned = window.bounds(card);
@@ -67,8 +82,8 @@ static Moved moved(int cards) {
     return {.pan = pan, .zoom = zoom};
 }
 
-// A camera's frame costs what is on the screen, not what is on the canvas: with twenty-five cards all of them live, with a
-// hundred as many live and the rest at rest, a frame is at most twice as dear, in any build. In a release build on a quiet
+// A camera's frame costs what is on the screen, not what is on the canvas: as many cards seen as large, of twenty-five and
+// of a hundred, a frame is at most twice as dear, in any build. In a release build on a quiet
 // machine a frame of the hundred is under a millisecond (the design, §6c).
 static Bench hundred_cards{"studio/canvas-100", at_most{"pan.dearer", 2}, at_most{"zoom.dearer", 2}, [] {
     const Moved few = moved(25), hundred = moved(100);

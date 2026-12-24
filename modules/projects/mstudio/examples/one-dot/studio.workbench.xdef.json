@@ -1,8 +1,0 @@
-{"$format":"workbench@1","workbench":{"home":"preview","windows":[{"id":"main","title":"One Dot","root":{"split":"row","sizes":[3,9,4],"children":[
-  {"area":"outline","editor":"outline"},
-  {"split":"column","sizes":[7,3],"children":[
-    {"area":"preview","editor":"preview","of":"src/film.ts","subject":"film"},
-    {"area":"timeline","editor":"timeline","of":"src/film.ts","subject":"film"}]},
-  {"split":"column","sizes":[1,1],"children":[
-    {"area":"properties","editor":"properties"},
-    {"area":"source","editor":"source","of":"src/film.ts"}]}]}}]}}

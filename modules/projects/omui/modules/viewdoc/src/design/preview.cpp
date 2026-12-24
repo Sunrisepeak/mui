@@ -486,18 +486,30 @@ std::expected<std::vector<std::string>, std::string> Stages::at(const Scene& sce
 std::expected<std::vector<agent::DesignBox>, std::string> Stages::boxes(const Scene& scene, double time) {
     if (scene.states.empty()) return std::unexpected(std::string("no state to show"));
     const Layout made = layout(scene);
-    Impl::Stage& stage = impl_->stage(scene, scene.states.front(), time, std::nullopt);
-    if (!stage.view) return std::unexpected(stage.problem);
-    const Spoken spoken(scene.states.front().language);
-    Runtime& runtime = stage.host->runtime();
     std::vector<agent::DesignBox> out;
-    runtime.walk([&](NodeId node, int) {
-        const std::string built(runtime.built_at(node));
-        if (!built.starts_with(scene.stem + "/") || std::ranges::contains(out, built, &agent::DesignBox::address)) return;
-        const Rect bounds = runtime.bounds(node);
-        out.push_back({.address = built, .label = built.substr(built.rfind('/') + 1), .x = made.tiles[0].x + bounds.x, .y = made.tiles[0].y + bounds.y,
-                       .width = bounds.width, .height = bounds.height, .moves = {}, .sizes = {}});
-    });
+    std::unordered_map<std::string, std::size_t> found;
+    // Each where the first state that shows it has it: what only some states have is there in those.
+    for (std::size_t index = 0; index < scene.states.size(); ++index) {
+        Impl::Stage& stage = impl_->stage(scene, scene.states[index], time, std::nullopt);
+        if (!stage.view) {
+            if (index == 0) return std::unexpected(stage.problem);
+            continue;
+        }
+        const Spoken spoken(scene.states[index].language);
+        Runtime& runtime = stage.host->runtime();
+        const Tile& tile = made.tiles[index];
+        runtime.walk([&](NodeId node, int) {
+            const std::string built(runtime.built_at(node));
+            if (!built.starts_with(scene.stem + "/")) return;
+            const auto [at, first] = found.try_emplace(built, out.size());
+            const Rect bounds = runtime.bounds(node);
+            if (!first && (out[at->second].width > 0 || bounds.width <= 0)) return;
+            agent::DesignBox box{.address = built, .label = built.substr(built.rfind('/') + 1), .x = tile.x + bounds.x, .y = tile.y + bounds.y,
+                                 .width = bounds.width, .height = bounds.height, .moves = {}, .sizes = {}};
+            if (first) out.push_back(std::move(box));
+            else out[at->second] = std::move(box);
+        });
+    }
     return out;
 }
 

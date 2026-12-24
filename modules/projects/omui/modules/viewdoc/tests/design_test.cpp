@@ -343,6 +343,14 @@ UTest cases{"omui.viewdoc.design", [] {
         expect(at->front() == "small/root/go" && std::ranges::contains(*at, std::string("small/root"))) << at->front();
         const auto boxes = desk.views.boxes("small", 0);
         expect(boxes && std::ranges::contains(*boxes, std::string("small/root/go"), &agent::DesignBox::address));
+        // What only one of the states has is found where that one is drawn; what each has, in the first.
+        const auto both = desk.views.boxes("small@default,full", 0);
+        expect(fatal(both.has_value()));
+        for (const agent::DesignBox& box : *both) {
+            const bool everywhere = std::ranges::contains(*boxes, box.address, &agent::DesignBox::address);
+            expect(everywhere ? box.x + box.width <= 200 : box.x >= 216 && box.width > 0) << box.address << box.x;
+        }
+        expect(both->size() > boxes->size()) << "the row its list has in one state alone";
         const auto now = desk.views.properties("small/root/greeting");
         expect(fatal(now.has_value()));
         const auto found = std::ranges::find(*now, "text.now", &agent::DesignProperty::name);

@@ -260,12 +260,17 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
                 if (area.empty() || at.x < 0 || at.y < 0 || at.x > area.width || at.y > area.height) return std::nullopt;  // out of what is looked at
                 return omui::Rect{seen.x + at.x * seen.width / area.width, seen.y + at.y * seen.height / area.height, 0, 0};
             }
-            for (const auto& [id, place] : *placed) {
-                if (place.address != asked.target.at) continue;
-                for (const auto& item : asked.services.virtual_items(asked.node))
-                    if (item.id.ends_with("/" + id) && item.bounds) return omui::Rect{item.bounds->x, item.bounds->y, item.bounds->width, item.bounds->height};
+            // Its own; of one that draws nothing itself (an `if`, a list over data), what is in it.
+            std::optional<omui::Rect> inside;
+            const std::string within = asked.target.at + "/";
+            for (const auto& item : asked.services.virtual_items(asked.node)) {
+                const auto found = item.bounds ? placed->find(std::string_view(item.id).substr(item.id.rfind('/') + 1)) : placed->end();
+                if (found == placed->end()) continue;
+                const omui::Rect box{item.bounds->x, item.bounds->y, item.bounds->width, item.bounds->height};
+                if (found->second.address == asked.target.at) return box;
+                if (found->second.address.starts_with(within) && box.width > 0) inside = inside ? inside->united(box) : box;
             }
-            return std::nullopt;
+            return inside;
         };
         boxes.places = [domain, placed](const omui::NodeIn& at) {
             std::vector<omui::DomainPlace> out;

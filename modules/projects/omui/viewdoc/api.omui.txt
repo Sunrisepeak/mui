@@ -8,9 +8,10 @@ export import :schema;
 export import meng.agent;
 export import :catalog;
 export import :outline;
+export import :stage;
 namespace omui::viewdoc::design {
   class Views final : public meng::agent::documents::Designed {
-    explicit Views(std::filesystem::path directory);
+    explicit Views(std::filesystem::path directory, std::vector<std::string> theme = {…});
     ~Views() override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     [[nodiscard]] std::uint64_t state_hash() const override;
@@ -22,6 +23,12 @@ namespace omui::viewdoc::design {
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<Shown, std::string> drawing(std::string_view of, double time);
   };
 }
 == omui.viewdoc.design:catalog
@@ -46,6 +53,14 @@ namespace omui::viewdoc::design {
 }
 namespace omui::viewdoc::design {
   inline constexpr std::string_view listing{…};
+}
+== omui.viewdoc.design:stage
+namespace omui::viewdoc::design {
+  struct Shown {
+    const mrender::DisplayList* list = nullptr;
+    double width = 0, height = 0;
+    Color background;
+  };
 }
 == omui.viewdoc:document
 namespace omui::viewdoc {

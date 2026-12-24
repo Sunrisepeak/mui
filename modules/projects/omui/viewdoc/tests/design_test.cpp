@@ -8,6 +8,8 @@ import mcpplibs.mtest.bench;
 import mcpplibs.os;
 import mlibs.json;
 import openas;
+import mrender.vector;
+import omui.host.headless;
 import omui.view;
 import omui.ui.base;
 import omui.viewdoc.design;
@@ -123,9 +125,58 @@ export default defineView({
 });
 )ts";
 
+// A small view with a button, and its states.
+constexpr std::string_view small = R"ts(import { defineView } from "openmui/define";
+
+export default defineView({
+  omui: "0.1",
+  view: {
+    signals: { who: { type: "string", provided: true } },
+    models: { rows: "row" },
+    root: {
+      type: "column",
+      id: "root",
+      props: { padding: 10, gap: 8, background: "background" },
+      children: [
+        { type: "button", id: "go", props: { label: "Go" } },
+        { type: "text", id: "greeting", props: { text: { expr: "'Hello ' + who" } } },
+        { for: "row", in: "rows", body: [{ type: "text", props: { text: { expr: "row.name" } } }] },
+      ],
+    },
+  },
+});
+)ts";
+
+constexpr std::string_view full = R"ts(import { defineFixture } from "omui/viewdoc";
+
+export default defineFixture({ width: 200, height: 120, theme: "dark", signals: { who: "Ada" }, models: { rows: [{ key: "a", name: "First" }] } });
+)ts";
+
+std::filesystem::path small_directory(std::string_view name) {
+    omui::register_base_components();
+    const auto directory = empty_directory(name);
+    write(directory / "small.view.xdef.ts", small);
+    write(directory / "fixtures" / "small.full.fixture.xdef.ts", full);
+    write(directory / "fixtures" / "small.default.fixture.xdef.json", R"({"$format":"fixture@1","fixture":{"width":200,"height":120}})");
+    return directory;
+}
+
+std::array<std::uint8_t, 4> pixel(const agent::Picture& picture, std::size_t x, std::size_t y) {
+    std::array<std::uint8_t, 4> out{};
+    for (std::size_t channel = 0; channel < 4; ++channel) out[channel] = static_cast<std::uint8_t>(picture.bytes[(y * picture.width + x) * 4 + channel]);
+    return out;
+}
+
+agent::Picture drawn(Views& views, std::string_view at, double scale = 1) {
+    auto picture = views.preview({.at = std::string(at), .asset = {}, .format = {}, .scale = scale, .let_go = {}});
+    expect(fatal(picture.has_value())) << picture.error_or("");
+    return std::move(*picture);
+}
+
 }  // namespace
 
 UTest cases{"omui.viewdoc.design", [] {
+    static const auto measured = omui::headless_fonts();  // the program's text measure, which a host installs
     "the tree: a directory's documents, their elements by id as they nest, if and for, signals and models"_test = [] {
         Desk desk(fresh("tree"));
         expect(desk.children("") == std::vector<std::string>{"formula-designer", "vector-tools", "world-panel"}) << desk.children("");
@@ -187,7 +238,10 @@ UTest cases{"omui.viewdoc.design", [] {
                                 .address = "formula-designer/formula/terms.title",
                                 .property = "style",
                                 .value = R"json("caption")json",
-                                .picture = "formula-designer"},
+                                .picture = "formula-designer",
+                                .x = 20,
+                                .y = 18,
+                                .drawn = "formula-designer/formula/title"},
                                {.subject = "omui.viewdoc"});
 
     "a value set by an agent's request and by the properties panel's: written where it is, comments kept, undone to the bytes"_test = [] {
@@ -267,6 +321,62 @@ UTest cases{"omui.viewdoc.design", [] {
         const Answered named = desk.ask(R"({"op":"view.remove","node":"formula-designer/signals/of"})");
         expect(named.error.contains("of")) << named.error;
         expect(desk.text(formula) == before);
+    };
+
+    "states: drawn as their fixtures say, side by side and named; the node at a point; values as they are now"_test = [] {
+        Desk desk(small_directory("states"));
+        const auto one = drawn(desk.views, "small");
+        expect(one.width == 200 && one.height == 120 && one.bytes.size() == 200u * 120u * 4u) << one.width << one.height;
+        const auto twice = drawn(desk.views, "small", 2);
+        expect(twice.width == 400 && twice.height == 240);
+        const auto extent = desk.views.extent("small@default,full");
+        expect(extent && extent->width == 416 && extent->height == 142) << (extent ? extent->width : 0);
+        const auto board = drawn(desk.views, "small@default,full");
+        expect(board.width == 416 && board.height == 142);
+        // The first light, the second dark as its fixture says.
+        const auto light = pixel(board, 190, 130), dark = pixel(board, 406, 130);
+        expect(light[0] > 200 && dark[0] < 80) << int(light[0]) << int(dark[0]);
+        expect(drawn(desk.views, "small@*").width == 416);
+        expect(!desk.views.preview({.at = "small@none", .asset = {}, .format = {}, .let_go = {}}).has_value());
+        const auto at = desk.views.at("small", 20, 20, 0);
+        expect(fatal(at.has_value() && !at->empty())) << at.error_or("nothing there");
+        expect(at->front() == "small/root/go" && std::ranges::contains(*at, std::string("small/root"))) << at->front();
+        const auto boxes = desk.views.boxes("small", 0);
+        expect(boxes && std::ranges::contains(*boxes, std::string("small/root/go"), &agent::DesignBox::address));
+        const auto now = desk.views.properties("small/root/greeting");
+        expect(fatal(now.has_value()));
+        const auto found = std::ranges::find(*now, "text.now", &agent::DesignProperty::name);
+        expect(fatal(found != now->end()));
+        expect(found->value == R"("Hello ")" && found->write.empty()) << found->value;
+        const auto full_now = desk.views.at("small@full", 15, 90, 0);
+        expect(full_now.has_value() && !full_now->empty()) << full_now.error_or("nothing there");
+    };
+
+    "the list a window draws: glyphs as their outlines, the same size as the picture"_test = [] {
+        Desk desk(small_directory("list"));
+        const auto shown = desk.views.drawing("small@default,full", 0);
+        expect(fatal(shown.has_value())) << shown.error_or("");
+        expect(shown->width == 416 && shown->height == 142 && !shown->list->empty() && shown->list->balanced());
+        expect(std::ranges::none_of(shown->list->commands(), [](const mrender::Command& one) { return std::holds_alternative<mrender::DrawGlyphs>(one); }));
+        expect(std::ranges::any_of(shown->list->commands(), [](const mrender::Command& one) { return std::holds_alternative<mrender::FillPath>(one); }));
+    };
+
+    "a document that stops reading keeps its picture and says why; one that never read says why"_test = [] {
+        Desk desk(small_directory("broken"));
+        const auto good = drawn(desk.views, "small");
+        std::string text(small);
+        text.replace(text.find(R"(type: "button")"), 14, R"(type: "buttom")");
+        write(desk.directory / "small.view.xdef.ts", text);
+        const auto kept = drawn(desk.views, "small");
+        expect(kept.width == good.width && kept.bytes != good.bytes);
+        // Below what says why, the picture is the last good one.
+        const std::size_t below = 60u * 200u * 4u;
+        expect(kept.bytes.substr(below) == good.bytes.substr(below));
+        const auto never = empty_directory("never");
+        write(never / "small.view.xdef.ts", text);
+        Views other(never);
+        const auto refused = other.preview({.at = "small", .asset = {}, .format = {}, .let_go = {}});
+        expect(!refused.has_value() && refused.error().contains("small.view.xdef.ts:") && refused.error().contains("button")) << refused.error_or("");
     };
 }};
 

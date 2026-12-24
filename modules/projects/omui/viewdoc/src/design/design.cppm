@@ -10,6 +10,12 @@
 // A change is spliced into the author's own text (meng.agent.documents), comments and all, and the document read
 // (omui::viewdoc::read) before anything is written. A value the module computes is not guessed at: its property says
 // where it is computed and takes no write.
+//
+// A picture (VD2) is the document mounted in a headless runtime of its own, in a state: its fixture
+// (`fixtures/<document>.<state>.fixture.xdef.{ts,json}` beside it: theme, language, width, height, scale, the provided
+// signals' values and the models' rows), or the blank one. A picture's node is `<document>[/…][@<state>,…]`, `@*` every
+// fixture: several states stand side by side, each named. A document that stops reading keeps its last picture, with
+// why. The language is one for the process: a state's is asked for while it is drawn.
 export module omui.viewdoc.design;
 
 import std;
@@ -17,13 +23,15 @@ export import meng.agent;
 import meng.agent.documents;
 export import :catalog;
 export import :outline;
+export import :stage;
 
 export namespace omui::viewdoc::design {
 
 class Views final : public meng::agent::documents::Designed {
 public:
-    // The view documents of `directory`.
-    explicit Views(std::filesystem::path directory);
+    // The view documents of `directory`, drawn in `theme`'s layers where a state says none (the program's theme
+    // library, omui::theme::library).
+    explicit Views(std::filesystem::path directory, std::vector<std::string> theme = {"light"});
     ~Views() override;
 
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
@@ -40,6 +48,13 @@ public:
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
+    // The picture of `of` as a list, for a host that draws it at its own zoom (none: it shows a picture of its own).
+    [[nodiscard]] std::expected<Shown, std::string> drawing(std::string_view of, double time);
 
 private:
     struct State;

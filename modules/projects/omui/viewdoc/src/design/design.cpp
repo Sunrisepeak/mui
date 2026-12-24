@@ -47,6 +47,9 @@ struct Views::State {
     // The JSON a module's text gave, by the text and its name (none of one that imports beside itself).
     std::unordered_map<std::uint64_t, std::string> values;
     std::map<std::string, std::uint64_t, std::less<>> components;  // those defined, by their document's hash
+    std::unique_ptr<Stages> stages;
+    documents::Kept<Fixture> fixtures;
+    std::map<std::string, std::pair<std::uint64_t, Scene>, std::less<>> scenes;  // by what was asked, with what each was made of
 
     std::expected<std::string, std::string> value(const std::filesystem::path& directory, std::string_view text, std::string_view file) {
         const std::string named = os::fs::generic_utf8(directory / os::fs::from_utf8(file));
@@ -181,6 +184,35 @@ struct Views::State {
         return files(root, suffixes[0]);
     }
 
+    // `<document>[/node][@states]` (empty: the first document) as it is shown.
+    std::expected<Scene, std::string> scene(std::string_view of) {
+        const std::size_t mark = of.find('@');
+        std::string stem = documents::split(of.substr(0, mark)).stem;
+        std::optional<Doc> doc;
+        if (stem.empty()) {
+            if (auto all = documents(); !all.empty()) doc = std::move(all.front()), stem = doc->stem;
+        } else {
+            doc = document(stem);
+        }
+        if (!doc) return std::unexpected(stem.empty() ? std::string("the directory has no view document") : std::format("no view `{}` here (ask `tree`)", stem));
+        define_components();
+        const std::filesystem::path directory = doc->shelf.rel.empty() ? root : root / os::fs::from_utf8(doc->shelf.rel);
+        // Kept while the document, its fixtures and the components it may use are the same.
+        std::uint64_t made = documents::text_hash(doc->text) ^ fixtures_hash(directory, stem);
+        for (const auto& [name, hash] : components) made = (made ^ hash) * 1099511628211ull;
+        if (const auto kept = scenes.find(of); kept != scenes.end() && kept->second.first == made) return kept->second.second;
+        Scene out{.stem = stem, .file = doc->path(), .json = {}, .problem = {}, .states = {}};
+        auto states = states_of(directory, stem, mark == std::string_view::npos ? std::string_view() : of.substr(mark + 1), fixtures);
+        if (!states) return std::unexpected(states.error());
+        out.states = std::move(*states);
+        if (auto why = doc->shelf.files.refused(doc->text, doc->file)) out.problem = std::move(*why);
+        else if (const auto read = doc->read()) out.json = with_addresses(read->root(), stem);
+        else out.problem = read.error();
+        if (scenes.size() >= 32) scenes.clear();
+        scenes.insert_or_assign(std::string(of), std::pair{made, out});
+        return out;
+    }
+
     void check(const agent::Request& request, agent::Answer& answer) {
         const auto file = request.document->root()["file"].text();
         if (!file || file->empty()) return answer.fail(openas::error_code::invalid_argument, "`view.check` needs `file`, a document of the directory");
@@ -240,7 +272,9 @@ const agent::Card card{.name = "view",
 
 }  // namespace
 
-Views::Views(std::filesystem::path directory) : Views(std::move(directory), std::make_shared<State>()) {}
+Views::Views(std::filesystem::path directory, std::vector<std::string> theme) : Views(std::move(directory), std::make_shared<State>()) {
+    state_->stages = std::make_unique<Stages>(std::move(theme));
+}
 
 Views::Views(std::filesystem::path directory, std::shared_ptr<State> state)
     : Designed(card, state->files(std::filesystem::absolute(directory), suffixes[0])), state_(std::move(state)) {
@@ -297,7 +331,44 @@ std::expected<std::string, std::string> Views::apply(const std::map<std::string,
 
 std::string Views::state() { return std::format("{:016x}", state_hash()); }
 
-agent::Facets Views::facets() const noexcept { return {.sources = true, .operations = true, .structure = true, .properties = true}; }
+agent::Facets Views::facets() const noexcept {
+    return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = true, .space = true};
+}
+
+std::vector<std::string> Views::formats() const { return {std::string(agent::rgba8)}; }
+
+std::expected<agent::Picture, std::string> Views::preview(const agent::PreviewAsk& ask) {
+    if (!ask.asset.empty()) return std::unexpected(std::string("a view has no assets"));
+    if (!ask.format.empty() && ask.format != agent::rgba8) return std::unexpected(std::format("a view is drawn as {}", agent::rgba8));
+    const auto scene = state_->scene(ask.at);
+    if (!scene) return std::unexpected(scene.error());
+    return state_->stages->picture(*scene, ask.time, ask.scale > 0 ? ask.scale : 1);
+}
+
+std::optional<agent::Design::Extent> Views::extent(std::string_view of) {
+    const auto scene = state_->scene(of);
+    if (!scene) return std::nullopt;
+    const auto [width, height] = Stages::extent(*scene);
+    return agent::Design::Extent{width, height};
+}
+
+std::expected<std::vector<std::string>, std::string> Views::at(std::string_view of, double x, double y, double time) {
+    const auto scene = state_->scene(of);
+    if (!scene) return std::unexpected(scene.error());
+    return state_->stages->at(*scene, x, y, time);
+}
+
+std::expected<std::vector<agent::DesignBox>, std::string> Views::boxes(std::string_view of, double time) {
+    const auto scene = state_->scene(of);
+    if (!scene) return std::unexpected(scene.error());
+    return state_->stages->boxes(*scene, time);
+}
+
+std::expected<Shown, std::string> Views::drawing(std::string_view of, double time) {
+    const auto scene = state_->scene(of);
+    if (!scene) return std::unexpected(scene.error());
+    return state_->stages->display(*scene, time);
+}
 
 std::expected<agent::SourcePlace, std::string> Views::source_of(std::string_view address) {
     const documents::Address at = documents::split(address);
@@ -370,10 +441,28 @@ std::expected<std::vector<DesignProperty>, std::string> Views::properties(std::s
     const Item* item = find(outlined, at.inside);
     if (!item) return std::unexpected(std::format("`{}` has no node `{}`", at.stem, address));
     std::vector<DesignProperty> out = node_properties(doc->shelf.files, address, outlined, *item, root);
+    // What an expression, a binding or a message gives now, in the document's first state.
+    const auto computes = [](const DesignProperty& one) { return one.unit == "expr" || one.unit == "bind" || one.unit == "tr"; };
+    if (is_element(item->kind) && std::ranges::any_of(out, computes))
+        if (const auto scene = state_->scene(at.stem))
+            for (std::size_t index = 0, given = out.size(); index < given; ++index) {
+                if (!computes(out[index])) continue;
+                const std::string name = out[index].name;
+                const auto value = state_->stages->now(*scene, address, name);
+                if (!value) continue;
+                const auto parsed = mlibs::json::Document::parse(*value, "now");
+                const agent::ValueType type = !parsed                    ? agent::ValueType::json
+                                              : parsed->root().is_number()  ? agent::ValueType::number
+                                              : parsed->root().is_boolean() ? agent::ValueType::boolean
+                                              : parsed->root().is_string()  ? agent::ValueType::text
+                                                                            : agent::ValueType::json;
+                out.push_back({.name = name + ".now", .type = type, .value = *value, .values = {}, .unit = {}, .write = {}, .computed = {}});
+            }
     if (!typescript(doc->file)) return out;
     // What the module computes is not written: it says where. Each place is looked for once (a place lexes the text).
     std::map<std::string, std::optional<source::Place>, std::less<>> places;
     for (DesignProperty& property : out) {
+        if (property.name.ends_with(".now")) continue;
         std::string pointer = item->pointer;
         if (is_element(item->kind) && property.name != "id" && property.name != "type")
             pointer += property.name.starts_with("on.") ? "/on/" + property.name.substr(3) : "/props/" + mlibs::json::escape(property.name);

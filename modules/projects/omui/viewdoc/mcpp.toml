@@ -19,6 +19,11 @@ reexports = ["omui.expr", "omui.view"]  # what its interface re-exports (lint mo
 kind = "runtime"
 agent = { part = "omui.agent" }
 
+# A view's states (VD2): `fixtures/<document>.<state>.fixture.xdef.ts` beside the document.
+[package.metadata.openmui.xdef]
+kinds   = { fixture = 1 }
+modules = { "omui/viewdoc" = ["fixture"] }
+
 [targets.openmui-viewdoc]
 kind = "lib"
 
@@ -37,6 +42,13 @@ openlifa.openas     = "0.2.8"
 mlibs.ts            = { path = "../../../base/ts" }                        # a document written as a module, and where its values are
 mlibs.json          = { path = "../../../base/json" }
 omui.lang.ts        = { path = "../lang/ts" }                              # what a view module's imports are
+mrender.frame       = { path = "../../mrender/frame" }                     # a document drawn in a state (VD2)
+omui.theme          = { path = "../theme" }
+mrender.vector      = { path = "../../mrender/vector" }                    # … and as a list a window draws
+mrender.raster      = { path = "../../mrender/raster" }
+mrender.text        = { path = "../../mrender/text" }
+mlibs.i18n          = { path = "../../../content/i18n" }                   # a state's language
+mlibs.text          = { path = "../../../content/text" }
 
 [dependencies]
 mcpplibs.os = "0.4.22"  # files and path text (mcpplibs.os.fs)

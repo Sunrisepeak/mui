@@ -17,6 +17,7 @@ import mstudio.project.parts;
 import mstudio.project.vector;
 import mstudio.project.designers;
 import mstudio.project.content;
+import mstudio.project.views;
 import meng.agent.documents.code;
 import meng.cli;
 import omui;
@@ -108,7 +109,7 @@ std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on, work:
     if (played) cuts = [played](const std::filesystem::path& project) -> TimelinePictures { return work::pictures(project, played); };
     // What hanim's documents and the films share of a project: its code, and the drawing of its shots.
     const auto shared = std::make_shared<Shared>();
-    return {animation(std::move(draws_on), std::move(cuts), shared), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played)),
+    return {animation(std::move(draws_on), std::move(cuts), shared), behaviors(), views(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played)),
             content(meng::cli::video_sources(), {}, shared)};
 }
 

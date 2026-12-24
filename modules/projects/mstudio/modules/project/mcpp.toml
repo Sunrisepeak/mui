@@ -33,6 +33,7 @@ vector    = { sources = ["src/vector/*.cppm", "src/vector/*.cpp"], description =
 parts     = { sources = ["src/parts/*.cppm", "src/parts/*.cpp"], description = "a project's parts (part@1), the subject `part`" }
 works     = { sources = ["src/works/*.cppm", "src/works/*.cpp"], description = "the work done in a project, on record: read, cut and filmed, the subject `work`" }
 content   = { sources = ["src/content/*.cppm", "src/content/*.cpp"], description = "a project's code, films, banks and music: the subjects `code`, `film` and `sound`" }
+views     = { sources = ["src/views/*.cppm", "src/views/*.cpp"], description = "the interfaces a project writes as data: the subject `view`" }
 
 [feature-deps.worlds]
 meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
@@ -41,6 +42,11 @@ mstudio.assets  = { path = "../assets" }  # what a world's entities look like: t
 
 [feature-deps.behaviors]
 omui.ui.canvas = { path = "../../../omui/components/canvas", features = ["design"] }
+
+[feature-deps.views]
+omui.viewdoc = { path = "../../../omui/viewdoc", features = ["design"] }
+omui.theme   = { path = "../../../omui/theme" }  # the looks a view is drawn in
+mrender.vector = { path = "../../../mrender/vector" }
 
 [feature-deps.assets]
 mstudio.assets = { path = "../assets" }
@@ -75,7 +81,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's dir
 mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
 
 [test]
-features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works", "content"]
+features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works", "content", "views"]
 
 [dependencies]
 mstudio         = { path = "../.." }

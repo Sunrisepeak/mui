@@ -8,15 +8,17 @@ namespace mstudio {
     struct Drawer {
       std::string subject;
       std::function<editors::Drawer(Plugin& served)> of;
+      std::function<void(Plugin& served)> device_leaves;
     };
     std::optional<Drawer> draws;
+    std::vector<std::string> pictured;
     std::function<Unsaved(Plugin& served)> unsaved;
     std::function<void(Plugin& served)> save;
     std::function<void(Plugin& served, std::function<double()> now)> clock;
   };
   [[nodiscard]] Manifest domain_manifest(std::string name);
   struct Shots {
-    std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height)> picture;
+    std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height, const meng::agent::PreviewAsk& asked)> picture;
     std::function<std::expected<editors::Drawing, std::string>(std::string_view shot, double time)> drawing;
   };
   struct Shared {
@@ -43,6 +45,7 @@ namespace mstudio {
     bool record = true;
     bool record_pointer = false;
     bool watches = true;
+    std::function<std::vector<Domain>()> pictures;
   };
   class Project {
     [[nodiscard]] static std::expected<std::unique_ptr<Project>, std::string> open(Opening opening);
@@ -98,6 +101,11 @@ namespace mstudio {
 export import mstudio.project;
 namespace mstudio {
   [[nodiscard]] Domain vector_operations();
+}
+== mstudio.project.views
+export import mstudio.project;
+namespace mstudio {
+  [[nodiscard]] Domain views();
 }
 == mstudio.project.works
 export import mstudio.project;

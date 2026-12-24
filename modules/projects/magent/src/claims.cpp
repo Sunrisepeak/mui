@@ -22,7 +22,8 @@ bool shared(double start, double end, double other_start, double other_end) noex
 // Two claims meet: the same part (itself, or the same property), or one's subtree holding the other's part — where
 // their reaches overlap.
 bool meet(const Claim& one, const ClaimRequest& other) {
-    if (one.kind != other.kind) return false;
+    const bool against_review = one.kind == ClaimKind::review && other.kind == ClaimKind::edit;
+    if (one.kind != other.kind && !against_review) return false;
     if (one.kind == ClaimKind::seat) return one.part == other.part;  // a seat is the whole part
     if (!overlap(one.reach, other.reach)) return false;
     if (one.part == other.part) return one.property.empty() || other.property.empty() || one.property == other.property || one.subtree || other.subtree;
@@ -89,7 +90,7 @@ std::expected<Claim, Claim> Claims::claim(const ClaimRequest& request, std::stri
         return std::unexpected(in_the_way);
     };
     for (const Claim& held : held_)
-        if (held.actor != actor && meet(held, request)) return wait(held);
+        if (held.actor != actor && meet(held, request) && !(held.kind == ClaimKind::review && participant_of(held.actor) == participant_of(actor))) return wait(held);
     for (auto held = held_.begin(); held != held_.end(); ++held)
         if (held->actor == actor && held->kind == request.kind && held->part == request.part && held->property == request.property && held->subtree == request.subtree &&
             held->reach == request.reach) {
@@ -146,9 +147,26 @@ std::vector<Claim> Claims::held(double now) const {
 
 std::optional<Claim> Claims::over(std::string_view part, std::string_view actor, double now, const Reach& reach) const {
     for (const Claim& held : held_)
-        if (held.until > now && held.kind == ClaimKind::edit && held.actor != actor && (held.part == part || (held.subtree && within(part, held.part))) &&
-            overlap(held.reach, reach))
+        if (held.until > now && held.kind != ClaimKind::seat && held.actor != actor && (held.part == part || (held.subtree && within(part, held.part))) &&
+            overlap(held.reach, reach) && !(held.kind == ClaimKind::review && participant_of(held.actor) == participant_of(actor)))
             return held;
+    return std::nullopt;
+}
+
+void Claims::hold_reviews(std::vector<Claim> holds) {
+    std::erase_if(held_, [](const Claim& held) { return held.kind == ClaimKind::review; });
+    // Longer than any session: said again when the marks change.
+    constexpr double until_said = 1e12;
+    for (Claim& hold : holds) {
+        hold.kind = ClaimKind::review, hold.until = until_said;
+        held_.push_back(std::move(hold));
+    }
+}
+
+std::optional<Claim> Claims::reviewed(std::string_view part, std::string_view actor) const {
+    const std::string asker = participant_of(actor);
+    for (const Claim& held : held_)
+        if (held.kind == ClaimKind::review && participant_of(held.actor) != asker && (held.part == part || (held.subtree && within(part, held.part)))) return held;
     return std::nullopt;
 }
 

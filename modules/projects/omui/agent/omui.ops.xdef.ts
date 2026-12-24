@@ -188,12 +188,13 @@ export default defineOps({
     {
       name: "ui.wait",
       effect: "read",
-      summary: "Answer when a condition holds: a node present or absent, the tree settled — or, with `person`, the person acts",
+      summary: "Answer when a condition holds: a node present or absent, the tree settled — or, asked, the person acts or hands a review over",
       params: [
         { name: "q", type: "json", doc: "a query that must match", optional: true },
         { name: "absent", type: "json", doc: "a query that must not match", optional: true },
         { name: "settled", type: "bool", doc: "no animation or layout of the application pending; how others at work are shown is not waited for", optional: true },
         { name: "person", type: "bool", doc: "or until the person does something you were not told of (a press, a value or a choice, text, a selection, the window resized, taking over or handing back), whichever comes first; the result says it", optional: true },
+        { name: "review", type: "bool", doc: "or until a review of marks waits for you (handed over, or what you asked of a mark answered): `reviews` has each mark whole", optional: true },
         { name: "timeout", type: "seconds", optional: true },
       ],
       result: "json",

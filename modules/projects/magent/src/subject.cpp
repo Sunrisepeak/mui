@@ -12,6 +12,13 @@ import :design;
 
 namespace meng::agent {
 
+std::string ways(std::initializer_list<std::string> each) {
+    std::string out = "[";
+    for (const std::string& way : each)
+        if (!way.empty()) out += std::format("{}{}", out.size() > 1 ? "," : "", way);
+    return out + "]";
+}
+
 namespace {
 
 // A designed subject's protocol and facets, as `subjects` and `describe` give them: `,"design":{…}` (empty: not designed).
@@ -142,13 +149,6 @@ std::string whole(const meng::agent::control::CatalogEntry& entry) {
 std::string describing_subject(std::string_view subject) { return std::format("{{\"op\":\"describe\",\"subject\":{}}}", json_text(subject)); }
 std::string describing(std::string_view operation) { return std::format("{{\"op\":\"describe\",\"operation\":{}}}", json_text(operation)); }
 inline constexpr std::string_view who_is_here = R"({"op":"subjects"})";
-
-std::string ways(std::initializer_list<std::string> each) {
-    std::string out = "[";
-    for (const std::string& way : each)
-        if (!way.empty()) out += std::format("{}{}", out.size() > 1 ? "," : "", way);
-    return out + "]";
-}
 
 // For a name no subject has: the names nearest it — those it begins, or begins with; failing those, the ones
 // the fewest letters off, two at the most (of equals, in the catalog's order; three at the most) — each
@@ -317,6 +317,13 @@ namespace {
 
 // The place a request reaches (openas §5.6), as its subject tells it: `<subject>/<address>`, the subject's name for
 // the whole of it; none when it cannot tell. A designed subject's facets are at their `at` (`of` for `space`).
+// The review requests, as `describe` and `find` read them: a subject that runs nothing here — the session answers them
+// itself.
+Subject& review_subject() {
+    static CatalogSubject own("review", "meng.review@1", review::catalog::catalog, review::catalog::guide, review::catalog::listing);
+    return own;
+}
+
 std::optional<std::string> place_in(Subject* subject, const Request& request) {
     if (!subject || !subject->design()) return std::nullopt;
     std::string address;
@@ -499,6 +506,12 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         std::shared_ptr<Doing>  before;
         ~Under() { doing = std::move(before); }
     } const under{doing_, doing_};
+    // What a review did since this participant was last told one goes with its result.
+    if (!inner_ && options_.actor.kind != openas::Kind::person)
+        answer.also([book = options_.annotations, changes = options_.changes, who = openas::format(options_.actor)] {
+            const auto news = book->news(who, *changes);
+            return news ? "\"review\":" + *news : std::string();
+        });
     if (!inner_) {
         doing_ = act_of(request, line);
         if (doing_) answer.closed([doing = doing_](std::string_view code, std::string_view text) { doing->end(code, text); });
@@ -509,8 +522,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // Sent for another: the session's own requests that only tell or show (where one points, what one selects, a
     // placement, each of whose writes is decided as its own), a note where the one asking may change something, and the
     // subjects' operations. Never what decides or takes back for them (`approve`, `begin`, `claim`, `undo`, …).
-    constexpr std::array<std::string_view, 15> asked_for{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "approvals", "annotations", "presence", "acts",
-                                                         "point", "select", "place"};
+    constexpr std::array<std::string_view, 16> asked_for{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "approvals", "annotations", "reviews", "presence",
+                                                         "acts", "point", "select", "place"};
     const bool noted = (request.op == "annotate" || request.op == "resolve") && options_.acting.most >= openas::Effect::reversible;
     if (!options_.acting.by.empty() && session_request(request.op) && !design_request(request.op) && !noted && !std::ranges::contains(asked_for, request.op))
         return answer.fail(openas::error_code::refused,
@@ -529,13 +542,15 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 out += (index > subjects_.size() ? "," : "") + with_member(described(*all[index]), "through", through(*all[index], "<operation>"));
         }
         // The session's own requests, so that nothing but this answer is needed to go on.
-        out += std::format("],\"session\":[{},{},{},{},{}]}}",
+        out += std::format("],\"session\":[{},{},{},{},{}{}]}}",
                            way_out("what a subject is, the tasks to begin with and its operations", describing_subject(subjects_.empty() ? std::string_view("…") : subjects_.front()->name())),
                            way_out("one operation whole (this one, or any by its name): its parameters and examples",
                                    describing(subjects_.empty() || subjects_.front()->operations().empty() ? std::string_view("…") : subjects_.front()->operations().front().operation.name)),
                            way_out("what answers an intent, in words, across the subjects", R"({"op":"find","q":"what you want to do"})"),
                            way_out("what was asked here, as facts: every change, and every request that failed and why", R"({"op":"log"})"),
-                           way_out("where each participant is: what they point at, where they type and what they have selected", R"({"op":"presence"})"));
+                           way_out("where each participant is: what they point at, where they type and what they have selected", R"({"op":"presence"})"),
+                           options_.annotations->reviews().empty() ? std::string()
+                                                                   : "," + way_out("the reviews: what was marked, and who has each mark", R"({"op":"reviews","open":true})"));
         answer.data(out);
         answer.result();
         return;
@@ -632,6 +647,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         return answer.result();
     }
     if (request.op == "annotate" || request.op == "annotations" || request.op == "resolve") return annotations_request(request, answer);
+    if (request.op == "reviews" || request.op.starts_with("review.")) return review_request(request, answer);
     if (request.op == "presence" || request.op == "point" || request.op == "select") return presence_request(request, line, answer);
     if (request.op == "acts") return acts_request(request, line, answer);
     if (request.op == "undo") return after_writes(request, answer, &SubjectSession::undo_request);
@@ -646,7 +662,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         const auto limit = static_cast<std::size_t>(std::clamp<std::int64_t>(request["limit"].integer().value_or(5), 1, 20));
         std::string out = "{\"found\":[";
         bool first = true;
-        const std::vector<Subject*> all = reachable();
+        std::vector<Subject*> all = reachable();
+        all.push_back(&review_subject());
         for (const Found& found : find(all, *query, limit)) {
             std::string sent = "[";
             for (std::size_t index = 0; index < found.requests.size(); ++index) sent += std::format("{}{}", index ? "," : "", found.requests[index]);
@@ -674,7 +691,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         const auto operation = request["operation"].text();
         const auto named = request["subject"].text();
         Subject* candidate = nullptr;
-        const std::vector<Subject*> all = reachable();
+        std::vector<Subject*> all = reachable();
+        all.push_back(&review_subject());
         if (const auto wanted = request["task"].text()) {
             std::string names;
             for (Subject* each : all) {
@@ -936,6 +954,16 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                    way_out(std::format("what `{}` takes and answers", found->operation.name), describing(found->operation.name))}));
         return;
     }
+    // The review mark this write is made for (`mark`), where the operation has no parameter of that name.
+    std::uint64_t mark = 0;
+    if (found->operation.effect != openas::Effect::read && !std::ranges::contains(found->parameters, std::string_view("mark"), &meng::agent::control::Parameter::name)) {
+        const auto named = mark_of(request);
+        if (!named) {
+            fail(found->operation.effect, named.error().code, named.error().text, openas::exit_code::failed, named.error().next);
+            return;
+        }
+        mark = *named;
+    }
     // A place another holds: an agent's write waits (refused, with when to try again); a person's takes it over.
     if (options_.claims && subject->design() && found->operation.effect != openas::Effect::read) {
         // Where it writes: one place from its parameters, or every place the subject tells of an operation that says so.
@@ -946,11 +974,22 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             reached.push_back({.subject = {}, .place = std::move(*place)});
         }
         const std::string asker = who();
+        // A review's mark holds its place until it is let go, whatever an edit's lease says.
+        if (options_.actor.kind != openas::Kind::person) {
+            std::vector<std::string> parts;
+            for (const Design::Reached& one : reached)
+                parts.push_back(std::format("{}/{}", one.subject.empty() ? std::string(subject->name()) : one.subject, one.place.address));
+            if (const auto refused = held_for_review(*options_.claims, *options_.annotations, asker, parts)) {
+                answer.data(refused->data);
+                fail(found->operation.effect, openas::error_code::refused, refused->text, openas::exit_code::failed, refused->next);
+                return;
+            }
+        }
         for (const Design::Reached& one : reached) {
             const Design::Place* const place = &one.place;
             const std::string part = std::format("{}/{}", one.subject.empty() ? std::string(subject->name()) : one.subject, place->address);
             for (const Claim& held : options_.claims->held(now())) {
-                if (held.actor == asker || !(held.part == part || within(part, held.part) && held.subtree) ||
+                if (held.kind == ClaimKind::review || held.actor == asker || !(held.part == part || within(part, held.part) && held.subtree) ||
                     !(held.property.empty() || place->property.empty() || held.property == place->property) || !overlap(held.reach, place->reach))
                     continue;
                 if (options_.actor.kind == openas::Kind::person) {
@@ -1052,7 +1091,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         nested->approved_ = approval;
         return nested;
     };
-    answer.ended([way, sent, subjects = reachable(), facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
+    answer.ended([way, sent, subjects = reachable(), facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, claims = options_.claims, mark, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor,
                               .through = on_behalf(), .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
@@ -1084,6 +1123,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                     pending->undos.push_back(noted->undo);
                 }
                 std::ranges::move(batch, std::back_inserter(pending->deltas));
+                if (mark != 0 && !std::ranges::contains(pending->marks, mark)) pending->marks.push_back(mark);
                 if (!noted->undo.empty()) pending->answered.push_back(fact.subject);
                 if (doing) doing->took(*subject, *noted, 0);
             } else {
@@ -1099,6 +1139,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 }
                 if (annotations) annotations->follow(batch);
                 const std::uint64_t published = book->publish(std::move(batch));
+                if (annotations && mark != 0) annotations->made(mark, published);
+                if (annotations && claims) annotations->hold(*claims);
                 if (sending.takes_back) book->mark_reverting(published, *sending.takes_back);
                 if (sending.again) book->mark_redone(published);
                 if (doing) doing->took(*subject, *noted, published);
@@ -1192,9 +1234,10 @@ SubjectSession::Verdict SubjectSession::verdict(const Rules& rules, std::span<co
 }
 
 bool session_request(std::string_view op) noexcept {
-    constexpr std::array<std::string_view, 29> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "redo", "claim", "release", "sit", "leave", "seats",
+    constexpr std::array<std::string_view, 35> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "redo", "claim", "release", "sit", "leave", "seats",
                                                    "begin", "commit", "discard", "approvals", "approve", "review", "annotate", "annotations", "resolve", "place",
-                                                   "presence", "point", "select", "acts"};
+                                                   "presence", "point", "select", "acts",
+                                                   "reviews", "review.begin", "review.submit", "review.leave", "review.take", "review.done"};
     return design_request(op) || std::ranges::contains(own, op);
 }
 
@@ -1420,9 +1463,11 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
         std::string out = "{\"held\":[";
         bool comma = false;
         for (const Claim& held : claims.held(now())) {
-            out += std::format(R"({}{{"part":{},"kind":"{}","property":{}{},"by":{},"intent":{},"until":{:.3f}}})", comma ? "," : "", json_text(held.part),
-                               held.kind == ClaimKind::seat ? "seat" : "edit", json_text(held.property), reach_members(held.reach), json_text(held.actor),
-                               json_text(held.intent), held.until - now());
+            // A review's lasts until its mark is let go: the mark in place of a time.
+            const std::string until = held.kind == ClaimKind::review ? std::format(R"("mark":{})", held.mark) : std::format(R"("until":{:.3f})", held.until - now());
+            out += std::format(R"({}{{"part":{},"kind":"{}","property":{}{},"by":{},"intent":{},{}}})", comma ? "," : "", json_text(held.part),
+                               held.kind == ClaimKind::seat ? "seat" : held.kind == ClaimKind::review ? "review" : "edit", json_text(held.property), reach_members(held.reach),
+                               json_text(held.actor), json_text(held.intent), until);
             comma = true;
         }
         out += "],\"waiting\":[";
@@ -1464,6 +1509,13 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
                              .seconds = request["seconds"].number().value_or(30),
                              .reach = *reach};
     const auto taken = claims.claim(asked, who(), now());
+    if (!taken && taken.error().kind == ClaimKind::review) {
+        const std::array<std::string, 1> parts{part};
+        if (const auto refused = held_for_review(claims, *options_.annotations, who(), parts)) {
+            answer.data(refused->data);
+            return answer.fail(openas::error_code::refused, refused->text, openas::exit_code::failed, refused->next);
+        }
+    }
     if (!taken) {
         const double after = std::max(0.0, taken.error().until - now());
         answer.data(std::format(R"({{"held_by":{},"intent":{},"retry_after":{:.3f}}})", json_text(taken.error().actor), json_text(taken.error().intent), after));
@@ -1645,6 +1697,8 @@ void SubjectSession::end_transaction(Pending& pending, bool discard, Answer& ans
     options_.annotations->follow(pending.deltas);
     const std::uint64_t batch = options_.changes->publish(std::move(pending.deltas));
     if (sending_.again) options_.changes->mark_redone(batch);
+    for (const std::uint64_t mark : pending.marks) options_.annotations->made(mark, batch);
+    hold_marks();
     if (doing_) doing_->act.batch = batch;
     answer.data(std::format(R"({{"committed":{},"batch":{}}})", count, batch));
     answer.result();
@@ -1711,53 +1765,6 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
                             .request = request.document->root().dump(), .at = {}, .basis = approver ? approver->basis : std::string("a person's answer"), .seal = seal_});
     answer.data(json_of(*answered));
     answer.result();
-}
-
-// `annotate`, `annotations`, `resolve`: remarks on places, and their threads. Anyone here annotates and replies; a
-// person's review resolves a thread (or opens it again). What a remark says comes back as data, with its author.
-void SubjectSession::annotations_request(const Request& request, Answer& answer) {
-    Annotations& book = *options_.annotations;
-    const std::string by = openas::format(options_.actor);
-    if (request.op == "annotations") {
-        const std::string subject = request["subject"].text().value_or(""), at = request["at"].text().value_or("");
-        std::string out;
-        for (const Annotation& one : book.read({.subject = subject, .at = at, .open = request["open"].boolean().value_or(false)}))
-            out += (out.empty() ? "" : ",") + json_of(one);
-        answer.data(std::format(R"({{"annotations":[{}]}})", out));
-        return answer.result();
-    }
-    const auto id = request["id"].integer();
-    if (request.op == "resolve") {
-        if (options_.actor.kind != openas::Kind::person)
-            return answer.fail(openas::error_code::refused, "a person's review resolves a thread; an agent replies to it (`annotate` with its `id`)", openas::exit_code::failed);
-        if (!id) return answer.fail(openas::error_code::invalid_argument, "`resolve` names the thread: `id` (as `annotations` lists them)", openas::exit_code::failed);
-        const bool open = request["open"].boolean().value_or(false);
-        if (auto done = book.resolve(static_cast<std::uint64_t>(*id), by, now(), open); !done)
-            return answer.fail(openas::error_code::not_found, done.error(), openas::exit_code::failed, ways({way_out("the threads here", R"({"op":"annotations"})")}));
-        answer.data(std::format(R"({{"id":{},"resolved":{}}})", *id, !open));
-        return answer.result();
-    }
-    const std::string text = request["text"].text().value_or("");
-    if (text.empty()) return answer.fail(openas::error_code::invalid_argument, "an annotation says something: `text`", openas::exit_code::failed);
-    if (id) {
-        if (auto done = book.reply(static_cast<std::uint64_t>(*id), {.by = by, .text = text, .at = now()}); !done)
-            return answer.fail(openas::error_code::not_found, done.error(), openas::exit_code::failed, ways({way_out("the threads here", R"({"op":"annotations"})")}));
-        answer.data(std::format(R"({{"id":{},"replied":true}})", *id));
-        return answer.result();
-    }
-    const std::string subject = request["subject"].text().value_or(""), at = request["at"].text().value_or("");
-    const auto found = std::ranges::find(subjects_, subject, [](const Subject* each) { return each->name(); });
-    if (found == subjects_.end())
-        return answer.fail(openas::error_code::not_found, std::format("no subject `{}` here: an annotation names a subject and an address in it (`at`)", subject), openas::exit_code::failed,
-                           ways({way_out("who is here", R"({"op":"subjects"})")}));
-    // Its place: a node the subject's structure has, where it has one.
-    if (Design* design = (*found)->design(); design && design->facets().structure && !at.empty())
-        if (auto known = design->children(at); !known)
-            return answer.fail(openas::error_code::not_found, std::format("`{}` has no node `{}`: {}", subject, at, known.error()), openas::exit_code::failed,
-                               ways({way_out("its nodes", std::format(R"({{"op":"tree","subject":{}}})", json_text(subject)))}));
-    const std::uint64_t made = book.add(subject, at, request["property"].text().value_or(""), {.by = by, .text = text, .at = now()});
-    answer.data(std::format(R"({{"id":{}}})", made));
-    return answer.result();
 }
 
 void SubjectSession::changes_request(const Request& request, Answer& answer) {

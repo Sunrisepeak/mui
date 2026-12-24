@@ -64,6 +64,7 @@ import meng.agent.control;
 import mlibs.hash;
 import :acts;
 import :annotations;
+import :catalog;
 import :approvals;
 import :changes;
 import :claims;
@@ -74,6 +75,11 @@ import :envelope;
 import :facts;
 import :pace;
 import :presence;
+
+// The ways out of a refusal as its `next`: those given that say something (the module's own, for its units).
+namespace meng::agent {
+[[nodiscard]] std::string ways(std::initializer_list<std::string> each);
+}  // namespace meng::agent
 
 export namespace meng::agent {
 
@@ -355,7 +361,20 @@ private:
     [[nodiscard]] std::string through(const Subject& subject, std::string_view operation) const;
     // `changes` and `undo`, the kernel's requests on the book of changes.
     void changes_request(const Request& request, Answer& answer);
+    // `annotate`, `annotations`, `resolve`, and the review requests (subject_reviews.cpp).
     void annotations_request(const Request& request, Answer& answer);
+    void review_request(const Request& request, Answer& answer);
+    // What the review marks hold, said again to the claims after a mark changed.
+    void hold_marks() const {
+        if (options_.claims) options_.annotations->hold(*options_.claims);
+    }
+    // The mark a write names (`mark`), which its batch is recorded on: handed over, and — an agent's — one it took.
+    // 0: it names none.
+    struct Refused {
+        std::string_view code;
+        std::string      text, next;
+    };
+    [[nodiscard]] std::expected<std::uint64_t, Refused> mark_of(const Request& request) const;
     void presence_request(const Request& request, std::string_view line, Answer& answer);
     void acts_request(const Request& request, std::string_view line, Answer& answer);
     // Which of the people this session reads where they are and what they did (D-148): a person, and an agent in

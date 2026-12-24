@@ -45,6 +45,7 @@ struct Pending {
     std::vector<Delta> deltas;
     std::vector<std::string> undos;  // each change's request that takes it back, in the order made
     std::uint64_t since = 0;         // the book's cursor when it began
+    std::vector<std::uint64_t> marks;  // the review marks its requests named (`mark`)
     std::string taken_by;
     // Of what an operation's own requests changed (Request::delegate): the subjects that said a way back, and whether
     // the operation has ended — what comes later is published by itself.

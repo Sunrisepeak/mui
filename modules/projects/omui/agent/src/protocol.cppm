@@ -159,9 +159,12 @@ public:
     [[nodiscard]] static std::optional<AgentInput> take_input(std::span<Protocol* const> protocols, std::string& turn);
 
 private:
+    // A wait answered: by what, and — a review — its marks.
+    [[nodiscard]] Value waited(bool asked_by, bool holds, bool marked, std::string_view who);
     struct Wait {
         std::optional<semantic::Condition>    condition;       // none: the person alone
         bool                                  person = false;  // or what the person does, whichever comes first
+        bool                                  review = false;  // or a review's marks that wait for who asks
         Value                                 re;
         std::chrono::steady_clock::time_point deadline;
         Reply                                 reply;

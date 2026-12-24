@@ -97,6 +97,8 @@ void Answer::record(std::string_view kind, std::string_view members) {
         }
         line += std::format("]{}", noted_->undo.empty() ? std::string() : std::format(",\"undo\":{}", noted_->undo));
     }
+    if (kind == "result" && also_)
+        if (const std::string more = also_(); !more.empty()) line += ',' + more;
     line += '}';
     reply_(line);
     if (kind == "result") {

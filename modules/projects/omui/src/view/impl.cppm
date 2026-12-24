@@ -1093,6 +1093,7 @@ struct Runtime::Impl {
     void   run_region(const std::shared_ptr<RegionState>& region);
     void   destroy_slot(ChildSlot& slot);
     void   enter(NodeId id);
+    void   replace_pending(RegionState& region, std::vector<Element> made);
     void   reconcile_region(RegionState& region);
     void   reconcile_regions();
     void   update_from(NodeId id, Element& e);

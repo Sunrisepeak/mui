@@ -258,12 +258,28 @@ std::vector<ChildSlot> Runtime::Impl::reconcile(NodeId parent, std::vector<Child
     return out;
 }
 
+// A region made again before what it was made of last is in the tree: the later replaces the earlier, which nobody saw. An
+// element the later says is as it was (`kept`) and the earlier had made anew is not in the tree as it says: made.
+void Runtime::Impl::replace_pending(RegionState& rs, std::vector<Element> made) {
+    if (rs.dirty && !rs.pending.empty()) {
+        std::unordered_set<std::string> anew;
+        for (const Element& earlier : rs.pending)
+            if (!earlier.kept && !earlier.region) anew.insert(key_of(earlier));
+        for (Element& later : made)
+            if (later.kept && anew.contains(later.key)) {
+                Element whole = later.kept();
+                later = std::move(whole);
+            }
+    }
+    rs.pending = std::move(made);
+}
+
 void Runtime::Impl::run_region(const std::shared_ptr<RegionState>& rs) {
     RegionState* raw = rs.get();
     std::weak_ptr<RegionState> weak = rs;
     raw->building = true;
     raw->watch = Watch([this, raw, weak] {
-        raw->pending = raw->region->made();
+        replace_pending(*raw, raw->region->made());
         if (raw->building) return;
         if (!raw->dirty) {
             raw->dirty = true;

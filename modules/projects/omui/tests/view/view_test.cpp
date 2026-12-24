@@ -469,6 +469,23 @@ static UTest cases{"view", [] {
         expect(eq(rt.children(rt.find("second")).size(), std::size_t{4}));
     };
 
+    "each: a list changed twice before a frame shows both changes; what the first made is made, though it says it is as it was"_test = [] {
+        using Row = std::pair<std::string, std::string>;
+        Runtime rt(options());
+        auto items = signal(std::vector<Row>{{"a", "one"}, {"b", "one"}, {"c", "one"}});
+        rt.mount("main", column({.id = "list"}, {each(items, [](const Row& row) { return row.first; },
+                                                      [](const Row& row) { return text({.id = row.first, .text = row.second}); })}));
+        rt.frame();
+        const NodeId a = rt.find("main/a"), c = rt.find("main/c");
+        items.set({{"a", "two"}, {"b", "one"}, {"c", "one"}});
+        items.set({{"a", "two"}, {"b", "two"}, {"c", "one"}});
+        items.set({{"c", "one"}, {"a", "two"}, {"b", "two"}});
+        rt.frame();
+        for (const auto& [id, words] : {Row{"a", "two"}, Row{"b", "two"}, Row{"c", "one"}})
+            expect(rt.get(rt.find("main/" + id), "text").as_string() == words) << id << rt.get(rt.find("main/" + id), "text").as_string();
+        expect(rt.find("main/a") == a && rt.find("main/c") == c) << "the same nodes";
+    };
+
     "pointer press activates; handlers, hover and pressed states"_test = [] {
         Runtime rt(options());
         int pressed = 0, entered = 0;

@@ -1200,10 +1200,10 @@ void Runtime::recompose(NodeId node) {
     Impl& d = *impl_;
     if (!d.alive(node) || !d.at(node).composed) return;
     RegionState& rs = *d.at(node).composed;
-    rs.pending = untracked([&] {
+    d.replace_pending(rs, untracked([&] {
         auto use = d.use_theme(node);
         return d.at(node).type->compose(d.at(node).instance);
-    });
+    }));
     if (!rs.dirty) {
         rs.dirty = true;
         d.dirty_regions.push_back(d.at(node).composed);

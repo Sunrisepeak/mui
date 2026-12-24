@@ -36,11 +36,12 @@ struct ReviewMark {
     std::optional<Rect>             part;    // of it; none: the node itself
     std::vector<std::vector<Point>> ink;     // lines drawn
     std::string                     words;
+    std::map<std::string, std::string> puts;          // a property of the node to the value it should have (JSON)
     std::string                     asks = "change";  // change, question, keep
     std::string                     kept;             // the request it was last put down by
 
     // Whether there is anything to hand over: an element alone, with not a word, is none yet.
-    [[nodiscard]] bool says() const noexcept { return !words.empty() || !ink.empty() || asks == "keep"; }
+    [[nodiscard]] bool says() const noexcept { return !words.empty() || !ink.empty() || !puts.empty() || asks == "keep"; }
 };
 // The request that puts it down, or says it again once it has an id.
 [[nodiscard]] std::string review_request(const ReviewMark& mark, std::string_view subject, Size window, float scale, std::string_view source);
@@ -92,8 +93,10 @@ private:
     void  hand_over();
     void  leave();
     void  walk(Key key);
+    void  offer();                    // the chosen one's properties that can be given another value
     [[nodiscard]] Element strip();
     [[nodiscard]] Element bubble(std::size_t mark);
+    [[nodiscard]] Element puts_row(std::size_t mark);
 
     Services*                  services_ = nullptr;
     NodeId                     node_{};
@@ -107,6 +110,13 @@ private:
     Signal<std::int64_t>       count_ = signal(std::int64_t{0});
     Signal<std::string>        refused_ = signal("");
     std::string                whole_;      // what is said of the whole
+    // A property of the chosen element: its value (JSON), and whether that is words.
+    struct Offered {
+        std::string property, value;
+        bool words = false;
+    };
+    std::vector<Offered>       offered_;
+    std::string                puts_at_;    // the one its field is of
     bool                       begun_ = false, taken_up_ = false, writes_ = false;  // … its words' box to be focused
     std::uint64_t              written_ = 0;  // how often something was written
     std::shared_ptr<int>       alive_ = std::make_shared<int>(0);

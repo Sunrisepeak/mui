@@ -40,6 +40,12 @@ std::string seen_json(const Seen& seen) {
     return "{" + out + "}";
 }
 
+std::string puts_json(const std::map<std::string, std::string>& puts) {
+    std::string out;
+    for (const auto& [property, value] : puts) out += std::format("{}{}:{}", out.empty() ? "" : ",", json_text(property), value);
+    return std::format("{{{}}}", out);
+}
+
 // A mark's members of its annotation, after a comma.
 std::string mark_members(const Mark& mark) {
     std::string out = std::format(R"(,"review":{},"number":{},"asks":"{}","state":"{}")", mark.review, mark.number, name(mark.asks), name(mark.state));
@@ -51,6 +57,7 @@ std::string mark_members(const Mark& mark) {
     }
     if (!mark.pictures.empty()) out += std::format(R"(,"pictures":{})", words(mark.pictures));
     if (!mark.with.empty()) out += std::format(R"(,"with":{})", words(mark.with));
+    if (!mark.puts.empty()) out += std::format(R"(,"puts":{})", puts_json(mark.puts));
     out += std::format(R"(,"seen":{})", seen_json(mark.seen));
     if (!mark.taker.empty()) out += std::format(R"(,"taker":{})", json_text(mark.taker));
     if (!mark.suggested.empty()) out += std::format(R"(,"suggested":{})", json_text(mark.suggested));

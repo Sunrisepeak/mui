@@ -41,15 +41,15 @@ Rect bounds_of(std::span<const std::vector<Point>> lines) {
 constexpr std::string_view review_en = R"words({"$format": "messages@1", "messages": {"review": {
   "reviewing": "Reviewing the design", "how": "Press an element, frame a part of it, or draw", "count": ".input {$count :number}\n.match $count\none {{{$count} mark}}\n* {{{$count} marks}}",
   "whole": "What is said of the whole", "pen": "Draw (P)", "submit": "Hand over", "leave": "Leave", "nothing": "Nothing is marked yet",
-  "mark": "Mark {$number}", "what": "What should be here", "asks": "What it asks", "change": "Change", "question": "Question", "keep": "Keep", "drop": "Take the mark out"}}})words";
+  "mark": "Mark {$number}", "what": "What should be here", "asks": "What it asks", "change": "Change", "question": "Question", "keep": "Keep", "drop": "Take the mark out", "property": "What to change of it", "puts": "What it should be"}}})words";
 constexpr std::string_view review_zh_hans = R"words({"$format": "messages@1", "messages": {"review": {
   "reviewing": "正在评审", "how": "按下一个元素，框出一块，或直接画", "count": "{$count} 处标记",
   "whole": "对整体的意见", "pen": "画（P）", "submit": "提交", "leave": "离开", "nothing": "还没有标记",
-  "mark": "标记 {$number}", "what": "这里应当怎样", "asks": "要什么", "change": "要改", "question": "有疑问", "keep": "保持不变", "drop": "去掉这处标记"}}})words";
+  "mark": "标记 {$number}", "what": "这里应当怎样", "asks": "要什么", "change": "要改", "question": "有疑问", "keep": "保持不变", "drop": "去掉这处标记", "property": "改它的哪一项", "puts": "改成什么"}}})words";
 constexpr std::string_view review_zh_hant = R"words({"$format": "messages@1", "messages": {"review": {
   "reviewing": "正在評審", "how": "按下一個元素，框出一塊，或直接畫", "count": "{$count} 處標記",
   "whole": "對整體的意見", "pen": "畫（P）", "submit": "提交", "leave": "離開", "nothing": "還沒有標記",
-  "mark": "標記 {$number}", "what": "這裡應當怎樣", "asks": "要什麼", "change": "要改", "question": "有疑問", "keep": "保持不變", "drop": "去掉這處標記"}}})words";
+  "mark": "標記 {$number}", "what": "這裡應當怎樣", "asks": "要什麼", "change": "要改", "question": "有疑問", "keep": "保持不變", "drop": "去掉這處標記", "property": "改它的哪一項", "puts": "改成什麼"}}})words";
 
 std::string word(std::string_view key, const Value& args = {}) {
     static const bool given = parts::give_words("review", {{"en", review_en}, {"zh-Hans", review_zh_hans}, {"zh-Hant", review_zh_hant}});
@@ -83,6 +83,9 @@ std::string review_request(const ReviewMark& mark, std::string_view subject, Siz
         for (std::size_t index = 0; index < mark.with.size(); ++index) out += (index ? "," : "") + json(mark.with[index]);
         out += "]";
     }
+    std::string puts;
+    for (const auto& [property, value] : mark.puts) puts += std::format("{}{}:{}", puts.empty() ? "" : ",", json(property), value);
+    if (!puts.empty() || mark.id) out += std::format(R"(,"puts":{{{}}})", puts);
     out += std::format(R"(,"seen":{{"size":[{:.0f},{:.0f}],"scale":{:.3g})", window.width, window.height, scale);
     if (!source.empty()) out += std::format(R"(,"source":{})", json(source));
     return out + "}}";
@@ -215,7 +218,9 @@ void ReviewLayer::take_up() {
         const Value* const marks = review.get("marks");
         if (text(review, "state") != "making" || !marks || !marks->list()) continue;
         for (const Value& one : *marks->list()) {
-            ReviewMark mark{.id = static_cast<std::uint64_t>(one.get("id") ? one.get("id")->as_int() : 0), .at = text(one, "address"), .with = {}, .node = {}, .part = {}, .ink = {}, .words = {}, .asks = text(one, "asks")};
+            ReviewMark mark{.id = static_cast<std::uint64_t>(one.get("id") ? one.get("id")->as_int() : 0), .at = text(one, "address"), .with = {}, .node = {}, .part = {}, .ink = {}, .words = {}, .puts = {}, .asks = text(one, "asks")};
+            if (const Value* const puts = one.get("puts"); puts && puts->map())
+                for (const auto& [property, value] : *puts->map()) mark.puts.emplace(property, value.json());
             if (const NodeId element = found(mark.at); there(element)) mark.node = box_of(element);
             const auto across = [&](double x) { return mark.node.x + static_cast<float>(x) * mark.node.width; };
             const auto down = [&](double y) { return mark.node.y + static_cast<float>(y) * mark.node.height; };
@@ -249,7 +254,7 @@ void ReviewLayer::keep_soon() {
 }
 
 ReviewMark& ReviewLayer::begin(NodeId element) {
-    marks_.push_back({.id = 0, .at = path_of(element), .with = {}, .node = box_of(element), .part = {}, .ink = {}, .words = {}});
+    marks_.push_back({.id = 0, .at = path_of(element), .with = {}, .node = box_of(element), .part = {}, .ink = {}, .words = {}, .puts = {}});
     count_.set(static_cast<std::int64_t>(marks_.size()));
     choose(marks_.size() - 1);
     return marks_.back();
@@ -318,9 +323,28 @@ void ReviewLayer::choose(std::optional<std::size_t> mark) {
     }
     chosen_ = mark;
     writes_ = mark.has_value();
+    offer();
     count_.set(static_cast<std::int64_t>(marks_.size()));
     services_->recompose(node_);
     services_->invalidate_paint(node_);
+}
+
+// What of an element can be given another value in the mark itself: what a request writes, by one value.
+void ReviewLayer::offer() {
+    offered_.clear(), puts_at_.clear();
+    if (!chosen_ || !tools.ask) return;
+    const ReviewMark& mark = marks_[*chosen_];
+    const auto said = tools.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(tools.subject), mlibs::quote::json(mark.at)));
+    const Value* const properties = said ? said->get("properties") : nullptr;
+    if (!properties || !properties->list()) return;
+    for (const Value& one : *properties->list()) {
+        const Value *name = one.get("name"), *value = one.get("value"), *write = one.get("write");
+        if (!name || !value || !write || write->is_null() || value->list() || value->map()) continue;
+        offered_.push_back({.property = std::string(name->as_string()), .value = value->json(), .words = value->type() == Value::Type::string});
+    }
+    if (offered_.empty()) return;
+    const auto wanted = std::ranges::find(offered_, mark.puts.empty() ? std::string("text") : mark.puts.begin()->first, &Offered::property);
+    puts_at_ = wanted == offered_.end() ? offered_.front().property : wanted->property;
 }
 
 void ReviewLayer::keep(std::size_t index) {
@@ -479,6 +503,18 @@ void ReviewLayer::paint(PaintContext& ctx) const {
         number.set_text(std::format("{}{}", index + 1, mark.asks == "question" ? "?" : mark.asks == "keep" ? "=" : ""));
         const Color ink = theme.color("on_accent");
         const Size size = number.measure(ctx.services, ink);
+        // What it puts, beside its number: read on the picture without opening the mark.
+        if (!mark.puts.empty()) {
+            std::string said;
+            for (const auto& [property, value] : mark.puts) said += std::format("{}{} → {}", said.empty() ? "" : ", ", property, value);
+            parts::Label puts;
+            puts.set_style("caption");
+            puts.set_text(said);
+            const Size wide = puts.measure(ctx.services, ink);
+            const Rect chip{sign.right() + 4, sign.y, wide.width + 12, sign_side};
+            ctx.list.fill_round_rect(chip, CornerRadii::all(sign_side / 2), mrender::Paint::solid(tone));
+            puts.paint(ctx, {chip.x + 6, chip.y + (chip.height - wide.height) / 2}, ink);
+        }
         number.paint(ctx, {sign.x + (sign_side - size.width) / 2, sign.y + (sign_side - size.height) / 2}, ink);
     }
     if (framed_) outline(here(*framed_), theme.color("accent"), 1.5f);
@@ -489,7 +525,10 @@ void ReviewLayer::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     node.role = spec::Role::group;
     node.name = word("reviewing");
     std::string said;
-    for (std::size_t index = 0; index < marks_.size(); ++index) said += std::format("{}{}. {} {}: {}", said.empty() ? "" : "; ", index + 1, marks_[index].asks, marks_[index].at, marks_[index].words);
+    for (std::size_t index = 0; index < marks_.size(); ++index) {
+        said += std::format("{}{}. {} {}: {}", said.empty() ? "" : "; ", index + 1, marks_[index].asks, marks_[index].at, marks_[index].words);
+        for (const auto& [property, value] : marks_[index].puts) said += std::format(" ({} → {})", property, value);
+    }
     node.description = std::move(said);
 }
 
@@ -520,12 +559,38 @@ Element ReviewLayer::strip() {
     return foot;
 }
 
+// The value itself, said as it should be: which property, and what it is to be. As it was, nothing is put.
+Element ReviewLayer::puts_row(std::size_t index) {
+    const ReviewMark& mark = marks_[index];
+    std::vector<std::string> names;
+    for (const Offered& one : offered_) names.push_back(one.property);
+    const Offered& at = *std::ranges::find(offered_, puts_at_, &Offered::property);
+    const auto put = mark.puts.find(at.property);
+    const std::string& value = put == mark.puts.end() ? at.value : put->second;
+    const auto shown = parse_json(value);
+    Element property = combobox({.id = "property", .label = word("property"), .options = std::move(names), .value = puts_at_,
+                                 .on_changed = [this](std::string name) { puts_at_ = std::move(name), services_->recompose(node_); }, .width = 110});
+    Element to = text_box({.id = "puts", .label = word("puts"), .text = at.words && shown ? std::string(shown->as_string()) : value,
+                           .on_changed =
+                               [this, index, property = at.property, was = at.value, words = at.words](std::string text) {
+                                   if (index >= marks_.size()) return;
+                                   const std::string now = words ? mlibs::quote::json(text) : text;
+                                   if (now == was || !parse_json(now)) marks_[index].puts.erase(property);
+                                   else marks_[index].puts[property] = now;
+                                   keep_soon();
+                                   services_->invalidate_paint(node_);
+                               },
+                           .on_submitted = [this](std::string) { choose(std::nullopt), services_->focus(node_); }, .grow = 1});
+    to.key = puts_at_;
+    return row({.gap = 8, .align = "center"}, {std::move(property), std::move(to)});
+}
+
 Element ReviewLayer::bubble(std::size_t index) {
     const ReviewMark& mark = marks_[index];
     const Rect whole = box_of(node_);
     const Rect box = mark.part.value_or(mark.ink.empty() ? mark.node : united(mark.node, bounds_of(mark.ink)));
     // Beside what it marks, never over it: under it, else over it, within the window.
-    constexpr float tall = 150;
+    const float tall = offered_.empty() ? 150 : 190;
     const float left = std::clamp(box.x - whole.x, 8.0f, std::max(8.0f, whole.width - bubble_width - 8));
     const float below = box.bottom() - whole.y + 10;
     const float top = below + tall <= whole.height - 72 ? below : std::max(8.0f, box.y - whole.y - tall - 10);
@@ -547,6 +612,7 @@ Element ReviewLayer::bubble(std::size_t index) {
                                                   services_->invalidate_paint(node_);
                                               }}),
                                spacer(), tool_button({.id = "drop", .label = word("drop"), .on_activated = [this, index] { if (index < marks_.size()) drop(index); }}, {icon({.name = "close", .size = 16.0})})})});
+    if (!offered_.empty()) out.children.insert(out.children.begin() + 1, puts_row(index));
     out.key = std::format("{}", mark.at);
     out.prop("position", Source(Value("absolute"))).prop("left", Source(Value(static_cast<double>(left)))).prop("top", Source(Value(static_cast<double>(top))));
     return out;

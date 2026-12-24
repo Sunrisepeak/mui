@@ -256,7 +256,7 @@ static UTest cases{"meng.agent.review", [] {
         expect(book.reply(talk, {.by = "agent:bo", .text = "done \"so\"", .at = 12}).has_value());
         const std::uint64_t first = book.begin("person:alice", 0, "41", 3.5, 20);
         agent::Mark mark{};
-        mark.asks = agent::Asks::keep, mark.box = {0.25, 0, 0.5, 1}, mark.ink = {{0, 0, 1, 1}}, mark.with = {"c"}, mark.seen = {.version = "41", .time = 3.5, .size = {{900, 600}}, .scale = 2, .source = "app.ts:5", .values = {}, .picture = "1.png"};
+        mark.asks = agent::Asks::keep, mark.box = {0.25, 0, 0.5, 1}, mark.ink = {{0, 0, 1, 1}}, mark.with = {"c"}, mark.puts = {{"value", "\"warm\""}}, mark.seen = {.version = "41", .time = 3.5, .size = {{900, 600}}, .scale = 2, .source = "app.ts:5", .values = {}, .picture = "1.png"};
         const std::uint64_t kept = book.put(first, "board", "b", "", {.by = "person:alice", .text = "stays", .at = 21}, mark, changes);
         expect(book.submit("person:alice", "all fine", 25, changes).has_value());
         const std::uint64_t second = book.begin("person:alice", 0, "", {}, 30);
@@ -272,7 +272,7 @@ static UTest cases{"meng.agent.review", [] {
         const auto mark_again = again.find(kept);
         expect(fatal(mark_again && mark_again->mark.has_value()));
         expect(mark_again->mark->state == agent::MarkState::open && mark_again->mark->asks == agent::Asks::keep && mark_again->mark->box == mark.box && mark_again->mark->ink == mark.ink &&
-               mark_again->mark->with == mark.with && mark_again->mark->seen.size == mark.seen.size && mark_again->mark->seen.source == "app.ts:5");
+               mark_again->mark->with == mark.with && mark_again->mark->puts == mark.puts && mark_again->mark->seen.size == mark.seen.size && mark_again->mark->seen.source == "app.ts:5");
         expect(again.review(first)->state == agent::ReviewState::submitted && again.review(first)->words == "all fine" && again.review(first)->version == "41");
         expect(again.awaits("agent:bo")) << "handed over and not done: told to who comes";
         // The one being made is gone on with, its draft there; nothing new has the number of something old.

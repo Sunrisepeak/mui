@@ -31,6 +31,9 @@ std::string kept_of(const Mark& mark) {
         for (const std::vector<double>& line : mark.ink) lines += (lines.empty() ? "" : ",") + numbers_of(line);
         out += std::format(R"(,"ink":[{}])", lines);
     }
+    std::string puts;
+    for (const auto& [property, value] : mark.puts) puts += std::format("{}{}:{}", puts.empty() ? "" : ",", json_text(property), value);
+    if (!puts.empty()) out += std::format(R"(,"puts":{{{}}})", puts);
     const Seen& seen = mark.seen;
     out += std::format(R"(,"seen":{{"version":{},"scale":{},"source":{},"values":{},"picture":{})", json_text(seen.version), seen.scale, json_text(seen.source), json_text(seen.values), json_text(seen.picture));
     if (seen.time) out += std::format(R"(,"time":{})", *seen.time);
@@ -63,10 +66,11 @@ std::optional<Mark> mark_of(const mlibs::json::Node& node) {
     const auto state = named<MarkState, 6>(word(node["state"]));
     if (!asks || !state) return std::nullopt;
     Mark out{.review = count(node["review"]), .number = static_cast<std::uint32_t>(count(node["number"])), .asks = *asks, .state = *state, .box = {}, .ink = {}, .pictures = words(node["pictures"]),
-             .with = words(node["with"]), .marked = word(node["marked"]), .seen = {}, .taker = word(node["taker"]), .suggested = word(node["suggested"]), .batches = {},
+             .with = words(node["with"]), .puts = {}, .marked = word(node["marked"]), .seen = {}, .taker = word(node["taker"]), .suggested = word(node["suggested"]), .batches = {},
              .answered = node["answered"].boolean().value_or(false)};
     if (const std::vector<double> box = numbers(node["box"]); box.size() == 4) out.box = {box[0], box[1], box[2], box[3]};
     for (const auto& line : node["ink"].items()) out.ink.push_back(numbers(line));
+    for (const auto& [property, value] : node["puts"].members()) out.puts.emplace(property, value.dump());
     const mlibs::json::Node seen = node["seen"];
     out.seen = {.version = word(seen["version"]), .time = seen["time"].number(), .size = {}, .scale = seen["scale"].number().value_or(0), .source = word(seen["source"]), .values = word(seen["values"]),
                 .picture = word(seen["picture"])};

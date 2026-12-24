@@ -71,6 +71,9 @@ struct Mark {
     std::vector<std::vector<double>>     ink;       // lines drawn: x, y, x, y, … in the same fractions
     std::vector<std::string>             pictures;  // files' names among the review's pictures
     std::vector<std::string>             with;      // the other nodes it is about, of the same subject
+    // What it puts for a property of the node (its value, as JSON): the change itself, as its reviewer would have it. Who
+    // takes the mark puts it in as it is, or says why not.
+    std::map<std::string, std::string>   puts;
     std::string                          marked;    // its node's address in the picture: `address` follows the node since
     Seen                                 seen;
     std::string                          taker;      // who has it (openas writes an actor); "": no one

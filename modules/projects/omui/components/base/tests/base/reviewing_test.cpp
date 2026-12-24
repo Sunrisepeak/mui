@@ -27,6 +27,7 @@ struct Desk {
     std::vector<std::string> asked;
     int                      presses = 0;
     Value                    left;  // what `reviews` answers: a review left before
+    Value                    props = Value{Value::Map{}};  // what `props` answers: an element's properties
     std::uint64_t            last = 0;
     Signal<bool>             reviewing = signal(false);
     Headless                 headless{[] {
@@ -41,6 +42,7 @@ struct Desk {
         tools.ask = [this](std::string_view request) -> std::expected<Value, std::string> {
             asked.emplace_back(request);
             if (request.contains("\"op\":\"annotate\"") && request.contains("\"at\":")) return Value{}.set("id", static_cast<std::int64_t>(++last));
+            if (request.contains("\"op\":\"props\"")) return props;
             if (request.contains("\"op\":\"reviews\"") && !left.is_null()) return left;
             return Value{Value::Map{}};
         };
@@ -243,5 +245,31 @@ static UTest cases{"ui.base.reviewing", [] {
         desk.reviewing.set(false);
         desk.headless.settle();
         expect(!desk.held());
+    };
+
+    "a value put in the mark itself: the element's own, written as it should be; as it was, nothing is put"_test = [] {
+        Desk desk;
+        desk.props = *parse_json(R"({"properties":[{"name":"color","value":"#ffffff","write":{"op":"ui.set"}},{"name":"text","value":"Save","write":{"op":"ui.set"}},{"name":"bounds","value":[0,0,1,1]}]})");
+        desk.review();
+        desk.press(desk.middle("left/first"));
+        const NodeId field = desk.headless.find("says/puts");
+        expect(fatal(desk.headless.runtime().valid(field))) << "what of it can be another";
+        expect(desk.headless.runtime().get(field, "text").as_string() == "Save") << "its words first";
+        expect(desk.headless.runtime().perform(field, "set_value", Value{}.set("value", "Keep it")));
+        desk.headless.settle();
+        expect(desk.headless.save_png(pictures() / "puts.png").has_value());
+        desk.headless.key(Key::escape);
+        desk.headless.settle();
+        auto marks = desk.marks();
+        expect(fatal(!marks.empty())) << "a value alone is a mark";
+        expect(marks.back().root()["puts"]["text"].text() == "Keep it" && marks.back().root()["text"].text() == "") << desk.asked.back();
+        // Back as it was: the mark says nothing any more.
+        desk.press(desk.middle("left/first"));
+        expect(desk.headless.runtime().perform(desk.headless.find("says/puts"), "set_value", Value{}.set("value", "Save")));
+        desk.says("Bigger");
+        desk.headless.key(Key::escape);
+        desk.headless.settle();
+        marks = desk.marks();
+        expect(!marks.back().root()["puts"]["text"]) << desk.asked.back();
     };
 }};

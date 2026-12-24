@@ -43,7 +43,7 @@ bool file_name(std::string_view name) {
     return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\:") == std::string_view::npos;
 }
 
-constexpr std::array<std::string_view, 6> mark_members{"asks", "box", "ink", "pictures", "with", "seen"};
+constexpr std::array<std::string_view, 7> mark_members{"asks", "box", "ink", "pictures", "with", "puts", "seen"};
 
 bool says_a_mark(const Request& request) {
     return std::ranges::any_of(mark_members, [&](std::string_view name) { return static_cast<bool>(request[name]); });
@@ -53,7 +53,7 @@ bool says_a_mark(const Request& request) {
 std::expected<std::function<void(Mark&)>, std::string> mark_said(const Request& request) {
     Mark said;
     const bool asks = static_cast<bool>(request["asks"]), box = static_cast<bool>(request["box"]), ink = static_cast<bool>(request["ink"]),
-               pictures = static_cast<bool>(request["pictures"]), with = static_cast<bool>(request["with"]), seen = static_cast<bool>(request["seen"]);
+               pictures = static_cast<bool>(request["pictures"]), with = static_cast<bool>(request["with"]), puts = static_cast<bool>(request["puts"]), seen = static_cast<bool>(request["seen"]);
     if (asks) {
         const auto word = asks_named(request["asks"].text().value_or(""));
         if (!word) return std::unexpected(std::string("`asks` is change, question or keep"));
@@ -85,6 +85,13 @@ std::expected<std::function<void(Mark&)>, std::string> mark_said(const Request& 
         if (!nodes) return std::unexpected(std::string("`with` names other nodes of the same subject"));
         said.with = std::move(*nodes);
     }
+    if (puts) {
+        const auto given = request["puts"];
+        if (!given.is_object()) return std::unexpected(std::string("`puts` is {property: value}: what the node's properties should be"));
+        for (const auto& [property, value] : given.members()) said.puts.emplace(property, value.dump());
+        if (said.puts.size() > 16 || std::ranges::any_of(said.puts, [](const auto& one) { return one.first.empty() || one.second.size() > 4096; }))
+            return std::unexpected(std::string("`puts` holds 16 properties at most, each value 4096 bytes of JSON at most"));
+    }
     if (seen) {
         const auto given = request["seen"];
         if (!given.is_object()) return std::unexpected(std::string("`seen` is {size: [w, h], scale, time, source, values: {…}, picture}"));
@@ -102,6 +109,7 @@ std::expected<std::function<void(Mark&)>, std::string> mark_said(const Request& 
         if (ink) mark.ink = said.ink;
         if (pictures) mark.pictures = said.pictures;
         if (with) mark.with = said.with;
+        if (puts) mark.puts = said.puts;
         if (seen) {
             const std::string version = std::move(mark.seen.version);
             mark.seen = said.seen;
@@ -185,14 +193,14 @@ void SubjectSession::annotations_request(const Request& request, Answer& answer)
     }
     const Review* const own = book.making(by);
     if (!own && says_a_mark(request))
-        return refused(openas::error_code::refused, "`asks`, `box`, `ink`, `pictures`, `with` and `seen` are a review's mark's: begin one first", "begin a review",
+        return refused(openas::error_code::refused, "`asks`, `box`, `ink`, `pictures`, `with`, `puts` and `seen` are a review's mark's: begin one first", "begin a review",
                        R"({"op":"review.begin"})");
     const auto said = mark_said(request);
     if (!said) return refused(openas::error_code::invalid_argument, said.error(), "what a mark says", R"({"op":"describe","subject":"review"})");
     Mark mark;
     (*said)(mark);
     // A mark may show what it means: kept, drawn on or pictured.
-    if (text.empty() && !(own && (mark.asks == Asks::keep || !mark.ink.empty() || !mark.pictures.empty())))
+    if (text.empty() && !(own && (mark.asks == Asks::keep || !mark.ink.empty() || !mark.pictures.empty() || !mark.puts.empty())))
         return answer.fail(openas::error_code::invalid_argument, "an annotation says something: `text`", openas::exit_code::failed);
     const std::string subject = request["subject"].text().value_or(""), at = request["at"].text().value_or("");
     const auto held = std::ranges::find(subjects_, subject, [](const Subject* each) { return each->name(); });

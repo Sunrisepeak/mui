@@ -3,6 +3,7 @@ module omui.viewdoc.design;
 
 import std;
 import mlibs.json;
+import omui.viewdoc;
 
 namespace omui::viewdoc::design {
 
@@ -10,9 +11,6 @@ namespace {
 
 using mlibs::json::escape;
 using mlibs::json::Node;
-
-// What a node of a section or a branch is named: never an element's id at the top, where the sections are.
-constexpr std::array<std::string_view, 3> sections{"signals", "models", "props"};
 
 std::string shown(const Node& value) {
     if (const auto text = value.text()) return std::format("\"{}\"", *text);
@@ -39,18 +37,12 @@ std::vector<Item> elements(const Node& list, const std::string& pointer, bool to
     std::vector<Node> nodes;
     if (list.is_array()) nodes = list.items();
     else if (list) nodes = {list};
-    std::set<std::string, std::less<>> ids;
-    for (const Node& one : nodes)
-        if (const auto id = one["id"].text()) ids.insert(*id);
+    std::vector<std::string> ids;
+    for (const Node& one : nodes) ids.emplace_back(one["id"].text().value_or(""));
+    std::vector<std::string> words = place_words(ids, top);
     std::vector<Item> out;
-    for (std::size_t index = 0; index < nodes.size(); ++index) {
-        const Node& one = nodes[index];
-        const auto id = one["id"].text();
-        std::string word = std::to_string(index);
-        if (ids.contains(word)) word = "~" + word;
-        if (id && !id->empty() && !(top && std::ranges::contains(sections, *id))) word = *id;
-        out.push_back(element(one, list.is_array() ? std::format("{}/{}", pointer, index) : pointer, std::move(word)));
-    }
+    for (std::size_t index = 0; index < nodes.size(); ++index)
+        out.push_back(element(nodes[index], list.is_array() ? std::format("{}/{}", pointer, index) : pointer, std::move(words[index])));
     return out;
 }
 

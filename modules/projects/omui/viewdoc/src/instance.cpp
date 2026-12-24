@@ -339,6 +339,10 @@ Element build(const Node& n, const Env& env) {
     e.type = n.component;
     e.id = n.id;
     e.built_at = n.built_at;
+    if (const auto& designed = env.st->options.designed)
+        e.shows = [subject = designed->subject, place = n.place](const Showing& asked) -> std::optional<Rect> {
+            return asked.target.subject == subject && asked.target.at == place ? std::optional(asked.services.bounds(asked.node)) : std::nullopt;
+        };
     const spec::ContractInfo* contract = e.type ? e.type->contract : nullptr;
     for (const auto& [name, b] : n.props) {
         // A component that takes its rows from a model by name is given the model the document's one of that name is.
@@ -447,6 +451,7 @@ std::expected<View, std::vector<Diagnostic>> View::load(Services& services, std:
     log_warnings(r.diagnostics, options.file);
     auto st = std::make_shared<State>();
     st->services = &services;
+    if (options.designed) give_places(*r.document, options.designed->document);
     st->doc = std::make_shared<const Document>(std::move(*r.document));
     st->source = std::string(json);
     st->options = std::move(options);
@@ -506,6 +511,7 @@ std::expected<void, std::vector<Diagnostic>> View::reload(std::string_view json)
         return std::unexpected(std::vector{std::move(d)});
     }
     log_warnings(r.diagnostics, st.options.file);
+    if (st.options.designed) give_places(*r.document, st.options.designed->document);
     auto doc = std::make_shared<const Document>(std::move(*r.document));
     // Signals of the same name and type keep their state (and identity).
     std::map<std::string, Signal<Value>, std::less<>> next;

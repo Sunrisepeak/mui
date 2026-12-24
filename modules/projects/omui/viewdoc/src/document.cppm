@@ -83,6 +83,7 @@ struct Node {
     std::string                                     slot;       // slot
     std::string                                     pointer;
     std::string                                     built_at;   // element: where a script built it (file:line:column)
+    std::string                                     place;      // its address where the document is designed (`give_places`)
 };
 
 struct SignalDecl {
@@ -150,6 +151,13 @@ struct ReadResult {
 };
 
 [[nodiscard]] ReadResult read(std::string_view json, const ReadOptions& options = {});
+
+// What the nodes of one list are called in an address, by their ids ("" none): the id where a node has one, else its
+// place — with a `~` where another's id is that number —; at the top (`first`) an id that is a section's (`signals`,
+// `models`, `props`) is none. An address is these from the document down, `then` and `else` under an if.
+[[nodiscard]] std::vector<std::string> place_words(std::span<const std::string> ids, bool first);
+// Each node's `place`, the document being called `name`.
+void give_places(Document& document, std::string_view name);
 
 // A signal's value converted to its declared type (an int to a double), or
 // nothing when it cannot be: what `set` and two-way bindings store.

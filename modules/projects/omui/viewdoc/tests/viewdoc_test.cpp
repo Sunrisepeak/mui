@@ -521,6 +521,24 @@ UTest cases{"viewdoc", [] {
         expect(there("bar/people") && refused.size() == 2u) << "a text that does not read changes nothing";
     };
 
+    "an element of a document that is designed shows its node of that design: who works on it is found at it where it runs, after a new text too"_test = [] {
+        const auto of = [](std::string_view children) { return view_of(std::format(R"j({{"type": "row", "id": "bar", "children": [{}]}})j", children)); };
+        Signal<std::string> text = signal(of(R"j({"type": "text", "id": "name", "props": {"text": "Notes"}}, {"if": "true", "then": [{"type": "text", "props": {"text": "here"}}]})j"));
+        Host h(options());
+        h.runtime().mount("main", column({.id = "page"}, {vd::placed(text, {.load = {.file = "notes-bar.view.xdef.ts", .designed = vd::LoadOptions::Designed{"view", "notes-bar"}}})}));
+        h.step();
+        const auto shown = [&](std::string at) {
+            const meng::agent::Target target{"view", std::move(at)};
+            const auto found = h.runtime().shown(target, nullptr);
+            return found.empty() ? NodeId{} : found.front().first;
+        };
+        expect(shown("notes-bar/bar") == h.runtime().find("main/page/bar") && shown("notes-bar/bar/name") == h.runtime().find("main/page/bar/name"));
+        expect(shown("notes-bar/bar/1/then/0") != NodeId{} && shown("notes-bar/bar/nobody") == NodeId{}) << "one without an id by its place";
+        text.set(of(R"j({"type": "row", "id": "start", "children": [{"type": "text", "id": "name", "props": {"text": "Notes"}}]})j"));
+        h.settle();
+        expect(shown("notes-bar/bar/start/name") != NodeId{} && shown("notes-bar/bar/name") == NodeId{});
+    };
+
     "what keeps a text from being placed is known before it is: it does not read, a slot is missing, it asks for what nobody gives"_test = [] {
         vd::PlacedOptions window;
         window.load.file = "bar.view.xdef.ts";

@@ -642,6 +642,9 @@ omui::viewdoc::PlacedOptions asked_by(std::string_view file) {
     omui::viewdoc::PlacedOptions out;
     out.load.file = std::string(file);
     out.load.model = [](std::string_view name) { return std::format("bar/{}", name); };
+    // A document of the project's is designed while it is here (the subject `view`): who works on it is marked at it.
+    const std::string_view name = file.substr(file.rfind('/') + 1);
+    out.load.designed = {.subject = "view", .document = std::string(name.substr(0, name.find(".view.xdef.")))};
     out.models.emplace(bar_models.begin(), bar_models.end());
     return out;
 }

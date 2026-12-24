@@ -271,6 +271,7 @@ void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path&
     studio.share(governance);
     studio.follow_changes(runtime);
     studio.workbench().window_tells([&studio, &runtime] { return window_status(studio, runtime); });
+    studio.read_status(runtime.now().count());  // the bar whole in the window's first frame
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
 }
 

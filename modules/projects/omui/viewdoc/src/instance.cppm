@@ -34,6 +34,12 @@ struct LoadOptions {
     // The services' model each of the document's models is (none: the model of its own name) — one document shown
     // twice, each with rows of its own.
     std::function<std::string(std::string_view name)> model;
+    // Where it is designed (omui.viewdoc.design's subject), and what it is called there: each element shows its node of
+    // that design, so who works on it is marked at it in the window it runs in. None: it is not.
+    struct Designed {
+        std::string subject, document;
+    };
+    std::optional<Designed> designed;
 };
 
 class View {

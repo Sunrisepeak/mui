@@ -1277,6 +1277,16 @@ bool Studio::Impl::stood(Viewed& held, std::string_view view, omui::Signal<std::
 
 bool Studio::apart(std::string_view named) const { return impl_->drawn_elsewhere(impl_->designed(named)); }
 
+std::pair<bool, double> Studio::pictured() const {
+    std::pair<bool, double> out{true, 0};
+    for (const auto& [view, held] : impl_->viewed) {
+        if (!held.last || held.last->asked.boxes) continue;
+        out.first = out.first && !held.last->pending && !held.last->asked.quick && !held.asked;
+        out.second = std::max(out.second, held.last->seconds);
+    }
+    return out;
+}
+
 std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, std::string_view of, double time, double scale, std::string_view named, bool moving, double rate) {
     const meng::agent::Subject* const subject = impl_->designed(named);
     if (!impl_->drawn_elsewhere(subject)) {

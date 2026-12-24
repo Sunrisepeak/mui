@@ -1,0 +1,22 @@
+// mstudio:status — the workbench at a glance (the window's design §8, D-460): a member for each question a person asks
+// of it without opening anything — what this is and whether it is kept, what goes on, who is here and what waits for
+// the person, what agents may do, which plugins serve and which fail — and, where a window shows it, how that window
+// runs. The window's bar draws these values and `workbench.status` answers them: one reading, never two accounts of it.
+export module mstudio:status;
+
+import std;
+import :workbench;
+
+export namespace mstudio {
+
+// One JSON object:
+//   { "project": { "name", "where"?, "unsaved", "why"? },
+//     "activity": { "who", "name", "kind", "subject", "at", "words", "since", "under_way" } | null,
+//     "people": [ { "participant", "name", "person", "subject", "at", "level", "waiting", "since" } ], "waiting": 1,
+//     "level": "edit" | null, "plugins": { "active", "failed", "all": [ { "name", "summary", "state", "why"?, "longest_ms"?, "calls"? } ] },
+//     "window": { … } | null }
+// `since` is on the workbench's clock, in seconds: when it was last so, not how long ago (nothing changes as time goes by).
+// `self`: the person whose window it is, left out of `people` ("" no one is).
+[[nodiscard]] std::string status_of(Workbench& workbench, std::string_view self = {});
+
+}  // namespace mstudio

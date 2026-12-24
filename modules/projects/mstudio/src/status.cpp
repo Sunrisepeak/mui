@@ -1,0 +1,111 @@
+// mstudio:status — the workbench at a glance (status.cppm).
+module mstudio;
+
+import std;
+import meng.agent;
+import meng.agent.control;
+import openas;
+
+namespace mstudio {
+
+using meng::agent::json_text;
+
+namespace {
+
+std::string name_in(std::string_view participant) { return std::string(participant.substr(participant.find(':') + 1)); }
+
+// Where a participant is: what they point at, else where they type, else what they chose last.
+const meng::agent::Target* place_in(const meng::agent::Participant& one) {
+    if (one.pointer) return &one.pointer->target;
+    if (one.focus) return &*one.focus;
+    return one.selection.empty() ? nullptr : &one.selection.back();
+}
+
+std::string project_json(const Workbench& workbench) {
+    const Layout& layout = workbench.layout();
+    std::string out = std::format("{{\"name\":{}", json_text(layout.windows.empty() ? std::string() : layout.windows.front().title));
+    const std::optional<Unsaved> left = workbench.unsaved();
+    out += left ? std::format(",\"unsaved\":{}", left->files) : std::string(",\"unsaved\":null");
+    if (left && !left->why.empty()) out += std::format(",\"why\":{}", json_text(left->why));
+    return out + "}";
+}
+
+struct Activity {
+    std::string who, kind, subject, at, words;
+    double since = 0;
+    bool under_way = false;
+};
+
+// What goes on: what one says they are at, the newest; else what was done last, by whoever did it. A reading, a look round
+// or a choice is no news.
+std::optional<Activity> activity_of(const Governance& rule, const std::vector<WindowStatus::Doing>& doing) {
+    using enum meng::agent::ActKind;
+    std::optional<Activity> out;
+    if (rule.acts) {
+        constexpr std::uint64_t looked_through = 32;
+        const std::uint64_t last = rule.acts->last();
+        for (const meng::agent::Act& act : rule.acts->read(last > looked_through ? last - looked_through : 0)) {
+            if (act.kind == look || act.kind == point || act.kind == select || act.kind == hold) continue;
+            const meng::agent::Target target = act.targets.empty() ? meng::agent::Target{} : act.targets.front();
+            out = Activity{.who = act.actor, .kind = std::string(meng::agent::act_kind_name(act.kind)), .subject = target.subject, .at = target.at,
+                           .words = !act.intent.empty() ? act.intent : !act.text.empty() ? act.text : act.operation, .since = act.at, .under_way = act.ended < 0};
+        }
+    }
+    for (const WindowStatus::Doing& one : doing)
+        if (!out || (one.under_way && !out->under_way) || (one.under_way == out->under_way && one.since >= out->since))
+            out = Activity{.who = one.participant, .kind = "say", .subject = {}, .at = one.at, .words = one.words, .since = one.since, .under_way = one.under_way};
+    return out;
+}
+
+std::string activity_json(const std::optional<Activity>& now) {
+    if (!now) return "null";
+    return std::format(R"({{"who":{},"name":{},"kind":{},"subject":{},"at":{},"words":{},"since":{:.2f},"under_way":{}}})", json_text(now->who), json_text(name_in(now->who)), json_text(now->kind),
+                       json_text(now->subject), json_text(now->at), json_text(now->words), now->since, now->under_way);
+}
+
+std::string people_json(const Governance& rule, std::string_view self, std::size_t& waiting) {
+    std::string out = "[";
+    waiting = 0;
+    const std::vector<meng::agent::Approval> asked = rule.approvals ? rule.approvals->list({}, true) : std::vector<meng::agent::Approval>{};
+    if (rule.presence)
+        for (const meng::agent::Participant& one : rule.presence->all()) {
+            if (one.actor == self) continue;
+            const auto actor = openas::parse(one.actor);
+            const bool person = actor && actor->kind == openas::Kind::person;
+            const auto theirs = static_cast<std::size_t>(std::ranges::count_if(asked, [&](const meng::agent::Approval& each) { return openas::short_form(each.actor) == one.actor; }));
+            const meng::agent::Target* const place = place_in(one);
+            out += std::format(R"({}{{"participant":{},"name":{},"person":{},"subject":{},"at":{},"level":{},"waiting":{},"since":{:.2f}}})", out.size() > 1 ? "," : "", json_text(one.actor),
+                               json_text(name_in(one.actor)), person, json_text(place ? place->subject : std::string()), json_text(place ? place->at : std::string()),
+                               person || !rule.levels || !actor ? std::string("null") : json_text(meng::agent::control::level_name(rule.levels->of(*actor))), theirs,
+                               std::max({one.came, one.pointed, one.focused, one.selected}));
+        }
+    waiting = asked.size();
+    return out + "]";
+}
+
+std::string plugins_json(Workbench& workbench) {
+    std::size_t active = 0, failed = 0;
+    std::string all;
+    for (const PluginEntry* one : workbench.plugins().plugins()) {
+        const bool wrong = one->state == PluginState::failed || one->state == PluginState::refused || (one->service && one->service->state == ServiceState::given_up);
+        active += one->state == PluginState::active, failed += wrong;
+        all += std::format(R"({}{{"name":{},"summary":{},"state":{})", all.empty() ? "" : ",", json_text(one->manifest.name), json_text(one->manifest.summary), json_text(wrong ? std::string_view("failed") : state_name(one->state)));
+        if (!one->why.empty()) all += std::format(",\"why\":{}", json_text(one->why));
+        if (one->usage.calls) all += std::format(",\"calls\":{},\"longest_ms\":{:.1f}", one->usage.calls, one->usage.longest * 1000);
+        all += "}";
+    }
+    return std::format(R"({{"active":{},"failed":{},"all":[{}]}})", active, failed, all);
+}
+
+}  // namespace
+
+std::string status_of(Workbench& workbench, std::string_view self) {
+    const Governance& rule = workbench.governance();
+    std::size_t waiting = 0;
+    const std::string people = people_json(rule, self, waiting);
+    const WindowStatus window = workbench.window_status().value_or(WindowStatus{.runs = "null", .doing = {}});
+    return std::format(R"({{"project":{},"activity":{},"people":{},"waiting":{},"level":{},"plugins":{},"window":{}}})", project_json(workbench), activity_json(activity_of(rule, window.doing)),
+                       people, waiting, rule.levels ? json_text(meng::agent::control::level_name(rule.levels->level)) : std::string("null"), plugins_json(workbench), window.runs);
+}
+
+}  // namespace mstudio

@@ -113,6 +113,7 @@ void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed 
     const double now = runtime.now().count();
     if (read < 0 || now - read >= 0.25 || (owed && !awaited)) {
         studio.refresh();
+        studio.read_status(now);
         read = now;
         studio.on_cpu.set(now > device_awaited && !runtime.deterministic() && !runtime.on_device());
     }
@@ -332,10 +333,12 @@ void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path&
     studio.workbench().govern(governance);
     studio.share(governance);
     studio.follow_changes(runtime);
+    studio.workbench().window_tells([&studio, &runtime] { return window_status(studio, runtime); });
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
 }
 
 void detach(Studio& studio, omui::Runtime& runtime) {
+    studio.workbench().window_tells(nullptr);
     studio.shows_in(nullptr);
     studio.unserve();
     runtime.kernel_books().wake = nullptr;

@@ -257,6 +257,9 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disab
 inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{{
     "{\"op\":\"workbench.plugin.reload\",\"name\":\"notes\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_workbench_status{{
+    "{\"op\":\"workbench.status\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_workbench_shared{{
     "{\"op\":\"workbench.shared\"}",
 }};
@@ -269,7 +272,7 @@ inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 45> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 46> catalog{{
     {{"workbench.layout.get", openas::Effect::read, false}, "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_layout_get},
     {{"workbench.layout.set", openas::Effect::reversible, false}, "Put a whole layout in place (its snapshot, `workbench@1`), or some of its areas, each editor a type known here", parameters_workbench_layout_set, "json", meng::agent::control::Cost::frame, "the answer's `undo`: workbench.layout.set with the layout before, of the areas the change was of", false, false, false, examples_workbench_layout_set},
     {{"workbench.layout.reset", openas::Effect::reversible, false}, "The project's layout again, without what was laid over it", {}, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, {}},
@@ -310,6 +313,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 45> catalog{{
     {{"workbench.plugin.enable", openas::Effect::reversible, false}, "Enable a plugin: checked against this host and its requirements, activated by what names it. One this user has not agreed to run (found in a project or a directory, not shipped) is a person's decision: their own request (with `answer` for a program or an agent's work), or their approval of another's; enabling is the agreement", parameters_workbench_plugin_enable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.disable", false, false, false, examples_workbench_plugin_enable},
     {{"workbench.plugin.disable", openas::Effect::reversible, false}, "Disable a plugin, and those that require it", parameters_workbench_plugin_disable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.enable", false, false, false, examples_workbench_plugin_disable},
     {{"workbench.plugin.reload", openas::Effect::reversible, false}, "Read a plugin again from where it was found and serve its change at once; a program (a service) whose code changed is agreed to again first, as enabling asks", parameters_workbench_plugin_reload, "json", meng::agent::control::Cost::bounded, "none: what it reads is its files; their history takes it back", false, false, false, examples_workbench_plugin_reload},
+    {{"workbench.status", openas::Effect::read, false}, "The workbench at a glance, as the bar of its window shows it: the project and what of it is not saved, what was done last and by whom, who is here and where, how many requests wait for the person, what agents may do, the plugins that serve and those that fail (why), and — of a window — how it runs (its frames a second, the slowest of them, whether its picture is whole, what draws it)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_status},
     {{"workbench.shared", openas::Effect::read, false}, "Whether the project is shared with other machines: this window its authority (where it listens, how many are here), or a participant's that follows one (as whom, the link and its round trip, the changes not answered yet, the branch its offline edits were offered as, why it is away or refused)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_shared},
     {{"workbench.saved", openas::Effect::read, false}, "Whether the project's files are where they last: where that is (the disk, a page's own store), how many changed files are not there yet, and why a write failed", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"workbench.save", openas::Effect::reversible, false}, "Write what is not saved yet now, without waiting for its turn; answers as `workbench.saved` does (a page's store finishes a little later: ask it again)", {}, "json", meng::agent::control::Cost::bounded, "none needed: what was edited is taken back by `undo`", false, false, false, examples_workbench_save},
@@ -331,7 +335,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "28853\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "29561\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -450,6 +454,9 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "28853\0" "" R"li
     {"name": "workbench.plugin.reload", "description": "Read a plugin again from where it was found and serve its change at once; a program (a service) whose code changed is agreed to again first, as enabling asks", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: what it reads is its files; their history takes it back", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.plugin.reload","name":"notes"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
+    {"name": "workbench.status", "description": "The workbench at a glance, as the bar of its window shows it: the project and what of it is not saved, what was done last and by whom, who is here and where, how many requests wait for the person, what agents may do, the plugins that serve and those that fail (why), and — of a window — how it runs (its frames a second, the slowest of them, whether its picture is whole, what draws it)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.status"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.shared", "description": "Whether the project is shared with other machines: this window its authority (where it listens, how many are here), or a participant's that follows one (as whom, the link and its round trip, the changes not answered yet, the branch its offline edits were offered as, why it is away or refused)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.shared"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
@@ -477,5 +484,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "28853\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 28853};
+inline constexpr std::string_view listing{carried::listing + 23, 29561};
 }  // namespace mstudio::catalog

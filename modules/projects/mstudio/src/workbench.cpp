@@ -598,6 +598,7 @@ struct Workbench::Impl {
     std::map<std::string, View> views;                          // by participant: where each looks
     Governance governance;
     std::function<std::string()> sharing;                       // how the project is shared, once told
+    std::function<WindowStatus()> window;                       // what the window that shows it knows, once told
     std::optional<Keeping> keeping;                              // how the files are kept, once told
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
@@ -724,6 +725,8 @@ const Governance& Workbench::governance() const noexcept { return impl_->governa
 void Workbench::keep(Keeping keeping) { impl_->keeping = std::move(keeping); }
 void Workbench::reads_acts(std::function<std::vector<ActsFault>(std::string_view)> reads) { impl_->reads_acts = std::move(reads); }
 void Workbench::sharing(std::function<std::string()> told) { impl_->sharing = std::move(told); }
+void Workbench::window_tells(std::function<WindowStatus()> told) { impl_->window = std::move(told); }
+std::optional<WindowStatus> Workbench::window_status() const { return impl_->window ? std::optional(impl_->window()) : std::nullopt; }
 std::optional<Unsaved> Workbench::unsaved() const {
     if (!impl_->keeping) return std::nullopt;
     return impl_->keeping->unsaved ? impl_->keeping->unsaved() : Unsaved{};
@@ -1439,6 +1442,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.data(std::format(R"({{"name":{},"state":{},"undo":{}}})", json_text(name), json_text(state_name(impl.plugins->find(name)->state)), undo));
         answer.result();
         return impl.changed(operation);
+    }
+    if (operation == "workbench.status") {
+        answer.data(status_of(*this));
+        return answer.result();
     }
     if (operation == "workbench.shared") {
         answer.data(impl.sharing ? impl.sharing() : std::string(R"({"role":"none"})"));

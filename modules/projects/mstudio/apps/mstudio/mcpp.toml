@@ -45,6 +45,7 @@ mlibs.project    = { path = "../../../../base/project" }
 # omui's agent command and MCP server, which carry the designer's catalog here.
 omui.cli         = { path = "../../../omui/tools/cli" }
 omui.core        = { path = "../../../omui/core" }
+omui.agent       = { path = "../../../omui/agent" }  # what an agent says in a film of work; the endpoint's tests
 # The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
 mstudio.designer = { path = "../../modules/designer" }
 mcpplibs.os      = "0.4.23"
@@ -101,7 +102,6 @@ omui.ui.canvas  = { path = "../../../omui/components/canvas", features = ["desig
 mstudio.vector  = { path = "../../modules/vector" }
 mstudio.part    = { path = "../../modules/part" }
 # acceptance_test: the workbench's window headless, over hanim's documents (the design 2026-12-20 §20).
-omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
 omui.accessibility = { path = "../../../omui/accessibility" }  # ED10: the window as a screen reader reads it
 # acts_correct_test: the participants' layer over the workbench, and what lies under it drawn without it (D-437).

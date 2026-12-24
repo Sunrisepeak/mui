@@ -16,6 +16,7 @@ import mstudio;
 import mstudio.editors;
 import mstudio.project;
 import omui;
+import omui.agent;
 import omui.film;
 import omui.host.headless;
 import :work;
@@ -275,11 +276,15 @@ private:
             if (!reply.done) return std::unexpected(std::format("refused ({}): {}", reply.code, reply.text));
             return {};
         }
+        // What one says they are about to do is the window's to show; nothing else is done to the window by its own operations.
+        if (asked.op.starts_with("ui.") && asked.op != "ui.intend") return refuse(asked, "an operation on the window itself, not on the project");
         auto& session = agents_[openas::format(asked.by)];
         auto& books = window.runtime().kernel_books();
         if (!session) {
             const Governance rule = project_->workbench().governance();
-            session = std::make_unique<agent::SubjectSession>(project_->studio().held(),
+            std::vector<agent::Subject*> held = project_->studio().held();
+            held.push_back(&interface_);
+            session = std::make_unique<agent::SubjectSession>(std::move(held),
                                                               agent::SessionOptions{.access = rule.access, .actor = asked.by, .facts = rule.facts, .changes = rule.changes, .annotations = rule.annotations,
                                                                                     .claims = rule.claims, .clock = rule.clock, .presence = rule.presence, .acts = rule.acts,
                                                                                     .wake = books.wake, .role_of = books.role_of});
@@ -348,6 +353,8 @@ private:
     fs::path copy_;
     bool refused_ = false;
     std::unique_ptr<Project> project_;
+    omui::agent::Protocol protocol_{window.runtime(), {.app = "dev.meng.studio"}};
+    omui::agent::InterfaceSubject interface_{window.runtime(), protocol_};
     std::map<std::string, std::unique_ptr<agent::SubjectSession>> agents_;
 };
 

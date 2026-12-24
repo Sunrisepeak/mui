@@ -131,6 +131,7 @@ static UTest cases{"mstudio.film", [] {
         const Ran ran = desk.film(R"(  { at: 0, as: "person:ana", request: { op: "workbench.area.open", editor: "source", beside: "preview", side: "right" } },
   { at: 0.4, as: "person:ana", request: { op: "annotate", subject: "document", at: "bounce/objects/ball", text: "cooler?" } },
   { at: 0.8, as: "agent:ada", request: { op: "point", subject: "document", at: "bounce/objects/ball" } },
+  { at: 1.0, as: "agent:ada", request: { op: "ui.intend", text: "Cool the ball", subject: "document", at: "bounce/objects/ball" } },
   { at: 1.2, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" } },
   { at: 1.7, as: "agent:ada", request: { op: "undo" } },
 )");

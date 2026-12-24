@@ -21,7 +21,7 @@ view->reload(new_text);                // in place: signals keep their values
   - two verbs on one activation;
   - expressions that do not parse, with the diagnostic placed inside the JSON string.
 
-  Each diagnostic has a JSON pointer, a line and a column, a fix where one is known, and a structured form (`omui check --json`). An unknown field is a warning (R7).
+  Each diagnostic has a JSON pointer, a line and a column, a fix where one is known, and a structured form (`omui check`). An unknown field is a warning (R7).
 - **Running** (`View`). A document becomes the Elements a builder makes, so its semantic tree is the builder's (tested against example 03 and a counter, pixels included):
   - a constant is a property's value;
   - `{"expr": …}` is a reactive source over signals, models (their rows), interface properties and, in handlers, `event`;

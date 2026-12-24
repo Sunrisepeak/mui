@@ -365,7 +365,7 @@ static UTest cases{"cli", [] {
                found[0].get("column")->as_int() == 28 && found[0].get("pointer")->as_string() == "/view/root/type")
             << found[0].json();
         r = omui_cmd({"check", "--json", bad});
-        expect(r.code == 1 && eq(data_of(r.out).size(), std::size_t{1})) << "a switch it does not take, then a document: " << r.out;
+        expect(r.code == 2 && r.err.contains("its answer is JSON already")) << "a switch it does not take is refused, saying why it needs none: " << r.out + r.err;
         // A document that uses another document's component, given in either order.
         r = omui_cmd({"check", user, component});
         expect(r.code == 0) << r.out + r.err;

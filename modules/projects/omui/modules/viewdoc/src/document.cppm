@@ -35,7 +35,7 @@ struct Diagnostic {
 
     // "counter.view.xdef.json:12:7: error: … (hint) [code]"
     [[nodiscard]] std::string text(std::string_view file = {}) const;
-    // The structured form of `omui check --json`.
+    // The structured form of `omui check`.
     [[nodiscard]] Value to_value(std::string_view file = {}) const;
 };
 

@@ -142,11 +142,11 @@ static UTest cases{"agent.host", [] {
         // An option the operation does not take is refused, not read as a switch with a word after it: the ones it
         // takes are said, the one meant first.
         std::ostringstream refused, switched;
-        for (const std::string_view strange : {"--quiet", "--dry", "--bx"}) {
+        for (const std::string_view strange : {"--quiet", "--dry", "--bx", "--json"}) {
             const std::array mixed{std::string_view("counter.add"), strange, std::string_view("2")};
             expect(eq(agent::command_line(session, mixed, switched, refused), 2) && counter.count == 7) << switched.str();
         }
-        expect(refused.str().contains("takes no --quiet: it takes --by, --dry_run") && refused.str().contains("--dry (--dry_run?)") && refused.str().contains("--bx (--by?)")) << refused.str();
+        expect(refused.str().contains("takes no --quiet: it takes --by, --dry_run") && refused.str().contains("--dry (--dry_run?)") && refused.str().contains("--bx (--by?)") && refused.str().contains("takes no --json: its answer is JSON already")) << refused.str();
         const std::array two{std::string_view("counter.add"), std::string_view("--intent"), std::string_view("two more"), std::string_view("2")};
         expect(eq(agent::command_line(session, two, switched, errors), 0) && switched.str().contains(R"("count":9)")) << switched.str();
         // As a person types it: `--dry-run` is the catalog's dry_run; who asks (`--actor`) takes its value, as any

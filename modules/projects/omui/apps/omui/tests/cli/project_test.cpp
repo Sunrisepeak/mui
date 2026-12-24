@@ -236,7 +236,7 @@ static UTest cases{"cli.project", [] {
     };
 
     "doctor: each tool, found or not, required or not, what it is for"_test = [] {
-        const auto ran = invoke({"omui", "doctor", "--json"});
+        const auto ran = invoke({"omui", "doctor"});
         const auto list = records(ran.out);
         expect(eq(list.size(), std::size_t{4})) << ran.out;
         std::vector<std::string> tools;
@@ -274,7 +274,7 @@ static UTest cases{"cli.project", [] {
         std::ofstream(root / "target" / "skipped" / "bad.ts") << "enum Ignored { A }\n";  // builds are not sources
         const auto here = std::filesystem::current_path();
         std::filesystem::current_path(root);
-        const auto ran = invoke({"omui", "check", "--json"});
+        const auto ran = invoke({"omui", "check"});
         std::filesystem::current_path(here);
         expect(eq(ran.code, 1)) << ran.out + ran.err;
         const auto found = records(ran.out);
@@ -294,9 +294,9 @@ static UTest cases{"cli.project", [] {
         std::ofstream(root / "omui.config.ts") << "import { defineConfig } from \"omui/define\";\nexport default defineConfig({ agent: { release: \"dual-user\" } });\n";
         const auto here = std::filesystem::current_path();
         std::filesystem::current_path(root);
-        const auto deps = invoke({"omui", "deps", "--json"});
-        const auto tools = invoke({"omui", "tools", "--json"});
-        const auto config = invoke({"omui", "config", "--json"});
+        const auto deps = invoke({"omui", "deps"});
+        const auto tools = invoke({"omui", "tools"});
+        const auto config = invoke({"omui", "config"});
         std::filesystem::current_path(here);
         const auto listed = records(deps.out);
         expect(eq(deps.code, 0) && eq(listed.size(), std::size_t{3})) << deps.out + deps.err;
@@ -336,15 +336,15 @@ static UTest cases{"cli.project", [] {
             return step;
         };
         // Without Meng Studio: development mode is the application's own player — hot reload and the agent endpoint —, said so.
-        const Step developing = step_of({"omui", "dev", "--json"});
-        const Step shipping = step_of({"omui", "build", "--release", "--json"});
+        const Step developing = step_of({"omui", "dev"});
+        const Step shipping = step_of({"omui", "build", "--release"});
         std::ofstream(root / "omui.config.ts") << "import { defineConfig } from \"omui/define\";\n"
                                                   "export default defineConfig({ designer: { development: false, release: true } });\n";
-        const Step plain = step_of({"omui", "dev", "--json"});
-        const Step tool = step_of({"omui", "build", "--release", "--json"});
+        const Step plain = step_of({"omui", "dev"});
+        const Step tool = step_of({"omui", "build", "--release"});
         std::ofstream(root / "omui.config.ts") << "import { defineConfig } from \"omui/define\";\n"
                                                   "export default defineConfig({ designer: { release: \"yes\" } });\n";
-        const auto refused = invoke({"omui", "build", "--json"});
+        const auto refused = invoke({"omui", "build"});
         std::filesystem::remove(root / "omui.config.ts");
         // With Meng Studio in the project (a dev-dependency that offers omui its development player and host): its player
         // is started, built in its own package's directory, the application given by its absolute directory.
@@ -353,7 +353,7 @@ static UTest cases{"cli.project", [] {
         std::filesystem::create_directories(temp_dir() / "studio-offer");
         std::ofstream(temp_dir() / "studio-offer" / "mcpp.toml") << "[package]\nnamespace = \"studio\"\nname = \"player\"\n"
                                                                     "[package.metadata.omui.contributes]\ndev-player = \"studio-player\"\ndev-host = \"studio-devhost\"\n";
-        const Step studied = step_of({"omui", "dev", "--json"});
+        const Step studied = step_of({"omui", "dev"});
         std::filesystem::current_path(here);
         // As the command sees them: the working directory is canonical, and the tests' directory may be reached by a link.
         const std::string absolute = mcpplibs::os::fs::utf8(std::filesystem::canonical(root));
@@ -371,9 +371,9 @@ static UTest cases{"cli.project", [] {
         // A C++ application (its own main): Meng Studio's development host when there, which builds it and draws it in its window (W16).
         std::filesystem::current_path(root);
         std::ofstream(root / "mcpp.toml") << "[package]\nname = \"app\"\n[dev-dependencies]\nstudio.player = { path = \"../studio-offer\" }\n";
-        const Step hosted = step_of({"omui", "dev", "--json"});
+        const Step hosted = step_of({"omui", "dev"});
         std::ofstream(root / "mcpp.toml") << "[package\n";
-        const Step alone = step_of({"omui", "dev", "--json"});
+        const Step alone = step_of({"omui", "dev"});
         std::filesystem::current_path(here);
         expect(hosted.command.contains(std::format("mcpp run -q studio-devhost -- --project {}", absolute))) << hosted.command;
         expect(alone.command.starts_with("mcpp run") && alone.said.contains("Meng Studio")) << alone.command << alone.said;

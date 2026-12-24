@@ -10,7 +10,7 @@
 //      typescript`) over its sources — strict, erasable syntax only.
 //
 // tsc's own diagnostics become omui's (`file:line:column: error: … [TS2322]`,
-// or a JSON record each with --json), with a hint where one is known. With
+// a JSON record each), with a hint where one is known. With
 // --portable, 4: what ties a script to omui (D-157) — an `omui` import, a
 // builder of a component that is not the spec's (api.json says which).
 //

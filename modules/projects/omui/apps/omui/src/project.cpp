@@ -2,8 +2,8 @@
 // its start to its package, in the framework's words. mcpp builds, tests and
 // packages; omui's own build steps are mcpp plugins, so `omui build` is
 // `mcpp build` — a person who is no programmer need not learn mcpp, and one
-// who is may use either. Each command says what it ran; with --json, one
-// record a step and its exit code, for an agent.
+// who is may use either. Each command says what it ran, one
+// record a step and its exit code.
 module omui.cli;
 
 import std;

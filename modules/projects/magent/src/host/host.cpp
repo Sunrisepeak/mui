@@ -218,6 +218,8 @@ std::string no_option(std::string_view operation, std::string_view name, const P
         const std::size_t apart = each.starts_with(name) ? 0 : mlibs::names::distance(each, name);
         if (apart < least) least = apart, meant = std::format(" (--{}?)", each);
     }
+    // (A habit from other command lines: said what the answer is, so that nobody looks for another switch.)
+    if (name == "json") return std::format("`{}` takes no --json: its answer is JSON already, a record a line", operation);
     return std::format("`{}` takes no --{}{}: it takes {}", operation, name, meant, takes.empty() ? std::string("none") : takes);
 }
 

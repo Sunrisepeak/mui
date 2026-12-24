@@ -10,7 +10,7 @@ import omui.agent;
 import omui.host.headless;
 import omui.ui.base;
 import meng.agent;
-import openlifa.openas;
+import openas;
 import mlibs.testing;
 import mcpplibs.mtest;
 import mlibs.base64;

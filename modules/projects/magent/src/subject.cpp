@@ -1113,7 +1113,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         nested->approved_ = approval;
         return nested;
     };
-    answer.ended([way, sent, subjects = reachable(), facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, claims = options_.claims, mark, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
+    answer.ended([way, sent, subjects = reachable(), facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, claims = options_.claims, clock = options_.clock, mark, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor,
                               .through = on_behalf(), .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
@@ -1160,7 +1160,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                     for (Delta& delta : batch) delta.undo = whole;
                 }
                 if (annotations) annotations->follow(batch);
-                for (Delta& delta : batch) delta.at = now();
+                for (Delta& delta : batch) delta.at = time_by(clock);
                 const std::uint64_t published = book->publish(std::move(batch));
                 if (annotations && mark != 0) annotations->made(mark, published);
                 if (annotations && claims) annotations->hold(*claims);
@@ -1194,10 +1194,11 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     }
 }
 
-double SubjectSession::now() const {
-    if (options_.clock) return options_.clock();
+double time_by(const std::function<double()>& clock) {
+    if (clock) return clock();
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+double SubjectSession::now() const { return time_by(options_.clock); }
 
 std::string SubjectSession::who() const { return openas::format(options_.session ? options_.session->attribute(options_.actor) : options_.actor); }
 

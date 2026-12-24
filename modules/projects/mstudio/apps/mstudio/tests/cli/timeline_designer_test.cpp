@@ -201,6 +201,7 @@ static UTest cases{"mstudio.timeline_designer", [] {
         expect(fatal(entered.done)) << entered.text;
         window.headless.settle();
         const std::string before = read(project.timeline);
+        expect(window.headless.save_png(std::filesystem::temp_directory_path() / "mstudio-timeline-designer" / "entered.png").has_value());
         const omui::Rect fight = window.headless.bounds("promo/picture/fight");
         expect(fatal(fight.width > 20)) << "the clip drawn on its track";
         window.stroke(fight.center(), {fight.center().x + fight.width / 2, fight.center().y});

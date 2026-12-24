@@ -22,7 +22,9 @@ globalThis.__check = (root, other) => {
   const seen = new Set(), at = [];
   const path = () => at.reduce((whole, key) => `${whole}/${String(key).replaceAll("~", "~0").replaceAll("/", "~1")}`, "");
   const refuse = (why) => { throw new TypeError(`${path() || "/"}: ${why}`); };
-  const walk = (value) => {
+  // Gone through without a call a level: a view is nested deep, and a script's stack is small (64 KB in a page).
+  const way = [];  // the objects and lists `value` is within: each with its keys (a list's are its places) and the next
+  const look = (value) => {
     switch (typeof value) {
       case "string":
       case "boolean":
@@ -35,21 +37,27 @@ globalThis.__check = (root, other) => {
         if (other !== undefined && other(value, path)) return;
         if (seen.has(value)) refuse("the value holds itself");
         seen.add(value);
-        if (Array.isArray(value)) {
-          value.forEach((item, index) => { at.push(index); walk(item); at.pop(); });
-        } else {
-          const prototype = Object.getPrototypeOf(value);
-          if (prototype !== Object.prototype && prototype !== null) refuse(`a ${value.constructor?.name ?? "object"} is not plain data`);
-          for (const key of Object.keys(value)) { at.push(key); walk(value[key]); at.pop(); }
-        }
-        seen.delete(value);
+        const list = Array.isArray(value), prototype = Object.getPrototypeOf(value);
+        if (!list && prototype !== Object.prototype && prototype !== null) refuse(`a ${value.constructor?.name ?? "object"} is not plain data`);
+        const keys = list ? undefined : Object.keys(value);
+        way.push({ value, keys, count: list ? value.length : keys.length, next: 0, inside: false });
         return;
       }
       default:
         refuse(`${value === undefined ? "undefined" : "a " + typeof value} is not data`);
     }
   };
-  walk(root);
+  look(root);
+  while (way.length > 0) {
+    const here = way[way.length - 1];
+    if (here.inside) at.pop(), here.inside = false;
+    if (here.next === here.count) { seen.delete(here.value); way.pop(); continue; }
+    const key = here.keys === undefined ? here.next : here.keys[here.next];
+    ++here.next;
+    if (here.keys === undefined && !(key in here.value)) continue;  // a hole
+    at.push(key), here.inside = true;
+    look(here.value[key]);
+  }
 };
 globalThis.__declaredData = (result) => {
   globalThis.__check(result.value);

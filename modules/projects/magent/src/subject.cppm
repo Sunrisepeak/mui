@@ -78,6 +78,8 @@ import :presence;
 
 // The ways out of a refusal as its `next`: those given that say something (the module's own, for its units).
 namespace meng::agent {
+// The host's clock, or the process's where it has none: seconds.
+[[nodiscard]] double time_by(const std::function<double()>& clock);
 [[nodiscard]] std::string ways(std::initializer_list<std::string> each);
 }  // namespace meng::agent
 

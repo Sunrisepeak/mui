@@ -49,8 +49,7 @@ bool writes_text(Subject& subject, std::string_view address, std::string_view pr
 }  // namespace
 
 double SubjectSession::Doing::now() const {
-    if (clock) return clock();
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    return time_by(clock);
 }
 
 void SubjectSession::Doing::begin() {

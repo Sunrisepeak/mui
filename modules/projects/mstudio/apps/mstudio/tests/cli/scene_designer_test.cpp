@@ -166,6 +166,7 @@ static UTest cases{"mstudio.scene_designer", [] {
         for (const std::string_view id : {"yard_world_floor", "yard_world_crate", "yard_world_ball"}) expect(scene.contains(id)) << id << " in " << scene;
         expect(!window.headless.find("yard_world_ball/name")) << "nothing is chosen";
         window.choose("ball");
+        expect(window.headless.save_png(std::filesystem::temp_directory_path() / "mstudio-scene-designer" / "chosen.png").has_value());
         expect(eq(window.get("yard_world_ball/name", "text"), std::string("ball"))) << window.get("yard_world_ball/name", "text");
         expect(eq(window.get("view", "selected"), std::string("object.yard_world_ball")));
     };

@@ -401,20 +401,34 @@ std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::str
 std::string define_module(std::span<const DefinedKind> kinds) {
     // A function in a value is data as its source text (`{"$function": "each(e) { … }"}`): what it says is its reader's
     // to read (a behaviour's restricted subset, D-389); it never runs here.
-    // A value that holds itself is left as it is, for the check to say where.
+    // A value that holds itself is left as it is, for the check to say where. Gone through without a call a level: a view
+    // is nested deep, and a script's stack is small (64 KB in a page).
     std::string out =
         "const held = Symbol();\n"
-        "const data = (value, seen) => {\n"
-        "  if (typeof value === \"function\") return { $function: String(value) };\n"
-        "  if (value === null || typeof value !== \"object\") return value;\n"
-        "  if (seen.has(value)) throw held;\n"
-        "  seen.add(value);\n"
-        "  const out = Array.isArray(value) ? value.map((item) => data(item, seen))\n"
-        "    : Object.getPrototypeOf(value) === Object.prototype ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, data(item, seen)])) : value;\n"
-        "  seen.delete(value);\n"
+        "const opens = (value) => value !== null && typeof value === \"object\" && (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype);\n"
+        "const leaf = (value) => (typeof value === \"function\" ? { $function: String(value) } : value);\n"
+        "const put = (to, key, value) => { if (key === \"__proto__\") Object.defineProperty(to, key, { value, writable: true, enumerable: true, configurable: true }); else to[key] = value; };\n"
+        "const data = (whole) => {\n"
+        "  if (!opens(whole)) return leaf(whole);\n"
+        "  const way = [];\n"
+        "  const within = new Set();\n"
+        "  const into = (from) => {\n"
+        "    if (within.has(from)) throw held;\n"
+        "    within.add(from);\n"
+        "    const to = Array.isArray(from) ? new Array(from.length) : {};\n"
+        "    way.push({ from, to, keys: Object.keys(from), next: 0 });\n"
+        "    return to;\n"
+        "  };\n"
+        "  const out = into(whole);\n"
+        "  while (way.length > 0) {\n"
+        "    const here = way[way.length - 1];\n"
+        "    if (here.next === here.keys.length) { within.delete(here.from); way.pop(); continue; }\n"
+        "    const key = here.keys[here.next++], value = here.from[key];\n"
+        "    put(here.to, key, opens(value) ? into(value) : leaf(value));\n"
+        "  }\n"
         "  return out;\n"
         "};\n"
-        "const as_data = (value) => { try { return data(value, new Set()); } catch (thrown) { if (thrown === held) return value; throw thrown; } };\n"
+        "const as_data = (value) => { try { return data(value); } catch (thrown) { if (thrown === held) return value; throw thrown; } };\n"
         "const define = (kind, format) => (value) => Object.freeze({ kind, format, value: as_data(value) });\n";
     for (const auto& kind : kinds) {
         std::string name(kind.name);

@@ -119,6 +119,15 @@ export default defineContract({
         expect(shared.empty()) << "a value used twice is data: " << shared;
     };
 
+    "a value nested as deep as a view is, is data on a page's small stack too"_test = [] {
+        const auto dir = scratch("nested");
+        write(dir / "nested.ts", "import { defineContract } from \"test/define\";\nlet one: any = { last: true };\nfor (let level = 0; level < 32; ++level) one = { children: [one], props: { level } };\nexport default defineContract({ one });\n");
+        auto options = defined();
+        options.stack_bytes = 64 * 1024;
+        const auto read = ts::evaluate(dir / "nested.ts", options);
+        expect(read && read->json.contains("\"last\":true")) << (read ? read->json : read.error().text());
+    };
+
     "the same answer every time: no clock, no random"_test = [] {
         const auto dir = scratch("deterministic");
         expect(problem_of(dir, "export default Date.now();").contains("Date is not defined"));

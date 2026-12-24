@@ -10,6 +10,7 @@ namespace omui {
 namespace {
 
 constexpr float chart_w = 360, chart_h = 220, axis_gap = 6, x_labels_h = 20, legend_h = 20, chart_pad = 8;  // a chart
+constexpr float scale_label_h = 16;                                                                          // a line of its scale's words
 constexpr float arrow_d = 32, dot_d = 8, dot_gap = 6;                                                       // a carousel
 
 // The colours a chart's series take in turn, where the theme names none.
@@ -95,7 +96,7 @@ Rect Chart::plot(Size size) const {
     const std::size_t widest = std::max(number(s.low).size(), number(s.high).size());
     const float left = 7.0f * static_cast<float>(widest) + axis_gap + chart_pad;
     const float top = chart_pad + (series_.size() > 1 ? legend_h : 0.0f);
-    return {left, top, std::max(1.0f, size.width - left - chart_pad), std::max(1.0f, size.height - top - x_labels_h - chart_pad)};
+    return {left, top, std::max(1.0f, size.width - left - chart_pad), std::max(1.0f, size.height - top - (props.labels.empty() ? scale_label_h / 2 : x_labels_h) - chart_pad)};
 }
 
 Point Chart::at(std::size_t series, std::size_t step, Size size) const {
@@ -124,11 +125,14 @@ void Chart::paint(PaintContext& ctx) const {
     const Rect p = plot(ctx.size);
     const Scale s = scale();
     const Color muted = theme.color("text_muted"), grid = theme.color("border");
-    // The scale: round numbers, a line each.
+    // The scale: round numbers, a line each; said from the bottom up, as many as have room for their words.
+    float said = std::numeric_limits<float>::infinity();
     for (double value = s.low; value <= s.high + s.step * 1e-6; value += s.step) {
         const float y = p.bottom() - static_cast<float>((value - s.low) / (s.high - s.low)) * p.height;
         ctx.list.fill_rect({p.x, std::round(y), p.width, 1}, value == 0 ? grid : grid.with_alpha(0.5f), mrender::PixelAlign::device);
-        text_at(ctx, number(value), "caption", muted, {p.x - axis_gap, y - 8}, 1);
+        if (said - y < scale_label_h) continue;
+        text_at(ctx, number(value), "caption", muted, {p.x - axis_gap, y - scale_label_h / 2}, 1);
+        said = y;
     }
     // The steps, as many as fit.
     const std::size_t steps = props.labels.size();

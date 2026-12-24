@@ -425,7 +425,7 @@ struct Player::Impl {
     }
 
     // What an agent's edit did, said beside the first node it changed or
-    // added (its presence shows it): the file, how many changes, the first.
+    // added (its presence shows it).
     void announce(std::string_view path, const Value& answer) {
         const auto by = rt.current_invocation();
         if (!by || by->actor.kind != "agent") return;
@@ -442,8 +442,13 @@ struct Player::Impl {
                 if (kind != "removed") node = id;  // a removed one is not there to stand beside
             }
         }
+        // In its maker's words where it said what the step does (`say`), else what it did, mechanically.
+        const Value* say = by->args.get("say");
+        const bool said = say && say->type() == Value::Type::text && !say->as_string().empty();
         rt.note({.actor = by->actor.text(),
-                 .text = count ? std::format("{}: {} change{} — {}", path, count, count == 1 ? "" : "s", first) : std::format("{}: no visible change", path),
+                 .text = said ? std::string(say->as_string())
+                         : count ? std::format("{}: {} change{} — {}", path, count, count == 1 ? "" : "s", first)
+                                 : std::format("{}: no visible change", path),
                  .node = node});
     }
 

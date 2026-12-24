@@ -111,6 +111,32 @@ static UTest cases{"ui.base.showing", [] {
         expect(h.tree().node("main/far").has_value() && h.tree().node("main/wide").has_value() && h.tree().node("main/none").has_value());
     };
 
+    "chart: its scale says as many numbers as have room at its height, none over another"_test = [] {
+        // The runs of rows its scale's words take, top to bottom.
+        const auto said = [](float height) {
+            Headless h(options());
+            h.mount("main", column({.padding = 12}, {chart({.id = "frames", .series = series({{"ms", {4, 9, 6, 16, 8, 5}}}), .unit = "ms", .height = height})}));
+            h.step();
+            const Rect box = h.runtime().drawn_bounds(h.runtime().find("main/frames"));
+            const auto& pixels = h.pixels();
+            const auto paper = pixels.row(static_cast<int>(box.y))[static_cast<std::size_t>(box.x)];
+            std::vector<std::pair<int, int>> runs;
+            for (int y = static_cast<int>(box.y); y < static_cast<int>(box.bottom()); ++y) {
+                const auto row = pixels.row(y);
+                bool ink = false;
+                for (int x = static_cast<int>(box.x); x < static_cast<int>(box.x) + 20; ++x) ink = ink || row[static_cast<std::size_t>(x)] != paper;
+                if (!ink) continue;
+                if (runs.empty() || runs.back().second != y - 1) runs.emplace_back(y, y);
+                runs.back().second = y;
+            }
+            return runs;
+        };
+        const auto small = said(56), whole = said(220);
+        expect(small.size() >= 2 && small.size() < whole.size()) << std::format("{} and {}", small.size(), whole.size());
+        for (const auto& runs : {small, whole})
+            for (const auto& [top, bottom] : runs) expect(bottom - top < 14) << std::format("one line of words, not two run together: {} to {}", top, bottom);
+    };
+
     "carousel: one slide in view; an agent, its arrows, its dots, the keys and a swipe move between them; each slide an item; kept within its first and last unless it wraps; taken back"_test = [] {
         Headless h(options());
         std::vector<Element> slides;

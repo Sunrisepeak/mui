@@ -61,6 +61,9 @@ static UTest cases{"mstudio.project.kept_answers", [] {
                                             "  program: sequence(parallel({ do: \"move_to\", object: \"dot\", to: [280, 90], duration: 0.8 }, { do: \"fade_in\", object: \"name\", duration: 0.5 }), { do: \"scale_to\", object: \"dot\", to: 1.6, duration: 0.4 }) });\n");
         write(directory / "src" / "two.ts", "import { animation } from \"hanim\";\nimport { warm } from \"./colours\";\nexport const two = animation({ size: [200, 200], objects: Array.from({ length: 9 }, (_, index) => ({ id: `box${index}`, shape: { rect: [30, 30] }, at: [40 + 60 * (index % 3), 40 + 60 * Math.floor(index / 3)], fill: warm })),\n"
                                             "  program: { do: \"rotate_to\", object: \"box4\", to: 90, duration: 1 } });\n");
+        // (What was written a moment ago is not kept: it may be written again within the clock's grain.)
+        for (const auto& file : fs::recursive_directory_iterator(directory))
+            if (file.is_regular_file()) fs::last_write_time(file.path(), fs::file_time_type::clock::now() - std::chrono::minutes(1));
         const auto fresh = [&] { fs::remove_all(directory / ".mstudio", error); };
         mlibs::ts::keep_evaluated({}, "");
         const std::string none = answers(directory);

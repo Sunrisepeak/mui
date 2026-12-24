@@ -70,7 +70,7 @@ std::span<const StillPlace> Runtime::still() const noexcept {
 std::vector<DomainPlace> Runtime::places(NodeId node) const {
     if (!valid(node)) return {};
     const auto& told = impl_->at(node).places;
-    return told ? told(*this, node) : std::vector<DomainPlace>{};
+    return told ? told({*this, node}) : std::vector<DomainPlace>{};
 }
 
 const mrender::DisplayList& Runtime::Impl::live_list() const noexcept { return still && still->shown ? still->under : list; }

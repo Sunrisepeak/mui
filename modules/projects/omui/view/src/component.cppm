@@ -265,6 +265,12 @@ struct Showing {
     NodeId                     node;  // the node asked
 };
 
+// A node, and the services of the window it is in: what a node's own function is called with (Element::places).
+struct NodeIn {
+    const Services& services;
+    NodeId          node;
+};
+
 class Services {
 public:
     virtual ~Services() = default;

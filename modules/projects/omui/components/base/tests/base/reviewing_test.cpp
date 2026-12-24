@@ -52,8 +52,8 @@ struct Desk {
                               {box({.id = "first", .width = 60, .height = 40, .background = "accent", .on = {{"press", [this](const Value&) { ++presses; }}}}), box({.id = "second", .width = 60, .height = 40, .background = "border"})});
             // The right one shows what is another's: a document with a line in it, and two words on that.
             if (shows_document && left > 300)
-                out.places = [](const Services& services, NodeId node) {
-                    const Rect box = services.drawn_bounds(node);
+                out.places = [](const NodeIn& at) {
+                    const Rect box = at.services.drawn_bounds(at.node);
                     const auto part = [&](std::string at, float x, float y, float width, float height) { return DomainPlace{"document", std::move(at), {box.x + x, box.y + y, width, height}}; };
                     return std::vector<DomainPlace>{part("page", 0, 0, 200, 100), part("page/line", 10, 10, 180, 60), part("page/line/one", 20, 20, 60, 40), part("page/line/two", 110, 20, 60, 40)};
                 };

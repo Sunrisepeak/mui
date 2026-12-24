@@ -287,9 +287,9 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
             }
             return std::nullopt;
         };
-        boxes.places = [domain, placed](const omui::Services& services, omui::NodeId node) {
+        boxes.places = [domain, placed](const omui::NodeIn& at) {
             std::vector<omui::DomainPlace> out;
-            for (const auto& item : services.virtual_items(node)) {
+            for (const auto& item : at.services.virtual_items(at.node)) {
                 const auto found = item.bounds ? placed->find(std::string_view(item.id).substr(item.id.rfind('/') + 1)) : placed->end();
                 if (found != placed->end()) out.push_back({domain, found->second.address, {item.bounds->x, item.bounds->y, item.bounds->width, item.bounds->height}});
             }
@@ -641,8 +641,8 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
             if (asked.target.subject != domain || asked.place || !(inside || file)) return std::nullopt;
             return asked.services.drawn_bounds(asked.node);
         };
-        alone.places = [domain, whole = std::string(of.substr(0, of.rfind('@')))](const omui::Services& services, omui::NodeId node) {
-            return std::vector<omui::DomainPlace>{{domain, whole, services.drawn_bounds(node)}};
+        alone.places = [domain, whole = std::string(of.substr(0, of.rfind('@')))](const omui::NodeIn& at) {
+            return std::vector<omui::DomainPlace>{{domain, whole, at.services.drawn_bounds(at.node)}};
         };
         if (player) *player = {.strip = [controls] { return controls(true); },
                                .toggle =

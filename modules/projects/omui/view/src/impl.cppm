@@ -237,7 +237,7 @@ struct Node {
     std::map<std::string, Watch, std::less<>>      bindings;
     std::vector<std::pair<std::string, Handler>>   handlers;
     std::function<std::optional<Rect>(const Showing&)> shows;  // Element::shows
-    std::function<std::vector<DomainPlace>(const Services&, NodeId)> places;  // Element::places
+    std::function<std::vector<DomainPlace>(const NodeIn&)> places;  // Element::places
     std::map<std::string, Transition, std::less<>> transitions;
 
     Visual               visual;

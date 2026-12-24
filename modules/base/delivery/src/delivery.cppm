@@ -20,8 +20,9 @@ export namespace mlibs::delivery {
 
 // `bytes` as one gzip member (level 1 to 9; a host's default is 6, a build's measure 9).
 [[nodiscard]] std::string gzip(std::string_view bytes, int level = 9);
-// A gzip member's bytes again, or why not.
-[[nodiscard]] std::expected<std::string, std::string> gunzip(std::string_view bytes);
+// A gzip member's bytes again, or why not: `most` bounds what they may come to (a few of them can say a thousand times
+// as many), for a member somebody else made.
+[[nodiscard]] std::expected<std::string, std::string> gunzip(std::string_view bytes, std::size_t most = std::numeric_limits<std::size_t>::max());
 
 // Whether a static host sends a file of this extension compressed (".html", ".wasm"; lower case).
 [[nodiscard]] bool compressed_kind(std::string_view extension) noexcept;

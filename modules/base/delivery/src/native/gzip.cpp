@@ -25,7 +25,7 @@ std::string gzip(std::string_view bytes, int level) {
     return status == zlib::Z_STREAM_END ? out : std::string{};
 }
 
-std::expected<std::string, std::string> gunzip(std::string_view bytes) {
+std::expected<std::string, std::string> gunzip(std::string_view bytes, std::size_t most) {
     z_stream stream{};
     if (inflateInit2_(&stream, zlib::MAX_WBITS + 16, zlib::ZLIB_VERSION, static_cast<int>(sizeof(z_stream))) != zlib::Z_OK) return std::unexpected("inflate did not start");
     stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(bytes.data()));
@@ -38,6 +38,10 @@ std::expected<std::string, std::string> gunzip(std::string_view bytes) {
         stream.avail_out = static_cast<uInt>(chunk.size());
         status = inflate(&stream, zlib::Z_NO_FLUSH);
         out.append(chunk.data(), chunk.size() - stream.avail_out);
+        if (out.size() > most) {
+            inflateEnd(&stream);
+            return std::unexpected(std::format("it comes to more than {} bytes", most));
+        }
         if (status == zlib::Z_BUF_ERROR && stream.avail_in == 0) break;
     }
     inflateEnd(&stream);

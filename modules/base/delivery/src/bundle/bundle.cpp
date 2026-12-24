@@ -58,7 +58,9 @@ std::string write_bundle(const Bundle& bundle, const mlibs::crypto::SigningKey& 
 }
 
 std::expected<Bundle, std::string> read_bundle(std::string_view file, std::optional<std::string_view> publisher) {
-    auto body = gunzip(file);
+    // Whoever made it, and before its seal is read: no larger than a bundle is.
+    constexpr std::size_t largest = std::size_t{1} << 30;
+    auto body = gunzip(file, largest);
     if (!body) return std::unexpected(std::format("not a bundle: {}", body.error()));
     const std::size_t first = body->find('\n'), second = first == std::string::npos ? first : body->find('\n', first + 1);
     if (second == std::string::npos) return std::unexpected("not a bundle: a manifest and a seal, a line each, come first");

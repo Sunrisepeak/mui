@@ -27,6 +27,8 @@ static UTest cases{"mlibs.delivery", [] {
         expect(delivery::gzip(prose, 9).size() <= delivery::gzip(prose, 1).size()) << delivery::gzip(prose, 9).size() << " " << delivery::gzip(prose, 1).size();
         expect(!delivery::gunzip(packed.substr(0, packed.size() / 2)).has_value()) << "half a member is none";
         expect(delivery::gunzip(delivery::gzip("")).value_or("x").empty());
+        const std::string many = delivery::gzip(std::string(1 << 20, 'a'));
+        expect(many.size() < 4096u && !delivery::gunzip(many, 1 << 16).has_value() && delivery::gunzip(many, 1 << 20).has_value()) << "no more than is let";
     };
 
     "patterns: * within a directory, ** across them, ? one character"_test = [] {

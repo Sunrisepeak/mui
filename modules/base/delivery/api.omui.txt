@@ -2,7 +2,7 @@
 export import :assets;
 namespace mlibs::delivery {
   [[nodiscard]] std::string gzip(std::string_view bytes, int level = 9);
-  [[nodiscard]] std::expected<std::string, std::string> gunzip(std::string_view bytes);
+  [[nodiscard]] std::expected<std::string, std::string> gunzip(std::string_view bytes, std::size_t most = std::numeric_limits<std::size_t>::max());
   [[nodiscard]] bool compressed_kind(std::string_view extension) noexcept;
   [[nodiscard]] bool matches(std::string_view pattern, std::string_view path) noexcept;
   struct File {

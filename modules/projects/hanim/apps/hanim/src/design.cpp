@@ -337,13 +337,7 @@ struct Documents::Held {
     std::function<double()> now = steady;
     std::optional<double> changed;
     void touch() { changed = now(); }
-    void took(const std::map<std::string, std::string>& documents) {
-        for (const auto& [path, text] : documents) applied.insert_or_assign(path, text);
-        touch();
-    }
     [[nodiscard]] bool changing() const { return changed && now() - *changed < 0.3; }
-    // A change made here is stamped as it is made; its text read back is none (by file).
-    std::map<std::string, std::string> applied;
     // When each document was first read: a window's first picture of it is a sharp one, at once (by address).
     std::map<std::string, double, std::less<>> first_read;
     [[nodiscard]] bool just_read(std::string_view stem) const {
@@ -438,7 +432,7 @@ struct Documents::Held {
         auto studio = Studio::open(text->second, directory);
         if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
         if (!opened->has(text->first)) first_read.insert_or_assign(std::string(stem), now());
-        else if (const auto own = applied.find(text->first); own == applied.end() || own->second != text->second) touch();  // changed outside: its file, a module
+        else touch();  // changed outside: its file, a module
         return &opened->keep(text->first, text->second, std::move(*studio));
     }
 
@@ -480,7 +474,7 @@ struct Documents::Held {
             if (given.empty() || !in) {
                 if (!given.empty()) documents.merge(given);  // refused there, by its name
                 auto out = held.sources->apply(documents, reason);
-                if (out) held.took(documents);
+                if (out) held.touch();
                 return out;
             }
             const auto now = held.project->modules();
@@ -500,7 +494,7 @@ struct Documents::Held {
                 if (!files) return std::unexpected(files.error());
                 if (auto kept = held.project->keep(*files, std::move(*read)); !kept) return std::unexpected(kept.error());
             }
-            held.took(documents);
+            held.touch();
             const auto answered = mlibs::json::Document::parse(*said, "apply");
             std::string changed, removed;
             const auto add = [](std::string& list, std::string_view name) { list += std::format("{}{}", list.empty() ? "" : ",", agent::json_text(name)); };

@@ -81,6 +81,27 @@ void touched(const AInputEvent* event) {
     }
 }
 
+// A key that is the system's to answer whichever application is in front.
+bool systems(std::int32_t key) noexcept {
+    switch (key) {
+        case AKEYCODE_HOME:
+        case AKEYCODE_CALL:
+        case AKEYCODE_ENDCALL:
+        case AKEYCODE_VOLUME_UP:
+        case AKEYCODE_VOLUME_DOWN:
+        case AKEYCODE_VOLUME_MUTE:
+        case AKEYCODE_MUTE:
+        case AKEYCODE_POWER:
+        case AKEYCODE_CAMERA:
+        case AKEYCODE_HEADSETHOOK:
+        case AKEYCODE_APP_SWITCH:
+        case AKEYCODE_ASSIST:
+        case AKEYCODE_BRIGHTNESS_DOWN:
+        case AKEYCODE_BRIGHTNESS_UP: return true;
+        default: return key >= AKEYCODE_MEDIA_PLAY_PAUSE && key <= AKEYCODE_MEDIA_FAST_FORWARD;
+    }
+}
+
 // The input queue's events, on the platform's thread: each handed over, each finished.
 int read_input(int, int, void*) {
     AInputEvent* event = nullptr;
@@ -93,10 +114,11 @@ int read_input(int, int, void*) {
         } else if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
             const std::int32_t action = AKeyEvent_getAction(event);
             if (action == AKEY_EVENT_ACTION_DOWN || action == AKEY_EVENT_ACTION_UP) {
-                hand({.kind = action == AKEY_EVENT_ACTION_DOWN ? Event::Kind::key_down : Event::Kind::key_up, .key = AKeyEvent_getKeyCode(event),
+                // The system's own — the volume, the call, what plays — stay the system's.
+                handled = systems(AKeyEvent_getKeyCode(event)) ? 0 : 1;
+                if (handled) hand({.kind = action == AKEY_EVENT_ACTION_DOWN ? Event::Kind::key_down : Event::Kind::key_up, .key = AKeyEvent_getKeyCode(event),
                       .meta = static_cast<std::uint32_t>(AKeyEvent_getMetaState(event))});
-                // Back is the program's to answer (it closes what is open, else ends the activity), not the platform's.
-                handled = 1;
+                // (Back is the program's to answer: it closes what is open, else ends the activity.)
             }
         }
         AInputQueue_finishEvent(queue, event, handled);

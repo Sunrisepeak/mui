@@ -120,6 +120,7 @@ AndroidHost::AndroidHost(AndroidOptions options) : impl_(std::make_unique<Impl>(
     ro.clock = hanim::Clock::interactive();
     ro.reduce_motion = d.options.reduce_motion;
     d.runtime = std::make_unique<Runtime>(ro);
+    d.runtime->queue().on_post([] { native::wake(); });  // what another thread brings is taken now, not at the next touch
 }
 
 AndroidHost::~AndroidHost() = default;
@@ -163,7 +164,11 @@ int AndroidHost::run() {
                     d.fit();
                     d.shown = 0;
                     break;
-                case native::Event::Kind::paused: d.resumed = false; break;
+                case native::Event::Kind::paused:
+                    // What is held will not be let go here: taken back.
+                    in.events.emplace_back(FocusEvent{.gained = false});
+                    d.resumed = false;
+                    break;
                 case native::Event::Kind::resumed:
                     d.resumed = true;
                     d.shown = 0;
@@ -197,7 +202,11 @@ int AndroidHost::run() {
             }
         }
         if (ended) break;
-        if (!d.has_window || !d.resumed) continue;
+        if (!d.has_window || !d.resumed) {
+            // Nothing is shown; what came with the pause — a finger lifted, a gesture taken back — is still taken.
+            if (!in.events.empty()) (void)d.runtime->frame(in);
+            continue;
+        }
         const std::uint64_t before = d.runtime->semantic_revision();
         const FrameOutput out = d.runtime->frame(in);
         if (back && out.revision == before) {

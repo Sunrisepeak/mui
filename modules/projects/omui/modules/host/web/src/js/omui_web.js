@@ -156,6 +156,11 @@ addToLibrary({
           if (type === 'keydown') P.pasteKey = P.persons(e) && (e.ctrlKey || e.metaKey) && e.code === 'KeyV';
         }, true);
       });
+      // A button pressed on the canvas is the canvas's until it is let go, wherever that is: its moves and its release.
+      window.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'mouse' || e.target !== omuiCanvas(P.selector)) return;
+        try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
+      }, true);
       // The person's settings the page can say, when one changes while it is open (the program read them as it
       // started): the system turned dark, motion was reduced.
       ['(prefers-color-scheme: dark)', '(prefers-reduced-motion: reduce)', '(prefers-reduced-transparency: reduce)'].forEach(function (media, which) {

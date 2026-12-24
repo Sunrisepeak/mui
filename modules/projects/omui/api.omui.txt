@@ -290,6 +290,11 @@ namespace omui {
     void on_post(std::function<void()> wake);
     std::size_t drain();
     [[nodiscard]] std::size_t approximate_size() const noexcept;
+    class Poster {
+      Poster() = default;
+      bool post(std::function<void()> fn) const;
+    };
+    [[nodiscard]] Poster poster() const;
   };
 }
 == omui.core:verb
@@ -2045,6 +2050,7 @@ namespace omui {
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;
     std::uint64_t add_device_picture(std::function<std::optional<mlibs::rhi::Texture>()> texture) override;
     void remove_picture(std::uint64_t number) override;
+    [[nodiscard]] bool has_picture(std::uint64_t number) const noexcept;
     [[nodiscard]] std::optional<mrender::raster::ImageView> picture(std::uint64_t number) const;
     [[nodiscard]] std::optional<mlibs::rhi::Texture> device_picture(std::uint64_t number) const;
     [[nodiscard]] bool has_device_pictures() const noexcept;
@@ -2104,6 +2110,7 @@ namespace omui {
     [[nodiscard]] std::optional<std::uint64_t> items_revision(NodeId node) const;
     [[nodiscard]] std::optional<Point> scroll_offset(NodeId node) const;
     void request_frame() override;
+    [[nodiscard]] bool owes_frame() const noexcept;
     void moving(NodeId node) override;
     void scroll_into_view(NodeId node) override;
     void scroll_into_view(NodeId node, const Rect& part) override;

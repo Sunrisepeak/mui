@@ -307,11 +307,11 @@ void System::choose_files(FileChoice choice, FilesChosen chosen) {
     if (d.picker) d.finish({});  // one at a time: the one before is cancelled
     if (d.options.files == Surfacing::native)
         if (const auto& native = d.runtime.native_surfaces().choose_files) {
-            // The answer may come on another thread: it is posted to the UI thread.
-            Runtime* runtime = &d.runtime;
+            // The answer may come on another thread, and after the window is gone: posted to the UI thread while it is there.
+            const UiQueue::Poster to_window = d.runtime.queue().poster();
             const auto shared = std::make_shared<FilesChosen>(std::move(chosen));
-            if (native(choice, [runtime, shared](std::vector<std::filesystem::path> paths) {
-                    runtime->queue().post([shared, paths = std::move(paths)]() mutable { (*shared)(std::move(paths)); });
+            if (native(choice, [to_window, shared](std::vector<std::filesystem::path> paths) {
+                    to_window.post([shared, paths = std::move(paths)]() mutable { (*shared)(std::move(paths)); });
                 }))
                 return;
             chosen = std::move(*shared);
@@ -330,11 +330,11 @@ void System::notify(Notice notice) {
     Impl& d = *impl_;
     if (d.options.notifications == Surfacing::native)
         if (const auto& native = d.runtime.native_surfaces().notify) {
-            // Pressed may be heard on another thread: its verb runs on the UI thread.
-            Runtime* runtime = &d.runtime;
+            // Pressed may be heard on another thread, and after the window is gone: its verb runs on the UI thread.
+            const UiQueue::Poster to_window = d.runtime.queue().poster();
             const std::weak_ptr<Impl> alive = impl_;
-            if (native(notice, [runtime, alive, verb = notice.verb] {
-                    runtime->queue().post([alive, verb] {
+            if (native(notice, [to_window, alive, verb = notice.verb] {
+                    to_window.post([alive, verb] {
                         if (auto impl = alive.lock()) impl->invoke(verb);
                     });
                 }))
@@ -353,8 +353,11 @@ bool System::set_tray(std::vector<MenuEntry> entries, std::string tooltip) {
     const auto& native = impl_->runtime.native_surfaces().tray;
     if (!native) return false;
     const std::weak_ptr<Impl> alive = impl_;
-    return native(entries, tooltip, [alive](std::string_view verb) {
-        if (auto impl = alive.lock()) impl->invoke(verb);
+    // Run once the tray's own call is over: a verb may set the tray again.
+    return native(entries, tooltip, [to_window = impl_->runtime.queue().poster(), alive](std::string_view verb) {
+        to_window.post([alive, verb = std::string(verb)] {
+            if (auto impl = alive.lock()) impl->invoke(verb);
+        });
     });
 }
 

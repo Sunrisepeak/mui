@@ -102,6 +102,20 @@ public:
     std::size_t drain();
     [[nodiscard]] std::size_t approximate_size() const noexcept;
 
+    // Posts to it from what may outlive it: an answer that comes after a window closed (a notification pressed, a file
+    // chooser answered on its own thread). Gone, nothing is run: false.
+    class Poster {
+    public:
+        Poster() = default;
+        bool post(std::function<void()> fn) const;
+
+    private:
+        friend class UiQueue;
+        struct Way;
+        std::shared_ptr<Way> way_;
+    };
+    [[nodiscard]] Poster poster() const;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

@@ -244,5 +244,11 @@ static UTest cases{"present", [] {
         expect(presenter.send({.list = &list}));
         shown = host.receive(std::chrono::milliseconds(2000));
         expect(shown && host.images().get(picture) && host.images().get(picture)->at(0, 0) == mrender::raster::Rgba8{10, 10, 200, 255}) << "the new pixels";
+        // Let go by the application: gone here too.
+        rt.images().remove(picture);
+        const mrender::DisplayList none;
+        expect(presenter.send({.list = &none}));
+        (void)host.receive(std::chrono::milliseconds(2000));
+        expect(!host.images().get(picture) && eq(host.images().size(), std::size_t{0}));
     };
 }};

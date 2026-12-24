@@ -323,16 +323,7 @@ void Runtime::Impl::as_participant(ParticipantInput& who, mlibs::memory::Functio
 
 void Runtime::Impl::depart(ParticipantInput& one) {
     as_participant(one, [&] {
-        if (one.long_press) self.cancel(std::exchange(one.long_press, 0));
-        if (alive(one.capture)) {
-            PointerEvent cancelled;
-            cancelled.kind = PointerKind::cancel;
-            cancelled.position = one.pointer;
-            (void)deliver(one.capture, cancelled, one.pointer, true);
-        }
-        unpress();
-        one.capture = {};
-        one.held = false;
+        let_go();
         set_hover({});
         set_focus({}, false);
         unlock();
@@ -342,7 +333,7 @@ void Runtime::Impl::depart(ParticipantInput& one) {
 void Runtime::Impl::unpress() {
     const NodeId pressed = std::exchange(dispatching->pressed, {});
     if (!alive(pressed)) return;
-    at(pressed).state.pressed = !others.empty() && others_press(pressed, *dispatching);
+    at(pressed).state.pressed = std::ranges::contains(dispatching->fingers, pressed, &ParticipantInput::Finger::pressed) || (!others.empty() && others_press(pressed, *dispatching));
     touch(dirty_paint | dirty_semantics);
 }
 
@@ -352,7 +343,7 @@ bool Runtime::Impl::others_hover(NodeId id, const ParticipantInput& but) const {
 }
 
 bool Runtime::Impl::others_press(NodeId id, const ParticipantInput& but) const {
-    const auto here = [&](const ParticipantInput& one) { return &one != &but && one.pressed == id; };
+    const auto here = [&](const ParticipantInput& one) { return &one != &but && (one.pressed == id || std::ranges::contains(one.fingers, id, &ParticipantInput::Finger::pressed)); };
     return here(system_input) || std::ranges::any_of(others, [&](const auto& one) { return here(*one); });
 }
 
@@ -571,9 +562,8 @@ void Runtime::Impl::dispatch(const InputEvent& e) {
             }
             else if constexpr (std::same_as<T, FocusEvent>) {
                 if (!x.gained) {
-                    // The window lost focus: nothing stays pressed or captured.
-                    unpress();
-                    dispatching->capture = {};
+                    // The window lost focus: nothing stays pressed or captured, and who held a drag is told it is over.
+                    let_go();
                     unlock();
                     touch(dirty_paint);
                 }
@@ -627,6 +617,43 @@ bool Runtime::Impl::deliver(NodeId target, const InputEvent& e, Point window, bo
     return handled;
 }
 
+// The press of the pointer an event is of taken up: another finger's, still held, is put by as it is.
+void Runtime::Impl::take_up(std::uint32_t pointer) {
+    ParticipantInput& in = *dispatching;
+    if (in.finger == pointer) return;
+    // Two fingers down are no press held for a menu.
+    if (in.long_press) self.cancel(std::exchange(in.long_press, 0));
+    if (in.held) in.fingers.push_back({in.finger, in.capture, in.pressed, in.press, in.pressed_at});
+    in.capture = in.pressed = {};
+    in.held = false;
+    in.finger = pointer;
+    const auto own = std::ranges::find(in.fingers, pointer, &ParticipantInput::Finger::pointer);
+    if (own == in.fingers.end()) return;
+    in.capture = own->capture, in.pressed = own->pressed, in.press = own->press, in.pressed_at = own->pressed_at;
+    in.held = true;
+    in.fingers.erase(own);
+}
+
+// Whatever it holds let go, as a gesture taken back is: each finger's node is told.
+void Runtime::Impl::let_go() {
+    ParticipantInput& in = *dispatching;
+    const auto cancel = [&] {
+        if (!in.held && !alive(in.capture) && !alive(in.pressed)) return;
+        PointerEvent over;
+        over.kind = PointerKind::cancel;
+        over.pointer = in.finger;
+        over.position = in.pointer;
+        if (in.long_press) self.cancel(std::exchange(in.long_press, 0));
+        if (alive(in.capture)) (void)deliver(in.capture, over, in.pointer, true);
+        unpress();
+        in.capture = {};
+        in.held = false;
+        in.selection.dragging = false;
+    };
+    cancel();
+    while (!in.fingers.empty()) take_up(in.fingers.back().pointer), cancel();
+}
+
 void Runtime::Impl::pointer_event(const PointerEvent& e) {
     if (dispatching->locked != NodeId{}) {
         // Kept to a node: it is told how far the hand moved and what was pressed, and nothing else sees the
@@ -637,6 +664,7 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
         }
         unlock();
     }
+    if (e.kind != PointerKind::enter && e.kind != PointerKind::leave) take_up(e.pointer);
     dispatching->pointer = e.position;
     dispatching->pointer_inside = e.kind != PointerKind::leave;
     dispatching->mods = e.mods;
@@ -827,6 +855,7 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
                 }
             }
             set_hover(self.hit_test(e.position));
+            if (!dispatching->fingers.empty()) take_up(dispatching->fingers.back().pointer);  // another finger holds on
             break;
         }
         case PointerKind::cancel:
@@ -838,6 +867,7 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
             dispatching->capture = {};
             dispatching->held = false;
             dispatching->selection.dragging = false;
+            if (!dispatching->fingers.empty()) take_up(dispatching->fingers.back().pointer);
             touch(dirty_paint);
             break;
         case PointerKind::leave:

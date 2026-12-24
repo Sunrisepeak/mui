@@ -174,6 +174,10 @@ void Runtime::Impl::forget(NodeId id) {
         if (in.focus == id) in.focus = {};
         if (in.capture == id) in.capture = {};
         if (in.pressed == id) in.pressed = {};
+        for (ParticipantInput::Finger& other : in.fingers) {
+            if (other.capture == id) other.capture = {};
+            if (other.pressed == id) other.pressed = {};
+        }
         if (in.text_input_node == id) {
             in.text_input_node = {};
             in.text_input.reset();
@@ -184,10 +188,19 @@ void Runtime::Impl::forget(NodeId id) {
     for (const auto& one : others) forgotten(*one);
 }
 
+// Nobody's keys are in what leaves: it, or anything in it (a dialog's button).
 void Runtime::Impl::unfocus(NodeId id) {
-    if (system_input.focus == id) system_input.focus = {};
-    for (const auto& one : others)
-        if (one->focus == id) one->focus = {};
+    const auto leaves = [&](ParticipantInput& in) {
+        if (alive(in.focus) && contains(id, in.focus)) in.focus = {};
+    };
+    leaves(system_input);
+    for (const auto& one : others) leaves(*one);
+}
+
+bool Runtime::Impl::leaving(NodeId id) const {
+    for (; alive(id); id = at(id).parent)
+        if (at(id).state.removing) return true;
+    return false;
 }
 
 std::vector<ChildSlot> Runtime::Impl::reconcile(NodeId parent, std::vector<ChildSlot> old, std::vector<Element>& elements) {

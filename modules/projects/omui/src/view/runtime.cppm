@@ -961,6 +961,7 @@ public:
     // And those drawn on the host's device: what a host that draws on it gives its renderer (`GpuFrameOptions::external`).
     std::uint64_t add_device_picture(std::function<std::optional<mlibs::rhi::Texture>()> texture) override;
     void remove_picture(std::uint64_t number) override;
+    [[nodiscard]] bool has_picture(std::uint64_t number) const noexcept;  // shown by a component still
     [[nodiscard]] std::optional<mrender::raster::ImageView> picture(std::uint64_t number) const;
     [[nodiscard]] std::optional<mlibs::rhi::Texture> device_picture(std::uint64_t number) const;
     // Whether a component shows a picture drawn on the device: one the CPU does not have.
@@ -1053,6 +1054,8 @@ public:
     // that does not scroll. Bounds in the window are the content's less the offsets of the containers above.
     [[nodiscard]] std::optional<Point> scroll_offset(NodeId node) const;
     void request_frame() override;
+    // Something changed since the last frame, or one was asked for: a host that lets an idle window alone asks this.
+    [[nodiscard]] bool owes_frame() const noexcept;
     void moving(NodeId node) override;
     void scroll_into_view(NodeId node) override;
     void scroll_into_view(NodeId node, const Rect& part) override;

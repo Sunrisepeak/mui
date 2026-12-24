@@ -112,4 +112,31 @@ static UTest cases{"sdk.system", [] {
         expect(!shown.there("system-menu/open")) << "closed once chosen";
         expect(!system.set_tray({{"Open", "notes.open"}}, "Notes")) << "no tray without a system's (headless)";
     };
+
+    "a notification pressed after its window is gone runs nothing; a tray's verb may set the tray again"_test = [] {
+        std::function<void()> pressed;
+        {
+            Shown shown;
+            std::function<void(std::string_view)> chosen;
+            int set = 0;
+            shown.h.runtime().set_native_surfaces({.notify = [&](const Runtime::Notice&, std::function<void()> press) { return pressed = std::move(press), true; },
+                                                   .tray = [&](const std::vector<Runtime::MenuEntry>&, std::string_view, std::function<void(std::string_view)> choose) { return ++set, chosen = std::move(choose), true; }});
+            System system(shown.h.runtime(), {.notifications = Surfacing::native});
+            system.notify({.title = "Saved", .verb = "notes.open"});
+            expect(fatal(static_cast<bool>(pressed)));
+            pressed();
+            shown.h.settle();
+            expect(shown.invoked == std::vector<std::string>{"notes.open"});
+            (void)shown.h.runtime().verbs().add({"notes.again", "", Effect::reversible, "", {}}, [&](const Value&) -> VerbResult {
+                (void)system.set_tray({{"Again", "notes.again"}}, "Notes");
+                return Value{};
+            });
+            expect(system.set_tray({{"Again", "notes.again"}}, "Notes") && set == 1);
+            chosen("notes.again");
+            expect(eq(set, 1)) << "not inside the tray's own call";
+            shown.h.settle();
+            expect(eq(set, 2));
+        }
+        pressed();
+    };
 }};

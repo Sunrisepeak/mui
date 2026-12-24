@@ -1101,6 +1101,7 @@ std::expected<DesktopWindow*, ViewFailure> Desktop::open_window(WindowOptions gi
     if (given.renderer) o.renderer = *given.renderer;
     if (given.background) o.background = *given.background;
     o.runtime = given.runtime;
+    o.launch_picture.clear();  // the first window's alone
     // One name per window; `w<id>` for one that gave none.
     const WindowId id = h.next_id;
     std::string name = given.name.empty() ? std::format("w{}", id) : std::move(given.name);
@@ -1601,7 +1602,7 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     // that is the only window, or stepped by hand, or served to assistive technology, runs one each turn.
     const bool due = d.runtime->next_timer() && *d.runtime->next_timer() <= d.runtime->now();
     if (!always && !polled.events.size() && !d.closed_at && !d.mirror && !given && !owed && !served && !due && d.idle && d.frames_shown > 0 &&
-        d.runtime->queue().approximate_size() == 0)
+        d.runtime->queue().approximate_size() == 0 && !d.runtime->owes_frame())
         return;
     d.finish_endings(false);
     d.reload_effects();

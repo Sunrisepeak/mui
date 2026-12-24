@@ -125,6 +125,14 @@ bool Presenter::send(const FrameOutput& frame) {
         out += message(Kind::image, image);
         sent_[id] = revision;
     }
+    // One the application let go is let go there: of no size.
+    std::erase_if(sent_, [&](const auto& known) {
+        if (wanted.contains(known.first) || runtime_.images().get({known.first})) return false;
+        std::string image;
+        put32(image, known.first), put64(image, 0), put32(image, 0), put32(image, 0);
+        out += message(Kind::image, image);
+        return true;
+    });
     // The fonts it names, by what they are (face, weight, slant), once each: references are interned per
     // process. A face the host lacks (the application's own) goes first, its bytes once — after the
     // host has said which it has; before that, each is described again with every frame (the host's
@@ -245,6 +253,10 @@ const mrender::DisplayList* Presentation::receive(std::chrono::milliseconds wait
                 const auto revision = get(bytes, 4, 8);
                 const auto width = static_cast<int>(get(bytes, 12, 4)), height = static_cast<int>(get(bytes, 16, 4));
                 if (bytes.size() != 20 + static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4) continue;
+                if (width == 0 || height == 0) {
+                    images_.remove({id});
+                    continue;
+                }
                 auto surface = std::make_shared<mrender::raster::Surface>(width, height);
                 std::memcpy(surface->pixels().data(), bytes.data() + 20, bytes.size() - 20);
                 images_.put({id}, std::move(surface), revision);

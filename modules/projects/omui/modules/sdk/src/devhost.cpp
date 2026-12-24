@@ -57,6 +57,11 @@ struct DevHost::Impl {
         mrender::ImageRef                   image;
         std::uint64_t                       frames_drawn = 0;
     };
+    // One shown no more: its picture with it.
+    void gone(std::optional<Shown>& shown) {
+        if (shown && shown->image.id != 0) runtime.images().remove(shown->image);
+        shown.reset();
+    }
     std::optional<Shown> current, next, leaving;
     enum class Handover : std::uint8_t { asking, given } handover = Handover::given;
     std::uint64_t        next_frames_at_handover = 0;
@@ -85,7 +90,10 @@ struct DevHost::Impl {
         const mrender::FrameLayer application{.name = "application", .list = &shown.presentation->list(), .resources = {&shown.presentation->images(), &glyphs}, .scale = scale};
         (void)composed.render({&application, 1}, *surface);
         if (shown.image.id == 0) shown.image = runtime.images().add(std::move(surface));
-        else if (!runtime.images().update(shown.image, surface)) shown.image = runtime.images().add(std::move(surface));
+        else if (!runtime.images().update(shown.image, surface)) {  // of another size
+            runtime.images().remove(shown.image);
+            shown.image = runtime.images().add(std::move(surface));
+        }
     }
 
     void step() {
@@ -96,6 +104,7 @@ struct DevHost::Impl {
                 if (!current) {
                     current = std::move(shown);
                 } else {
+                    gone(next);  // one that came meanwhile, and was not shown yet
                     next = std::move(shown);
                     handover = Handover::asking;
                     (void)current->presentation->ask_state();
@@ -117,6 +126,7 @@ struct DevHost::Impl {
                 }
             } else if (next->frames_drawn > next_frames_at_handover && next->image.id != 0) {
                 // Its first frame after the handover is drawn (unseen): it fades in over the old.
+                gone(leaving);
                 leaving = std::move(current);
                 current = std::move(next);
                 next.reset();
@@ -139,7 +149,7 @@ struct DevHost::Impl {
                 places_asked = false;
             }
         }
-        if (leaving && runtime.now() - fade_began >= options.fade) leaving.reset();  // the old one's connection closes: it ends
+        if (leaving && runtime.now() - fade_began >= options.fade) gone(leaving);  // the old one's connection closes: it ends
         // The application ended (or crashed): its last frame stays, said — and unsaid when one runs again.
         const bool ended = current && current->presentation->gone() && !next;
         if (ended != ended_said) {

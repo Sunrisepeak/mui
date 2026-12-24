@@ -921,6 +921,72 @@ static UTest cases{"view", [] {
         expect(!rt.valid(toast));
     };
 
+    "a dialog that is going takes no more keys: its button acted once, however often it is pressed"_test = [] {
+        Runtime rt(options({200, 100}));
+        auto open = signal(true);
+        int done = 0;
+        rt.mount("main", column({}, {when([open] { return open.get(); }, [&done, open] {
+                                         return column({.id = "dialog", .animate = {{"exit", Transition::tween(seconds(0.2))}}},
+                                                       {box({.id = "yes", .width = 40, .height = 20, .focusable = true, .on = {{"press", [&done, open](const Value&) { ++done, open.set(false); }}}})});
+                                     })}));
+        rt.frame({seconds(0), {}});
+        const NodeId yes = rt.find("main/dialog/yes");
+        rt.focus(yes);
+        const KeyEvent down{.kind = KeyKind::down, .key = Key::enter}, up{.kind = KeyKind::up, .key = Key::enter};
+        rt.frame({seconds(0.01), {down, up}});
+        expect(eq(done, 1) && rt.valid(yes) && rt.focused() != yes);
+        rt.frame({seconds(0.05), {down, up}});
+        expect(eq(done, 1));
+        expect(eq(rt.act(yes, "activate").exit_code().value_or(-1), spec::exit_code::failure)) << "nor by an agent";
+        expect(eq(done, 1));
+    };
+
+    "a drag is over as the window loses its focus: who held it is told, and what moves after is no drag"_test = [] {
+        Runtime rt(options({200, 100}));
+        std::vector<std::string> heard;
+        const auto hears = [&](std::string_view name) { return std::pair{std::string(name), [&heard, name](const Value&) { heard.emplace_back(name); }}; };
+        rt.mount("main", column({}, {box({.id = "knob", .width = 40, .height = 40, .on = {hears("pointer_down"), hears("pointer_move"), hears("pointer_cancel")}})}));
+        rt.frame({seconds(0), {}});
+        rt.frame({seconds(0.01), {PointerEvent{.kind = PointerKind::down, .position = {10, 10}, .button = MouseButton::left, .buttons = 1}, PointerEvent{.position = {150, 80}, .buttons = 1}}});
+        rt.frame({seconds(0.02), {FocusEvent{.gained = false}}});
+        rt.frame({seconds(0.03), {PointerEvent{.position = {150, 80}}}});
+        expect(heard == std::vector<std::string>{"pointer_down", "pointer_move", "pointer_cancel"}) << heard.size();
+    };
+
+    "two fingers press two buttons: each its own, let go in either order"_test = [] {
+        for (const bool first_first : {true, false}) {
+            Runtime rt(options({200, 100}));
+            int left = 0, right = 0;
+            rt.mount("main", row({}, {box({.id = "left", .width = 50, .height = 50, .on = {{"press", [&](const Value&) { ++left; }}}}),
+                                      box({.id = "right", .width = 50, .height = 50, .on = {{"press", [&](const Value&) { ++right; }}}})}));
+            rt.frame({seconds(0), {}});
+            const auto finger = [](std::uint32_t which, PointerKind kind) {
+                return PointerEvent{.kind = kind, .position = {which == 1 ? 20.0f : 70.0f, 20}, .pointer = which, .type = PointerType::touch, .button = MouseButton::left, .buttons = kind == PointerKind::up ? 0u : 1u};
+            };
+            rt.frame({seconds(0.01), {finger(1, PointerKind::down), finger(2, PointerKind::down)}});
+            expect(rt.state(rt.find("main/left")).pressed && rt.state(rt.find("main/right")).pressed);
+            rt.frame({seconds(0.02), {finger(first_first ? 1 : 2, PointerKind::up)}});
+            expect(rt.state(rt.find("main/left")).pressed != first_first && rt.state(rt.find("main/right")).pressed == first_first);
+            rt.frame({seconds(0.03), {finger(first_first ? 2 : 1, PointerKind::up)}});
+            expect(eq(left, 1) && eq(right, 1) && !rt.state(rt.find("main/left")).pressed && !rt.state(rt.find("main/right")).pressed);
+        }
+    };
+
+    "words selected in a text that is shorter now: what is left of them is copied"_test = [] {
+        Runtime rt(options({200, 100}));
+        auto said = signal(std::string("a long sentence"));
+        rt.mount("main", column({}, {text({.id = "said", .text = [said] { return said.get(); }})}));
+        rt.frame({seconds(0), {}});
+        rt.select_text(rt.find("main/said"), 7, 15);
+        expect(eq(rt.selected_text(), std::string("sentence")));
+        said.set("short");
+        rt.frame({seconds(0.01), {}});
+        expect(rt.selected_text().empty()) << rt.selected_text();
+        said.set("seven \xe4\xb8\xad");  // the selection began inside this character's bytes
+        rt.frame({seconds(0.02), {}});
+        expect(eq(rt.selected_text(), std::string("\xe4\xb8\xad")));
+    };
+
     "an action's declared arguments are required and typed; others are refused (spec §3.3)"_test = [] {
         Runtime rt(options({200, 100}));
         auto y = signal(0.0);

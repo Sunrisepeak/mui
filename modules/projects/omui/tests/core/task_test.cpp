@@ -129,6 +129,19 @@ static UTest cases{"core.task", [] {
         expect(eq(order, 123));
     };
 
+    "what outlives the queue posts to it while it is there, and to nothing after"_test = [] {
+        omui::UiQueue::Poster to;
+        expect(!to.post([] {}));
+        int ran = 0;
+        {
+            omui::UiQueue q;
+            to = q.poster();
+            expect(to.post([&] { ++ran; }));
+            expect(eq(q.drain(), std::size_t{1}));
+        }
+        expect(!to.post([&] { ++ran; }) && eq(ran, 1));
+    };
+
     "a post wakes the host whose loop sleeps, on the thread that posts, its work already in"_test = [] {
         omui::UiQueue q;
         std::atomic<std::size_t> woken = 0, seen = 0;

@@ -889,6 +889,9 @@ std::uint64_t Runtime::add_device_picture(std::function<std::optional<mlibs::rhi
     impl_->pictures.push_back({.handle = handle, .texture = std::move(texture)});
     return static_cast<std::uint64_t>(handle) << 32;
 }
+bool Runtime::has_picture(std::uint64_t number) const noexcept {
+    return std::ranges::contains(impl_->pictures, static_cast<std::uint32_t>(number >> 32), &Impl::ShownPicture::handle);
+}
 bool Runtime::has_device_pictures() const noexcept {
     return std::ranges::any_of(impl_->pictures, [](const Impl::ShownPicture& one) { return static_cast<bool>(one.texture); });
 }
@@ -1033,9 +1036,22 @@ std::optional<std::size_t> Runtime::Impl::text_offset_at(NodeId node, Point wind
     return n.type->text_offset(n.instance, local_point(n, window));
 }
 
+// What of a selection is still in its text: the text may have changed since, and be shorter.
+static std::pair<std::size_t, std::size_t> still_in(std::pair<std::size_t, std::size_t> range, std::string_view text) {
+    const auto within = [&](std::size_t at) {
+        at = std::min(at, text.size());
+        while (at > 0 && at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0) == 0x80) --at;  // not inside a character
+        return at;
+    };
+    return {within(range.first), within(range.second)};
+}
+
 std::optional<std::pair<std::size_t, std::size_t>> Runtime::text_selection(NodeId node) const {
     for (const auto& [id, range] : impl_->dispatching->selected)
-        if (id == node) return range;
+        if (id == node && impl_->alive(id)) {
+            const Node& n = impl_->at(id);
+            return n.type->text_of ? still_in(range, n.type->text_of(n.instance)) : range;
+        }
     return std::nullopt;
 }
 void Runtime::select_text(NodeId node, std::size_t anchor, std::size_t focus) { impl_->select(node, anchor, node, focus); }
@@ -1044,8 +1060,10 @@ std::string Runtime::selected_text() const {
     for (const auto& [id, range] : impl_->dispatching->selected) {
         if (!impl_->alive(id)) continue;
         const Node& n = impl_->at(id);
+        const std::string_view text = n.type->text_of ? n.type->text_of(n.instance) : std::string_view();
+        const auto [first, last] = still_in(range, text);
         if (!out.empty()) out += '\n';
-        out += n.type->text_of(n.instance).substr(range.first, range.second - range.first);
+        out += text.substr(first, last - first);
     }
     return out;
 }
@@ -1210,6 +1228,7 @@ void Runtime::recompose(NodeId node) {
     }
 }
 void Runtime::request_frame() { impl_->frame_requested = true; }
+bool Runtime::owes_frame() const noexcept { return impl_->frame_requested || impl_->dirty != dirty_none || !impl_->dirty_regions.empty(); }
 void Runtime::scroll_into_view(NodeId node) {
     if (impl_->alive(node)) (void)impl_->perform(node, "scroll_into_view", {}, true);
 }
@@ -1586,7 +1605,15 @@ std::optional<mlibs::rhi::Texture> ShownPictures::texture(const Runtime& runtime
     const auto handle = static_cast<std::uint32_t>(number >> 32);
     const auto wide = static_cast<std::uint32_t>(picture->width), high = static_cast<std::uint32_t>(picture->height);
     auto found = std::ranges::find(held_, handle, &Held::handle);
-    if (found == held_.end()) found = held_.insert(held_.end(), Held{.handle = handle});
+    if (found == held_.end()) {
+        // (Those no component shows any more go: one made anew has a number of its own.)
+        std::erase_if(held_, [&](const Held& one) {
+            if (runtime.has_picture(static_cast<std::uint64_t>(one.handle) << 32)) return false;
+            if (one.texture) device.destroy(one.texture);
+            return true;
+        });
+        found = held_.insert(held_.end(), Held{.handle = handle});
+    }
     if (!found->texture || found->width != wide || found->height != high) {
         if (found->texture) device.destroy(found->texture);
         auto made = device.create(mlibs::rhi::TextureDesc{mlibs::rhi::Format::rgba8_unorm, wide, high, mlibs::rhi::TextureUsage::sampled, "host.shown"});

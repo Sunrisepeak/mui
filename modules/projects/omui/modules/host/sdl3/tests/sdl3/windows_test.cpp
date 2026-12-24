@@ -106,6 +106,30 @@ static UTest cases{"host.sdl3.windows", [] {
         expect(blue.b == 255 && blue.r == 0) << std::format("{} {} {}", blue.r, blue.g, blue.b);
     };
 
+    "a window at rest is drawn again when another changes what both show; the first window's picture alone is kept for the next start"_test = [] {
+        DesktopOptions options = offscreen("windows-shared");
+        options.launch_picture = temp_dir() / "windows-shared.picture";
+        std::error_code error;
+        std::filesystem::remove(options.launch_picture, error);
+        Desktop d(options);
+        if (!d.open()) return;
+        Signal<std::string> colour{"#ff0000"};
+        const auto swatch = [colour] { return column({}, {box({.id = "swatch", .width = 60, .height = 40, .background = Prop<Fill>(Source{std::nullopt, [colour] { return Value(colour.get()); }, {}})})}); };
+        d.mount("main", swatch());
+        auto made = d.open_window(second("palette"));
+        if (!made) return;
+        (*made)->mount("tools", swatch());
+        for (int turn = 0; turn < 20; ++turn) d.step(false);  // both at rest
+        colour.set("#0000ff");
+        d.step(false), d.step(false);
+        const auto pixels = (*made)->window_pixels();
+        expect(fatal(pixels.has_value()));
+        expect(eq(static_cast<int>(pixels->at(10, 10).b), 255) && eq(static_cast<int>(pixels->at(10, 10).r), 0));
+        (*made)->close();
+        for (int turn = 0; turn < 20 && d.windows().size() > 1; ++turn) d.step(false);
+        expect(eq(d.windows().size(), std::size_t{1}) && !std::filesystem::exists(options.launch_picture));
+    };
+
     "a window under test takes nothing from the system's devices: events of the host's own queue leave the pointer where the test put it"_test = [] {
         DesktopOptions options = offscreen("windows-no-devices");
         options.devices = false;

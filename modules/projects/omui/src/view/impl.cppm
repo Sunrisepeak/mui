@@ -597,6 +597,15 @@ struct Runtime::Impl {
         std::uint64_t press = 0;     // the press under way, or the last one (pointer_gesture)
         Point         pressed_at;    // where the press began: moved further than a click's slop, it was a drag
         std::uint64_t long_press = 0;  // the timer by which a touch held still asks for a context menu
+        // Each finger's press is its own: the one whose event came last is in the fields above, the others held are here.
+        struct Finger {
+            std::uint32_t pointer = 0;
+            NodeId        capture, pressed;
+            std::uint64_t press = 0;
+            Point         pressed_at;
+        };
+        std::uint32_t       finger = 0;  // whose the fields above are
+        std::vector<Finger> fingers;
         std::vector<NodeId> hover_chain;  // the hovered node and its ancestors
         NodeId        focus;
         std::vector<NodeId> before_focus;  // what the keyboard was at before it, nearest first: where it goes on from once that is gone
@@ -708,7 +717,10 @@ struct Runtime::Impl {
     [[nodiscard]] std::optional<Envelope> kept_in_place(NodeId from, const Invocation& call, std::string_view what) const;
     // A node gone (or going): nothing any participant focuses, captures, presses or hovers points at it.
     void forget(NodeId id);
+    void take_up(std::uint32_t pointer);
+    void let_go();
     void unfocus(NodeId id);
+    [[nodiscard]] bool leaving(NodeId id) const;  // it, or something around it, is being removed
     void                       select(NodeId anchor_node, std::size_t anchor, NodeId focus_node, std::size_t focus);
     void                       clear_selection();
     [[nodiscard]] std::optional<std::size_t> text_offset_at(NodeId node, Point window) const;

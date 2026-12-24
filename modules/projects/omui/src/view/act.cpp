@@ -278,7 +278,7 @@ Envelope Runtime::Impl::perform(NodeId id, std::string_view action, const Invoca
         return stop(std::move(env));
     }
     const std::string where = self.path(id);
-    if (at(id).state.removing) {
+    if (leaving(id)) {
         env.error(spec::error_code::refused, std::format("'{}' is being removed (spec S-4)", where)).result(spec::exit_code::failure);
         return stop(std::move(env));
     }
@@ -523,7 +523,7 @@ Envelope Runtime::Impl::perform_item(NodeId holder, std::string_view key, std::s
     }
     effect = a->effect;
     if (out) out->effect = effect;
-    if (at(holder).state.removing) {
+    if (leaving(holder)) {
         env.error(spec::error_code::refused, std::format("'{}' is being removed (spec S-4)", where)).result(spec::exit_code::failure);
         return stop(std::move(env));
     }

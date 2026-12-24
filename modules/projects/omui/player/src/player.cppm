@@ -167,6 +167,8 @@ public:
     // A source (a script, or a module it imports) read again from its file, by the name design.sources has it: the
     // file was saved, and an edit not committed to it is gone.
     virtual void reloaded(std::string_view path) { (void)path; }
+    // What the designer puts at the end of the window's bar (window().set_tools): empty, it has nothing to put there.
+    [[nodiscard]] virtual std::function<View()> tools() { return {}; }
 };
 using DesignerFactory = std::unique_ptr<Designer> (*)(Player& player);
 void provide_designer(DesignerFactory factory) noexcept;
@@ -182,6 +184,13 @@ using FrameSink = std::function<std::expected<void, std::string>(std::size_t fra
 using ReplayFilmer = std::expected<std::size_t, std::string> (*)(Twin& page, std::string_view replay, int fps, const FrameSink& frame);
 void provide_replay_filmer(ReplayFilmer filmer) noexcept;
 [[nodiscard]] ReplayFilmer replay_filmer() noexcept;
+
+// More windows beside the application's, on a host that has them: omui::Windows as the player hands it to its
+// designer (both empty: the host shows one window).
+struct HostWindows {
+    std::function<std::expected<Runtime*, std::string>(std::string_view id, std::string_view title)> open;
+    std::function<void(std::string_view id)> close;  // none of that id: nothing happens
+};
 
 struct PlayerOptions {
     // Development mode (D-149): the application is its own designer. The
@@ -241,6 +250,10 @@ public:
     [[nodiscard]] std::filesystem::path source_file(std::string_view path) const;
     [[nodiscard]] Runtime& runtime() const noexcept;
     [[nodiscard]] const PlayerOptions& options() const noexcept;
+    void set_windows(HostWindows windows);
+    [[nodiscard]] const HostWindows& windows() const noexcept;
+    // Designer::tools of the player's designer; empty without one.
+    [[nodiscard]] std::function<View()> tools() const;
     // The languages it runs scripts in (a twin of the application runs the same).
     [[nodiscard]] const std::vector<Language>& languages() const noexcept;
     // Polls on the runtime's timers, every `period`.

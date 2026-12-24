@@ -15,19 +15,19 @@ namespace {
 constexpr std::string_view changes_en = R"({"$format": "messages@1", "messages": {"changes": {
   "mark": "Changes: lines added {$added}, removed {$removed}", "title": "Changes since the last save", "none": "Nothing changed since the last save",
   "everyone": "Everyone", "you": "You", "follow": "Follow the newest", "take_back": "Take back", "show_where": "Show where",
-  "earlier": "and {$count} earlier", "more": "more lines: {$count}", "steps": "Steps",
+  "earlier": "and {$count} earlier", "more": "more lines: {$count}", "steps": "Steps", "window": "Changes — {$application}",
   "step": "{$who}: {$words}, {$path} line {$line}, added {$added}, removed {$removed}",
   "added": "Added, line {$line}: {$text}", "removed": "Removed, line {$line}: {$text}"}}})";
 constexpr std::string_view changes_zh_hans = R"({"$format": "messages@1", "messages": {"changes": {
   "mark": "改动：增加 {$added} 行，删去 {$removed} 行", "title": "自上次保存以来的改动", "none": "自上次保存以来没有改动",
   "everyone": "所有人", "you": "你", "follow": "跟随最新一步", "take_back": "撤回", "show_where": "在画面上指出",
-  "earlier": "更早还有 {$count} 步", "more": "还有 {$count} 行", "steps": "步骤",
+  "earlier": "更早还有 {$count} 步", "more": "还有 {$count} 行", "steps": "步骤", "window": "改动 — {$application}",
   "step": "{$who}：{$words}，{$path} 第 {$line} 行，增加 {$added} 行，删去 {$removed} 行",
   "added": "增加，第 {$line} 行：{$text}", "removed": "删去，第 {$line} 行：{$text}"}}})";
 constexpr std::string_view changes_zh_hant = R"({"$format": "messages@1", "messages": {"changes": {
   "mark": "改動：增加 {$added} 行，刪去 {$removed} 行", "title": "自上次儲存以來的改動", "none": "自上次儲存以來沒有改動",
   "everyone": "所有人", "you": "你", "follow": "跟隨最新一步", "take_back": "撤回", "show_where": "在畫面上指出",
-  "earlier": "更早還有 {$count} 步", "more": "還有 {$count} 行", "steps": "步驟",
+  "earlier": "更早還有 {$count} 步", "more": "還有 {$count} 行", "steps": "步驟", "window": "改動 — {$application}",
   "step": "{$who}：{$words}，{$path} 第 {$line} 行，增加 {$added} 行，刪去 {$removed} 行",
   "added": "增加，第 {$line} 行：{$text}", "removed": "刪去，第 {$line} 行：{$text}"}}})";
 
@@ -208,6 +208,11 @@ bool operator==(const ChangesShown& one, const ChangesShown& other) noexcept {
 
 std::string changes_said(std::size_t added, std::size_t removed) {
     return added == 0 && removed == 0 ? std::string() : std::format("+{} −{}", added, removed);
+}
+
+std::string changes_window_title(std::string_view application) {
+    changes_words();
+    return word("window", Value{}.set("application", std::string(application)));
 }
 
 std::string participant_said(std::string_view who) {

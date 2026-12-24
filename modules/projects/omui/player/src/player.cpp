@@ -89,6 +89,7 @@ struct Player::Impl {
     Manifest                          manifest;
     std::vector<Language>             languages;
     PlayerOptions                     options;
+    HostWindows                       windows;  // the host's, where it has more than one
     // Live Design: the text an edited script (or a module a script imports)
     // runs now, by its name, until it is committed to its file or discarded.
     std::map<std::string, std::string> edited;
@@ -681,6 +682,9 @@ std::string Player::source_name(const std::filesystem::path& file) const { retur
 std::filesystem::path Player::source_file(std::string_view path) const { return impl_->full(path); }
 Runtime& Player::runtime() const noexcept { return impl_->rt; }
 const PlayerOptions& Player::options() const noexcept { return impl_->options; }
+void Player::set_windows(HostWindows windows) { impl_->windows = std::move(windows); }
+const HostWindows& Player::windows() const noexcept { return impl_->windows; }
+std::function<View()> Player::tools() const { return impl_->designer ? impl_->designer->tools() : std::function<View()>{}; }
 const std::vector<Language>& Player::languages() const noexcept { return impl_->languages; }
 
 std::vector<std::string> Player::poll() {

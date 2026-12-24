@@ -3,6 +3,7 @@ export import omui.core;
 export import omui.view;
 export import :parts;
 export import :button_contract;
+export import :tool_button_contract;
 export import :toggle_contract;
 export import :checkbox_contract;
 export import :slider_contract;
@@ -14,6 +15,7 @@ export import :tabs_contract;
 export import :tab_contract;
 export import :menu_contract;
 export import :menu_item_contract;
+export import :more_contract;
 export import :dialog_contract;
 export import :tooltip_contract;
 export import :list_contract;
@@ -65,6 +67,7 @@ export import :file_drop_contract;
 export import :web_view_contract;
 export import :timeline_contract;
 export import :path_contract;
+export import :icon_contract;
 export import :button;
 export import :toggle;
 export import :slider;
@@ -100,7 +103,7 @@ export import :changes;
 namespace omui {
   template <class... Component> struct ComponentList {
   };
-  using BaseComponents = ComponentList<Button, Toggle, Checkbox, Slider, TextBox, Progress, Radio, Select, SelectPopup, SelectOption, Tabs, Tab, Menu, MenuItem, Dialog, Tooltip, List, ListItem, Badge, Avatar, Skeleton, Card, Accordion, Toast, Popover, Breadcrumb, Pagination, NumberInput, ActorLog, AgentPresence, Segmented, Chip, RangeSlider, Alert, Stepper, Timeline, Path, DatePicker, TimePicker, ColorPicker, SplitView, Drawer, TreeView, DataGrid, Combobox, TagInput, CodeEditor, Kbd, Separator, Link, DescriptionList, Spinner, Rating, OtpInput, FormField, SearchBox, ToggleGroup, ContextMenu, HoverCard, CommandPalette, Sidebar, Toolbar, Chart, Carousel, WebView, FileDrop>;
+  using BaseComponents = ComponentList<Button, ToolButton, Toggle, Checkbox, Slider, TextBox, Progress, Radio, Select, SelectPopup, SelectOption, Tabs, Tab, Menu, MenuItem, More, Dialog, Tooltip, List, ListItem, Badge, Avatar, Skeleton, Card, Accordion, Toast, Popover, Breadcrumb, Pagination, NumberInput, ActorLog, AgentPresence, Segmented, Chip, RangeSlider, Alert, Stepper, Timeline, Path, Icon, DatePicker, TimePicker, ColorPicker, SplitView, Drawer, TreeView, DataGrid, Combobox, TagInput, CodeEditor, Kbd, Separator, Link, DescriptionList, Spinner, Rating, OtpInput, FormField, SearchBox, ToggleGroup, ContextMenu, HoverCard, CommandPalette, Sidebar, Toolbar, Chart, Carousel, WebView, FileDrop>;
   template <class... Component> void register_components(ComponentList<Component...>);
   void register_base_components();
 }
@@ -151,7 +154,7 @@ namespace omui {
   [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
   void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr, std::span<const Rect> avoid = {…}, const hanim::RecipePose& look = {…});
   [[nodiscard]] Element presence_marks(std::vector<ParticipantMark> marks, std::string id = {…});
-  [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, std::span<const meng::agent::Claim> claims, std::string_view self, double now, const MarkPlace& place, std::vector<std::string>* came = nullptr);
+  [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, std::span<const meng::agent::Claim> claims, std::string_view self, double now, const MarkPlace& place);
   struct PresenceStep {
     std::string path, action;
     Rect bounds;
@@ -253,6 +256,15 @@ namespace omui {
     };
     [[nodiscard]] static Colors colors(const Theme& theme, ButtonVariant variant);
   };
+  class ToolButton : public ToolButtonContract<ToolButton> {
+    static constexpr bool focusable = true;
+    void prop_changed(ToolButtonProp p);
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    void paint(PaintContext& ctx) const;
+    void paint_over(PaintContext& ctx) const;
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    ActResult activate(ActContext& ctx);
+  };
 }
 == omui.ui.base:button_contract
 namespace omui {
@@ -339,6 +351,7 @@ namespace omui {
     friend bool operator==(const ChangesShown& one, const ChangesShown& other) noexcept;
   };
   [[nodiscard]] std::string changes_said(std::size_t added, std::size_t removed);
+  [[nodiscard]] std::string changes_window_title(std::string_view application);
   [[nodiscard]] std::string participant_said(std::string_view who);
   struct ChangesMarkOptions {
     std::string id = "changes";
@@ -931,6 +944,23 @@ namespace omui {
     void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
     ActResult activate(ActContext& ctx);
   };
+  class More : public MoreContract<More> {
+    static constexpr bool focusable = true;
+    void prop_changed(MoreProp p);
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    void paint(PaintContext& ctx) const;
+    void paint_over(PaintContext& ctx) const;
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<Element> compose();
+    void laid_out();
+    ActResult activate(ActContext& ctx);
+    struct Left {
+      std::string path, name;
+      bool disabled = false;
+      friend bool operator==(const Left&, const Left&) = default;
+    };
+    [[nodiscard]] std::span<const Left> left() const noexcept;
+  };
 }
 == omui.ui.base:menu_contract
 namespace omui {
@@ -1255,6 +1285,14 @@ namespace omui {
     void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
     [[nodiscard]] Rect view_box() const noexcept;
     [[nodiscard]] bool drawable() const;
+  };
+  class Icon : public IconContract<Icon> {
+    void mounted();
+    void prop_changed(IconProp p);
+    void restyle();
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    void paint(PaintContext& ctx) const;
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
   };
 }
 == omui.ui.base:pickers

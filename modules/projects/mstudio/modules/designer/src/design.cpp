@@ -96,6 +96,7 @@ public:
         // Its verbs and its overlays go with it.
         for (const auto& name : added) (void)rt.verbs().remove(name);
         for (const std::string_view slot : {"design-preview", "design-variants", "design-timeline"}) rt.unmount(slot);
+        if (pointing) rt.cancel(pointing), rt.point_out(NodeId{}, "");
     }
 
 private:
@@ -109,6 +110,63 @@ private:
     Texts         known;   // the texts each participant had, and who changed each source since
     Steps         steps;   // each step since the files were last written
     Signal<DesignChanges> changes;  // what the mark, the card and the window show: the steps, and the net lines
+
+    // The window of changes (LD4): beside the application's on a host with more windows than one. Its buttons act as
+    // the person, on the application's runtime, and on nothing once this designer is gone.
+    Signal<ChangesShown>  chosen;
+    std::shared_ptr<int>  there = std::make_shared<int>(0);
+    std::uint64_t         pointing = 0;  // what "show where" points out is let go after a moment
+
+    void as_person(std::string_view verb, Value args) {
+        Invocation call;
+        call.args = std::move(args);
+        call.actor = {"person", "developer", {}};
+        (void)rt.verbs().invoke(verb, call);
+    }
+    void show_where(std::uint64_t id) {
+        const DesignStep* step = steps.find(id);
+        if (!step || step->node.empty()) return;
+        (void)rt.reveal(step->node);
+        rt.point_out(NodeId{}, step->node);
+        if (pointing) rt.cancel(pointing);
+        pointing = rt.after(seconds(2.0), [this] {
+            pointing = 0;
+            rt.point_out(NodeId{}, "");
+        });
+    }
+    // At the end of the window's bar: the mark while something changed; pointing at it shows the card, pressing it
+    // opens the window. Nothing once this designer is gone.
+    std::function<View()> tools() override {
+        return [this, held = std::weak_ptr<int>(there)]() -> View {
+            return dynamic([this, held] {
+                std::vector<Element> out;
+                if (held.expired()) return out;
+                const DesignChanges& model = changes.get();
+                if (model.added == 0 && model.removed == 0) return out;
+                out.push_back(row({.id = "design", .align = "center"},
+                                  {changes_mark({.model = changes,
+                                                 .on_press =
+                                                     [this, held] {
+                                                         if (!held.expired()) as_person("design.changes.window", Value{}.set("open", true));
+                                                     }}),
+                                   hover_card({.id = "about", .label = changes_window_title(player.manifest().title)}, {changes_card({.model = changes})})}));
+                return out;
+            });
+        };
+    }
+    Element changes_window() {
+        const std::weak_ptr<int> held = there;
+        return changes_view({.model = changes,
+                             .shown = chosen,
+                             .take_back =
+                                 [this, held](std::uint64_t step) {
+                                     if (!held.expired()) as_person("design.changes.revert", Value{}.set("step", static_cast<std::int64_t>(step)));
+                                 },
+                             .show_where =
+                                 [this, held](std::uint64_t step) {
+                                     if (!held.expired()) show_where(step);
+                                 }});
+    }
 
     // Each source's net lines in and out against its file: what a person sees in a diff of the files.
     struct Net {
@@ -1586,6 +1644,21 @@ private:
                 .set("files", Value(std::move(files)))
                 .set("added", static_cast<std::int64_t>(added))
                 .set("removed", static_cast<std::int64_t>(removed));
+        });
+        add("design.changes.window", [this](const Value& args) -> VerbResult {
+            const Value* given = args.get("open");
+            const bool open = !given || given->as_bool(true);
+            const player::HostWindows& windows = player.windows();
+            if (!windows.open || !windows.close)
+                return std::unexpected(Failure{mlibs::error::Kind::refused, "this host shows one window: there is no window of changes to open", "design.changes answers the same steps"});
+            windows.close("changes");  // made anew, also after the person closed it
+            if (!open) return Value{}.set("open", false);
+            View view = changes_window();
+            const std::string& title = player.manifest().title.empty() ? player.manifest().id : player.manifest().title;
+            auto made = windows.open("changes", changes_window_title(title));
+            if (!made) return std::unexpected(Failure{mlibs::error::Kind::failed, std::format("the window of changes: {}", made.error()), "design.changes answers the same steps"});
+            (*made)->mount("main", std::move(view));
+            return Value{}.set("open", true);
         });
         add("design.changes.revert", [this](const Value& args) -> VerbResult {
             const Value* given = args.get("step");

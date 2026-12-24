@@ -37,7 +37,7 @@ export default defineContract({
       label: { type: "string", default: "Selection", doc: "Its name." },
     },
     events: {
-      grab: { args: { what: "string", ids: "list<string>" }, doc: "A gesture began (`move`, `resize`, `marquee`) on these boxes: an editor claims them for the person here." },
+      grab: { args: { what: "string", ids: "list<string>" }, doc: "A gesture began (`move`, `resize`, `marquee`) on these boxes: an editor claims them for the person here. `choose`: a press chose these and moves none (they are locked, or one was taken out); no `released` follows." },
       changing: { args: { what: "string", items: "any" }, coalesce: "frame", doc: "While it is under way: the boxes it would make, [{ id, x, y, width, height }]." },
       edited: { args: { what: "string", items: "any", changes: "any" }, doc: "An edit was made (a gesture's end, a key, an agent): what, every box as it now is, and those that changed." },
       released: { args: { what: "string", cancelled: "bool" }, doc: "The gesture ended (made its edit, or was cancelled: Escape, a refused edit)." },

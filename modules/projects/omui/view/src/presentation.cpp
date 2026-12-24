@@ -237,6 +237,16 @@ std::optional<Affine> Runtime::Impl::projected_target_world(NodeId id) const {
     const auto [offset,changed]=delta(delta,id);if(!changed)return std::nullopt;
     return offset*at(id).world;
 }
+void Runtime::Impl::place_item(NodeId holder, spec::SemanticNode& item) const {
+    if (!item.bounds || !alive(holder)) return;
+    const Node& node = at(holder);
+    const Rect laid = node.bounds, seen = node.screen;
+    if (!(node.frame.width > 0) || !(node.frame.height > 0)) return;
+    const float across = seen.width / node.frame.width, down = seen.height / node.frame.height;
+    if (across == 1 && down == 1 && seen.x == laid.x && seen.y == laid.y) return;
+    const spec::Rect was = *item.bounds;
+    item.bounds = spec::Rect{seen.x + (was.x - laid.x) * across, seen.y + (was.y - laid.y) * down, was.width * across, was.height * down};
+}
 std::optional<Rect> Runtime::Impl::projected_target_bounds(NodeId id) const {
     const auto world=projected_target_world(id);if(!world)return std::nullopt;
     const auto& node=at(id);return world->map({0,0,node.frame.width,node.frame.height});

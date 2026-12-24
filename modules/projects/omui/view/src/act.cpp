@@ -609,7 +609,9 @@ Envelope Runtime::act_item(NodeId holder, std::string_view key, std::string_view
 std::optional<spec::SemanticNode> Runtime::virtual_item(NodeId holder, std::string_view key) const {
     const Impl& d = *impl_;
     if (!d.alive(holder) || !d.at(holder).type->virtual_item) return std::nullopt;
-    return d.at(holder).type->virtual_item(d.at(holder).instance, path(holder), key);
+    auto item = d.at(holder).type->virtual_item(d.at(holder).instance, path(holder), key);
+    if (item) d.place_item(holder, *item);
+    return item;
 }
 
 bool Runtime::acts_on_items(NodeId holder) const {

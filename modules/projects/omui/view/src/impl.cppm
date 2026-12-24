@@ -935,6 +935,9 @@ struct Runtime::Impl {
     std::vector<NodeId>                         presentation_owners;
     void project_presentation();
     [[nodiscard]] std::optional<Rect> projected_target_bounds(NodeId) const;
+    // An item a component states inside its node, at its place in the layout: where it is in the window, as the node itself
+    // is stated (on a canvas looked at from afar, moved by a transform).
+    void place_item(NodeId holder, spec::SemanticNode& item) const;
     [[nodiscard]] std::optional<Affine> projected_target_world(NodeId) const;
     struct ProjectionRange {
         std::uint32_t marker=0;

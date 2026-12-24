@@ -1177,7 +1177,9 @@ std::vector<spec::SemanticNode> Runtime::virtual_items(NodeId node) const {
     if (!valid(node)) return {};
     const Node& n = impl_->at(node);
     if (!n.type->virtual_items) return {};
-    return n.type->virtual_items(n.instance, path(node));
+    auto items = n.type->virtual_items(n.instance, path(node));
+    for (spec::SemanticNode& item : items) impl_->place_item(node, item);
+    return items;
 }
 
 std::optional<std::uint64_t> Runtime::items_revision(NodeId node) const {

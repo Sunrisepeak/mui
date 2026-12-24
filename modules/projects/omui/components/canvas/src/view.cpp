@@ -870,15 +870,17 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
     } else if (p->kind == PointerKind::down && pointers_.empty() && scene()) {
         const world::PointerInput in = pointer_input(*p, at);
         order_behaviors();
+        // A flight under way ends with a press somebody takes; one that somebody begins at the press goes on.
+        auto flight = std::exchange(motion_, std::nullopt);
         for (const auto& b : behaviors_)
             if (b->pointer(host_, in) == world::Claim::take) {
                 gesture_ = b.get();
-                motion_.reset();
                 glide_.reset();
                 services().capture_pointer(node());
                 services().focus(node());
                 return true;
             }
+        if (!motion_) motion_ = std::move(flight);
     }
     auto pointer = std::ranges::find(pointers_, p->pointer, &Pointer::id);
     switch (p->kind) {

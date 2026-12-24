@@ -140,7 +140,7 @@ std::expected<std::vector<std::string>, std::string> box_writes(Studio& studio, 
 // person's gesture — snapped to each other's edges and centres and to the picture's — each node's move and resize
 // written by the properties its box names, together in one transaction; the moved properties held from agents while
 // the hand is down. A box pressed selects its node, as a pixel pressed did. None where the domain has no `space`.
-omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::optional<Camera>> view, float round) {
+omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::optional<Camera>> view, float round, bool on_canvas) {
     auto chosen = omui::signal<std::vector<std::string>>({});
     // The boxes drawn, and the person's selection as those of them it is, whoever changed it: it is another choice of the
     // same boxes, and none of them is made again (a hand may be down on one).
@@ -159,7 +159,7 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         const std::vector<std::string> selected = studio.chosen(studio.domain(area));
         omui::untracked([&] { drawn->choose(chosen, selected); });
     });
-    return omui::dynamic([&studio, area, area_id = area.id, of = area.of, view, chosen, drawn, round]() mutable {
+    return omui::dynamic([&studio, area, area_id = area.id, of = area.of, view, chosen, drawn, round, on_canvas]() mutable {
         const std::string domain = studio.reads(area);
         (void)studio.states.get();
         std::vector<omui::Element> out;
@@ -184,10 +184,12 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         omui::untracked([&] { drawn->choose(chosen, studio.chosen(domain)); });
         if (items.empty()) return out;
         const double width = whole->width, height = whole->height;
-        const auto addresses = [placed](const std::vector<std::string>& ids) {
+        const auto addresses = [placed, on_canvas, whole_of = of.substr(0, of.rfind('@'))](const std::vector<std::string>& ids) {
             std::string list;
             for (const std::string& id : ids)
                 if (const auto found = placed->find(id); found != placed->end()) list += std::format("{}{}", list.empty() ? "" : ",", mlibs::quote::json(found->second.address));
+            // On a canvas what is pressed where none of its boxes is, is the document itself.
+            if (list.empty() && on_canvas && !whole_of.empty()) list = mlibs::quote::json(whole_of);
             return list;
         };
         const auto properties_of = [placed](const std::string& id) {
@@ -237,7 +239,7 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
              .on_grab =
                  [&studio, domain, placed, addresses, properties_of, grabbed](std::vector<std::string> ids, std::string what) {
                      (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain), addresses(ids)));
-                     *grabbed = what == "marquee" ? std::vector<std::string>{} : ids;
+                     *grabbed = what == "marquee" || what == "choose" ? std::vector<std::string>{} : ids;
                      for (const std::string& id : *grabbed)
                          for (const std::string& property : properties_of(id))
                              (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::quote::json(domain),
@@ -603,7 +605,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                                                     (x->as_double() - placed->dest.x) / placed->scale, (y->as_double() - placed->dest.y) / placed->scale));
                                                    }},
                                                   {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
-                                          {std::move(picture), manipulation(studio, area, view, round)});
+                                          {std::move(picture), manipulation(studio, area, view, round, near != nullptr)});
         if (player) *player = {.strip = [controls] { return controls(true); },
                                .toggle =
                                    [run, start, stop, stated] {
@@ -662,7 +664,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                   (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(drawn)));
                                               }},
                                              {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
-                                     {std::move(picture), manipulation(studio, area, view, round)}),
+                                     {std::move(picture), manipulation(studio, area, view, round, near != nullptr)}),
                          controls(false)});
 }
 

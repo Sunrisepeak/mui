@@ -636,7 +636,7 @@ Element own_bar(Studio& studio) {
                leaving(step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again), 5), omui::more({.id = "workbench.bar.start.more", .label = spoken("window.more")})}),
          omui::row({.id = "workbench.bar.now", .width = mlibs::layout::pct(28), .min_width = 160, .max_width = 420, .shrink = 0.0f}, {now_of(studio)}),
          side("end", "end",
-              {people_item(studio), waiting_item(studio), level_item(studio), leaving(review_item(studio), 20), stop_item(studio), omui::box({.width = 1, .height = 16, .shrink = 0.0f, .background = "border_strong"}),
+              {leaving(people_item(studio), 40), waiting_item(studio), leaving(level_item(studio), 30), leaving(review_item(studio), 20), stop_item(studio), omui::box({.width = 1, .height = 16, .shrink = 0.0f, .background = "border_strong"}),
                jobs_item(studio), leaving(plugins_item(studio), 6), leaving(frames_item(studio), 5), omui::more({.id = "workbench.bar.end.more", .label = spoken("window.more")}), room("end")})});
 }
 

@@ -208,11 +208,12 @@ void Held::look() {
     if (!host || now == kept) return;
     kept = now;
     const omui::Size shown = host->viewport();
+    if (now == std::array{0.0, 0.0, 1.0}) return host->set_camera(world::Camera::fit(scene->bounds(), shown, 24, 0.01, 16));  // the whole of what is there
     host->set_camera({.x = view.x + shown.width / 2 / view.zoom, .y = view.y + shown.height / 2 / view.zoom, .zoom = view.zoom});
 }
 
-// The camera moved: once it stands, pictures are drawn for where it is, and the layout keeps the view a person chose
-// (not the whole of the scene, which is where a canvas opens).
+// The camera moved: once it stands, pictures are drawn for where it is, and the layout keeps the view a person chose (the
+// whole of the scene, which is where a canvas opens, as no view: whatever is there then is seen whole).
 void Held::moved(const world::Camera& camera) {
     zoom.set(camera.zoom);
     studio->after(rests_after, [weak = canvases()[name], mine = ++moves, camera] {
@@ -222,8 +223,8 @@ void Held::moved(const world::Camera& camera) {
         if (!held->host) return;
         const omui::Size shown = held->host->viewport();
         const world::Camera whole = world::Camera::fit(held->scene->bounds(), shown, 24, 0.01, 16);
-        if (std::abs(whole.zoom - camera.zoom) < 1e-6 && std::abs(whole.x - camera.x) < 0.01 && std::abs(whole.y - camera.y) < 0.01) return;
-        const std::array<double, 3> now{camera.x - shown.width / 2 / camera.zoom, camera.y - shown.height / 2 / camera.zoom, camera.zoom};
+        const bool all = std::abs(whole.zoom - camera.zoom) < 1e-6 && std::abs(whole.x - camera.x) < 0.01 && std::abs(whole.y - camera.y) < 0.01;
+        const std::array<double, 3> now = all ? std::array{0.0, 0.0, 1.0} : std::array{camera.x - shown.width / 2 / camera.zoom, camera.y - shown.height / 2 / camera.zoom, camera.zoom};
         if (std::ranges::equal(now, held->kept, [](double one, double other) { return std::abs(one - other) < 1e-4; })) return;
         held->kept = now;
         (void)held->studio->ask(std::format(R"({{"op":"workbench.canvas.view","x":{:.3f},"y":{:.3f},"zoom":{:.5f}}})", now[0], now[1], now[2]));
@@ -300,7 +301,13 @@ public:
     }
 
     void paint_under(world::Host& host, mrender::DisplayList&) override {
-        if (const auto held = held_.lock()) held->host = &host;
+        const auto held = held_.lock();
+        if (!held || held->host == &host) return;
+        // Shown anew: from where the layout says it looks, once this frame is drawn.
+        held->host = &host, held->kept = {0, 0, 1};
+        held->studio->after(0, [weak = held_] {
+            if (const auto held = weak.lock()) held->look();
+        });
     }
     void paint_over(world::Host& host, mrender::DisplayList& list) override {
         const auto held = held_.lock();
@@ -421,7 +428,6 @@ omui::Element canvas(Studio& studio, const Area& area) {
     const std::string id = "canvas." + id_of(area.id);
     const Canvas& view = studio.workbench().layout().canvas;
     const bool chosen = view.x != 0 || view.y != 0 || view.zoom != 1;  // else the whole of what is there
-    if (chosen) held->kept = {};
     omui::Element ground = omui::canvas({.id = id + ".ground",
                                          .background = omui::Prop<omui::Fill>("surface_variant"),
                                          .behaviors = std::vector<std::string>{"mstudio.names:" + held->name},

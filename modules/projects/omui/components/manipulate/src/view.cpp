@@ -373,6 +373,7 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
             if (add && inside) {
                 std::erase(now, hit->id);  // shift on a chosen box takes it out
                 choose(now);
+                emit_grab(chosen(), "choose");
             } else {
                 if (add) now.push_back(hit->id);
                 else if (!inside) now = {hit->id};
@@ -380,6 +381,7 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
                 std::vector<std::string> moving = chosen();
                 std::erase_if(moving, [&](const std::string& id) { return find(id)->locked; });
                 if (!moving.empty()) begin(mp::Handle::move, at, std::move(moving), "move");
+                else emit_grab(chosen(), "choose");
             }
         } else {
             std::vector<std::string> kept = add ? chosen() : std::vector<std::string>{};

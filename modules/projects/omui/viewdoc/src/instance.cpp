@@ -582,14 +582,14 @@ struct Placed {
         if (property != "document") return false;
         text = std::string(value.as_string());
         if (!view) return true;
-        if (std::vector<Diagnostic> wrong = lacking(); !wrong.empty()) tell(wrong);
+        if (std::vector<Diagnostic> wrong = not_placeable(text, options, &services->verbs()); !wrong.empty()) tell(wrong);
         else if (const auto taken = view->reload(text); !taken) tell(taken.error());
         return true;
     }
     [[nodiscard]] Value get_prop(std::string_view property) const { return property == "document" ? Value(text) : Value{}; }
     [[nodiscard]] std::vector<Element> compose() {
         if (!view && services) {
-            std::vector<Diagnostic> wrong = lacking();
+            std::vector<Diagnostic> wrong = not_placeable(text, options, &services->verbs());
             auto read = wrong.empty() ? View::load(*services, text, options.load) : std::unexpected(std::move(wrong));
             if (!read) {
                 tell(read.error());
@@ -602,24 +602,6 @@ struct Placed {
     }
 
 private:
-    // The slots it needs that the text has not. A text that does not read is told by who reads it next.
-    [[nodiscard]] std::vector<Diagnostic> lacking() const {
-        std::vector<Diagnostic> out;
-        if (options.needs.empty()) return out;
-        const ReadResult made = read(text, {.file = options.load.file, .verbs = &services->verbs()});
-        if (!made.ok()) return out;
-        std::set<std::string, std::less<>> has;
-        slots_in(made.document->root, has);
-        for (const std::string& slot : options.needs) {
-            if (has.contains(slot)) continue;
-            Diagnostic one;
-            one.code = "slot";
-            one.pointer = "/view/root";
-            one.message = std::format("the slot `{}` is needed here and the document has none", slot);
-            out.push_back(std::move(one));
-        }
-        return out;
-    }
     void tell(const std::vector<Diagnostic>& wrong) const {
         if (options.refused) return options.refused(wrong);
         for (const Diagnostic& one : wrong) log.warn("{}", one.text(options.load.file));
@@ -627,6 +609,28 @@ private:
 };
 
 }  // namespace
+
+std::vector<Diagnostic> not_placeable(std::string_view document, const PlacedOptions& options, const Verbs* verbs) {
+    ReadResult made = read(document, {.file = options.load.file, .verbs = verbs});
+    if (!made.ok()) {
+        std::erase_if(made.diagnostics, [](const Diagnostic& one) { return one.level != Diagnostic::Level::error; });
+        return std::move(made.diagnostics);
+    }
+    std::vector<Diagnostic> out;
+    const auto say = [&out](std::string code, std::string pointer, std::string message) {
+        Diagnostic one;
+        one.code = std::move(code), one.pointer = std::move(pointer), one.message = std::move(message);
+        out.push_back(std::move(one));
+    };
+    if (made.document->component) say("document", "", "a component's document is defined (define_component), not placed as a view");
+    for (const SignalDecl& asked : made.document->signals)
+        if (asked.provided && (!options.load.provide || !options.load.provide(asked.name))) say("provided", asked.pointer, std::format("the host provides no signal `{}`", asked.name));
+    std::set<std::string, std::less<>> has;
+    slots_in(made.document->root, has);
+    for (const std::string& slot : options.needs)
+        if (!has.contains(slot)) say("slot", "/view/root", std::format("the slot `{}` is needed here and the document has none", slot));
+    return out;
+}
 
 Element placed(Prop<std::string> document, PlacedOptions options) {
     Element out;

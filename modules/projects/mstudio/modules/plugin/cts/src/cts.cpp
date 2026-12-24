@@ -254,6 +254,7 @@ std::vector<std::string> views_of(const Manifest& manifest) {
     for (const auto& panel : manifest.panels) out.push_back(panel.view);
     for (const auto& card : manifest.cards) out.push_back(card.view);
     for (const auto& widget : manifest.widgets) out.push_back(widget.view);
+    if (!manifest.bar.empty()) out.push_back(manifest.bar);
     return out;
 }
 

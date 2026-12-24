@@ -1,13 +1,14 @@
-// mstudio.editors: the bar over the window (editors.cppm; the window's design §8) — its title bar and its state in one:
-// what this is, what goes on, who is here and what they may, what is in use and how it runs, each an icon and at most a
-// few words, the rest on the card it opens as it is pointed at. All of it is read from `workbench.status`, one reading
-// for people and agents. Where each stands and what leaves first where there is no room is the view document's
-// (ui/bar.view.xdef.ts); who is at work, what they may and how they are stopped is the window's own to draw, and a
-// document without a place for them is not taken.
+// mstudio.editors: the bar over the window (editors.cppm; the window's design §8, D-489) — its title bar and its state in
+// one: what this is, what goes on, who is here and what they may, what is in use and how it runs, each an icon and at
+// most a few words, the rest on the card it opens as it is pointed at. All of it is read from `workbench.status`, one
+// reading for people and agents. This is the program's own, there with the window's first frame; the person may put a
+// plugin's in its place (`contributes.bar`, a view document; the setting `window.bar`), which is given what this one
+// shows. Mui at its start is the program's in both, over whatever is there; on her card is what no bar takes away.
 module mstudio.editors;
 
 import std;
 import meng.agent;
+import mlibs.layout;
 import mlibs.quote;
 import omui.ui.base;
 import omui.ui.palette;
@@ -24,6 +25,8 @@ using omui::Value;
 constexpr float       tall = 40;       // the bar, a system's title bar's height
 constexpr float       beside = 26;     // the one place in its middle
 constexpr float       face_side = 22;
+constexpr float       mark_side = 32;  // Mui, two points a pixel of hers
+constexpr float       mark_at = 6;     // from what the window's own takes at the start
 constexpr std::size_t most_faces = 3;  // the rest a number: a bar is no list of people
 constexpr std::size_t most_rows = 8;   // of a card
 constexpr float       card_width = 300;
@@ -51,11 +54,14 @@ omui::Computed<Value> part(Studio& studio, std::string_view name) {
 
 // ── What the bar is made of ──
 
+// It leaves where there is no room for all: of a row, the lowest first.
+Element leaving(Element what, int priority) {
+    what.prop("priority", omui::Source(Value(static_cast<std::int64_t>(priority))));
+    return what;
+}
 // Words beside an icon: they leave before it, the lower `leaves` the sooner.
 Element beside_icon(std::string id, omui::Prop<std::string> words, int leaves, omui::Prop<omui::Fill> color = "text_muted") {
-    Element out = omui::text({.id = std::move(id), .text = std::move(words), .style = "caption", .color = std::move(color), .wrap = false, .max_lines = 1, .selectable = false});
-    out.prop("priority", omui::Source(Value(static_cast<std::int64_t>(leaves))));
-    return out;
+    return leaving(omui::text({.id = std::move(id), .text = std::move(words), .style = "caption", .color = std::move(color), .wrap = false, .max_lines = 1, .selectable = false}), leaves);
 }
 Element icon_of(std::string_view name, omui::Prop<std::string> color = "text_muted", double side = 16) {
     return omui::icon({.color = std::move(color), .name = std::string(name), .size = side});
@@ -99,33 +105,10 @@ Element fact(std::string_view name, std::string value, std::string_view color = 
 
 // ── What this is ──
 
-// The brand's figure, the head of Mui (site/brand/mascot.sprite.xdef.json, `head16` in the colours of the night), each
-// pixel a square of a path, a path a colour: awake while someone is at work, asleep while nothing goes on.
-struct Face {
-    std::array<std::string_view, 16> rows;
-};
-constexpr Face awake{{"................", "...o........o...", "..oko......oko..", "..obko....okbo..", ".obbbooooooobbbo", ".obbbbbbbbbbbbbo", "obblbbbbbbbbblbo", "obbpwbbbbbbpwbbo",
-                      "obbppbbbbbbppbbo", "obkbbbobbobbbkbo", "obbbbbboobbbbbbo", ".obbbbbbbbbbbbo.", ".obbbbbbbbbbbbo.", "..oobbbbbbbboo..", "....oooooooo....", "................"}};
-constexpr Face asleep{{"................", "................", "................", "................", "................", "...o.........o..", "..oko.......oko.", ".obbbooooooobbbo",
-                       "obbbbbbbbbbbbbbo", "obbppbbbbbppbbbo", "obkbbbobbobbbkbo", "obbbbbboobbbbbbo", ".obbbbbbbbbbbbbo", "..oobbbbbbbbbbo.", "....oooooooooo..", "................"}};
-constexpr std::array<std::pair<char, std::string_view>, 6> face_colours{{{'o', "#05060a"}, {'b', "#8b85ff"}, {'l', "#b4b0ff"}, {'w', "#ffffff"}, {'p', "#05060a"}, {'k', "#f9a8d4"}}};
-
-Element face_of(const Face& face, float side) {
-    std::vector<Element> colours;
-    for (const auto& [letter, colour] : face_colours) {
-        std::string pixels;
-        for (std::size_t row = 0; row < face.rows.size(); ++row)
-            for (std::size_t column = 0; column < face.rows[row].size(); ++column)
-                if (face.rows[row][column] == letter) pixels += std::format("M{} {}h1v1h-1Z", column, row);
-        if (!pixels.empty()) colours.push_back(omui::path({.d = std::move(pixels), .fill = std::string(colour), .view_box = "0 0 16 16", .width = side, .height = side}));
-    }
-    return omui::stack({.width = side, .height = side, .shrink = 0.0f}, std::move(colours));
-}
-
-Element studio_of(Studio& studio) {
-    const omui::Computed<bool> busy = omui::computed([&studio] { return at(studio.status.get(), {"activity", "under_way"}).as_bool() || !list_at(studio.status.get(), {"people"}).empty(); });
-    return item({.id = "workbench.studio", .label = "Meng Studio", .pressed = [&studio] { studio.finding.set(true); }},
-                {omui::when([busy] { return busy.get(); }, [] { return face_of(awake, 20); }, [] { return face_of(asleep, 20); })});
+// Whether someone is at work here, or here at all.
+bool busy_now(Studio& studio) {
+    const Value now = studio.status.get();
+    return at(now, {"activity", "under_way"}).as_bool() || !list_at(now, {"people"}).empty();
 }
 
 // Whether what is the person's is on disk, said once it has stood a moment.
@@ -138,38 +121,36 @@ std::string saved_said(Studio& studio) {
     return studio.unsaved_stands.get() ? words("window.unsaved", files) : words("window.saved");
 }
 
+// The project: its name, whether it is on disk (in words, and as a tone: nothing, `warning`, `danger`), with whom it is shared.
+Value project_now(Studio& studio) {
+    (void)studio.layout.get();
+    const Layout& layout = studio.workbench().layout();
+    const std::optional<Unsaved> left = studio.unsaved.get();
+    const std::string_view tone = left && !left->why.empty() ? "danger" : !studio.typed.get().empty() || (left && studio.unsaved_stands.get()) ? "warning" : "";
+    return Value{}.set("title", layout.windows.empty() ? std::string() : layout.windows.front().title).set("kept", saved_said(studio)).set("tone", tone).set("shared", studio.followed.get());
+}
+
 // The project by its name, a dot beside it while something of it is not on disk; pressed, that is saved.
 Element project_of(Studio& studio) {
-    const auto title = [&studio] {
-        (void)studio.layout.get();
-        const Layout& layout = studio.workbench().layout();
-        return layout.windows.empty() ? std::string() : layout.windows.front().title;
-    };
-    const omui::Source tone = omui::derive([&studio] {
-        const std::optional<Unsaved> left = studio.unsaved.get();
-        if (left && !left->why.empty()) return std::string("danger");
-        return !studio.typed.get().empty() || (left && studio.unsaved_stands.get()) ? std::string("warning") : std::string("#00000000");
-    });
+    const omui::Computed<Value> project = omui::computed([&studio] { return project_now(studio); });
+    const auto says = [project](std::string_view name) { return text_at(project.get(), {name}); };
     omui::Signal<bool> open = omui::signal(false);
-    Element name = omui::text({.id = "workbench.title", .text = omui::derive(title), .style = "label", .wrap = false, .max_lines = 1, .selectable = false});
+    Element name = omui::text({.id = "workbench.title", .text = omui::derive([says] { return says("title"); }), .style = "label", .wrap = false, .max_lines = 1, .selectable = false});
     name.prop("min_width", omui::Source(Value(0.0)));
     Element button = omui::tool_button({.id = "workbench.save",
-                                        .label = omui::derive([&studio, title] {
-                                            const std::string saved = saved_said(studio);
-                                            return saved.empty() ? title() : std::format("{} · {}", title(), saved);
-                                        }),
+                                        .label = omui::derive([says] { return says("kept").empty() ? says("title") : std::format("{} · {}", says("title"), says("kept")); }),
                                         .on_activated = [&studio] { (void)save(studio); }},
-                                       {std::move(name), omui::when([&studio] { return studio.unsaved.get().has_value(); },
-                                                                    [tone] { return omui::box({.width = 6, .height = 6, .shrink = 0.0f, .background = tone, .radius = 3}); })});
+                                       {std::move(name), omui::when([says] { return !says("tone").empty(); },
+                                                                    [says] { return omui::box({.width = 6, .height = 6, .shrink = 0.0f, .background = omui::derive([says] { return says("tone"); }), .radius = 3}); })});
     button.prop("shrink", omui::Source(Value(1.0))).prop("min_width", omui::Source(Value(0.0)));
-    return omui::row({.min_width = 0, .align = "center", .shrink = 1.0f},
+    return omui::row({.id = "workbench.project", .min_width = 48, .align = "center", .shrink = 1.0f},
                      {std::move(button),
-                      omui::hover_card({.id = "workbench.project.card", .delay = 0.25, .label = omui::derive(title), .open = open},
-                                       {omui::when([open] { return open.get(); }, [&studio, title] {
-                                           std::vector<Element> rows{fact("bar.kept", saved_said(studio))};
-                                           if (const std::string shared = studio.followed.get(); !shared.empty()) rows.push_back(said(shared));
+                      omui::hover_card({.id = "workbench.project.card", .delay = 0.25, .label = omui::derive([says] { return says("title"); }), .open = open},
+                                       {omui::when([open] { return open.get(); }, [says] {
+                                           std::vector<Element> rows{fact("bar.kept", says("kept"))};
+                                           if (const std::string shared = says("shared"); !shared.empty()) rows.push_back(said(shared));
                                            rows.push_back(fact("bar.keys", omui::Kbd::written("Mod+S")));
-                                           return card(title(), {}, std::move(rows));
+                                           return card(says("title"), {}, std::move(rows));
                                        })})});
 }
 
@@ -188,33 +169,36 @@ Element step_of(Studio& studio, std::string_view name, std::string_view keys, st
 
 // ── What goes on ──
 
-// Who is at what now: the one whose act it is and the words for it; nobody's: what the window is about, and the way to
-// everything that can be done here (a press opens the palette whatever it says).
+// Who is at what now, and for how long (0: it is done): the one whose act it is and the words for it; nobody's, where
+// nothing is news. `mine`: the person's own.
+Value doing_now(Studio& studio) {
+    const Value now = at(studio.status.get(), {"activity"});
+    if (studio.quiet.get() || text_at(now, {"who"}).empty()) return Value{}.set("who", "").set("name", "").set("number", std::int64_t{0}).set("words", "").set("mine", false).set("seconds", std::int64_t{0});
+    return Value{}.set("who", text_at(now, {"who"})).set("name", text_at(now, {"name"})).set("number", static_cast<std::int64_t>(count_at(now, {"number"}))).set("words", text_at(now, {"words"}))
+        .set("mine", text_at(now, {"who"}) == studio.person()).set("seconds", studio.at_it_for.get());
+}
+
+// What goes on; nothing does: what the window is about, and the way to everything that can be done here (a press opens
+// the palette whatever it says).
 Element now_of(Studio& studio) {
-    const auto doing = part(studio, "activity");
-    const auto fresh = [&studio, doing] { return !studio.quiet.get() && !at(doing.get(), {"who"}).as_string().empty(); };
-    const auto line = [&studio, doing, fresh] {
-        if (!fresh()) return words("window.find");
-        const Value now = doing.get();
-        const std::string who = text_at(now, {"name"}), what = text_at(now, {"words"});
-        return at(now, {"who"}).as_string() == studio.person() ? what : std::format("{}: {}", who, what);
+    const omui::Computed<Value> doing = omui::computed([&studio] { return doing_now(studio); });
+    const auto news = [doing] { return !text_at(doing.get(), {"who"}).empty(); };
+    const auto others = [doing, news] { return news() && !at(doing.get(), {"mine"}).as_bool(); };
+    const auto line = [doing, news, others] {
+        if (!news()) return words("window.find");
+        return others() ? std::format("{}: {}", text_at(doing.get(), {"name"}), text_at(doing.get(), {"words"})) : text_at(doing.get(), {"words"});
     };
-    Element field = omui::row(
+    return omui::row(
         {.id = "workbench.find", .height = beside, .padding = omui::Edges(0, 10), .gap = 8, .align = "center", .grow = 1, .background = "surface", .border_color = "border", .border_width = 1, .radius = 8, .clip = true,
          .label = words("window.find"), .on = {{"press", [&studio](const Value&) { studio.finding.set(true); }}}},
-        {omui::dynamic([&studio, doing, fresh] {
-             std::vector<Element> out;
-             const std::string who = fresh() ? text_at(doing.get(), {"who"}) : std::string();
-             if (who.empty() || who == studio.person()) out.push_back(icon_of("search", "text_muted", 14));
-             else out.push_back(omui::avatar({.name = text_at(doing.get(), {"name"}), .participant = static_cast<std::int64_t>(count_at(doing.get(), {"number"})), .size = 16.0}));
-             return out;
-         }),
-         omui::text({.id = "workbench.now", .text = omui::derive(line), .style = "caption", .color = omui::derive([fresh] { return fresh() ? std::string("text") : std::string("text_muted"); }), .wrap = false, .max_lines = 1, .selectable = false}),
+        {omui::when(others,
+                    [doing] { return omui::avatar({.name = omui::derive([doing] { return text_at(doing.get(), {"name"}); }), .participant = omui::derive([doing] { return at(doing.get(), {"number"}).as_int(); }), .size = 16.0}); },
+                    [] { return icon_of("search", "text_muted", 14); }),
+         omui::text({.id = "workbench.now", .text = omui::derive(line), .style = "caption", .color = omui::derive([news] { return news() ? std::string("text") : std::string("text_muted"); }), .wrap = false, .max_lines = 1, .selectable = false}),
          omui::spacer(),
-         omui::when([&studio] { return studio.at_it_for.get() > 0; },
-                    [&studio] { return quiet_text("workbench.now.for", omui::derive([&studio] { return words("bar.seconds", Value{}.set("seconds", static_cast<double>(studio.at_it_for.get()))); })); },
+         omui::when([doing] { return at(doing.get(), {"seconds"}).as_int() > 0; },
+                    [doing] { return quiet_text("workbench.now.for", omui::derive([doing] { return words("bar.seconds", Value{}.set("seconds", at(doing.get(), {"seconds"}).as_double())); })); },
                     [] { return quiet_text("workbench.find.keys", omui::Kbd::written("Mod+K")); })});
-    return field;
 }
 
 // ── Who is here, and what they may ──
@@ -319,7 +303,7 @@ Element people_item(Studio& studio) {
                              face.key = text_at(one, {"participant"});
                              out.push_back(std::move(face));
                          }
-                         if (all.size() > most_faces) out.push_back(omui::row({.padding = omui::Edges(0, 0, 0, 9)}, {quiet_text("workbench.people.more", std::format("+{}", all.size() - most_faces))}));
+                         if (all.size() > most_faces) out.push_back(omui::row({.padding = omui::Edges(omui::Insets{0, 0, 0, 9})}, {quiet_text("workbench.people.more", std::format("+{}", all.size() - most_faces))}));
                          return out;
                      })})});
     });
@@ -361,11 +345,12 @@ Element level_card(Studio& studio) {
 Element level_item(Studio& studio) {
     const omui::Computed<std::string> level = omui::computed([&studio] { return text_at(studio.status.get(), {"level"}); });
     return omui::when([level] { return !level.get().empty(); }, [&studio, level] {
-        return item({.id = "workbench.level", .label = omui::derive([level] { return words("window.agents", Value{}.set("level", words("level." + level.get()))); }), .card = [&studio] { return level_card(studio); }},
-                    {omui::dynamic([level] {
-                        const auto found = std::ranges::find(levels, level.get(), &std::pair<std::string_view, std::string_view>::first);
-                        return std::vector<Element>{icon_of(found == levels.end() ? std::string_view("shield_eye") : found->second, "text_muted", 17)};
-                    })});
+        return leaving(item({.id = "workbench.level", .label = omui::derive([level] { return words("window.agents", Value{}.set("level", words("level." + level.get()))); }), .card = [&studio] { return level_card(studio); }},
+                            {omui::dynamic([level] {
+                                const auto found = std::ranges::find(levels, level.get(), &std::pair<std::string_view, std::string_view>::first);
+                                return std::vector<Element>{icon_of(found == levels.end() ? std::string_view("shield_eye") : found->second, "text_muted", 17)};
+                            })}),
+                       21);
     });
 }
 
@@ -417,7 +402,7 @@ Element plugins_card(Studio& studio) {
 Element plugins_item(Studio& studio) {
     const auto plugins = part(studio, "plugins");
     const auto failed = [plugins] { return count_at(plugins.get(), {"failed"}); };
-    Element out = item({.id = "workbench.plugins",
+    return item({.id = "workbench.plugins",
                         .label = omui::derive([plugins, failed] {
                             return failed() ? words("bar.plugins_failed", Value{}.set("count", static_cast<double>(failed()))) : words("bar.plugins", Value{}.set("count", static_cast<double>(count_at(plugins.get(), {"active"}))));
                         }),
@@ -425,8 +410,6 @@ Element plugins_item(Studio& studio) {
                         .pressed = [&studio] { (void)studio.ask(R"({"op":"workbench.area.open","editor":"plugins","side":"right"})"); }},
                        {icon_of("plug", omui::Prop<std::string>(omui::derive([failed] { return failed() ? std::string("danger") : std::string("text_muted"); }))),
                         beside_icon("workbench.plugins.count", omui::derive([plugins] { return std::format("{}", count_at(plugins.get(), {"active"})); }), 2)});
-    out.prop("priority", omui::Source(Value(std::int64_t{6})));
-    return out;
 }
 
 // The last frames as a line, the display's own interval at its middle.
@@ -455,33 +438,197 @@ Element frames_card(Studio& studio) {
 Element frames_item(Studio& studio) {
     const omui::Computed<Value> frames = omui::computed([&studio] { return at(studio.status.get(), {"window", "frames"}); });
     const auto moving = [frames] { return at(frames.get(), {"moving"}).as_bool(); };
-    Element out = item({.id = "workbench.frames",
+    return item({.id = "workbench.frames",
                         .label = omui::derive([frames, moving] { return moving() ? words("bar.rate", Value{}.set("rate", at(frames.get(), {"rate"}).as_double())) : words("bar.still"); }),
                         .card = [&studio] { return omui::column({}, {omui::dynamic([&studio] { return std::vector<Element>{frames_card(studio)}; })}); }},
                        {omui::when(moving, [frames] { return line_of([frames] { return text_at(frames.get(), {"line"}); }, 34, 14); },
                                    [&studio] { return icon_of("pulse", omui::Prop<std::string>(omui::derive([&studio] { return studio.on_cpu.get() ? std::string("warning") : std::string("text_disabled"); }))); }),
                         beside_icon("workbench.frames.rate", omui::derive([frames, moving] { return moving() ? std::format("{}", at(frames.get(), {"rate"}).as_int()) : std::string(); }), 1,
                                     omui::derive([frames] { return at(frames.get(), {"missed"}).as_int() > 0 ? std::string("warning") : std::string("text_muted"); }))});
-    out.prop("priority", omui::Source(Value(std::int64_t{5})));
+}
+
+// ── Mui, and what is on her card ──
+
+// A line of the card that does something.
+Element does(std::string id, std::string_view icon, std::string label, std::string beside_it, std::function<void()> run, std::string_view color = "text") {
+    return omui::row({.id = std::move(id), .height = 30, .padding = omui::Edges(0, measures::gap), .gap = 10, .align = "center", .radius = 6, .label = label,
+                      .on = {{"press", [run = std::move(run)](const Value&) { run(); }}}},
+                     {icon_of(icon, std::string(color == "text" ? "text_muted" : color)), said(std::move(label), color), omui::spacer(), said(std::move(beside_it), "text_disabled")});
+}
+
+// The bars there are: the program's own, then each plugin's.
+std::vector<std::string> bars_of(Studio& studio) {
+    std::vector<std::string> out{""};
+    for (const PluginEntry* each : studio.workbench().plugins().plugins())
+        if (!each->manifest.bar.empty() && (each->state == PluginState::enabled || each->state == PluginState::active)) out.push_back(each->manifest.name);
     return out;
 }
 
-Element items_of(Studio& studio) {
-    return omui::row({.gap = 2, .align = "center", .shrink = 0.0f, .overflow = "fold"}, {plugins_item(studio), frames_item(studio)});
+// What no bar takes away: the way to everything that can be done here, what waits for the person, how far agents may go
+// and how they are stopped, and which bar is there.
+Element studio_card(Studio& studio, omui::Signal<bool> open) {
+    const Value now = studio.status.get();
+    const auto heading = [](std::string text) { return omui::row({.padding = omui::Edges(omui::Insets{4, measures::gap, 0, measures::gap})}, {said(std::move(text))}); };
+    const auto put = [&studio](std::string_view name, std::string value) {
+        (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::quote::json(name), mlibs::quote::json(value)));
+    };
+    std::vector<Element> rows;
+    rows.push_back(does("workbench.studio.find", "search", words("window.find"), omui::Kbd::written("Mod+K"), [&studio, open] { open.set(false), studio.finding.set(true); }));
+    if (count_at(now, {"waiting"}) > 0) {
+        rows.push_back(heading(words("window.waiting", Value{}.set("count", static_cast<double>(count_at(now, {"waiting"}))))));
+        std::ranges::move(waiting_rows(studio, "workbench.studio.waiting"), std::back_inserter(rows));
+    }
+    if (const std::string level = text_at(now, {"level"}); !level.empty()) {
+        std::vector<std::string> names, labels;
+        for (const auto& [each, icon] : levels) names.emplace_back(each), labels.push_back(words(std::format("level.{}", each)));
+        rows.push_back(heading(words("bar.may")));
+        rows.push_back(omui::segmented({.id = "workbench.studio.level", .label = words("bar.may"), .labels = std::move(labels), .options = std::move(names), .value = level,
+                                        .on_changed = [&studio](std::string to) { (void)studio.ask(std::format(R"({{"op":"workbench.policy.set","level":{}}})", mlibs::quote::json(to))); }}));
+        rows.push_back(does("workbench.studio.stop", "stop", words("window.stop"), {}, [&studio] { (void)studio.ask(R"({"op":"workbench.stop"})"); }, "danger"));
+    }
+    if (const std::vector<std::string> bars = bars_of(studio); bars.size() > 1) {
+        rows.push_back(heading(words("bar.which")));
+        for (const std::string& name : bars) {
+            const bool there = studio.bar_from.get().plugin == name;
+            rows.push_back(does(std::format("workbench.studio.bar.{}", name.empty() ? std::string("own") : id_of(name)), there ? "check" : "dot", name.empty() ? words("bar.usual") : name, {}, [put, name] { put("window.bar", name); }));
+        }
+    }
+    {
+        const auto kept = omui::parse_json(studio.workbench().setting("window.appearance"));
+        const std::vector<std::string> looks{"system", "light", "dark"};
+        rows.push_back(heading(words("bar.look")));
+        rows.push_back(omui::segmented({.id = "workbench.studio.look", .label = words("bar.look"), .labels = std::vector<std::string>{words("bar.look_system"), words("bar.look_light"), words("bar.look_dark")}, .options = looks,
+                                        .value = std::string(kept ? kept->as_string("system") : "system"), .on_changed = [put](std::string to) { put("window.appearance", std::move(to)); }}));
+    }
+    return card("Meng Studio", {}, std::move(rows), 280);
+}
+
+// She stands where the window's own buttons end, over the bar and every bar; a dot at her where something waits for the
+// person and the bar that is there may not say so.
+Element mark_of(Studio& studio) {
+    const omui::Computed<bool> busy = omui::computed([&studio] { return busy_now(studio); });
+    const omui::Computed<bool> tells = omui::computed([&studio] { return !studio.bar_from.get().plugin.empty() && count_at(studio.status.get(), {"waiting"}) > 0; });
+    omui::Signal<bool> open = omui::signal(false);
+    Element button = omui::tool_button({.id = "workbench.studio", .label = omui::derive([&studio, tells] {
+                                            return tells.get() ? std::format("Meng Studio · {}", words("window.waiting", Value{}.set("count", static_cast<double>(count_at(studio.status.get(), {"waiting"}))))) : std::string("Meng Studio");
+                                        }),
+                                        .on_activated = [open] { open.set(!open.peek()); }},
+                                       {omui::stack({.width = mark_side, .height = mark_side, .shrink = 0.0f},
+                                                    {mui("workbench.mui", omui::Prop<bool>(omui::derive([busy] { return busy.get(); })), mark_side), omui::when([tells] { return tells.get(); }, [] {
+                                                         Element dot = omui::box({.width = 9, .height = 9, .background = "warning", .border_color = "surface_variant", .border_width = 1.5f, .radius = 4.5f});
+                                                         dot.prop("position", omui::Source(Value("absolute"))).prop("right", omui::Source(Value(-1.0))).prop("bottom", omui::Source(Value(1.0)));
+                                                         return dot;
+                                                     })})});
+    button.prop("padding", omui::Source(Value(0.0))).prop("height", omui::Source(Value(static_cast<double>(mark_side + 4))));
+    Element out = omui::row({.height = tall, .align = "center"}, {std::move(button), omui::popover({.id = "workbench.studio.card", .arrow = false, .label = "Meng Studio", .open = open},
+                                                                                                     {omui::when([open] { return open.get(); }, [&studio, open] {
+                                                                                                         return omui::column({}, {omui::dynamic([&studio, open] {
+                                                                                                             omui::languages().track();
+                                                                                                             (void)studio.governed.get();
+                                                                                                             (void)studio.plugins.get();
+                                                                                                             return std::vector<Element>{studio_card(studio, open)};
+                                                                                                         })});
+                                                                                                     })})});
+    out.prop("position", omui::Source(Value("absolute"))).prop("top", omui::Source(Value(0.0)));
+    out.prop("left", omui::derive([] { return at(omui::window().bar_room.get(), {"start"}).as_double() + mark_at; }));
+    return out;
+}
+
+// ── Where each stands ──
+
+// One side: half of what the middle leaves, so that the middle stands still whoever comes and goes. What it has room for
+// it shows whole: words leave before icons (`beside_icon`), and `more` lists what left.
+Element side(std::string_view at, std::string justify, std::vector<Element> holds) {
+    Element out = omui::row({.id = std::format("workbench.bar.{}", at), .height = tall, .min_width = 0, .gap = 2, .justify = std::move(justify), .align = "center", .grow = 1, .overflow = "fold"}, std::move(holds));
+    out.prop("basis", omui::Source(Value(0.0)));
+    return out;
+}
+// What is taken at an end: the window's own buttons and corners, and at its start Mui.
+double taken(std::string_view at_end) {
+    return at(omui::window().bar_room.get(), {at_end}).as_double() + (at_end == "start" ? mark_at + mark_side + 4 : 6);
+}
+Element room(std::string_view at_end) {
+    Element out = omui::box({.shrink = 0.0f});
+    out.prop("width", omui::derive([at_end] { return taken(at_end); }));
+    return out;
+}
+
+Element own_bar(Studio& studio) {
+    return omui::row(
+        {.height = tall, .align = "center", .grow = 1},
+        {side("start", "start",
+              {room("start"), project_of(studio), leaving(step_of(studio, "undo", "Mod+Z", &Studio::Steps::back), 6),
+               leaving(step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again), 5), omui::more({.id = "workbench.bar.start.more", .label = spoken("window.more")})}),
+         omui::row({.id = "workbench.bar.now", .width = mlibs::layout::pct(28), .min_width = 160, .max_width = 420, .shrink = 0.0f}, {now_of(studio)}),
+         side("end", "end",
+              {people_item(studio), waiting_item(studio), level_item(studio), leaving(review_item(studio), 20), stop_item(studio), omui::box({.width = 1, .height = 16, .shrink = 0.0f, .background = "border_strong"}),
+               leaving(plugins_item(studio), 6), leaving(frames_item(studio), 5), omui::more({.id = "workbench.bar.end.more", .label = spoken("window.more")}), room("end")})});
+}
+
+// ── A plugin's in its place ──
+
+// What its document is given (its `provided` signals), each told where it is another.
+struct Given {
+    std::map<std::string, omui::Signal<Value>, std::less<>> signals;
+    std::vector<omui::Watch> watches;
+
+    explicit Given(Studio& studio) {
+        const auto give = [this](std::string name, std::function<Value()> reads) {
+            omui::Signal<Value> held = omui::signal<Value>(omui::untracked(reads));
+            signals.emplace(std::move(name), held);
+            watches.emplace_back([held, reads = std::move(reads)]() mutable { held.set(reads()); });
+        };
+        signals.emplace("status", studio.status);
+        give("room", [] { return Value{}.set("start", taken("start")).set("end", taken("end")); });
+        give("project", [&studio] { return project_now(studio); });
+        give("now", [&studio] { return doing_now(studio); });
+        give("busy", [&studio] { return Value(busy_now(studio)); });
+        give("steps", [&studio] {
+            const Studio::Steps now = studio.steps.get();
+            return Value{}.set("back", now.back).set("again", now.again);
+        });
+        give("reviewing", [&studio] { return Value(studio.reviewing.get()); });
+        give("keys", [] {
+            return Value{}.set("find", omui::Kbd::written("Mod+K")).set("save", omui::Kbd::written("Mod+S")).set("undo", omui::Kbd::written("Mod+Z")).set("redo", omui::Kbd::written("Mod+Shift+Z"));
+        });
+    }
+};
+
+Element plugins_bar(Studio& studio) {
+    const auto given = std::make_shared<Given>(studio);
+    omui::viewdoc::PlacedOptions options;
+    options.load.file = studio.bar_from.peek().file;
+    options.load.provide = [given](std::string_view name) -> std::optional<omui::Signal<Value>> {
+        const auto found = given->signals.find(name);
+        return found == given->signals.end() ? std::nullopt : std::optional(found->second);
+    };
+    options.slots = {{"people", people_item(studio)}, {"waiting", waiting_item(studio)}, {"level", level_item(studio)}, {"review", review_item(studio)}, {"stop", stop_item(studio)}};
+    return omui::viewdoc::placed(omui::derive([&studio] { return studio.bar_from.get().document; }), std::move(options));
 }
 
 }  // namespace
 
+std::string bar_fault(std::string_view document, std::string_view file) {
+    omui::viewdoc::PlacedOptions options;
+    options.load.file = std::string(file);
+    options.load.provide = [](std::string_view name) -> std::optional<omui::Signal<Value>> { return std::ranges::contains(bar_given, name) ? std::optional(omui::signal<Value>({})) : std::nullopt; };
+    const std::vector<omui::viewdoc::Diagnostic> wrong = omui::viewdoc::not_placeable(document, options);
+    return wrong.empty() ? std::string() : wrong.front().text(file);
+}
+
 Element bar(Studio& studio) {
     load_words();
-    omui::viewdoc::PlacedOptions options;
-    options.load.file = "ui/bar.view.xdef.ts";
-    // The room the window's own buttons and corners take at its ends.
-    options.load.provide = [](std::string_view name) -> std::optional<omui::Signal<Value>> { return name == "room" ? std::optional(omui::window().bar_room) : std::nullopt; };
-    options.slots = {{"studio", studio_of(studio)}, {"project", project_of(studio)}, {"undo", step_of(studio, "undo", "Mod+Z", &Studio::Steps::back)}, {"redo", step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again)},
-                     {"now", now_of(studio)}, {"people", people_item(studio)}, {"waiting", waiting_item(studio)}, {"level", level_item(studio)}, {"review", review_item(studio)}, {"stop", stop_item(studio)}, {"items", items_of(studio)}};
-    options.needs = {"project", "now", "people", "waiting", "level", "stop"};
-    return omui::viewdoc::placed(studio.bar_document, std::move(options));
+    // Another plugin's: another element; the same one's document written anew is put in place in it.
+    const omui::Computed<std::string> whose = omui::computed([&studio] { return studio.bar_from.get().plugin; });
+    Element shown = omui::dynamic([&studio, whose] {
+        const bool own = whose.get().empty();
+        return omui::untracked([&] { return std::vector<Element>{own ? own_bar(studio) : plugins_bar(studio)}; });
+    });
+    // What a bar draws stays in it, and Mui is over that.
+    Element out = omui::stack({.id = "workbench.bar", .height = tall, .shrink = 0.0f, .background = "surface_variant", .clip = true},
+                              {omui::row({.width = mlibs::layout::pct(100), .height = tall, .align = "stretch"}, {std::move(shown)}), mark_of(studio)});
+    out.prop("window_area", omui::Source(Value("drag")));
+    return out;
 }
 
 // ── What is told for a moment ──

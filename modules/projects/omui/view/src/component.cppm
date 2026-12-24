@@ -371,7 +371,8 @@ public:
     [[nodiscard]] virtual Rect drawn_bounds(NodeId node) const = 0;
     // Where the pointer is (window coordinates): none while it is outside
     // the window or has not come in. A node that follows it (a figure
-    // watching the pointer) asks `watch_pointer` to be drawn again as it moves.
+    // watching the pointer) asks `watch_pointer` to be drawn again as it moves — or told
+    // (`pointer_moved`), where its type decides itself whether that changes what it shows.
     [[nodiscard]] virtual std::optional<Point> pointer() const { return std::nullopt; }
     virtual void watch_pointer(NodeId) {}
     // The text a person selected (one selection a window, over text nodes in
@@ -758,6 +759,9 @@ struct ComponentType {
     // After each layout pass, with bounds known (measured sizes, keeping
     // something in view): changes made here show at the next frame.
     void (*laid_out)(void*) = nullptr;
+    // Of a node that watches the pointer (Services::watch_pointer): the person's moved, or left the window. Without
+    // it the node is drawn again each time.
+    void (*pointer_moved)(void*) = nullptr;
     // The page's time was moved, paused or let go (a time tool, D-60): what
     // the component animates on its own (a canvas's camera) is shown as it
     // was at `t`, as the runtime does for the animations it holds.
@@ -806,6 +810,8 @@ template <class C>
             x.held_items = [](const void* p) { return static_cast<const C*>(p)->held_items(); };
         if constexpr (requires(C& c) { c.laid_out(); })
             x.laid_out = [](void* p) { static_cast<C*>(p)->laid_out(); };
+        if constexpr (requires(C& c) { c.pointer_moved(); })
+            x.pointer_moved = [](void* p) { static_cast<C*>(p)->pointer_moved(); };
         if constexpr (requires(C& c, hanim::seconds t) { c.retimed(t); })
             x.retimed = [](void* p, hanim::seconds t) { static_cast<C*>(p)->retimed(t); };
         if constexpr (requires(C& c) { c.device_leaves(); })

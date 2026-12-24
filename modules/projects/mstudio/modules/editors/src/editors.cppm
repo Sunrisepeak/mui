@@ -14,7 +14,6 @@
 export module mstudio.editors;
 
 export import :pictures;
-export import :bar_view;  // ui/bar.view.xdef.ts, carried
 import std;
 export import omui.view;
 export import mstudio;
@@ -357,8 +356,15 @@ public:
     omui::Signal<std::int64_t> at_it_for = omui::signal<std::int64_t>(0);
     // Whether the person reviews what is in the window: the layer over it is there, its marks handed over at once.
     omui::Signal<bool> reviewing = omui::signal(false);
-    // The view document of the bar (`bar`): the one carried, until it is designed here.
-    omui::Signal<std::string> bar_document = omui::signal(std::string(bar_view));
+    // The bar a plugin puts over the window in place of the program's own (`plugin` "": the program's; the person's setting
+    // `window.bar`), its view document read again as its files change. One that cannot stand there is not taken: what
+    // stood stays, and `bar_wrong` says why ("": nothing is wrong).
+    struct Bar {
+        std::string plugin, file, document;
+        bool operator==(const Bar&) const = default;
+    };
+    omui::Signal<Bar> bar_from = omui::signal(Bar{});
+    omui::Signal<std::string> bar_wrong = omui::signal(std::string());
     // Whether every picture shown now is whole, and how long the slowest of them took (seconds).
     [[nodiscard]] std::pair<bool, double> pictured() const;
     // What the person may take back now, and do again, each said by what it changed ("": nothing): the bar's two arrows.
@@ -409,6 +415,7 @@ private:
     void read_again(std::string_view operation, const std::set<std::string, std::less<>>* only);
     double status_read_ = -1;
     std::string status_said_;
+    void take_bar();  // the bar the person chose, as its plugin has it now
 
 public:
 
@@ -508,9 +515,11 @@ struct FirstLayout {
 // its editor's view under a title. Laid out again after each change. `barred`: under its bar; not, where the bar is the
 // window's own title bar (`bar`, an application's `AppSpec::bar`).
 [[nodiscard]] omui::Element window(Studio& studio, bool barred = true);
-// The bar over the window, its title bar and its state in one (bar.cpp; the window's design §8): what stands where is the
-// view document's (`Studio::bar_document`); who is here, what they may and how they are stopped always has its place.
+// The bar over the window, its title bar and its state in one (bar.cpp; the window's design §8): the program's own, or a
+// plugin's in its place (`Studio::bar_from`); who is here, what they may and how they are stopped is the program's in both.
 [[nodiscard]] omui::Element bar(Studio& studio);
+// Why a view document cannot stand as the bar ("": it can): it does not read, or asks for what is not given (`bar_given`).
+[[nodiscard]] std::string bar_fault(std::string_view document, std::string_view file);
 // One window of the layout as a view (WB1): its splits, tabs and areas, as `window` lays out the main one; an empty
 // view saying so when the layout has no such window.
 [[nodiscard]] omui::Element window_of(Studio& studio, std::string_view window);
@@ -679,6 +688,11 @@ void attend(Studio& studio, omui::Runtime& runtime);
 [[nodiscard]] omui::Element missed_of(Studio& studio);
 // The palette over the window that finds a command and asks for what it wants.
 [[nodiscard]] omui::Element palette_of(Studio& studio);
+// What is told for a moment, over the window's foot (bar.cpp).
+[[nodiscard]] omui::Element notices(Studio& studio);
+// Mui, the program's mark (figure.cpp): she looks where the person's pointer is, and sleeps when nobody has done anything
+// for a minute, `busy` nobody being at work. `side`: her size, sixteen pixels of hers across it.
+[[nodiscard]] omui::Element mui(std::string id, omui::Prop<bool> busy, float side);
 // Whether a place is a node's, or inside it (views.cpp).
 [[nodiscard]] bool holds(std::string_view node, std::string_view address);
 // All that is the person's saved: what they typed into sources kept, a request each, then the project's files written

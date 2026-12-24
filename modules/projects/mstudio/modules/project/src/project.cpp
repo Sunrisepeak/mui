@@ -340,6 +340,19 @@ struct Project::Impl {
         if (store && store->save) store->save();
     }
 
+    // The plugins of this project whose files were written — by an agent through the subject `view` or `plugin`, by an
+    // editor beside the window —: read again, their state kept. One that does not read stops, and why is told.
+    void reload_written() {
+        std::vector<std::string> written;
+        for (const PluginEntry* each : plugins->plugins()) {
+            if (each->builtin || each->directory.empty() || each->state == PluginState::found) continue;
+            const std::filesystem::path within = each->directory.lexically_normal().lexically_relative(directory);
+            if (!within.empty() && *within.begin() != ".." && plugins->changed(each->manifest.name)) written.push_back(each->manifest.name);
+        }
+        for (const std::string& name : written)
+            if (const auto again = plugins->reload(name); !again && studio) studio->say(again.error());
+    }
+
     // What a script plugin asks unasked is answered by a session over what the window holds now (the workbench and the
     // active plugins' subjects, asked at each request: a stopped plugin's are gone), as the program it is, under the
     // workbench's rules.
@@ -579,6 +592,7 @@ void Project::attach(omui::Runtime& runtime) {
             *owed = false;
             if (still.expired()) return;
             if (impl->recorder) impl->recorder->look(runtime.now().count());  // what another program wrote is a step of the record
+            impl->reload_written();
             impl->studio->refresh();
         });
     });

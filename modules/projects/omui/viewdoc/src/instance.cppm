@@ -87,6 +87,9 @@ struct PlacedOptions {
 };
 // `document`: its text — a signal's: each new one is put in place, what it keeps keeping its state.
 [[nodiscard]] Element placed(Prop<std::string> document, PlacedOptions options = {});
+// What keeps a text from being taken there: it does not read, a slot it needs is not in it, a signal it asks for is not
+// given. Empty: nothing does.
+[[nodiscard]] std::vector<Diagnostic> not_placeable(std::string_view document, const PlacedOptions& options, const Verbs* verbs = nullptr);
 
 // Defines (or, again, redefines) the component of a document with an
 // interface. A redefinition rebuilds every instance in place.

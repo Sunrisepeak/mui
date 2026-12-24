@@ -21,7 +21,7 @@ namespace {
 
 constexpr std::array plugin_fields = std::to_array<std::string_view>(
     {"name", "summary", "version", "role", "tier", "base", "design", "catalogs", "entry", "arguments", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
-constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings", "acts", "messages"});
+constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "bar", "importers", "exporters", "settings", "acts", "messages"});
 constexpr std::array activation_fields = std::to_array<std::string_view>({"kinds", "operations", "domains"});
 constexpr std::array places = std::to_array<std::string_view>({"left", "right", "bottom", "floating"});
 
@@ -212,6 +212,7 @@ std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::st
             if (!made.type.empty() && !meng::agent::parse_value_type(made.type)) reader.say(widget["type"], "a widget shows a property type of meng.agent.design@1");
             manifest.widgets.push_back(std::move(made));
         }
+        manifest.bar = reader.optional(contributes["bar"], "the bar over the window, a view document");
         manifest.importers = reader.texts(contributes["importers"], "the formats it imports");
         manifest.exporters = reader.texts(contributes["exporters"], "the formats it exports");
         if (const auto settings = contributes["settings"]) {
@@ -256,9 +257,9 @@ std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::st
     // What the roles and tiers allow (D-332): a service has no face, and nor has a process; a domain names its protocol.
     if (manifest.tier == Tier::service && manifest.has_face())
         reader.say(plugin["contributes"], "a service runs in a process of its own and has no face: its views are a script plugin's",
-                   "move the editors, panels, cards and widgets to a script plugin that requires this one");
+                   "move the editors, panels, cards, widgets and the bar to a script plugin that requires this one");
     if (manifest.role == Role::service && manifest.has_face()) reader.say(plugin["contributes"], "a service plugin has no face", "role: \"view\" for a plugin with editors or panels");
-    if (manifest.role == Role::view && !manifest.has_face()) reader.say(plugin["role"], "a view plugin contributes an editor, a panel, a card or a widget");
+    if (manifest.role == Role::view && !manifest.has_face()) reader.say(plugin["role"], "a view plugin contributes an editor, a panel, a card, a widget or a bar");
     if (manifest.role == Role::domain && manifest.design.empty()) reader.say(plugin["design"], "a domain plugin names the protocol it implements", "design: \"meng.agent.design@1\"");
     if (manifest.tier == Tier::service && manifest.entry.empty()) reader.say(plugin["entry"], "a service names its program", "entry: \"bin/tables\"");
     if (manifest.tier != Tier::service && !manifest.arguments.empty()) reader.say(plugin["arguments"], "arguments are a service's program's");

@@ -12,7 +12,7 @@ struct Known {
     std::string_view name, path;
     bool             filled;
 };
-constexpr std::array<Known, 74> known{{
+constexpr auto known = std::to_array<Known>({
     {"alert", "M12 4.5L20.5 19H3.5ZM12 10V13.5M12 16.4V16.5", false},
     {"animation", "M15 7A5 5 0 1 0 15 17A5 5 0 1 0 15 7ZM7.5 8C6.5 9.1 6 10.5 6 12C6 13.5 6.5 14.9 7.5 16M4 9.3C3.6 10.1 3.4 11 3.4 12C3.4 13 3.6 13.9 4 14.7", false},
     {"box", "M12 3.8L19.5 7.9V16.1L12 20.2L4.5 16.1V7.9ZM4.5 7.9L12 12L19.5 7.9M12 12V20.2", false},
@@ -88,7 +88,7 @@ constexpr std::array<Known, 74> known{{
     {"timeline", "M4.5 7H12M8 12H17M11 17H19.5", false},
     {"undo", "M5 9H14.5A4.75 4.75 0 0 1 14.5 18.5H9M9 5L5 9L9 13", false},
     {"unlock", "M7 11H17A1.5 1.5 0 0 1 18.5 12.5V18A1.5 1.5 0 0 1 17 19.5H7A1.5 1.5 0 0 1 5.5 18V12.5A1.5 1.5 0 0 1 7 11ZM8.5 11V8A3.5 3.5 0 0 1 15.2 6.8", false},
-}};
+});
 static_assert(std::ranges::is_sorted(known, {}, &Known::name));
 
 constexpr std::array<std::string_view, known.size()> names = [] {

@@ -88,13 +88,15 @@ std::vector<Lying> documents(Studio& studio) {
         };
         const auto answer = studio.ask(std::format(R"({{"op":"tree","subject":{},"depth":1,"limit":400}})", json(subject)));
         const auto tree = mlibs::json::Document::parse(answer.data.empty() ? std::string_view("{}") : std::string_view(answer.data), "tree");
-        if (!answer.done || !tree || tree->root()["nodes"].items().empty()) continue;
+        // (A hidden file is the tools' own: a cut made to catch up.)
+        const auto hidden = [](std::string_view of) { return of.starts_with('.') || of.contains("/."); };
+        if (!answer.done || !tree || std::ranges::all_of(tree->root()["nodes"].items(), [&](const auto& node) { return hidden(node["address"].text().value_or("")); })) continue;
         // Its documents: what it says the size of. One that says none is a single picture, itself; else what of it draws.
         const auto each = [&](bool said) {
             bool some = false;
             for (const auto& node : tree->root()["nodes"].items()) {
                 std::string of = node["address"].text().value_or("");
-                if (of.empty() || of.starts_with('.') || of.contains("/.")) continue;  // a hidden file is the tools' own (a cut made to catch up)
+                if (of.empty() || hidden(of)) continue;
                 // Named by the last of its address: the project's directories say nothing beside the picture.
                 std::string_view name = of;
                 name.remove_prefix(name.find_last_of("/#") + 1);
@@ -228,7 +230,8 @@ void Held::moved(const world::Camera& camera) {
         const auto held = weak.lock();
         if (!held || held->moves != mine) return;
         held->near.set(camera.zoom);
-        if (!held->host) return;
+        // (Of a canvas shown before this one, or on its way still: not where it stands.)
+        if (!held->host || !(held->host->camera() == camera)) return;
         const omui::Size shown = held->host->viewport();
         const world::Camera whole = world::Camera::fit(held->scene->bounds(), shown, 24, 0.01, 16);
         const bool all = std::abs(whole.zoom - camera.zoom) < 1e-6 && std::abs(whole.x - camera.x) < 0.01 && std::abs(whole.y - camera.y) < 0.01;

@@ -29,5 +29,5 @@ namespace omui::launcher {
     std::vector<std::string> passed;
   };
   int launch(const Launch& what);
-  int main(int argc, char** argv);
+  int run(int argc, char** argv);
 }

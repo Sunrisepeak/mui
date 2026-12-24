@@ -58,7 +58,7 @@ Every layer and the four first-tier platforms together, each project under its o
 | Task | State | Evidence and result |
 |---|---|---|
 | SP0–SP10 | done | rows in the archive (the last three moved at N7); the merge follows mui's PR, the eleven design branches into main, lower first (Next, 3) |
-| SP11 magent (D-326); the layout standard (D-327, D-468) | on every project; the full run done (local) | magent: the kernel's packages as `meng.agent*`, no alias. A project's `src/` is its one main package, its manifest the workspace's; packages in `modules/`, programs in `apps/`, its own tools in `tools/`; its tree here is its repository's, root for root. All since 2026-12-24: 226 packages to 222, module names unchanged. The whole run of 2026-12-25, 15 blocks of 220 members: five cases failed, four mended and run again; a rare crash of the lint's test is looked into |
+| SP11 magent (D-326); the layout standard (D-327, D-468) | on every project; the full run done (local) | magent: the kernel's packages as `meng.agent*`, no alias. A project's `src/` is its one main package, its manifest the workspace's; packages in `modules/`, programs in `apps/`, its own tools in `tools/`; its tree here is its repository's, root for root. Since 2026-12-24 226 packages are 222. The whole run of 2026-12-25, 15 blocks of 220 members: four cases failed: two mended, a bench over its bound under load to be measured quiet, a rare crash of the lint's test looked into |
 
 ## H — hanim and Meng Studio to completion ([plan 2026-12-21](2026-12-21-hanim-mstudio-completion-design.md); slices 0–9, D-356–D-386)
 

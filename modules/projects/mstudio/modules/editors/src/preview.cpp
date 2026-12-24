@@ -388,7 +388,12 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  if (box.width <= 0 || box.height <= 0) return;
                  const double time = playing->moment();
                  placed->time = time;
-                 placed->told(context.services, {});
+                 struct Telling {  // once, as this ends
+                     Placed& placed;
+                     omui::Services& on;
+                     std::string why;
+                     ~Telling() { placed.told(on, std::move(why)); }
+                 } telling{*placed, context.services, {}};
                  // The domain's vectors, where it gives them: drawn by the window's renderer, at any size, on its device. A
                  // world under them takes a frame's time and more: it is the picture drawn apart; where nothing is, it is drawn
                  // on the window's device too, at the size shown; with no device, the picture.
@@ -431,7 +436,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  std::expected<Studio::Shown, std::string> shown;
                  if (!natural) {
                      shown = studio.shown(area_id, of, time, 1, domain);
-                     if (!shown) placed->told(context.services, shown.error());
+                     if (!shown) telling.why = shown.error();
                      if (!shown || !shown->surface) return;
                  }
                  const double wide = natural ? natural->width : shown->surface->width(), high = natural ? natural->height : shown->surface->height();
@@ -441,7 +446,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                      const double scale = std::clamp(std::round(placed->scale * nearness() * context.services.pixel_scale() * 8) / 8, 0.125, std::max(0.125, largest / std::max(wide, high)));
                      shown = studio.shown(area_id, of, time, scale, domain, playing->on() || look->moving, playing->on() ? playing->rate() : 0);
                  }
-                 if (!shown) placed->told(context.services, shown.error());
+                 if (!shown) telling.why = shown.error();
                  if (!shown || !shown->surface) return;
                  const auto& surface = shown->surface;
                  context.list.push_clip(box);

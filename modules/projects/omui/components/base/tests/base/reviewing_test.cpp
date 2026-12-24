@@ -280,6 +280,23 @@ static UTest cases{"ui.base.reviewing", [] {
         expect(!marks.back().root()["puts"]["text"]) << desk.asked.back();
     };
 
+    "what code works out can be put in a mark too: what it comes to now is shown, and what cannot be said is left out"_test = [] {
+        Desk desk;
+        desk.props = *parse_json(R"({"properties":[{"name":"width","type":"number","value":null,"write":null,"computed":"a.ts:3"},
+            {"name":"text","type":"text","unit":"expr","value":"now.words","write":null,"computed":"a.ts:3"},{"name":"text.now","type":"text","value":"Light the ridge","write":null}]})");
+        desk.review();
+        desk.press(desk.middle("left/first"));
+        const NodeId field = desk.headless.find("puts");
+        expect(fatal(desk.headless.runtime().valid(field)));
+        expect(desk.headless.runtime().get(field, "text").as_string() == "Light the ridge") << "never the expression";
+        expect(desk.headless.runtime().perform(field, "set_value", Value{}.set("value", "Light it")));
+        desk.headless.key(Key::escape);
+        desk.headless.settle();
+        const auto marks = desk.marks();
+        expect(fatal(!marks.empty()));
+        expect(marks.back().root()["puts"]["text"].text() == "Light it") << desk.asked.back();
+    };
+
     "the picture held still is looked at nearer: a mark is at what is seen there, and the whole of it is back with a key"_test = [] {
         Desk desk;
         desk.review();

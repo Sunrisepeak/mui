@@ -399,7 +399,8 @@ void ReviewLayer::choose(std::optional<std::size_t> mark) {
     services_->invalidate_paint(node_);
 }
 
-// What of an element can be given another value in the mark itself: what a request writes, by one value.
+// What of an element can be given another value in the mark itself: what a request writes, and what code works out — the
+// code is changed by whoever takes the mark up. Where an expression is written, what it comes to now stands for it.
 void ReviewLayer::offer() {
     offered_.clear(), puts_at_.clear();
     if (!chosen_ || !tools.ask) return;
@@ -407,10 +408,20 @@ void ReviewLayer::offer() {
     const auto said = tools.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(mark.subject.empty() ? tools.subject : mark.subject), mlibs::quote::json(mark.at)));
     const Value* const properties = said ? said->get("properties") : nullptr;
     if (!properties || !properties->list()) return;
+    const auto is = [](const Value* value) { return value && !value->is_null(); };
+    const auto now_of = [&](std::string_view name) -> const Value* {
+        for (const Value& one : *properties->list())
+            if (const Value* of = one.get("name"); of && of->as_string() == std::format("{}.now", name)) return one.get("value");
+        return nullptr;
+    };
     for (const Value& one : *properties->list()) {
-        const Value *name = one.get("name"), *value = one.get("value"), *write = one.get("write");
-        if (!name || !value || !write || write->is_null() || value->list() || value->map()) continue;
-        offered_.push_back({.property = std::string(name->as_string()), .value = value->json(), .words = value->type() == Value::Type::text});
+        const Value *name = one.get("name"), *value = one.get("value"), *type = one.get("type"), *unit = one.get("unit");
+        if (!name || !value || (!is(one.get("write")) && !is(one.get("computed")))) continue;
+        if (is(unit) && unit->as_string() == "expr") value = now_of(name->as_string());
+        else if (value->is_null() && is(one.get("fallback"))) value = one.get("fallback");
+        if (value && (value->list() || value->map())) continue;
+        const bool words = is(value) ? value->type() == Value::Type::text : is(type) && (type->as_string() == "text" || type->as_string() == "choice");
+        offered_.push_back({.property = std::string(name->as_string()), .value = is(value) ? value->json() : words ? "\"\"" : "", .words = words});
     }
     if (offered_.empty()) return;
     const auto wanted = std::ranges::find(offered_, mark.puts.empty() ? std::string("text") : mark.puts.begin()->first, &Offered::property);

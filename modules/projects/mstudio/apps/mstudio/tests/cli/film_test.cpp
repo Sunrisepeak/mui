@@ -343,14 +343,14 @@ export default defineTimeline({ name: "slowed", rate: 60, size: [720, 480], trac
         expect(fatal(mcpplibs::os::fs::write_atomic(table, "import { defineActs } from \"omui/define\";\nexport default defineActs({ set: \"none\" });\n").has_value()));
         const auto still_of = [&](std::string_view name, std::vector<std::string> more) {
             const fs::path still = desk.project / "out" / std::format("{}.png", name);
-            std::vector<std::string> with{"--at", "1", "--size", "720x480", "--device", "cpu", "--out", mcpplibs::os::fs::utf8(still)};
+            std::vector<std::string> with{"--at", "1.4", "--size", "720x480", "--device", "cpu", "--out", mcpplibs::os::fs::utf8(still)};
             with.insert(with.end(), more.begin(), more.end());
             const Ran ran = desk.run("still", declared, std::move(with));
             expect(fatal(eq(ran.code, 0))) << ran.said;
             return pixels_of(still);
         };
-        expect(still_of("declared", {}) == pixels_of(desk.project / "out" / "frame-060.png"));
-        expect(still_of("quiet", {"--acts", mcpplibs::os::fs::utf8(table)}) != pixels_of(desk.project / "out" / "frame-060.png")) << "the change is not shown";
+        expect(still_of("declared", {}) == pixels_of(desk.project / "out" / "frame-084.png"));
+        expect(still_of("quiet", {"--acts", mcpplibs::os::fs::utf8(table)}) != pixels_of(desk.project / "out" / "frame-084.png")) << "the change is not shown";
     };
 
     "what a work shot's `with` does not know is refused at its place, before anything is played"_test = [] {

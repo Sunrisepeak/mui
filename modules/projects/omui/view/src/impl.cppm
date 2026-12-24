@@ -1053,6 +1053,7 @@ struct Runtime::Impl {
     void   trap_focus();
     [[nodiscard]] bool placed_in(const Node& n) const;  // laid out: displayed as set, and not left out where its row folds
     [[nodiscard]] bool displayed(NodeId id) const;
+    [[nodiscard]] NodeId way_to(NodeId left_out) const;
     [[nodiscard]] NodeId topmost_modal() const;
     [[nodiscard]] bool contains(NodeId ancestor, NodeId id) const;
     void   paint();

@@ -71,11 +71,16 @@ public:
     [[nodiscard]] const Act* of_batch(std::uint64_t batch) const noexcept;
     [[nodiscard]] std::uint64_t last() const noexcept { return last_; }
 
+    // How far the person has read what was said here: up to the act of this number. Who said something finds out by it
+    // whether it was read (a workbench's status tells each their own), and need not say it again.
+    void read_to(std::uint64_t number) noexcept { read_to_ = std::max(read_to_, number); }
+    [[nodiscard]] std::uint64_t read_to() const noexcept { return read_to_; }
+
 private:
     void tell(const Act& act);
 
     std::size_t capacity_;
-    std::uint64_t last_ = 0;
+    std::uint64_t last_ = 0, read_to_ = 0;
     std::deque<Act> kept_;  // those that have ended, by their numbers
     std::vector<std::weak_ptr<Told>> told_;
 };

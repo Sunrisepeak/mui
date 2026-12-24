@@ -422,6 +422,14 @@ bool Runtime::Impl::displayed(NodeId id) const {
     return n.visual.visible && placed_in(n);
 }
 
+// The way to what a row that folds left out (`when_folded`): the nearest beside what holds it; none: itself.
+NodeId Runtime::Impl::way_to(NodeId left_out) const {
+    for (NodeId holder = at(left_out).parent; alive(holder); holder = at(holder).parent)
+        for (const NodeId beside : at(holder).children)
+            if (const mlibs::layout::NodeId in = at(beside).layout; layout.style(in).when_folded && !layout.folded(in)) return beside;
+    return left_out;
+}
+
 bool Runtime::Impl::contains(NodeId ancestor, NodeId id) const {
     for (NodeId c = id; alive(c); c = at(c).parent)
         if (c == ancestor) return true;
@@ -538,9 +546,7 @@ void Runtime::Impl::place_overlays() {
                 if (!at(c).type->overlay) before = c;
             }
             // What it belongs to was left out of a row that folds: beside the way to it.
-            if (alive(before) && !placed_in(at(before)))
-                for (NodeId c : at(n.parent).children)
-                    if (const mlibs::layout::NodeId in = at(c).layout; layout.style(in).when_folded && !layout.folded(in)) before = c;
+            if (alive(before) && !placed_in(at(before))) before = way_to(before);
             if (alive(before)) anchor = anchor_of(before);
         }
         const float w = frame.width, h = frame.height;

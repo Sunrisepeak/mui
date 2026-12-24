@@ -195,8 +195,15 @@ void More::laid_out() {
         }
         for (NodeId inside : services().children(at)) self(inside);
     };
-    for (NodeId beside : services().children(services().parent(node())))
-        if (beside != node() && services().folded(beside)) gather(beside);
+    // Of what its row left out itself, and what those of the row that fold too did.
+    const auto left_in = [&](this const auto& self, NodeId holder) -> void {
+        for (NodeId child : services().children(holder)) {
+            if (child == node()) continue;
+            if (services().folded(child)) gather(child);
+            else self(child);
+        }
+    };
+    left_in(services().parent(node()));
     if (now == left_) return;
     left_ = std::move(now);
     if (left_.empty() && listed()) services().set(list(), "open", Value(false));

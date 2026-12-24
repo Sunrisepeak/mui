@@ -130,6 +130,16 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
 
     const std::string subject = request["subject"].text().value_or(""), at = request["at"].text().value_or("");
     const auto kind = std::ranges::find(own, std::string_view(request.op), &std::pair<std::string_view, ActKind>::first);
+    // What one says they are about to do (an interface's `ui.intend`): words of theirs, at the node they name.
+    if (request.op.ends_with(".intend")) {
+        act.kind = ActKind::say;
+        act.text = request["text"].text().value_or("");
+        doing->worth = !act.text.empty();
+        doing->fixed = true;
+        const std::string node = request["node"].text().value_or(at);
+        if (!node.empty()) doing->aim(subject.empty() ? std::string_view(request.op).substr(0, request.op.find('.')) : std::string_view(subject), node);
+        return doing;
+    }
     if (kind != own.end()) {
         if (request.op == "claim" && request["list"].boolean().value_or(false)) return doing;  // who holds what: a reading
         act.kind = kind->second;

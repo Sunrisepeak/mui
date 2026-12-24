@@ -969,6 +969,7 @@ void AgentPresence::follow() const {
     // Told as an act begins — where its places are before its request runs — and as it has ended.
     told_ = book->on_act([this, book](const meng::agent::Act& act) {
         if (!attached() || !at_work(act.actor, props.actors) || act.actor == services().window_person() || level() == ActsLevel::off) return;
+        if (act.kind == meng::agent::ActKind::say && act.operation.ends_with(".intend")) return;  // their note says it, for as long as they are at it
         const meng::agent::Act* undone = act.kind == meng::agent::ActKind::undo ? book->of_batch(act.undoes) : nullptr;
         const double now = services().now().count();
         std::vector<Rect> foreseen = act.at > now ? services().foreseen(act.number) : std::vector<Rect>{};

@@ -74,9 +74,12 @@ std::string people_json(const Governance& rule, std::string_view self, std::size
             const bool person = actor && actor->kind == openas::Kind::person;
             const auto theirs = static_cast<std::size_t>(std::ranges::count_if(asked, [&](const meng::agent::Approval& each) { return openas::short_form(each.actor) == one.actor; }));
             const meng::agent::Target* const place = place_in(one);
-            out += std::format(R"({}{{"participant":{},"name":{},"person":{},"subject":{},"at":{},"level":{},"waiting":{},"since":{:.2f}}})", out.size() > 1 ? "," : "", json_text(one.actor),
+            const std::uint64_t read_to = rule.acts ? rule.acts->read_to() : 0;
+            const std::vector<meng::agent::Act> later = rule.acts ? rule.acts->read(read_to, one.actor) : std::vector<meng::agent::Act>{};
+            const auto unread = std::ranges::count(later, meng::agent::ActKind::say, &meng::agent::Act::kind);
+            out += std::format(R"({}{{"participant":{},"name":{},"person":{},"subject":{},"at":{},"level":{},"waiting":{},"unread":{},"since":{:.2f}}})", out.size() > 1 ? "," : "", json_text(one.actor),
                                json_text(name_in(one.actor)), person, json_text(place ? place->subject : std::string()), json_text(place ? place->at : std::string()),
-                               person || !rule.levels || !actor ? std::string("null") : json_text(meng::agent::control::level_name(rule.levels->of(*actor))), theirs,
+                               person || !rule.levels || !actor ? std::string("null") : json_text(meng::agent::control::level_name(rule.levels->of(*actor))), theirs, unread,
                                std::max({one.came, one.pointed, one.focused, one.selected}));
         }
     waiting = asked.size();

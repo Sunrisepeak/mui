@@ -44,6 +44,8 @@ struct ChangesShown {
 
 // "+12 −3"; "" where nothing went in or out.
 [[nodiscard]] std::string changes_said(std::size_t added, std::size_t removed);
+// The title of a window of the changes of `application`: "Changes — Notes".
+[[nodiscard]] std::string changes_window_title(std::string_view application);
 // A participant as a person reads it: "ada" of "agent:ada", "You" of the person.
 [[nodiscard]] std::string participant_said(std::string_view who);
 

@@ -661,6 +661,9 @@ int player_main(int argc, char** argv, void (*components)()) {
     app.title = m->title;
     app.size = m->size;
     app.effects = m->effects;
+    // The development player's window has its designer's tools in its title bar, so the frame is the interface's there
+    // (--window wins).
+    if (design && !options.headless && !options.terminal) app.window = "framework";
     // The application's effects written in TypeScript, evaluated as they load and reload (D-139).
     app.effect_data = [](const std::filesystem::path& file) -> std::expected<std::string, std::string> {
         auto data = lang::ts::evaluate(file);
@@ -672,6 +675,7 @@ int player_main(int argc, char** argv, void (*components)()) {
         p.emplace(rt, *m, std::vector<player::Language>{lang::js::typescript(), lang::js::javascript()},
                   player::PlayerOptions{.design = design, .twin = design ? twins(*m) : player::TwinFn{}});
         if (auto r = p->start(); !r) std::print(std::cerr, "{}", r.error());
+        if (design) window().set_tools(p->tools());
         // A saved file shows within a frame in development mode (W2: save to screen ≤ 100 ms at p95; a
         // stat of the app's files a frame costs microseconds), within a tenth of a second otherwise.
         p->watch(design ? seconds(1.0 / 60) : seconds(0.1));
@@ -691,8 +695,18 @@ int player_main(int argc, char** argv, void (*components)()) {
     // Interface generated while it runs (D-144): where omui.config.ts lets it in, as open as it says
     // — everything in development, nothing in a release unless said (generation_of: what ship_headless gives too).
     app.generation = generation_of(*config, *m, design, [&p] { return p ? &*p : nullptr; });
+    // A host with more windows than one: the designer's window of changes opens in one (LD4). They are the host's while
+    // it runs; nothing of the player calls them when it goes.
+    app.windows = [&p](Windows& host) {
+        if (p)
+            p->set_windows({.open = [&host](std::string_view id, std::string_view title) { return host.open(id, title); },
+                            .close = [&host](std::string_view id) { host.close(id); }});
+    };
     app.ready = [&] { return p && p->idle(); };
-    app.teardown = [&](Runtime&) { p.reset(); };  // the player goes before its runtime
+    app.teardown = [&](Runtime&) {
+        window().set_tools({});
+        p.reset();  // the player goes before its runtime
+    };
     return run(std::move(app), options);
 }
 

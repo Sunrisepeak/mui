@@ -65,6 +65,17 @@ export default defineOps({
       undo: "design.changes.revert the step it made, or design.discard",
     },
     {
+      name: "design.changes.window",
+      effect: "reversible",
+      summary: "Opens (or, `open: false`, closes) the window of changes beside the application: the steps of design.changes on one side, the chosen step's lines on the other; refused on a host with one window",
+      params: [
+        { name: "open", type: "boolean", doc: "false closes it (opens when absent)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "design.changes.window {open: false}",
+    },
+    {
       name: "design.api",
       effect: "read",
       summary: "How the scripts are written here: each language's API over this application's components — every builder with its properties (types, choices), handlers and actions, and the functions of the module — read before writing an edit",

@@ -62,6 +62,7 @@ namespace omui::player {
   class Designer {
     virtual ~Designer() = default;
     virtual void reloaded(std::string_view path);
+    [[nodiscard]] virtual std::function<View()> tools();
   };
   using DesignerFactory = std::unique_ptr<Designer> (*)(Player& player);
   void provide_designer(DesignerFactory factory) noexcept;
@@ -70,6 +71,10 @@ namespace omui::player {
   using ReplayFilmer = std::expected<std::size_t, std::string> (*)(Twin& page, std::string_view replay, int fps, const FrameSink& frame);
   void provide_replay_filmer(ReplayFilmer filmer) noexcept;
   [[nodiscard]] ReplayFilmer replay_filmer() noexcept;
+  struct HostWindows {
+    std::function<std::expected<Runtime*, std::string>(std::string_view id, std::string_view title)> open;
+    std::function<void(std::string_view id)> close;
+  };
   struct PlayerOptions {
     bool design = false;
     TwinFn twin;
@@ -100,6 +105,9 @@ namespace omui::player {
     [[nodiscard]] std::filesystem::path source_file(std::string_view path) const;
     [[nodiscard]] Runtime& runtime() const noexcept;
     [[nodiscard]] const PlayerOptions& options() const noexcept;
+    void set_windows(HostWindows windows);
+    [[nodiscard]] const HostWindows& windows() const noexcept;
+    [[nodiscard]] std::function<View()> tools() const;
     [[nodiscard]] const std::vector<Language>& languages() const noexcept;
     void watch(seconds period = seconds(0.1));
     [[nodiscard]] bool idle() const;

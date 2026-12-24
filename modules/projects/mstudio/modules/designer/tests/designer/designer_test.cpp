@@ -439,6 +439,61 @@ static UTest cases{"designer", [] {
         expect(changes().get("added")->as_int() == 1 && changes().get("removed")->as_int() == 1) << changes().json();
     };
 
+    "the window of changes: opened beside on a host with windows, the steps in it; take back and show where act on the application; refused without (LD4)"_test = [] {
+        const auto dir = scratch_dir("design-changes-window");
+        write(dir / "logic" / "side.stub", plans_page("Plans", "monthly"));
+        player::Manifest m;
+        m.id = "org.omui.design-window";
+        m.title = "Plans";
+        m.base = dir;
+        m.scripts = {{"stub", "logic/side.stub"}};
+        Headless h(HeadlessOptions{.size = {320, 240}});
+        Headless other(HeadlessOptions{.size = {900, 600}});
+        player::Player p(h.runtime(), m, {stub()}, {.design = true});
+        expect(p.start().has_value());
+        h.settle();
+        const auto as = [&](std::string_view verb, Value args = Value(Value::Map{})) {
+            Invocation call;
+            call.args = std::move(args);
+            call.actor = {"agent", "ada", {}};
+            return h.runtime().verbs().invoke(verb, call);
+        };
+        const Envelope alone = as("design.changes.window");
+        expect(alone.exit_code().value_or(0) != 0 && alone.ndjson().contains("one window")) << alone.ndjson();
+
+        std::vector<std::string> told;
+        p.set_windows({.open = [&](std::string_view id, std::string_view title) -> std::expected<Runtime*, std::string> {
+                           told.push_back(std::format("open {} {}", id, title));
+                           return &other.runtime();
+                       },
+                       .close = [&](std::string_view id) { told.push_back(std::format("close {}", id)); }});
+        expect(as("design.edit", Value{}.set("path", "logic/side.stub").set("find", "monthly").set("put", "yearly").set("say", "Yearly is usual")).exit_code().value_or(-1) == 0);
+        // The designer's tools for the window's bar: the mark, which opens the window.
+        h.runtime().mount("tools", column({}, {p.tools()()}));
+        h.settle();
+        const Rect mark = h.runtime().drawn_bounds(h.runtime().find("tools/design/changes"));
+        expect(fatal(mark.width > 0));
+        h.move({mark.x + mark.width / 2, mark.y + mark.height / 2});
+        (void)h.advance(seconds(1.0));
+        expect(h.runtime().find("tools/design/about") != NodeId{});
+        expect(h.click("tools/design/changes"));
+        h.settle();
+        other.settle();
+        expect(told.back() == "open changes Changes — Plans") << told.back();
+        const auto words = other.tree().node("main/panes/detail/words");
+        expect(fatal(words.has_value()));
+        expect(eq(words->name, std::string("Yearly is usual")));
+        expect(other.click("main/panes/detail/actions/show-where"));
+        expect(eq(h.runtime().pointed_out(), std::string("side/sub")));  // the script is at its slot
+        h.advance(seconds(2.5));
+        expect(h.runtime().pointed_out().empty()) << "let go after a moment";
+        expect(other.click("main/panes/detail/actions/take-back"));
+        h.settle();
+        other.settle();
+        expect(eq(p.text("logic/side.stub").value_or(""), plans_page("Plans", "monthly")));
+        expect(as("design.changes.window", Value{}.set("open", false)).exit_code().value_or(-1) == 0 && told.back() == "close changes");
+    };
+
     "design.locate: a node to the line of the script that built it, and a line to the nodes built there"_test = [] {
         const auto dir = scratch_dir("player-locate");
         // Where a script engine says its elements were built, in development mode (built_at: file:line:column).

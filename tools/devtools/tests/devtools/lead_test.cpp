@@ -88,7 +88,7 @@ static UTest cases{"devtools.lead", [] {
         expect(judged_at(0.9).contains(R"("verdict":"no speedup")")) << judged_at(0.9);
     };
 
-    "a page says when each number was measured, and which are old: more than ninety days before the newest"_test = [] {
+    "a page says when each number was measured, and which are old: more than a fortnight before the newest"_test = [] {
         const std::string metrics = R"({"metric":[{"id":"m.old","project":"hanim","better":"lower"},{"id":"m.new","project":"hanim","better":"lower"}]})";
         const auto row = [](std::string_view id, std::string_view date) {
             return std::format(R"({{"kind":"metric","date":"{}","project":"hanim","metric":"{}","better":"lower","ours":{{"name":"hanim","median":1}},"best":{{"name":"x","median":2}},"ratio":2,"ci":[2,2],"verdict":"ahead"}})", date, id);

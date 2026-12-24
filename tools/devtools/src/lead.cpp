@@ -52,7 +52,7 @@ std::string said_of(const json& metric, const json& record, std::string_view not
 }
 
 // The day a record was measured, and whether that is so long before the newest that it is to be measured again.
-constexpr int days_kept = 90;
+constexpr int days_kept = 14;  // (a fortnight: the plan 2026-12-24 §4.5)
 std::string measured_on(const json& record, std::string_view newest, std::string_view old) {
     const auto day = [](std::string_view date) -> std::optional<std::chrono::sys_days> {
         int year = 0, month = 0, of_month = 0;

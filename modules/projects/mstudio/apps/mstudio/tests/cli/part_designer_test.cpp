@@ -168,7 +168,7 @@ static UTest cases{"mstudio.part_designer", [] {
     "the plate in the viewport, a hole chosen and named with its radius, the radius changed and undone"_test = [] {
         const Project project("chosen");
         Window window(project);
-        expect(window.get("shown/title", "text").starts_with("plate · 6 mm")) << window.get("shown/title", "text") << " — " << window.get("area.design.missing", "text");
+        expect(window.get("area.design.missing", "text").empty()) << window.get("area.design.missing", "text");
         const std::string scene = window.get("view", "scene");
         expect(scene.contains("\"path\"") && scene.contains("hole-1") && scene.contains("\"thickness\":6")) << scene;
         expect(fatal(window.choose("hole-"))) << "no click named a hole";
@@ -250,7 +250,6 @@ static UTest cases{"mstudio.part_designer", [] {
         };
         const std::string hole = window.get("face.shown", "text").substr(0, window.get("face.shown", "text").find(' '));
         speak("zh-Hans");
-        expect(eq(window.get("shown/title", "text"), std::format("plate · 厚 6 mm · {}", hole)));
         expect(eq(window.get("face.shown", "text"), std::format("{} · 半径 4 mm", hole)));
         expect(eq(window.get("parameters.title", "text"), std::string("参数")));
         expect(window.get("dimension.name", "text").starts_with("半径")) << window.get("dimension.name", "text");

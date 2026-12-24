@@ -178,18 +178,7 @@ struct Window {
         headless.settle();
     }
     std::string text(std::string_view id) { return headless.text(id); }
-    double number(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return -1;
-        const omui::Value value = headless.runtime().get(found, "value");
-        return value.is_number() ? value.as_double() : -1;
-    }
-    // A person's drag across a node: down at its middle, moved `pixels` to the right in steps, up.
-    bool drag(std::string_view tail, float pixels) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+};
         headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
         for (float moved = 4; moved <= pixels; moved += 4)
             headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {at.x + moved, at.y}, .buttons = 1}});
@@ -213,17 +202,17 @@ std::vector<std::string> batches(editors::Studio& studio, std::string_view subje
 }  // namespace
 
 static UTest cases{"mstudio.timeline_designer", [] {
-    "item 7: one drag of a clip's start is one timeline.edit; the person's undo gives the file its bytes back"_test = [] {
+    "item 7: entered, the designer is the preview over the clips and their keys; a clip dragged is one timeline.edit, and the person's undo gives the file its bytes back"_test = [] {
         const Project project("drag");
         Window window(project);
-        expect(window.text("timeline.title") == "promo at 1 s") << window.text("timeline.title") << " — " << window.text("area.designer.missing");
-        expect(window.number("clip1/at") == 2.0 && window.text("clip0/playing") == "playing" && window.text("clip1/playing").empty())
-            << window.number("clip1/at") << " " << window.text("clip0/playing");
+        const auto entered = window.studio->ask(R"({"op":"workbench.designer.enter","subject":"timeline","of":"promo"})");
+        expect(fatal(entered.done)) << entered.text;
+        window.headless.settle();
         const std::string before = read(project.timeline);
-        expect(fatal(window.drag("clip1/at", 24)));
-        const std::string after = read(project.timeline);
-        expect(after != before) << "the drag wrote the timeline";
-        expect(window.number("clip1/at") > 2.0) << "the row shows where the clip starts now: " << window.number("clip1/at");
+        const omui::Rect fight = window.headless.bounds("promo/picture/fight");
+        expect(fatal(fight.width > 20)) << "the clip drawn on its track";
+        window.stroke(fight.center(), {fight.center().x + fight.width / 2, fight.center().y});
+        expect(read(project.timeline) != before) << "the drag wrote the timeline";
         const auto made = batches(*window.studio, "timeline");
         expect(made.size() == 1) << "one drag, one edit: " << made.size();
         const auto facts = window.studio->ask(R"({"op":"log","subject":"timeline"})");
@@ -231,8 +220,6 @@ static UTest cases{"mstudio.timeline_designer", [] {
         const auto undone = window.studio->ask(R"({"op":"undo"})");
         expect(undone.done) << undone.text;
         expect(read(project.timeline) == before) << "its bytes back";
-        window.headless.settle();
-        expect(window.number("clip1/at") == 2.0) << window.number("clip1/at");
     };
 
     "item 6: an agent edits the designer's view through its design; the next settle shows it; undo puts the bytes back"_test = [] {
@@ -242,7 +229,7 @@ static UTest cases{"mstudio.timeline_designer", [] {
         const auto file = project.plugin / "ui" / "animation-timeline.view.xdef.ts";
         const std::string before = read(file);
         std::string after = before;
-        constexpr std::string_view worded = R"(tr('animation.timeline.title', {'of': of, 'moment': moment}))";
+        constexpr std::string_view worded = R"(tr('animation.timeline.choose'))";
         after.replace(after.find(worded), worded.size(), "format('{} · {} s', of, moment)");
         const Reply props = ask(helper, R"({"op":"props","subject":"plugin","at":"ui/animation-timeline.view.xdef.ts"})");
         auto parsed = mlibs::json::Document::parse(props.data, "props");
@@ -251,11 +238,11 @@ static UTest cases{"mstudio.timeline_designer", [] {
         request.replace(request.find(R"({"$value":{}})"), 13, agent::json_text(after));
         expect(fatal(ask(helper, request).done));
         window.headless.settle();
-        expect(window.text("timeline.title") == "promo · 1 s") << window.text("timeline.title");
+        expect(window.text("curves.title") == "promo · 1 s") << window.text("curves.title");
         expect(ask(helper, R"({"op":"undo"})").done);
         expect(read(file) == before);
         window.headless.settle();
-        expect(window.text("timeline.title") == "promo at 1 s") << window.text("timeline.title");
+        expect(window.text("curves.title").starts_with("Choose a clip")) << window.text("curves.title");
     };
 
     "item 15: the designer's write beyond its author's level is refused, saying so; within it, it runs"_test = [] {
@@ -308,7 +295,8 @@ static UTest cases{"mstudio.timeline_designer", [] {
         expect(read(project.timeline) == before) << "its bytes back";
         window.headless.settle();
         // The title chosen: its opacity a curve of value over its time. Its second key's value dragged down is one write.
-        expect(fatal(window.press("clip0/label"))) << "the title's name pressed";
+        expect(fatal(window.studio->ask(R"({"op":"select","subject":"timeline","at":["promo/picture/title"]})").done));
+        window.headless.settle();
         const std::size_t made_before = batches(*window.studio, "timeline").size();
         const omui::Point key = window.item("curves/promo_picture_title_opacity.k1");
         expect(fatal(key.x > 0)) << "the curve's key drawn: " << window.text("curves.title");

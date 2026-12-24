@@ -243,7 +243,8 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         expect(window.studio->ask(R"({"op":"undo"})").done && read(document) == before) << "one change, taken back to the byte";
         window.headless.settle();
         // The handles put joints elsewhere: the hand dragged up reaches for where it was left.
-        expect(fatal(window.click("tool")));
+        expect(fatal(window.headless.act("tool", "set_value", omui::Value{}.set("value", "translate")).empty()));
+        window.headless.settle();
         expect(fatal(window.choose("hand_l").empty())) << window.choose("hand_l");
         const std::string placed = acted("nudge", omui::Value{}.set("dx", 0.0).set("dy", 0.25).set("dz", 0.0));
         expect(placed.empty()) << placed;

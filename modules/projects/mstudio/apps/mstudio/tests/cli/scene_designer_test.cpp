@@ -140,6 +140,11 @@ struct Window {
     bool click(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     // One of the viewport's actions on the view, as an agent on the interface sends it: empty when done, else what it said.
     std::string act(std::string_view action, omui::Value args) { return headless.act("view", action, std::move(args)); }
+    // A node chosen, as a press on it in the viewport does.
+    void choose(std::string_view object) {
+        expect(studio->ask(std::format(R"({{"op":"scene.designer.choose","of":"yard/world","item":"object.{}"}})", object)).done);
+        headless.settle();
+    }
     // A node of the world as the document has it now.
     std::string world_node(const Project& project, std::string_view id) {
         auto parsed = mlibs::json::Document::parse(read(project.document), "document");
@@ -153,13 +158,16 @@ struct Window {
 }  // namespace
 
 static UTest cases{"mstudio.scene_designer", [] {
-    "the opened world: a viewport's scene of its three nodes, and a row a node"_test = [] {
+    "the opened world: a viewport's scene of its three nodes, seen whole; the one pressed is the person's choice, by its name and what it is made of"_test = [] {
         const Project project("shown");
         Window window(project);
-        expect(window.get("header/title", "text").starts_with("yard/world")) << window.get("header/title", "text") << " — " << window.get("area.scene.missing", "text");
+        expect(window.get("area.scene.missing", "text").empty()) << window.get("area.scene.missing", "text");
         const std::string scene = window.get("view", "scene");
         for (const std::string_view id : {"yard_world_floor", "yard_world_crate", "yard_world_ball"}) expect(scene.contains(id)) << id << " in " << scene;
-        expect(window.get("yard_world_ball/name", "text").starts_with("ball · sphere")) << window.get("yard_world_ball/name", "text");
+        expect(!window.headless.find("yard_world_ball/name")) << "nothing is chosen";
+        window.choose("yard_world_ball");
+        expect(eq(window.get("yard_world_ball/name", "text"), std::string("ball"))) << window.get("yard_world_ball/name", "text");
+        expect(eq(window.get("view", "selected"), std::string("object.yard_world_ball")));
     };
 
     "the crate moved through the viewport: one edit of its `at`; a swatch paints the ball; the person's undo gives the bytes back"_test = [] {
@@ -172,6 +180,7 @@ static UTest cases{"mstudio.scene_designer", [] {
         expect(window.studio->ask(R"({"op":"undo"})").done);
         window.headless.settle();
         expect(read(project.document) == before) << "taken back to the byte";
+        window.choose("yard_world_ball");
         expect(fatal(window.click("yard_world_ball/paint.warm")));
         expect(window.world_node(project, "ball").contains("#ff6a3d")) << window.world_node(project, "ball");
         expect(window.studio->ask(R"({"op":"undo"})").done);

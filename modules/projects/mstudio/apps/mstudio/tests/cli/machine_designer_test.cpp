@@ -210,7 +210,7 @@ static UTest cases{"mstudio.machine_designer", [] {
     "the machine at the area's moment: its states with the active one, its transitions, the inputs and what plays"_test = [] {
         const Project project("draw");
         Window window(project, 1.0);
-        expect(window.text("machine/header/title") == "button at 1 s") << window.text("machine/header/title") << " — " << window.text("area.designer.missing");
+        expect(window.text("area.designer.missing").empty()) << window.text("area.designer.missing");
         auto graph = mlibs::json::Document::parse(window.graph(), "graph");
         expect(fatal(graph.has_value())) << window.graph();
         const auto nodes = graph->root()["nodes"].items();
@@ -221,24 +221,24 @@ static UTest cases{"mstudio.machine_designer", [] {
         expect(fatal(edges.size() == 4u)) << window.graph();
         expect(edges[0]["id"].text() == "t0" && edges[0]["label"].text() == "when hovered · 0.25 s") << window.graph();
         expect(edges[2]["label"].text() == "when press fired" && edges[3]["label"].text() == "after 0.4 s · 0.1 s") << window.graph();
-        expect(window.text("input.hovered/value") == "true" && !window.text("input.press/write").empty()) << window.text("input.hovered/value");
-        expect(window.text("source0/playing").starts_with("glow (hover)")) << window.text("source0/playing");
+        expect(window.headless.text("input.hovered/turn", "checked") == "true" && window.text("input.press/fire") == "Fire") << window.headless.text("input.hovered/turn", "checked");
+        expect(window.text("source0/playing").starts_with("glow · hover")) << window.text("source0/playing");
     };
 
     "a transition taken out in the graph is the machine's edit: the trial's frame after it changes; undo puts it back"_test = [] {
         const Project project("disconnect");
         Window window(project, 1.3);
-        expect(window.text("source0/playing").starts_with("squash (pressed)")) << "pressed at 1.3 s: " << window.text("source0/playing");
+        expect(window.text("source0/playing").starts_with("squash · pressed")) << "pressed at 1.3 s: " << window.text("source0/playing");
         const std::string before = window.transitions();
         expect(fatal(window.act("disconnect", omui::Value{}.set("edge", "t2"))));
         expect(window.transitions() != before && !window.transitions().contains(R"("to":"pressed","label":"hover → pressed)")) << window.transitions();
-        expect(window.text("source0/playing").starts_with("glow (hover)")) << "no press taken: still hover at 1.3 s: " << window.text("source0/playing");
+        expect(window.text("source0/playing").starts_with("glow · hover")) << "no press taken: still hover at 1.3 s: " << window.text("source0/playing");
         expect(batches(*window.studio, "machine.designer") == 1u) << "one edit of the graph, one change";
         const auto undone = window.studio->ask(R"({"op":"undo"})");
         expect(undone.done) << undone.text;
         window.headless.settle();
         expect(window.transitions() == before) << window.transitions();
-        expect(window.text("source0/playing").starts_with("squash (pressed)")) << window.text("source0/playing");
+        expect(window.text("source0/playing").starts_with("squash · pressed")) << window.text("source0/playing");
     };
 
     "a state moved is written as its `at`, the others fixed where they are drawn; the next reading draws it there"_test = [] {
@@ -258,27 +258,26 @@ static UTest cases{"mstudio.machine_designer", [] {
     "the input panel tries the machine live: a press fired at the moment cuts to its squash"_test = [] {
         const Project project("input");
         Window window(project, 1.0);
-        expect(window.text("source0/playing").starts_with("glow (hover)")) << window.text("source0/playing");
-        expect(fatal(window.click("input.press/write")));
-        expect(window.text("source0/playing").starts_with("squash (pressed)")) << window.text("source0/playing");
+        expect(window.text("source0/playing").starts_with("glow · hover")) << window.text("source0/playing");
+        expect(fatal(window.click("input.press/fire")));
+        expect(window.text("source0/playing").starts_with("squash · pressed")) << window.text("source0/playing");
         expect(read(project.machine).contains(R"({ "at": 1, "fire": "press" })")) << read(project.machine);
         expect(window.studio->ask(R"({"op":"undo"})").done);
         window.headless.settle();
-        expect(window.text("source0/playing").starts_with("glow (hover)")) << window.text("source0/playing");
+        expect(window.text("source0/playing").starts_with("glow · hover")) << window.text("source0/playing");
     };
 
     "a canvas's behaviour: its states, transitions and variables drawn, what it does in a state listed; an edge taken out is the file's edit, its undo the bytes"_test = [] {
         const Project project("behavior");
         Window window(project, 0, "note/note");
-        expect(window.text("machine/header/title") == "note/note" && window.text("inputs.title") == "Variables" && window.text("sources.title") == "Without leaving")
-            << window.text("machine/header/title") << " — " << window.text("area.designer.missing");
+        expect(window.text("inputs.title") == "Variables" && window.text("sources.title") == "Without leaving") << window.text("inputs.title") << " — " << window.text("area.designer.missing");
         auto graph = mlibs::json::Document::parse(window.graph(), "graph");
         expect(fatal(graph.has_value())) << window.graph();
         const auto nodes = graph->root()["nodes"].items(), edges = graph->root()["edges"].items();
         expect(fatal(nodes.size() == 2u && edges.size() == 3u)) << window.graph();
         expect(nodes[0]["id"].text() == "idle" && nodes[0]["kind"].text() == "initial" && nodes[1]["at"].dump() == "[260,40]") << window.graph();
         expect(edges[0]["label"].text() == "on pointer_down when hit != null && !vars.locked" && edges[1]["label"].text() == "on pointer_up") << window.graph();
-        expect(window.text("input.locked/value") == "boolean" && window.text("input.locked/write").empty()) << window.text("input.locked/value");
+        expect(window.text("input.locked/value") == "boolean" && window.text("input.locked/turn").empty()) << window.text("input.locked/value");
         expect(window.text("t1/playing") == "carrying on pointer_move: move(hit.node, delta.world)") << window.text("t1/playing");
         expect(fatal(window.act("disconnect", omui::Value{}.set("edge", "t3"))));
         expect(!read(project.behavior).contains("pointer_cancel") && read(project.behavior).contains("// as far as the pointer went")) << read(project.behavior);

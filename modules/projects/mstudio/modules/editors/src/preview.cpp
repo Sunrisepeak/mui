@@ -527,7 +527,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                           {std::move(picture), manipulation(studio, area, view, round, near != nullptr, playing),
                                            // Where it cannot be drawn, why not, in the place it would have.
                                            omui::when([why = placed->why] { return !why.get().empty(); }, [why = placed->why, area_id] {
-                                               return omui::text({.id = "preview." + id_of(area_id) + ".why", .text = omui::derive([why] { return why.get(); }), .style = "body", .color = "danger", .padding = omui::Edges(12)});
+                                               return omui::box({.padding = omui::Edges(12)}, {omui::text({.id = "preview." + id_of(area_id) + ".why", .text = omui::derive([why] { return why.get(); }), .style = "body", .color = "danger"})});
                                            })});
         // The document as a place: named itself, by its file, or by what is in it and has no box of its own here.
         alone.shows = [domain, whole = of.substr(0, of.rfind('@'))](const omui::Showing& asked) -> std::optional<omui::Rect> {

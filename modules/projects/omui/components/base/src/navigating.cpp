@@ -163,6 +163,8 @@ void HoverCard::pointed(bool at) {
     if (wanted == props.open) return;
     timer_ = services().after(seconds(wanted ? props.delay : props.linger), [this, wanted] {
         timer_ = 0;
+        // The keyboard went into it: it stays for as long as that is there.
+        if (!wanted && services().holds_focus(node())) return pointed(false);
         set_open(wanted);
     });
 }
@@ -203,6 +205,8 @@ ActResult HoverCard::show(ActContext&) {
 }
 
 ActResult HoverCard::dismiss(ActContext&) {
+    if (services().holds_focus(node())) services().focus(target_);
+    if (timer_) services().cancel(timer_), timer_ = 0;
     set_open(false);
     return ActResult::done().undo_by("show");
 }

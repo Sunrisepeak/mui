@@ -47,10 +47,10 @@ std::size_t CatalogPalette::first_row() const noexcept {
 std::string CatalogPalette::prompt() const {
     const palette::Command* command = commands().find(pending_);
     if (step_ == Step::confirming && command)
-        return std::format("{}: press Enter to run it (it {})", command->id, command->effect == Effect::external ? "reaches outside" : "cannot be taken back");
+        return std::format("{}: press Enter to run it (it {})", command->title, command->effect == Effect::external ? "reaches outside" : "cannot be taken back");
     if (step_ == Step::asking && command && param_ < command->params.size()) {
         const palette::Param& param = command->params[param_];
-        std::string text = std::format("{} ({}{})", param.name, param.type, param.optional ? ", optional: Enter skips" : "");
+        std::string text = std::format("{} — {} ({}{})", command->title, param.name, param.type, param.optional ? ", optional: Enter skips" : "");
         if (!param.doc.empty()) text += ": " + param.doc;
         return text;
     }

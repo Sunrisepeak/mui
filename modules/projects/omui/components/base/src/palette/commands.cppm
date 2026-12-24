@@ -29,6 +29,7 @@ struct Command {
     bool              person = false;
     // What an operation of this effect asks before it runs: nothing, or "yes" for what cannot be taken back or reaches outside.
     [[nodiscard]] bool asks() const noexcept { return effect == Effect::irreversible || effect == Effect::external; }
+    std::string about{};  // what it does, whole, where its name is only the first of it: searched, too
 };
 
 struct Call {

@@ -1254,6 +1254,11 @@ void Runtime::focus(NodeId node) {
     Impl::ParticipantInput& whose = *d.focus_owner(true);
     d.as_owner(whose, [&] { d.set_focus(node, whose.focus_visible); });
 }
+bool Runtime::holds_focus(NodeId node) const {
+    const Impl& d = *impl_;
+    const NodeId on = d.system_input.focus;
+    return d.alive(on) && d.alive(node) && (on == node || d.contains(node, on));
+}
 void Runtime::focus_visibly(NodeId node) {
     Impl& d = *impl_;
     d.as_owner(*d.focus_owner(true), [&] { d.set_focus(node, true); });

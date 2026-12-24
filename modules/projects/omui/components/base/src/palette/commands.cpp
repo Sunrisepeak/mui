@@ -77,6 +77,16 @@ void CommandSet::add(Command command, Runner runner) {
     commands_.push_back(std::move(command));
 }
 
+// A catalog's summary as a command's name: its first clause, before what explains it; the summary whole is still what is
+// searched (`match`).
+std::string name_of(std::string_view summary) {
+    std::size_t end = summary.size();
+    for (const std::string_view stop : {" — ", ": ", "; ", ". ", " (", ", as "}) end = std::min(end, summary.find(stop));
+    std::string out(summary.substr(0, end));
+    std::erase(out, '`');
+    return out;
+}
+
 void CommandSet::add_catalog(std::string source, std::span<const meng::agent::control::CatalogEntry> entries, Runner runner) {
     mlibs::apart::bring_data();  // their parameters' words, where a page carries them apart
     remove(source);
@@ -84,7 +94,8 @@ void CommandSet::add_catalog(std::string source, std::span<const meng::agent::co
         Command command;
         command.source = source;
         command.operation = std::string(entry.operation.name);
-        command.title = entry.summary.empty() ? command.operation : std::string(entry.summary);
+        command.title = entry.summary.empty() ? command.operation : name_of(entry.summary);
+        command.about = std::string(entry.summary);
         command.keywords = std::string(entry.keywords);
         command.effect = effect_of(entry.operation.effect);
         command.person = entry.operation.person;
@@ -106,7 +117,7 @@ std::vector<const Command*> CommandSet::match(std::string_view query) const {
     const std::vector<std::string> words = words_of(query);
     std::vector<const Command*> out;
     for (const Command& command : commands_) {
-        const std::string said = lower(command.operation + " " + command.title + " " + command.keywords);
+        const std::string said = lower(command.operation + " " + command.title + " " + command.about + " " + command.keywords);
         if (std::ranges::all_of(words, [&](const std::string& word) { return said.contains(word); })) out.push_back(&command);
     }
     std::ranges::stable_sort(out, [&](const Command* a, const Command* b) {

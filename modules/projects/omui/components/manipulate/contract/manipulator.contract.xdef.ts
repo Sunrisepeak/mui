@@ -29,7 +29,7 @@ export default defineContract({
       grid_y: { type: "f64", default: 0, doc: "A box's top meets multiples of this; 0: none." },
       snap: { type: "bool", default: true, doc: "Boxes meet each other's edges and centres, the frame, the guides and the grid. Ctrl (Cmd on Apple platforms) held while dragging: free." },
       snap_distance: { type: "f64", default: 6, doc: "How near, in the node's units, a box comes to a line before it meets it." },
-      marquee: { type: "enum", values: ["touch", "contain"], default: "touch", doc: "A marquee chooses the boxes it touches, or only those it encloses." },
+      marquee: { type: "enum", values: ["touch", "contain", "none"], default: "touch", doc: "A marquee chooses the boxes it touches, or only those it encloses. `none`: a drag that moves no box is left to what the manipulator lies on (a canvas pans), and a press where no box is, told as `choose`, chooses nothing." },
       outlines: { type: "bool", default: true, doc: "Every box has a faint outline (the chosen ones a strong one)." },
       handles: { type: "bool", default: true, doc: "The one chosen box has eight handles to resize it." },
       min_size: { type: "f64", default: 4, doc: "A box is not resized below this width or height." },

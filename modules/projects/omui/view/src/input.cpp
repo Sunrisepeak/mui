@@ -901,6 +901,14 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
         for (auto c = at(root).children.rbegin(); c != at(root).children.rend(); ++c)
             if (unfocused || !contains(*c, target)) starts.push_back(*c);
     if (unfocused) starts.push_back(target);
+    // Escape is first for what is open over the page and holds no focus of its own (a card pointed at, a popover's): the
+    // topmost goes, as a press outside it would have it; what holds the focus takes its own Escape, below.
+    if (e.kind == KeyKind::down && e.key == Key::escape && e.mods == Modifiers{})
+        if (const NodeId over = dismissable(); alive(over) && !contains(over, target)) {
+            Invocation call;
+            call.actor = dispatching->actor;
+            if (self.act(over, "dismiss", call).ok) return;
+        }
     for (const NodeId start : starts) {
         for (NodeId cur = start; alive(cur) && !handled;) {
             if (blocked(cur, false)) break;
@@ -1178,6 +1186,18 @@ bool Runtime::Impl::is_focusable(NodeId id) const {
     return !n.type->contract && (has_handler(id, "press") || has_handler(id, "activate") || n.props.contains("verb"));
 }
 
+// The topmost overlay that is open and that a press outside dismisses; none under a modal one.
+NodeId Runtime::Impl::dismissable() const {
+    for (const NodeId over : overlays | std::views::reverse) {
+        if (!alive(over) || !displayed(over) || windows_own(over)) continue;
+        const Node& node = at(over);
+        const Placement placed = node.type->placement ? node.type->placement(node.instance) : Placement{};
+        if (placed.modal) return {};
+        if (placed.light_dismiss && !(!others.empty() && held_against(over, dispatching->actor, true))) return over;
+    }
+    return {};
+}
+
 std::vector<NodeId> Runtime::Impl::focus_order() const {
     std::vector<NodeId> out;
     auto walk = [&](auto& self, NodeId id) -> void {
@@ -1228,11 +1248,21 @@ void Runtime::focus_next(bool backward) {
     Impl::ParticipantInput& whose = *d.focus_owner(true);
     auto it = std::ranges::find(order, whose.focus);
     std::size_t i;
-    if (it == order.end()) i = backward ? order.size() - 1 : 0;
-    else {
+    if (it == order.end()) {
+        // What had it is gone (a card that closed): on from the nearest before it that is still there.
+        i = backward ? order.size() - 1 : 0;
+        for (const NodeId before : whose.before_focus)
+            if (const auto was = std::ranges::find(order, before); was != order.end()) {
+                const auto place = static_cast<std::size_t>(was - order.begin());
+                i = backward ? place : (place + 1) % order.size();
+                break;
+            }
+    } else {
         std::size_t at = static_cast<std::size_t>(it - order.begin());
         i = backward ? (at + order.size() - 1) % order.size() : (at + 1) % order.size();
     }
+    constexpr std::size_t kept = 8;
+    whose.before_focus.assign(std::make_reverse_iterator(order.begin() + static_cast<std::ptrdiff_t>(i)), std::make_reverse_iterator(order.begin() + static_cast<std::ptrdiff_t>(i > kept ? i - kept : 0)));
     d.as_owner(whose, [&] { d.set_focus(order[i], true); });
 }
 

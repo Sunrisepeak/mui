@@ -597,6 +597,7 @@ struct Runtime::Impl {
         std::uint64_t long_press = 0;  // the timer by which a touch held still asks for a context menu
         std::vector<NodeId> hover_chain;  // the hovered node and its ancestors
         NodeId        focus;
+        std::vector<NodeId> before_focus;  // what the keyboard was at before it, nearest first: where it goes on from once that is gone
         bool          focus_visible = false;
         Key           swallowed = Key::unknown;  // the key that only moved into another's dialog: nothing until it is up
         TextSelection selection;
@@ -1127,6 +1128,7 @@ struct Runtime::Impl {
     [[nodiscard]] bool is_focusable(NodeId id) const;
     [[nodiscard]] std::vector<NodeId> focus_order() const;
     [[nodiscard]] NodeId focusable_ancestor(NodeId id) const;
+    [[nodiscard]] NodeId dismissable() const;
     [[nodiscard]] bool pressable(NodeId id) const;  // a press is something to it: it may be activated
     [[nodiscard]] NodeId activatable_ancestor(NodeId id) const;
     // Styles the glyph commands recorded since `first` by the node's glyph motion.

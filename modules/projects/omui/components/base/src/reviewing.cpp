@@ -418,7 +418,7 @@ Element ReviewLayer::strip() {
         return marks == 0 ? word("how") : word("count", Value{}.set("count", marks));
     };
     Element out = row({.id = "strip", .padding = Edges(8, 10), .gap = 10, .align = "center", .background = "surface", .border_color = "border", .border_width = 1, .radius = 12, .shadow = "lg", .label = word("reviewing")},
-                      {icon({.color = "accent", .name = "review", .size = 18.0}), text({.id = "count", .text = derive(counted), .style = "caption", .wrap = false}),
+                      {icon({.color = "accent", .name = "review", .size = 18.0}), text({.id = "count", .text = derive(counted), .style = "caption", .wrap = false, .max_lines = 1}),
                        text_box({.id = "whole", .label = word("whole"), .placeholder = word("whole"), .on_changed = [this](std::string words) { whole_ = std::move(words); },
                                  .on_submitted = [this](std::string) { hand_over(); }, .width = 260}),
                        tool_button({.id = "pen", .label = word("pen"), .selected = pen_, .on_activated = [this] { pen_.set(!pen_.peek()); }}, {icon({.name = "pen", .size = 16.0})}),

@@ -1011,6 +1011,7 @@ public:
     void scroll_into_view(NodeId node, const Rect& part) override;
     void scroll_to_start(NodeId node) override;
     void focus(NodeId node) override;
+    [[nodiscard]] bool holds_focus(NodeId node) const override;
     // The focus moved where a person's keys or assistive technology asked
     // (a page's skip link): its ring drawn.
     void focus_visibly(NodeId node);

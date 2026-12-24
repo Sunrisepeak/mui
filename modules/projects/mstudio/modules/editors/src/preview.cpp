@@ -171,7 +171,15 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         auto placed = std::make_shared<std::map<std::string, BoxPlace, std::less<>>>();
         omui::Value::List items;
         std::size_t index = 0;
-        for (const meng::agent::DesignBox& box : studio.boxes(area_id, of, time, domain)) {
+        // Of those no hand moves (a world's, whose boxes lie over one another), the smaller is on top: a press on a figure is
+        // the figure's, not the ground's behind it.
+        std::vector<meng::agent::DesignBox> boxes = studio.boxes(area_id, of, time, domain);
+        const auto stays = [](const meng::agent::DesignBox& box) { return box.moves[0].empty() && box.sizes[0].empty(); };
+        std::ranges::stable_sort(boxes, [&](const meng::agent::DesignBox& one, const meng::agent::DesignBox& other) {
+            if (stays(one) != stays(other)) return stays(one);
+            return stays(one) && one.width * one.height > other.width * other.height;
+        });
+        for (const meng::agent::DesignBox& box : boxes) {
             BoxPlace place{.address = box.address, .x = box.x, .y = box.y, .width = box.width, .height = box.height, .moves = box.moves, .sizes = box.sizes};
             const std::string id = std::format("n{}", index++);
             omui::Value item;
@@ -219,6 +227,7 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
              }),
              .items = omui::Value(std::move(items)),
              .label = words("preview.boxes", omui::Value{}.set("of", of)),
+             .marquee = on_canvas ? omui::ManipulatorMarquee::none : omui::ManipulatorMarquee::touch,  // there a drag looks round
              // The picture is what is looked at: the chosen boxes and the one under the pointer alone, or every one asked for.
              .outlines = state_of(state).root()["boxes"].boolean().value_or(false),
              .selected = chosen,

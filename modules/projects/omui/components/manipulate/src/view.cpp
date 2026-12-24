@@ -387,8 +387,15 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
                 std::vector<std::string> moving = chosen();
                 std::erase_if(moving, [&](const std::string& id) { return find(id)->locked; });
                 if (!moving.empty()) begin(mp::Handle::move, at, std::move(moving), "move");
-                else emit_grab(chosen(), "choose");
+                else {
+                    emit_grab(chosen(), "choose");
+                    if (props.marquee == ManipulatorMarquee::none) return changed(), false;
+                }
             }
+        } else if (props.marquee == ManipulatorMarquee::none) {
+            choose({});
+            emit_grab({}, "choose");
+            return changed(), false;
         } else {
             std::vector<std::string> kept = add ? chosen() : std::vector<std::string>{};
             if (!add) choose({});

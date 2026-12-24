@@ -145,7 +145,7 @@ Element project_of(Studio& studio) {
     const auto says = [project](std::string_view name) { return text_at(project.get(), {name}); };
     omui::Signal<bool> open = omui::signal(false);
     Element name = omui::text({.id = "workbench.title", .text = omui::derive([says] { return says("title"); }), .style = "label", .wrap = false, .max_lines = 1, .selectable = false});
-    name.prop("min_width", omui::Source(Value(0.0)));
+    name.prop("min_width", omui::Source(Value(0.0))).prop("max_width", omui::Source(Value(180.0)));
     Element button = omui::tool_button({.id = "workbench.save",
                                         .label = omui::derive([says] { return says("kept").empty() ? says("title") : std::format("{} · {}", says("title"), says("kept")); }),
                                         .on_activated = [&studio] { (void)save(studio); }},
@@ -185,6 +185,7 @@ Element step_of(Studio& studio, std::string_view name, std::string_view keys, st
 // What was done, in words, where who did it gave none: what of it changed, or what became of it.
 std::string done_said(const Value& now) {
     const std::string kind = text_at(now, {"kind"}), operation = text_at(now, {"words"}), property = text_at(now, {"property"});
+    if (operation == "workbench.stop") return words("bar.act_stop");
     if (operation.starts_with("workbench.")) return words("bar.act_window");
     if (operation.starts_with("ui.")) return words("bar.act_interface");
     if (kind == "undo") return words("bar.act_undo");
@@ -379,7 +380,11 @@ Element level_item(Studio& studio) {
         return leaving(item({.id = "workbench.level", .label = omui::derive([level] { return words("window.agents", Value{}.set("level", words("level." + level.get()))); }), .card = [&studio] { return level_card(studio); }},
                             {omui::dynamic([level] {
                                 const auto found = std::ranges::find(levels, level.get(), &std::pair<std::string_view, std::string_view>::first);
-                                return std::vector<Element>{icon_of(found == levels.end() ? std::string_view("shield_eye") : found->second, "text_muted", 17)};
+                                // Agents that may only look are said to: after a stop it is what the person wants to see.
+                                const bool looks = level.get() == "observe";
+                                std::vector<Element> out{icon_of(found == levels.end() ? std::string_view("shield_eye") : found->second, looks ? "warning" : "text_muted", 17)};
+                                if (looks) out.push_back(beside_icon("workbench.level.said", words("bar.agents_look"), 4, "warning"));
+                                return out;
                             })}),
                        21);
     });
@@ -637,15 +642,21 @@ Element back_of(Studio& studio) {
 }
 
 Element own_bar(Studio& studio) {
+    // What an end takes — the window's own buttons, Mui — stands outside of what folds: nothing is ever under it.
+    const auto half = [](Element first, Element second) {
+        Element out = omui::row({.height = tall, .min_width = 0, .align = "center", .grow = 1}, {std::move(first), std::move(second)});
+        out.prop("basis", omui::Source(Value(0.0)));
+        return out;
+    };
     return omui::row(
         {.height = tall, .align = "center", .grow = 1},
-        {side("start", "start",
-              {room("start"), back_of(studio), project_of(studio), branch_item(studio), leaving(step_of(studio, "undo", "Mod+Z", &Studio::Steps::back), 6),
-               leaving(step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again), 5), omui::more({.id = "workbench.bar.start.more", .label = spoken("window.more")})}),
-         omui::row({.id = "workbench.bar.now", .width = mlibs::layout::pct(28), .min_width = 160, .max_width = 420, .shrink = 0.0f}, {now_of(studio)}),
-         side("end", "end",
-              {leaving(people_item(studio), 40), waiting_item(studio), leaving(level_item(studio), 30), leaving(review_item(studio), 20), stop_item(studio), omui::box({.width = 1, .height = 16, .shrink = 0.0f, .background = "border_strong"}),
-               jobs_item(studio), leaving(plugins_item(studio), 6), leaving(frames_item(studio), 5), omui::more({.id = "workbench.bar.end.more", .label = spoken("window.more")}), room("end")})});
+        {half(room("start"), side("start", "start",
+              {back_of(studio), project_of(studio), branch_item(studio), leaving(step_of(studio, "undo", "Mod+Z", &Studio::Steps::back), 6),
+               leaving(step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again), 5), omui::more({.id = "workbench.bar.start.more", .label = spoken("window.more")})})),
+         omui::row({.id = "workbench.bar.now", .width = mlibs::layout::pct(28), .min_width = 120, .max_width = 420, .shrink = 1.0f}, {now_of(studio)}),
+         half(side("end", "end",
+              {leaving(people_item(studio), 40), waiting_item(studio), level_item(studio), leaving(review_item(studio), 20), stop_item(studio), omui::box({.width = 1, .height = 16, .shrink = 0.0f, .background = "border_strong"}),
+               jobs_item(studio), leaving(plugins_item(studio), 6), leaving(frames_item(studio), 5), omui::more({.id = "workbench.bar.end.more", .label = spoken("window.more")})}), room("end"))});
 }
 
 // ── A plugin's in its place ──

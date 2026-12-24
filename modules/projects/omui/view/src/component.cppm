@@ -456,6 +456,8 @@ public:
     // scrolls (a document's anchor followed: its section read from the top).
     virtual void scroll_to_start(NodeId node) { scroll_into_view(node); }
     virtual void focus(NodeId node) = 0;
+    // Whether the keyboard is on the node or on something inside it.
+    [[nodiscard]] virtual bool holds_focus(NodeId node) const { return (void)node, false; }
     virtual void capture_pointer(NodeId node) = 0;
     virtual void release_pointer() = 0;
     // The pointer kept to a node (a world looked about by the mouse, R5): it no longer moves across the

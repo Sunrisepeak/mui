@@ -84,9 +84,8 @@ public:
     explicit Design(Player& designed) : player(designed), rt(designed.runtime()), history(designed.manifest().base / ".omui" / "design") { verbs(); }
     ~Design() override {
         // Its verbs and its overlays go with it.
-        if (card_timer) rt.cancel(card_timer);
         for (const auto& name : added) (void)rt.verbs().remove(name);
-        for (const std::string_view slot : {"design-preview", "design-variants", "design-timeline", "design-code"}) rt.unmount(slot);
+        for (const std::string_view slot : {"design-preview", "design-variants", "design-timeline"}) rt.unmount(slot);
     }
 
 private:
@@ -1062,23 +1061,6 @@ private:
             .set("why", said);
     }
 
-    // The code an edit wrote, beside the node it is seen at, for a moment
-    // (§2.12.2: the TS and the picture tied together); the next edit's replaces it.
-    std::uint64_t card_timer = 0;
-    void show_code(const std::string& path, const Value& answer, std::string_view before, std::string_view after) {
-        const Value lines = answer.get("source") ? *answer.get("source") : changed_lines(before, after);
-        if (!lines.get("line") || (lines.get("before")->as_string().empty() && lines.get("after")->as_string().empty())) return;
-        const NodeId id = answer.get("node") ? rt.reveal(answer.get("node")->as_string()) : NodeId{};
-        const Rect near = rt.valid(id) ? rt.screen_bounds(id) : Rect{};
-        rt.mount("design-code", code_card_view(rt.size(), near, std::format("{}:{}", path, lines.get("line")->as_int()), lines.get("before")->as_string(),
-                                               lines.get("after")->as_string()));
-        if (card_timer) rt.cancel(card_timer);
-        card_timer = rt.after(seconds(3.0), [this] {
-            card_timer = 0;
-            rt.unmount("design-code");
-        });
-    }
-
     // Where a script built a node: its path as design.sources names it, line and column.
     struct Place {
         std::string path;
@@ -1113,7 +1095,6 @@ private:
         auto done = player.edit(place->path, *changed);
         if (!done) return std::unexpected(done.error());
         done->set("path", place->path).set("source", changed_lines(*text, *changed));
-        show_code(place->path, *done, *text, *changed);
         return done;
     }
 
@@ -1200,7 +1181,7 @@ private:
                 return std::unexpected(std::string("the new text is `text`, a string — or one stretch of it, `find` and `put`"));
             }
             auto done = step(player.edit(path, after), std::format("edit {}", path));
-            if (done) done->set("source", changed_lines(before, after)), show_code(path, *done, before, after);
+            if (done) done->set("source", changed_lines(before, after));
             return done;
         });
         add("design.set", [this](const Value& args) -> VerbResult {

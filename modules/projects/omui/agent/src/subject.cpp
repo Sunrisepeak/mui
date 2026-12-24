@@ -22,6 +22,8 @@ void note_step(meng::agent::Answer& answer, const mlibs::json::Node& data) {
     for (const auto& one : changes["changed"].items())
         for (const auto& [field, value] : one["fields"].members()) answer.changed(one["id"].text().value_or(""), field, "set", value["after"].dump());
     for (const auto& one : changes["removed"].items()) answer.changed(one["id"].text().value_or(""), {}, "remove");
+    // One that changed looks alone is seen where its line draws (`node`): there, it set something.
+    if (const auto seen = data["node"].text(); seen && changes["added"].size() + changes["changed"].size() + changes["removed"].size() == 0) answer.changed(*seen, {}, "set");
 }
 
 }  // namespace

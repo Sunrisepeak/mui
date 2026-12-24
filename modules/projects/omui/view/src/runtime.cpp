@@ -141,7 +141,9 @@ bool Runtime::taken_over() const { return impl_->taken_over; }
 
 void Runtime::note(AgentNote note) {
     Impl& d = *impl_;
-    std::erase_if(d.agent_notes, [&](const AgentNote& each) { return each.actor == note.actor; });
+    // One a participant, whatever each came through (a step's words and an intent are the same agent's).
+    const std::string who = meng::agent::participant_of(note.actor);
+    std::erase_if(d.agent_notes, [&](const AgentNote& each) { return meng::agent::participant_of(each.actor) == who; });
     note.at = d.now().count();
     if (!note.text.empty()) d.agent_notes.push_back(std::move(note));
     d.actions_changed();

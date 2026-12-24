@@ -186,11 +186,14 @@ struct InteractionRecord {
 // §5.3): its intent before it acts — the steps, or a note — or, handing a
 // task back to the person, what it did, what is left, what it was unsure of.
 // Shown by its presence; kept until it says another; no action, no history.
+// An intent is a piece of work from then on (`under_way`, D-470): over with
+// the next thing they do, or say.
 struct AgentNote {
-    std::string actor;               // who says it ("agent:guide")
+    std::string actor;               // who says it ("agent:guide"), whatever they came through
     std::string text;                // empty: it withdraws what it said
     std::string node;                // the node it means, if one
     bool        hands_back = false;  // a handoff's summary, not an intent
+    bool        under_way = false;   // what they are about to do, not done yet; else what they did
     double      at = 0;              // when, in seconds of the runtime's clock
 };
 

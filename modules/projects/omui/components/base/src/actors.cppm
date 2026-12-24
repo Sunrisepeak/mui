@@ -237,8 +237,8 @@ private:
         std::vector<AgentPresenceState> states;
     };
     const std::vector<AgentPresenceState>& known() const;
-    void paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, Page& page) const;
-    void paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, Page& page) const;
+    void paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, Page& page, double& again) const;  // `again`: when it is another
+    void paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, Page& page, double& again) const;
     void paint_piece(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken) const;
     void paint_words(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken, Page& page) const;
     void paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others) const;

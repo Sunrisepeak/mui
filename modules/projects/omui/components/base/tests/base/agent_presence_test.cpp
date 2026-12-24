@@ -135,6 +135,35 @@ static UTest cases{"ui.base.agent_presence", [] {
         expect(eq(h.tree().node("main/presence")->name, std::string("guide activate …/actions/save")));
     };
 
+    "what one is about to do is under way until they do the next thing (D-470): at its node, breathing, how long it has been; then for a moment what they did; one note a participant"_test = [] {
+        Headless h(HeadlessOptions{.size = {420, 220}, .fonts = &fonts()});
+        h.mount("main", stack({.id = "page", .width = 420.0f, .height = 220.0f},
+                              {column({.id = "body", .padding = 60, .gap = 18}, {button({.id = "save", .text = "Save", .variant = ButtonVariant::primary})}),
+                               agent_presence({.id = "presence"})}));
+        h.settle();
+        Runtime& rt = h.runtime();
+        const std::uint64_t empty = hash_of(h.pixels());
+        rt.note({.actor = "agent:designer", .text = "A warmer Save", .node = "main/body/save", .under_way = true});
+        const auto looks = [&](double later) {
+            (void)h.step({}, rt.now() + seconds(later));
+            return hash_of(h.pixels());
+        };
+        const std::uint64_t first = looks(1), then = looks(0.4);
+        expect(first != empty && then != first) << "it breathes while the work goes on";
+        expect(h.runtime().next_timer().has_value()) << "and wakes the window for it, not every refresh";
+        const std::uint64_t counted = looks(6);
+        expect(counted != then) << "after a while, for how long";
+        // Its step, said through what carried it: the same participant's one note, not a second.
+        rt.note({.actor = "agent:designer;via=service:development", .text = "Save is warmer", .node = "main/body/save"});
+        expect(eq(rt.agent_notes().size(), std::size_t{1}));
+        const std::uint64_t did = looks(0.5), rested = looks(10), later = looks(5);
+        expect(did != counted && rested != did) << "what they did, for a moment";
+        expect(rested != empty && later == rested) << "then they are there, at rest, and nothing moves";
+        rt.note({.actor = "agent:designer"});
+        h.settle();
+        expect(rt.agent_notes().empty() && hash_of(h.pixels()) == empty) << "withdrawn, whoever carried it";
+    };
+
     "a note naming a node, its actor not having acted here (a replay's step): the frame at that node, what it says beside it"_test = [] {
         Headless h(HeadlessOptions{.size = {420, 220}, .fonts = &fonts()});
         h.mount("main", stack({.id = "page", .width = 420.0f, .height = 220.0f},

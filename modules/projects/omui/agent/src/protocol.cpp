@@ -879,15 +879,22 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
     }
     if (op == "intend") {
         // What the agent is about to do, or hands back with (openas §4.4, §5.3): said to the person —
-        // its presence shows it — before it acts or as it stops; nothing in the application changes.
+        // its presence shows it — before it acts or as it stops; nothing in the application changes. What it is about to
+        // do is under way from now on, and it is seen where that is (D-470).
         const Value* text = req.get("text");
         if (!text || text->type() != Value::Type::text)
             return invalid("`intend` needs `text`: what it is about to do (or, with hands_back, what it did and what is left); \"\" withdraws it",
                            R"({"op":"intend","text":"Sort the list by date, then remove the duplicates","node":"main/list"})");
-        const bool hands_back = req.get("hands_back") && req.get("hands_back")->as_bool();
-        runtime_.note({.actor = current->actor.text(), .text = std::string(text->as_string()), .node = std::string(text_of(req, "node")),
-                       .hands_back = hands_back});
-        return e.data(Value{}.set("said", !text->as_string().empty()).set("hands_back", hands_back)).result(spec::exit_code::success);
+        const bool hands_back = req.get("hands_back") && req.get("hands_back")->as_bool(), says = !text->as_string().empty();
+        const std::string about(text_of(req, "node"));
+        const NodeId node = about.empty() ? NodeId{} : runtime_.find(about);
+        const std::string at = runtime_.valid(node) ? runtime_.path(node) : std::string();
+        runtime_.note({.actor = current->actor.text(), .text = std::string(text->as_string()), .node = at, .hands_back = hands_back, .under_way = says && !hands_back});
+        if (const auto book = runtime_.kernel_books().presence; book && !at.empty() && says)
+            book->point(meng::agent::participant_of(current->actor.text()), meng::agent::Pointed{.target = {"ui", at}, .place = {}, .time = {}, .doing = {}}, runtime_.now().count());
+        e.data(Value{}.set("said", says).set("hands_back", hands_back).set("shown_at", at.empty() ? Value{} : Value(at)));
+        if (!about.empty() && at.empty()) e.notice(std::format("no node `{}`: what you say is shown without a place", about));
+        return e.result(spec::exit_code::success);
     }
     if (op == "claim" || op == "release" || op == "claims") {
         // Claims (D-160): a part held while an actor designs it.

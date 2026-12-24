@@ -113,40 +113,6 @@ inline Element board_view(Size window, std::string_view brief, const std::vector
     return board;
 }
 
-// The code beside what it changed (§2.12.2, 代码与画面的联系): the lines an
-// edit changed — what was there, what is there now — on a card next to the
-// first node it changed.
-inline Element code_card_view(Size window, Rect near, std::string_view place, std::string_view before, std::string_view after) {
-    constexpr float line = 17, margin = 8;
-    constexpr std::size_t shown_lines = 3;
-    std::vector<Element> lines{text({.text = std::string(place), .style = "caption", .color = Fill(std::string(muted)), .wrap = false, .max_lines = 1})};
-    const auto add = [&](std::string_view block, std::string_view mark, std::string_view colour) {
-        std::size_t shown = 0;
-        for (const auto each : std::views::split(block, '\n')) {
-            const std::string_view words(each.begin(), each.end());
-            if (words.empty() && block.empty()) break;
-            if (++shown > shown_lines) {
-                lines.push_back(text({.text = "  …", .style = "code", .color = Fill(std::string(colour))}));
-                break;
-            }
-            lines.push_back(text({.text = std::format("{} {}", mark, words), .style = "code", .color = Fill(std::string(colour)), .wrap = false, .max_lines = 1}));
-        }
-    };
-    add(before, "-", "#fca5a5");
-    add(after, "+", "#86efac");
-    // As large as what it says; below what it changed, above it, else in the corner farthest from it — of what is not seen,
-    // the last corner: never over it where the window has room beside.
-    const float width = std::min(380.0f, window.width - 2 * margin), height = 2 * margin + line * static_cast<float>(lines.size()) + 2 * static_cast<float>(lines.size());
-    const bool below = !near.empty() && near.y + near.height + 6 + height <= window.height - margin, above = !near.empty() && near.y - 6 - height >= margin;
-    const bool left = near.x + near.width / 2 > window.width / 2, top = near.y + near.height / 2 > window.height / 2;
-    const float x = below || above ? std::clamp(near.x, margin, std::max(margin, window.width - width - margin)) : left ? margin : window.width - width - margin;
-    const float y = below ? near.y + near.height + 6 : above ? near.y - 6 - height : top ? margin : std::max(margin, window.height - height - margin);
-    Element card = column({.id = "card", .width = width, .padding = margin, .gap = 2, .align_self = "start", .background = Fill(std::string(glass)), .radius = 8, .shadow = "md",
-                           .translate_x = x, .translate_y = y, .clip = true, .label = "The code this change wrote"},
-                          std::move(lines));
-    return stack({.width = window.width, .height = window.height, .align = "start"}, {std::move(card)});
-}
-
 // The timeline (D-151 §2.14): the design's history and its time in one
 // picture — a lane for each branch, its commits placed by when they were
 // made (one column each), each with its picture when it has one.

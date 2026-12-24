@@ -166,6 +166,30 @@ static UTest cases{"agent", [] {
         expect(exit_of(missing) == 1);
     };
 
+    "intend: what it is about to do is under way at the node it names, and it is seen there from then on (D-470)"_test = [] {
+        Notes app;
+        app.rt.kernel_books().presence = std::make_shared<meng::agent::Presence>();
+        agent::Protocol p(app.rt, {.app = "org.example.notes"});
+        const auto said = talk(p, R"({"op":"intend","text":"Save, then look","node":"notes/save","actor":"agent:guide"})");
+        expect(exit_of(said) == 0 && said[0].get("data")->get("shown_at")->as_string() == "notes/save") << said[0].json();
+        const auto notes = app.rt.agent_notes();
+        expect(fatal(notes.size() == 1));
+        expect(notes[0].under_way && notes[0].node == "notes/save" && !notes[0].hands_back);
+        const meng::agent::Participant* one = app.rt.kernel_books().presence->of("agent:guide");
+        expect(fatal(one != nullptr && one->pointer.has_value())) << "it is there before it does anything";
+        expect(one->pointer->target.subject == "ui" && one->pointer->target.at == "notes/save");
+        // At nothing that is there: said all the same, and the agent is told.
+        const auto nowhere = talk(p, R"({"op":"intend","text":"Look for it","node":"notes/nothing","actor":"agent:guide"})");
+        std::string told;
+        for (const Value& record : nowhere) told += record.json();
+        expect(exit_of(nowhere) == 0 && told.contains("no node `notes/nothing`")) << told;
+        expect(app.rt.agent_notes().size() == 1 && app.rt.agent_notes()[0].node.empty());
+        expect(one->pointer->target.at == "notes/save") << "it stays where it was";
+        const auto back = talk(p, R"({"op":"intend","text":"Saved; the rest is yours","hands_back":true,"actor":"agent:guide"})");
+        expect(exit_of(back) == 0 && !app.rt.agent_notes()[0].under_way) << "a handoff is no work under way";
+        expect(exit_of(talk(p, R"({"op":"intend","text":"","actor":"agent:guide"})")) == 0 && app.rt.agent_notes().empty()) << "withdrawn";
+    };
+
     "act: needs-answer, then with the answer (S-1, S-2)"_test = [] {
         Notes app;
         agent::Protocol p(app.rt);

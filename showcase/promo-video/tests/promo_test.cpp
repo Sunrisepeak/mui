@@ -162,8 +162,9 @@ UTest cases{"showcase.promo_video", [] {
                       .has_value());
         }
         // The end card types `omui new hello`; names promo.timeline.xdef.ts. The wall's frame (1500) since a Markdown
-        // block's height is its text's own, not rounded up (UI5 step 2: the wall's own pin moved with it).
-        expect(eq(all.hex(), std::string("5c28e70265c7d725")));
+        // block's height is its text's own, not rounded up (UI5 step 2: the wall's own pin moved with it). The end card's
+        // timeline (3420) is in its theme's colours and says its moment (omui.ui.timeline, 2026-12-24); the nine others as before.
+        expect(eq(all.hex(), std::string("a89aaa08fc21f9c2")));
         promo::Player full(film(), c, {.scale = 1, .fonts = &fonts(), .parallel_raster = false});
         auto hd = full.frame(1860);
         expect(hd && (*hd)->width() == 1920 && (*hd)->height() == 1080) << "1080p";

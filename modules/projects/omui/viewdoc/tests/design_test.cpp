@@ -359,9 +359,9 @@ UTest cases{"omui.viewdoc.design", [] {
         const auto narrow = drawn(desk.views, "small@narrow"), night = drawn(desk.views, "small@night");
         expect(narrow.width == 100 && narrow.height == 120 && night.width == 200) << narrow.width << night.width;
         expect(pixel(night, 190, 110)[0] < 80);
-        // In a row, 16 apart: the default, its two, and the file's `full`.
+        // The default, its two, and the file's `full`: four on the board, two by two, each 200 by 120 under its name.
         const auto all = desk.views.extent("small@*");
-        expect(all && all->width == 200 + 16 + 100 + 16 + 200 + 16 + 200) << (all ? all->width : 0);
+        expect(all && all->width == 2 * 200 + 16 && all->height == 2 * (22 + 120) + 16) << (all ? all->width : 0) << (all ? all->height : 0);
         write(desk.directory / "fixtures" / "small.default.fixture.xdef.json", R"({"$format":"fixture@1","fixture":{"variants":{"narrow":{"signals":{}}}}})");
         const auto wrong = desk.views.preview({.at = "small@narrow", .asset = {}, .format = {}, .let_go = {}});
         expect(!wrong.has_value() && wrong.error().contains("narrow") && wrong.error().contains("signals")) << (wrong ? "" : wrong.error());

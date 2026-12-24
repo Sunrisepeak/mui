@@ -69,6 +69,7 @@ Element beside_icon(std::string id, omui::Prop<std::string> words, int leaves, o
 Element number_beside(std::string id, omui::Prop<std::string> words, std::size_t digits, int leaves, omui::Prop<omui::Fill> color = "text_muted") {
     Element out = omui::text({.id = std::move(id), .text = std::move(words), .style = "figures", .color = std::move(color), .align = "end", .wrap = false, .max_lines = 1, .selectable = false});
     out.prop("min_width", omui::Source(Value(8.0 * static_cast<double>(digits))));
+    out.prop("motion", omui::Source(Value(std::string("none"))));  // it changes twice a second: nothing to follow
     return leaving(std::move(out), leaves);
 }
 Element icon_of(std::string_view name, omui::Prop<std::string> color = "text_muted", double side = 16) {

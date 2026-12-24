@@ -50,6 +50,8 @@ public:
     virtual void set_camera(const Camera& c) = 0;
     virtual void animate_to(const Camera& c) = 0;
     [[nodiscard]] virtual Services& services() = 0;
+    // The canvas's own node (the keyboard given to it: `services().focus(node())`).
+    [[nodiscard]] virtual NodeId node() const { return {}; }
     // Behaviours' drawing changed (a marquee grew): the canvas draws again.
     virtual void redraw() = 0;
     // The selection (by key, in the order chosen): what select keeps and

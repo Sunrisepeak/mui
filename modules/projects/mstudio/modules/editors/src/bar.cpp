@@ -186,6 +186,7 @@ Element step_of(Studio& studio, std::string_view name, std::string_view keys, st
 std::string done_said(const Value& now) {
     const std::string kind = text_at(now, {"kind"}), operation = text_at(now, {"words"}), property = text_at(now, {"property"});
     if (operation.starts_with("workbench.")) return words("bar.act_window");
+    if (operation.starts_with("ui.")) return words("bar.act_interface");
     if (kind == "undo") return words("bar.act_undo");
     const std::string whole = text_at(now, {"at"});
     const std::string at = whole.substr(whole.find_last_of("/#") + 1);  // (npos + 1: all of it)
@@ -202,7 +203,7 @@ Value doing_now(Studio& studio) {
     const Value now = at(studio.status.get(), {"activity"});
     if (studio.quiet.get() || text_at(now, {"who"}).empty()) return Value{}.set("who", "").set("name", "").set("number", std::int64_t{0}).set("words", "").set("mine", false).set("seconds", std::int64_t{0});
     const std::string kind = text_at(now, {"kind"}), said = text_at(now, {"words"});
-    const std::string line = kind == "ask" ? words("bar.asks") : kind == "refuse" ? words("bar.refused", Value{}.set("what", said)) : at(now, {"own"}).as_bool() ? said : done_said(now);
+    const std::string line = kind == "ask" ? words("bar.asks") : kind == "refuse" ? (at(now, {"own"}).as_bool() ? words("bar.refused", Value{}.set("what", said)) : words("bar.refused_one")) : at(now, {"own"}).as_bool() ? said : done_said(now);
     return Value{}.set("who", text_at(now, {"who"})).set("name", text_at(now, {"name"})).set("number", static_cast<std::int64_t>(count_at(now, {"number"}))).set("words", line)
         .set("mine", text_at(now, {"who"}) == studio.person()).set("seconds", studio.at_it_for.get());
 }

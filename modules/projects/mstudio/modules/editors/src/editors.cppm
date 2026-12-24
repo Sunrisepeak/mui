@@ -314,6 +314,8 @@ public:
     // `participants.shown` and `participants.pace`; and the window looks as their `window.appearance` says. Read again
     // with everything else (`refresh`).
     void shows_in(omui::Runtime* runtime, std::filesystem::path project = {});
+    // The person's keyboard given to a node of the window, where nothing has it.
+    void keys_to(omui::NodeId node);
     // What of those tables is left out, and why, a line each.
     [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
     // Who is shown how: bumped when that changes. The participants panel follows it.

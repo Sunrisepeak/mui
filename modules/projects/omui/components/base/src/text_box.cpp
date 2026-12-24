@@ -307,8 +307,9 @@ void TextBox::paint(PaintContext& ctx) const {
     const mlibs::text::Caret caret = p.caret(caret_shown);
     if (!props.multiline) {
         const float limit = std::max(0.0f, p.size().width - ctx.content.width + 2);
-        if (caret.x - scroll_x_ > ctx.content.width - 2) scroll_x_ = caret.x - ctx.content.width + 2;
-        if (caret.x - scroll_x_ < 0) scroll_x_ = caret.x;
+        if (!ctx.state.focused) scroll_x_ = 0;  // nobody types in it: read from its beginning
+        else if (caret.x - scroll_x_ > ctx.content.width - 2) scroll_x_ = caret.x - ctx.content.width + 2;
+        if (ctx.state.focused && caret.x - scroll_x_ < 0) scroll_x_ = caret.x;
         scroll_x_ = std::clamp(scroll_x_, 0.0f, limit);
     }
     const Point origin = text_origin(ctx.content);

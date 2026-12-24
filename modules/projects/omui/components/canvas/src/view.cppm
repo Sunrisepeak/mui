@@ -130,6 +130,7 @@ private:
         void set_camera(const world::Camera& cam) override { c->set_camera(cam); }
         void animate_to(const world::Camera& cam) override { c->animate_to(cam); }
         Services& services() override { return c->services(); }
+        NodeId node() const override { return c->node(); }
         void redraw() override { c->services().invalidate_paint(c->node()); }
         const std::vector<std::string>& selection() const override { return c->selected_; }
         void select(std::vector<std::string> keys) override { c->select(std::move(keys)); }

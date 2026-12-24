@@ -725,6 +725,8 @@ float covers(const PaintContext& ctx, const Rect& pill, const Rect& subject, con
 Rect beside(const PaintContext& ctx, const Rect& subject, Size size, const std::vector<Rect>* taken, std::span<const Rect> avoid, const Rect* first = nullptr) {
     constexpr float gap = 2;
     const float middle = subject.y + (subject.height - size.height) / 2, down = size.height + gap, across = size.width + gap;
+    // What is most of the window has no place beside it that is about it: within, at its corner.
+    if (!first && subject.width * subject.height > 0.5f * ctx.size.width * ctx.size.height) return within(ctx, subject.x + 6, subject.y + 6, size);
     constexpr std::size_t near = 5;
     const std::array<Rect, 9> sides{first ? *first : Rect{},
                                     within(ctx, subject.x, subject.y - down, size), within(ctx, subject.x, subject.bottom() + gap, size),

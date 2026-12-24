@@ -303,10 +303,13 @@ public:
     void paint_under(world::Host& host, mrender::DisplayList&) override {
         const auto held = held_.lock();
         if (!held || held->host == &host) return;
-        // Shown anew: from where the layout says it looks, once this frame is drawn.
+        // Shown anew: from where the layout says it looks, once this frame is drawn; its keys work at once.
         held->host = &host, held->kept = {0, 0, 1};
         held->studio->after(0, [weak = held_] {
-            if (const auto held = weak.lock()) held->look();
+            const auto held = weak.lock();
+            if (!held) return;
+            held->look();
+            if (held->host) held->studio->keys_to(held->host->node());
         });
     }
     void paint_over(world::Host& host, mrender::DisplayList& list) override {
@@ -464,7 +467,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                       // What is chosen, by its properties, over the canvas for as long as something is.
                       omui::when([&studio] { return !studio.selection.get().empty(); }, [&studio, id] {
                           const std::string name = "properties:canvas";
-                          omui::Element about = omui::column({.id = id + ".about", .width = 300, .min_height = 0, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .clip = true,
+                          omui::Element about = omui::column({.id = id + ".about", .width = 320, .min_height = 0, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .clip = true,
                                                               .label = words("editor.properties")},
                                                              {omui::row({.height = 30, .padding = omui::Edges(omui::Insets{0, 4, 0, 12}), .align = "center", .shrink = 0.0f},
                                                                         {omui::text({.text = words("editor.properties"), .style = "label", .wrap = false}), omui::spacer(),
@@ -479,7 +482,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                           std::vector<omui::Element> out;
                           const auto plays = held->players.find(held->playable.get());
                           if (plays == held->players.end() || !plays->second.strip) return out;
-                          omui::Element strip = omui::box({.id = id + ".plays", .width = 420, .background = "surface", .border_color = "border", .border_width = 1, .radius = 8, .clip = true}, {plays->second.strip()});
+                          omui::Element strip = omui::column({.id = id + ".plays", .width = 420, .background = "surface", .border_color = "border", .border_width = 1, .radius = 8, .clip = true}, {plays->second.strip()});
                           strip.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
                           out.push_back(std::move(strip));
                           return out;

@@ -978,6 +978,10 @@ void Studio::Impl::dress() {
     if (const auto put = set_appearance(*runtime, look == "system" ? std::string_view() : std::string_view(look)); !put) std::println(std::cerr, "mstudio.editors: {}", put.error());
 }
 
+void Studio::keys_to(omui::NodeId node) {
+    if (impl_->runtime && node && !impl_->runtime->focused()) impl_->runtime->focus(node);
+}
+
 void Studio::shows_in(omui::Runtime* runtime, std::filesystem::path project) {
     impl_->runtime = runtime, impl_->appearance.clear();
     if (impl_->apart)

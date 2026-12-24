@@ -159,7 +159,13 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
                     .follows = std::move(follows), .person = person, .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what); },
                     .record = !arguments.value("png"),  // (a picture of it is no work)
                     .pictures = [program, pictured] { return domains([pictured] { return pictured->here(); }, served(program)); }};
-    if (const auto given = arguments.value("plugins")) opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
+    if (const auto given = arguments.value("plugins")) {
+        opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
+        if (std::error_code error; !std::filesystem::is_directory(opening.plugins.back(), error)) {
+            err << std::format("mstudio open: `--plugins {}` is no directory\n", *given);
+            return 2;
+        }
+    }
     // The workbench's own designers, laid once in this user's cache.
     if (auto carried = designers(cache)) opening.carried = std::move(*carried);
     else err << std::format("mstudio open: without its designers: {}\n", carried.error());

@@ -106,13 +106,18 @@ omui::Element properties(Studio& studio, const Area& area) {
                  // Its name at the left, its field beside it: a column of names a person runs down. One that code computes
                  // says so, and leads there.
                  const std::string computed = property["computed"].text().value_or("");
-                 out.push_back(omui::row({.gap = measures::gap, .align = "center"},
-                                         {origin_of(studio, changed, name, id + ".by"),
-                                          omui::box({.width = mlibs::layout::pct(32), .shrink = 0.0f}, {omui::text({.text = name, .style = "caption", .color = "text_muted", .max_lines = 1})}),
-                                          omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))}),
-                                          computed.empty() ? omui::box()
-                                                           : tool(id + ".code", "code", spoken("properties.computed", {{"at", computed}}),
-                                                                  [&studio, domain, computed] { show_place(studio, domain, computed); })}));
+                 // Several numbers, or data, under their name, as wide as the panel: beside it there is no room to read them.
+                 const bool under = field.type == "vector" || field.type == "rotation" || field.type == "json" || field.type == "list";
+                 auto called = omui::text({.text = name, .style = "caption", .color = "text_muted", .max_lines = 1});
+                 auto held = omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))});
+                 std::vector<omui::Element> named;
+                 if (under) named.push_back(omui::column({.min_width = 0, .gap = 4, .align = "stretch", .grow = 1}, {std::move(called), std::move(held)}));
+                 else named = {omui::box({.width = mlibs::layout::pct(32), .shrink = 0.0f}, {std::move(called)}), std::move(held)};
+                 named.insert(named.begin(), origin_of(studio, changed, name, id + ".by"));
+                 named.push_back(computed.empty() ? omui::box()
+                                                  : tool(id + ".code", "code", spoken("properties.computed", {{"at", computed}}),
+                                                         [&studio, domain, computed] { show_place(studio, domain, computed); }));
+                 out.push_back(omui::row({.gap = measures::gap, .align = "center"}, std::move(named)));
              }
              if (out.size() == 1) say(words("properties.no_properties", omui::Value{}.set("at", at)), "no-properties");
              return out;

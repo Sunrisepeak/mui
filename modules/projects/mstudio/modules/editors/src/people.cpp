@@ -88,9 +88,19 @@ std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base)
             };
         };
         const auto text = [&](std::string_view key) { return std::string(approval[key].text().value_or("")); };
+        // What it would do, in words where they are known, and with what: every value it was asked with.
+        const std::string operation = text("operation"), by = text("by");
+        const std::string who = by.substr(by.find(':') + 1);
+        const std::string_view known = operation == "workbench.settings.set" ? "approvals.asks_setting" : operation == "workbench.plugin.enable" ? "approvals.asks_plugin" : "approvals.asks";
+        std::string with;
+        for (const auto& [name, value] : approval["request"].members())
+            if (name != "op" && name != "answer" && !value.is_null()) with += std::format("{}{}", with.empty() ? "" : " · ", value.is_string() ? value.text().value_or("") : std::format("{} {}", name, value.dump()));
+        std::string why = text("basis");
+        std::erase(why, '`');
         out.push_back(omui::column({.id = id, .padding = omui::Edges(measures::gap), .gap = 4, .background = "accent_subtle", .radius = 6},
-                                   {omui::text({.text = words("approvals.asks", omui::Value{}.set("by", text("by")).set("operation", text("operation")).set("effect", text("effect"))), .style = "label"}),
-                                    omui::text({.text = text("basis"), .style = "caption", .color = "text_muted"}),
+                                   {omui::text({.text = words(known, omui::Value{}.set("by", who).set("operation", operation)), .style = "label"}),
+                                    omui::text({.id = id + ".with", .text = with.empty() ? operation : with, .style = "body", .max_lines = 4}),
+                                    omui::text({.text = why, .style = "caption", .color = "text_muted"}),
                                     omui::row({.gap = measures::gap}, {omui::button({.id = id + ".once", .text = words("approvals.once"), .variant = omui::ButtonVariant::primary, .on_activated = answer("yes", "once")}),
                                                                        omui::button({.id = id + ".always", .text = words("approvals.always"), .variant = omui::ButtonVariant::secondary, .on_activated = answer("yes", "always")}),
                                                                        omui::button({.id = id + ".no", .text = words("approvals.refuse"), .variant = omui::ButtonVariant::ghost, .on_activated = answer("no", "once")})})}));

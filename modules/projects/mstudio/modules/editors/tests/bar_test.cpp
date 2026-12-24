@@ -1,6 +1,7 @@
-// The bar over Meng Studio's window (the window's design §8): what shows is whole at every width and what always stays
-// stays; its middle stands still whoever comes and goes; who is here, what they said and did, and how far they may go are
-// a press away; a view document without a place for who may do what is not taken.
+// The bar over Meng Studio's window (the window's design §8, D-489): what shows is whole at every width and what always
+// stays stays; its middle stands still whoever comes and goes; who is here, what they said and did, and how far they may
+// go are a press away; a plugin's stands in its place, read again as it is written, and one that does not read is not
+// taken; Mui is over every bar, looks where the pointer is, and has on her card what no bar takes away.
 import std;
 import mstudio.editors;
 import omui.host.headless;
@@ -8,7 +9,9 @@ import omui.ui.base;
 import meng.agent;
 import meng.agent.control;
 import meng.agent.cts;
+import mcpplibs.os;
 import openas;
+import mlibs.hash;
 import mlibs.i18n;
 import mlibs.testing;
 import mlibs.text.harfbuzz;
@@ -46,7 +49,12 @@ struct Desk {
         return options;
     }()};
 
-    Desk() {
+    // `bars`: a directory with a plugin that has a bar (`ribbon`, as `mstudio plugin new --face bar` writes one).
+    explicit Desk(const std::filesystem::path& bars = {}) {
+        if (!bars.empty()) {
+            expect(plugins.discover(bars).empty());
+            expect(plugins.enable("ribbon").has_value());
+        }
         editors::add_editors(workbench);
         studio = std::make_unique<editors::Studio>(workbench, std::vector<agent::Subject*>{&poster});
         editors::attach(*studio, headless.runtime());
@@ -93,6 +101,15 @@ struct Desk {
     }
     std::string status() { return studio->ask(R"({"op":"workbench.status"})").data; }
 };
+
+// A plugin with a bar, in a directory of its own; the setting that puts it over the window.
+std::filesystem::path ribbon(std::string_view where) {
+    const auto directory = mlibs::testing::scratch_dir(std::format("mstudio-bar-{}", where)) / "ribbon";
+    const auto written = mstudio::write_plugin(directory, {.name = "ribbon", .role = mstudio::Role::view, .face = mstudio::Face::bar});
+    expect(fatal(written.has_value())) << (written ? "" : written.error());
+    return directory;
+}
+constexpr std::string_view put_ribbon = R"({"op":"workbench.settings.set","name":"window.bar","value":"ribbon"})", put_usual = R"({"op":"workbench.settings.set","name":"window.bar","value":""})";
 
 // What the bar may leave out, what it never does, in the order they stand.
 constexpr std::array<std::string_view, 12> in_order{"workbench.studio", "workbench.save", "workbench.undo", "workbench.redo", "workbench.bar.start.more", "workbench.find", "workbench.people",
@@ -180,24 +197,95 @@ static UTest cases{"mstudio.bar", [] {
         expect(desk.shows("workbench.stop"));
     };
 
-    test("the document of the bar designed while the window is open: put in place at once; one without the stop's place is not taken") = [] {
+    test("a plugin's bar in the usual one's place, and back: it shows what it is given, what its items do is done, Mui stays") = [] {
+        const auto directory = ribbon("place");
+        Desk desk(directory.parent_path());
+        const omui::NodeId she = desk.node("workbench.mui");
+        const omui::Rect at = desk.bounds("workbench.mui");
+        expect(desk.shows("workbench.find") && !desk.runtime().valid(desk.node("ribbon.now")));
+        expect(desk.studio->ask(put_ribbon).done);
+        desk.read();
+        expect(desk.shows("ribbon.now") && !desk.runtime().valid(desk.node("workbench.find")) && desk.shows("workbench.stop")) << "its own middle, the program's stop where it places it";
+        expect(desk.node("workbench.mui") == she && desk.bounds("workbench.mui") == at && desk.bounds("ribbon.project").x >= at.right()) << "she stands where she stood, and it keeps clear of her";
+        expect(desk.press("ribbon.now") && desk.studio->finding.peek()) << "its middle opens the palette";
+        desk.studio->finding.set(false);
+        desk.headless.settle();
+        expect(desk.headless.save_png(pictures() / "ribbon.png").has_value());
+        expect(desk.studio->ask(put_usual).done);
+        desk.read();
+        expect(desk.shows("workbench.find") && !desk.runtime().valid(desk.node("ribbon.now")));
+        const auto unknown = desk.studio->ask(R"({"op":"workbench.settings.set","name":"window.bar","value":"nobody"})");
+        expect(!unknown.done && unknown.text.contains("`ribbon`")) << unknown.text;
+    };
+
+    test("a plugin's bar written while it is over the window: in place at once, what it keeps keeping its node; one that does not read is not taken, and why is said") = [] {
+        const auto directory = ribbon("written");
+        Desk desk(directory.parent_path());
+        expect(desk.studio->ask(put_ribbon).done);
+        desk.read();
+        const auto view = directory / "ui" / "ribbon.view.xdef.ts";
+        const std::string first = mcpplibs::os::fs::read(view).value_or("");
+        const auto write = [&](std::string_view from, std::string_view to) {
+            std::string text = first;
+            const auto place = text.find(from);
+            expect(fatal(place != std::string::npos)) << from;
+            text.replace(place, from.size(), to);
+            expect(mcpplibs::os::fs::write_atomic(view, text).has_value());
+            (void)desk.plugins.reload("ribbon");
+            desk.read();
+        };
+        const omui::NodeId now = desk.node("ribbon.now");
+        write("max_width: 420", "max_width: 300");
+        expect(desk.bounds("ribbon.now").width == 300.0f && desk.node("ribbon.now") == now) << desk.bounds("ribbon.now").width;
+        write("type: \"more\", id: \"ribbon.end.more\"", "type: \"mor\", id: \"ribbon.end.more\"");
+        expect(desk.shows("ribbon.now") && desk.bounds("ribbon.now").width == 300.0f) << "what stood before stays";
+        expect(desk.studio->bar_wrong.peek().contains("mor")) << desk.studio->bar_wrong.peek();
+        write("max_width: 420", "max_width: 420");
+        expect(desk.bounds("ribbon.now").width > 300.0f && desk.studio->bar_wrong.peek().empty());
+    };
+
+    test("what no bar takes away is on Mui's card: how far agents go, their stop, what waits, which bar is there") = [] {
+        const auto directory = ribbon("card");
+        Desk desk(directory.parent_path());
+        expect(desk.studio->ask(put_ribbon).done);
+        desk.read();
+        expect(desk.press("workbench.studio"));
+        for (const std::string_view id : {"workbench.studio.find", "workbench.studio.level", "workbench.studio.stop", "workbench.studio.bar.own", "workbench.studio.bar.ribbon", "workbench.studio.look"}) expect(desk.shows(id)) << id;
+        expect(desk.headless.save_png(pictures() / "mui-card.png").has_value());
+        expect(desk.press("workbench.studio.bar.own"));
+        desk.read();
+        expect(desk.shows("workbench.find")) << "the usual one is back";
+    };
+
+    test("Mui looks where the pointer is, and is drawn again only as she looks another way; a minute without anyone and she sleeps") = [] {
         Desk desk;
-        const std::string carried = desk.studio->bar_document.peek();
-        const omui::NodeId stop = desk.node("workbench.stop");
-        std::string taller = carried;
-        const auto at = taller.find("\"height\":40");
-        expect(fatal(at != std::string::npos)) << carried.substr(0, 300);
-        taller.replace(at, 11, "\"height\":48");
-        desk.studio->bar_document.set(taller);
+        const omui::Rect at = desk.bounds("workbench.mui");
+        // Her pixels, as one number.
+        const auto seen = [&] {
+            desk.headless.settle();
+            const auto pixels = desk.headless.pixels();
+            mlibs::hash::Fnv1a hash;
+            for (int y = static_cast<int>(at.y); y < static_cast<int>(at.bottom()); ++y) hash.bytes(std::as_bytes(std::span(pixels.row(y) + static_cast<int>(at.x), static_cast<std::size_t>(at.width))));
+            return hash.value();
+        };
+        const auto look = [&](float x, float y) {
+            desk.headless.move({x, y});
+            return seen();
+        };
+        const std::uint64_t right = look(900, at.y + at.height / 2), below = look(at.x + at.width / 2, 400), aslant = look(500, 460);
+        expect(right != below && below != aslant && aslant != right) << "three ways";
+        expect(look(1000, at.y + at.height / 2) == right) << "farther the same way: the same look";
+        const std::uint64_t drawn = desk.runtime().frame_history().empty() ? 0 : desk.runtime().shown_frames().total;
+        for (int step = 0; step < 40; ++step) desk.headless.move({900.0f + static_cast<float>(step), at.y + at.height / 2 + 3});
         desk.headless.settle();
-        expect(desk.bounds("workbench.bar").height == 48.0f && desk.node("workbench.stop") == stop) << desk.bounds("workbench.bar").height << "the same stop, where it stands now";
-        std::string without = carried;
-        const auto place = without.find("{\"slot\":\"stop\"}");
-        expect(fatal(place != std::string::npos));
-        without.replace(place, 15, "{\"type\":\"box\"}");
-        desk.studio->bar_document.set(without);
-        desk.headless.settle();
-        expect(desk.shows("workbench.stop") && desk.bounds("workbench.bar").height == 48.0f) << "what stood before stays";
+        std::println("    frames for forty moves the same way: {}", desk.runtime().shown_frames().total - drawn);
+        const std::uint64_t glad = look(at.x + at.width / 2, at.y + at.height / 2);
+        expect(glad != right);
+        const std::uint64_t awake = look(900, at.y + at.height / 2);
+        desk.headless.advance(omui::seconds(61));
+        expect(seen() != awake) << "asleep";
+        expect(look(905, at.y + at.height / 2) == awake) << "the pointer moves: awake";
+        expect(desk.headless.save_png(pictures() / "mui.png").has_value());
     };
 
     test("pictures of it: four widths, light and dark, both languages (looked at)") = [] {

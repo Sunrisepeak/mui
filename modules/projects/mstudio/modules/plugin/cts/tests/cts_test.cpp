@@ -14,10 +14,10 @@ namespace plugin_cts = mstudio::plugin::cts;  // not `suite`: mtest has one (cla
 
 namespace {
 
-std::filesystem::path made(const std::filesystem::path& root, std::string name, mstudio::Role role, std::string author = {}) {
+std::filesystem::path made(const std::filesystem::path& root, std::string name, mstudio::Role role, std::string author = {}, mstudio::Face face = mstudio::Face::editor) {
     std::error_code error;
     std::filesystem::remove_all(root / name, error);
-    const auto written = mstudio::write_plugin(root / name, {.name = name, .role = role, .tier = mstudio::Tier::script, .author = std::move(author)});
+    const auto written = mstudio::write_plugin(root / name, {.name = name, .role = role, .face = face, .tier = mstudio::Tier::script, .author = std::move(author)});
     if (!written) std::println("{}", written.error());
     return root / name;
 }
@@ -45,6 +45,7 @@ static UTest cases{"mstudio.plugin.cts", [] {
     plugin_cts::declare({.directory = made(root(), "keeper", mstudio::Role::domain)});
     plugin_cts::declare({.directory = made(root(), "counter", mstudio::Role::service)});
     plugin_cts::declare({.directory = made(root(), "helper.notes", mstudio::Role::view, "agent:helper")});
+    plugin_cts::declare({.directory = made(root(), "strip", mstudio::Role::view, {}, mstudio::Face::bar)});
 
     "the templates counted: none failed, and what each lacks unsupported, not passed"_test = [] {
         for (const auto& [name, role, author] : std::to_array<std::tuple<std::string, mstudio::Role, std::string>>(
@@ -52,7 +53,7 @@ static UTest cases{"mstudio.plugin.cts", [] {
             const auto tally = plugin_cts::check(made(root() / "counted", name, role, author));
             // Of the suite's plugin.* cases, what the tier (a script: no program to speak to), the role and the author
             // leave unsupported; the rest passed.
-            const std::size_t all = plugin_cts::case_ids().size(), lacking = 1u + (role == mstudio::Role::service ? 2u : 0u)  // a face, and words
+            const std::size_t all = plugin_cts::case_ids().size(), lacking = 2u + (role == mstudio::Role::service ? 2u : 0u)  // a program and a bar; a face, and words
                                          + (author.empty() ? 1u : 0u);
             const auto plugin_cases = std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin."); });
             const auto plugin_passed =
@@ -69,6 +70,18 @@ static UTest cases{"mstudio.plugin.cts", [] {
             const std::string said = plugin_cts::report(tally, root() / "counted" / name);
             expect(said.contains(R"("case":"plugin.manifest","status":"passed")") && said.contains(R"("failed":0)")) << said;
         }
+    };
+
+    "a bar as generated passes; one that asks for what the window does not give, or does not read, fails `plugin.bar`, saying where"_test = [] {
+        const auto directory = made(root() / "faults", "ribbon", mstudio::Role::view, {}, mstudio::Face::bar);
+        const auto good = plugin_cts::check(directory);
+        expect(good.ok() && status(good, "plugin.bar") == "passed" && status(good, "plugin.words") == "passed" && status(good, "plugin.activate") == "unsupported") << good.text();
+        const auto view = directory / "ui" / "ribbon.view.xdef.ts";
+        rewrite(view, "keys: { type: \"map\", provided: true },", "keys: { type: \"map\", provided: true }, weather: { type: \"map\", provided: true },");
+        const auto asks = plugin_cts::check(directory);
+        expect(status(asks, "plugin.bar") == "failed" && asks.text().contains("weather")) << asks.text();
+        rewrite(view, "weather: {", "wea ther: {");
+        expect(status(plugin_cts::check(directory), "plugin.bar") == "failed");
     };
 
     "a view without an id fails `plugin.views.ids`, saying where"_test = [] {

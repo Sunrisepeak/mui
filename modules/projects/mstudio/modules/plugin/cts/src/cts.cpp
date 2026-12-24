@@ -384,7 +384,8 @@ std::vector<std::string> capabilities(const std::filesystem::path& directory, co
     if (!file) return out;
     const auto manifest = load_manifest(*file);
     if (!manifest) return out;
-    if (manifest->tier != Tier::builtin) out.emplace_back("code");
+    // (A bar, or views alone, are a manifest and their documents: nothing of theirs runs.)
+    if (manifest->tier == Tier::service || (manifest->tier == Tier::script && (!manifest->entry.empty() || !manifest->catalogs.empty()))) out.emplace_back("code");
     if (manifest->tier == Tier::service) out.emplace_back("service");
     if (manifest->has_face()) out.emplace_back("face");
     if (!manifest->bar.empty()) out.emplace_back("bar");

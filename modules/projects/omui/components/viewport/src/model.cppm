@@ -41,7 +41,7 @@ struct Object {
     std::optional<Given>         given;
     std::uint32_t                mesh = 0;
     std::optional<std::uint32_t> material;          // the owner's; none: `colour`
-    Vec3         colour{0.72f, 0.72f, 0.74f};
+    Vec3         colour{0.87f, 0.87f, 0.88f};  // as a display shows it (sRGB)
     Vec3d        position;                          // in doubles: a drawing kilometres across has its tenth of a millimetre
     Quat         rotation;
     Vec3         scale{1, 1, 1};

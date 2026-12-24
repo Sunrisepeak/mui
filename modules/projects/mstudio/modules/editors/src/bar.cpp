@@ -143,7 +143,9 @@ Value project_now(Studio& studio) {
     if (studio.in_designer.get())
         for (const Area* each : areas_of(layout))
             if (!each->of.empty()) {
-                title += std::format(" / {}", std::string_view(each->of).substr(each->of.find_last_of("/#") + 1));
+                // (A file's by what it is called there; any other by the whole of its address.)
+                const std::size_t in_file = each->of.rfind('#'), directory = each->of.contains(".ts") ? each->of.rfind('/') : std::string::npos;
+                title += std::format(" / {}", std::string_view(each->of).substr(in_file != std::string::npos ? in_file + 1 : directory != std::string::npos ? directory + 1 : 0));
                 break;
             }
     return Value{}.set("title", std::move(title)).set("kept", saved_said(studio)).set("tone", tone).set("shared", studio.followed.get());

@@ -171,7 +171,9 @@ void SceneViewport::rebuild_world() {
             instance.material = *object.material;
         } else {
             instance.material = static_cast<std::uint32_t>(materials_.size());
-            materials_.push_back({object.colour, {}, 0.85f, 0});
+            // A colour is as the interface's are, as a display shows it; a material's base is the light it gives back.
+            const auto light_of = [](float channel) { return static_cast<float>(math::linear_of_display(std::clamp(channel, 0.0f, 1.0f))); };
+            materials_.push_back({{light_of(object.colour.x), light_of(object.colour.y), light_of(object.colour.z)}, {}, 0.85f, 0});
         }
         instance.world = viewport::matrix_of(object, target());
         (void)world_.add(instance);

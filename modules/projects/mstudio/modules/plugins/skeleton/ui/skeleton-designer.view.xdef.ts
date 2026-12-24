@@ -86,6 +86,7 @@ const weights = {
             points: { expr: "shown.points" },
             triangles: { expr: "shown.triangles" },
             lines: { expr: "shown.lines" },
+            view: { expr: "shown.view" },
             erase: { expr: "shown.erase" },
             radius: 0,
             label: { expr: "tr('skeleton.designer.weights', {'mesh': shown.mesh, 'bone': shown.bone})" },

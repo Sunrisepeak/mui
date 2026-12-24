@@ -165,6 +165,11 @@ operation("skeleton.designer.weights", (asked_: { of?: string }) => {
   const bone = bone_of(of, mesh);
   const read = asked({ op: "rig.weights", node: mesh.node, bone }) as { vertices: [number, number, number][]; triangles: number[]; bones: { name: string; at: Pair; tip: Pair }[] };
   const down = ([x, y]: Pair): Pair => [x, y === 0 ? 0 : -y];
+  // Seen: the mesh and every bone, with room at the left for what lies over it there.
+  const across = [...read.vertices.map(([x]) => x), ...read.bones.flatMap((one) => [one.at[0], one.tip[0]])];
+  const along = [...read.vertices.map(([, y]) => -y), ...read.bones.flatMap((one) => [-one.at[1], -one.tip[1]])];
+  const left = Math.min(...across), top = Math.min(...along), wide = Math.max(Math.max(...across) - left, 1), high = Math.max(Math.max(...along) - top, 1);
+  const view = { x: left - wide * 0.55, y: top - high * 0.3, width: wide * 1.7, height: high * 1.6 };
   return {
     rows: [
       {
@@ -175,6 +180,7 @@ operation("skeleton.designer.weights", (asked_: { of?: string }) => {
         points: read.vertices.map(([x, y, weight]) => [...down([x, y]), weight]),
         triangles: read.triangles,
         lines: read.bones.filter((one) => one.at[0] !== one.tip[0] || one.at[1] !== one.tip[1]).map((one) => ({ from: down(one.at), to: down(one.tip), strong: one.name === bone })),
+        view,
         erase: chosen.erase,
       },
     ],

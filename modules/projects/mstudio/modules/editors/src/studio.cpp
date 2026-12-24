@@ -27,7 +27,20 @@ namespace mstudio::editors {
 // Of a view's quick pictures: how large the first is, how small they get, and how long one may take (a film's frame).
 constexpr double first_share = 0.25, least_share = 0.125, moving_within = 1.0 / 24;
 
+// The window's interface as places alone: agents work with it at the window's endpoint (`ui.*`), where the same addresses
+// are its nodes'.
+struct InterfacePlaces final : meng::agent::Subject {
+    [[nodiscard]] std::string_view name() const noexcept override { return "ui"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return "openmui.tree@0.1"; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+    void operate(std::string_view operation, const meng::agent::Request&, meng::agent::Answer& answer) override {
+        answer.fail("not-found", std::format("`{}` is asked at the window's endpoint", operation), openas::exit_code::failed);
+    }
+};
+
 struct Studio::Impl {
+    InterfacePlaces interface;
     Workbench* workbench = nullptr;
     std::string commands = [] {
         static int count = 0;
@@ -254,11 +267,14 @@ struct Studio::Impl {
         std::ranges::copy(beside, std::back_inserter(subjects));
         return subjects;
     }
-    // The person's; the others' are made again with it, when first asked of.
+    // The person's; the others' are made again with it, when first asked of. The window's own interface is among its
+    // subjects, so that a mark of a review can stand at a node of it.
     void make_session() {
         for (auto& [actor, held] : theirs) retired.push_back(std::move(held));
         theirs.clear();
-        session = std::make_unique<meng::agent::SubjectSession>(session_subjects(), options_for(person));
+        std::vector<meng::agent::Subject*> subjects = session_subjects();
+        if (std::ranges::none_of(subjects, [](const meng::agent::Subject* each) { return each->name() == "ui"; })) subjects.push_back(&interface);
+        session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), options_for(person));
         stale = false;
     }
     // Another participant's: its own level and role, and no name but its own.

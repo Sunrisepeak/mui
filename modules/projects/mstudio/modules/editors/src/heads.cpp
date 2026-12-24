@@ -171,7 +171,7 @@ omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* grou
     // Carried by its head, or a tab of it, to another area.
     omui::Element out = omui::dock_area({.id = base + ".dock", .dock_id = area.id, .handle = static_cast<double>(measures::head), .several = group && group->children.size() > 1,
                                          .on_docked = [&studio, id = area.id](std::string from, std::string onto, std::string side) { dock(studio, id, from, onto, side); },
-                                         .min_width = 0, .grow = 1},
+                                         .min_width = 0, .grow = 1, .label = words("area.place", omui::Value{}.set("name", title_of(area)))},
                                         {std::move(whole)});
     out.prop("min_height", omui::Source(omui::Value(0.0)));
     return out;

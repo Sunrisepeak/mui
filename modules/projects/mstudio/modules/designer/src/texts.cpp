@@ -137,13 +137,13 @@ void Texts::had(std::string_view participant, std::string_view path, std::string
 
 void Texts::changed(std::string_view participant, std::string_view path, std::string_view before,
                     std::string_view after, std::span<const ts::PlaceChange> changes,
-                    std::string_view words, double now) {
+                    std::string_view words, double now, bool whole) {
     const std::string was = keep(before), is = keep(after);
     if (was == is)
         return;
     // What it has of the source gets its own change, and none of the others'.
     if (const auto found = had_.find({std::string(participant), std::string(path)});
-        found != had_.end()) {
+        found != had_.end() && !whole) {
         if (found->second == was) {
             found->second = is;
         } else if (const std::string* base = of(found->second)) {

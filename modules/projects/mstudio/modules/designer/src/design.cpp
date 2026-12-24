@@ -114,6 +114,7 @@ private:
         double      at = 0;
     };
     std::vector<Working> working;
+    bool writing_whole = false;  // the edit under way is a whole text its writer then has
     static constexpr double working_for = 30;
     // What a participant is told with its next answer: a place another put in over its own, a definition changed.
     std::map<std::string, Value::List> told;
@@ -220,7 +221,7 @@ private:
         const Value* say = by ? by->args.get("say") : nullptr;
         const std::string said(say && say->type() == Value::Type::text && !say->as_string().empty() ? say->as_string() : words);
         const std::string after = player.text(path).value_or(std::string()), who = participant();
-        known.changed(who, path, before, after, places_between(before, after), said, rt.now().count());
+        known.changed(who, path, before, after, places_between(before, after), said, rt.now().count(), writing_whole);
         const Value* node = done->get("node");
         steps.record(who, said, path, before, after, node ? std::string(node->as_string()) : std::string(), rt.now().count());
         wrote(path, before, after, said);
@@ -1652,7 +1653,9 @@ private:
             if (merged) {
                 if (auto tried = merged_holds(path, *sent, after); !tried) return std::unexpected(tried.error());
             }
+            writing_whole = sent.has_value();
             auto done = step(edit_source(path, after, std::format("edited {}", path)), std::format("edit {}", path));
+            writing_whole = false;
             if (!done && merged) {
                 const auto other = known.another(participant(), path);
                 done.error().message = std::format("`{}`: merged with {}'s change: {}", path, other ? other->who : std::string("another"), done.error().message);

@@ -409,6 +409,17 @@ static UTest cases{"designer", [] {
         expect(ok(as("ada", "design.edit", whole(with(held, 63, "elsewhere"))))) << "another place goes on";
         expect(ok(as("ana", "design.edit", whole(with(running(), 62, "the person's"))))) << "the person is never held";
         expect(ok(as("ben", "design.edit", whole(with(running(), 62, "after")).set("over", true)))) << "their change ends it";
+
+        // One takes a component out while another changes it: the other is told who took it out.
+        expect(!hash_of_first(as("ada", "design.sources")).empty() && !hash_of_first(as("ben", "design.sources")).empty());
+        const std::string both_read = running();
+        std::string without = both_read;
+        const std::string taken = "{\"type\": \"text\", \"id\": \"t40\", \"props\": {\"text\": \"b40\"}}, ";
+        expect(fatal(without.find(taken) != std::string::npos));
+        without.erase(without.find(taken), taken.size());
+        expect(ok(as("ada", "design.edit", whole(without))));
+        const Envelope gone = as("ben", "design.edit", whole(with(both_read, 40, "kept")));
+        expect(!ok(gone) && gone.ndjson().contains("agent:ada took out") && gone.ndjson().contains("`t40`") && eq(running(), without)) << gone.ndjson();
     };
 
     "each step since the files were last written: who, in what words, where, its lines; each file's net lines against the disk; taken back alone (LD4)"_test = [] {

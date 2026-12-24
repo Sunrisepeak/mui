@@ -171,7 +171,7 @@ UTest cases{"lang.ts.places", [] {
         base += "]));\n";
         std::string running = base;
         std::array<std::string, 2> had{base, base};  // what each last wrote or read
-        double slowest = 0;
+        std::vector<double> took;
         for (int turn = 0; turn < 60; ++turn) {
             const int writer = turn % 2, at = turn * 7 % 500;
             // Its change is made on what it had: the other's since are not in it.
@@ -179,9 +179,9 @@ UTest cases{"lang.ts.places", [] {
                                     std::format("\"changed {}\"", at));
             const auto start = std::chrono::steady_clock::now();
             const auto merged = ts::merge_places(had[writer], mine, running);
-            slowest = std::max(slowest, std::chrono::duration<double, std::milli>(
-                                            std::chrono::steady_clock::now() - start)
-                                            .count());
+            took.push_back(std::chrono::duration<double, std::milli>(
+                               std::chrono::steady_clock::now() - start)
+                               .count());
             expect(fatal(merged.has_value()));
             expect(merged->conflicts.empty()) << turn;
             running = merged->text;
@@ -189,12 +189,22 @@ UTest cases{"lang.ts.places", [] {
         }
         for (int turn = 0; turn < 60; ++turn)
             expect(running.contains(std::format("\"changed {}\"", turn * 7 % 500))) << turn;
-        const auto start = std::chrono::steady_clock::now();
-        const auto changes = ts::place_changes(base, running);
-        std::println("a 500-line file: compared in {:.2f} ms, merged in {:.2f} ms (the slowest of 60)",
-                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
-                     slowest);
+        std::optional<std::vector<ts::PlaceChange>> changes;
+        std::vector<double> compared;
+        for (int turn = 0; turn < 20; ++turn) {
+            const auto start = std::chrono::steady_clock::now();
+            changes = ts::place_changes(base, running);
+            compared.push_back(std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - start)
+                                   .count());
+        }
         expect(changes && changes->size() == 60u);
+        std::ranges::sort(took);
+        std::ranges::sort(compared);
+        std::println("a 500-line file: compared in {:.2f} ms (median of 20; least {:.2f}), merged in "
+                     "{:.2f} ms (median of 60; least {:.2f})",
+                     compared[compared.size() / 2], compared.front(), took[took.size() / 2],
+                     took.front());
     };
 
     "a text that does not read is left to the lines"_test = [] {

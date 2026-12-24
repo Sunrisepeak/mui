@@ -335,6 +335,28 @@ std::optional<Tree> read(std::string_view text) {
     return tree;
 }
 
+// A text and its tree, which views it.
+struct Read {
+    std::string text;
+    std::optional<Tree> tree;
+};
+
+// `text` read, or the reading kept of it: one write compares and merges the same few texts (what the
+// writer had, what runs, what comes of it), and reading is most of what that costs. What is kept
+// follows from the text alone.
+std::shared_ptr<const Read> read_kept(std::string_view text) {
+    static thread_local std::array<std::shared_ptr<const Read>, 8> kept;
+    static thread_local std::size_t next = 0;
+    for (const auto& one : kept)
+        if (one && one->text == text)
+            return one;
+    auto made = std::make_shared<Read>();
+    made->text = text;
+    made->tree = read(made->text);
+    kept[next++ % kept.size()] = made;
+    return made;
+}
+
 // Which item of `other` each item of `base` is, if any: by its own name, then by the same text, then
 // by its kind in order.
 std::vector<std::optional<std::size_t>> match(const Group& base, const Group& other) {
@@ -841,7 +863,8 @@ std::string SourcePlace::said() const {
 
 std::optional<std::vector<PlaceChange>> place_changes(std::string_view before,
                                                       std::string_view after) {
-    const auto was = read(before), is = read(after);
+    const auto first = read_kept(before), second = read_kept(after);
+    const std::optional<Tree>&was = first->tree, &is = second->tree;
     if (!was || !is)
         return std::nullopt;
     Differ differ;
@@ -854,7 +877,8 @@ std::optional<std::vector<PlaceChange>> place_changes(std::string_view before,
 }
 
 std::optional<std::string> place_text(std::string_view source, std::string_view key) {
-    const auto tree = read(source);
+    const auto kept = read_kept(source);
+    const std::optional<Tree>& tree = kept->tree;
     if (!tree)
         return std::nullopt;
     std::function<const Unit*(const Group&)> find = [&](const Group& in) -> const Unit* {
@@ -875,7 +899,8 @@ std::optional<std::string> place_text(std::string_view source, std::string_view 
 
 std::optional<PlaceMerge> merge_places(std::string_view base, std::string_view mine,
                                        std::string_view running, bool over) {
-    const auto was = read(base), my = read(mine), their = read(running);
+    const auto first = read_kept(base), second = read_kept(mine), third = read_kept(running);
+    const std::optional<Tree>&was = first->tree, &my = second->tree, &their = third->tree;
     if (!was || !my || !their)
         return std::nullopt;
     Merger merger{*was, *my, *their, over, {}, {}, {}, {}, {}};
@@ -888,7 +913,7 @@ std::optional<PlaceMerge> merge_places(std::string_view base, std::string_view m
                 found != side->end() && !same_place(found->second->place.key, unit->place.key))
                 merger.moved.insert(id);
     PlaceMerge out{merger.whole(), std::move(merger.conflicts)};
-    if (!Code::of(out.text))
+    if (!read_kept(out.text)->tree)  // (and what compares it next finds it read)
         return std::nullopt;
     return out;
 }

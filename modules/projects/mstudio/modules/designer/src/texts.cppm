@@ -20,10 +20,10 @@ public:
     void had(std::string_view participant, std::string_view path, std::string_view text);
     // `participant` changed `path` from `before` to `after` in `words` at `now`, at the places
     // `changes` says (none where a text does not read): each is its, and what it changed is in
-    // what it has of the source.
+    // what it has of the source — unless it is writing a text whole (`whole`), which it then has.
     void changed(std::string_view participant, std::string_view path, std::string_view before,
                  std::string_view after, std::span<const omui::lang::ts::PlaceChange> changes,
-                 std::string_view words, double now);
+                 std::string_view words, double now, bool whole = false);
     // A source read again from its file: a change no participant made here.
     void saved(std::string_view path);
     // Who changed `path` last, where it was not `participant`, and in what words; none where no

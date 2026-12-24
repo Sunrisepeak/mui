@@ -43,6 +43,28 @@ export default defineOps({
       cost: "bounded",
     },
     {
+      name: "design.changes",
+      effect: "read",
+      summary: "What the design changed since its files were last written (design.commit, design.discard or a save begin it anew), oldest first: each step's `id`, who, in what words, which file and line, how many lines in and out, its `hunks`, the node it is seen at, when and its commit; and each file's net lines against what is on disk",
+      params: [
+        { name: "limit", type: "integer", doc: "the newest so many steps (50 when absent)", optional: true },
+        { name: "actor", type: "string", doc: "one participant's only: \"agent:ada\"", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+    },
+    {
+      name: "design.changes.revert",
+      effect: "reversible",
+      summary: "Takes one step of design.changes back, what came after it kept, as a step of its own; refused (`stale`) where later steps changed the same lines",
+      params: [
+        { name: "step", type: "integer", doc: "the step's `id` (design.changes)" },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "design.changes.revert the step it made, or design.discard",
+    },
+    {
       name: "design.api",
       effect: "read",
       summary: "How the scripts are written here: each language's API over this application's components — every builder with its properties (types, choices), handlers and actions, and the functions of the module — read before writing an edit",

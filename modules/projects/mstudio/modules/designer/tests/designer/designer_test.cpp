@@ -152,9 +152,24 @@ std::string file_text(const std::filesystem::path& file) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
+// The hash of the first source a design.sources answer lists.
+std::string hash_of_first(const Envelope& answer) {
+    const Value* scripts = answer.data_value() ? answer.data_value()->get("scripts") : nullptr;
+    return scripts && scripts->list() && !scripts->list()->empty() ? std::string(scripts->list()->front().get("hash")->as_string()) : std::string();
+}
+
 std::string name_of(Headless& h, std::string_view id) {
     auto n = h.tree().node(id);
     return n ? n->name : std::string("<none>");
+}
+
+// A page of three lines that are changed apart.
+std::string plans_page(std::string_view title, std::string_view sub) {
+    return std::format("{{\"omui\": \"0.1\", \"view\": {{\"root\": {{\"type\": \"column\", \"children\": [\n"
+                       "  {{\"type\": \"text\", \"id\": \"title\", \"props\": {{\"text\": \"{}\"}}}},\n"
+                       "  {{\"type\": \"text\", \"id\": \"kept\", \"props\": {{\"text\": \"as it was\"}}}},\n"
+                       "  {{\"type\": \"text\", \"id\": \"sub\", \"props\": {{\"text\": \"{}\"}}}}]}}}}}}\n",
+                       title, sub);
 }
 
 }  // namespace
@@ -249,14 +264,7 @@ static UTest cases{"designer", [] {
 
     "no one's work is written over in silence: a whole text made from one that is another by now is merged by lines, or refused and nothing changed (LD6, D-473)"_test = [] {
         const auto dir = scratch_dir("design-from");
-        // A page of three lines that are changed apart.
-        const auto page = [](std::string_view title, std::string_view sub) {
-            return std::format("{{\"omui\": \"0.1\", \"view\": {{\"root\": {{\"type\": \"column\", \"children\": [\n"
-                               "  {{\"type\": \"text\", \"id\": \"title\", \"props\": {{\"text\": \"{}\"}}}},\n"
-                               "  {{\"type\": \"text\", \"id\": \"kept\", \"props\": {{\"text\": \"as it was\"}}}},\n"
-                               "  {{\"type\": \"text\", \"id\": \"sub\", \"props\": {{\"text\": \"{}\"}}}}]}}}}}}\n",
-                               title, sub);
-        };
+        const auto page = plans_page;
         const std::string first = page("Plans", "monthly");
         write(dir / "logic" / "side.stub", first);
         player::Manifest m;
@@ -343,6 +351,92 @@ static UTest cases{"designer", [] {
         expect(!ok(over_save) && eq(running(), page("Saved by hand", "daily"))) << over_save.ndjson();
         const Envelope never = as("dee", "design.edit", whole(page("Dee", "daily")));
         expect(!ok(never) && eq(running(), page("Saved by hand", "daily"))) << never.ndjson();
+    };
+
+    "each step since the files were last written: who, in what words, where, its lines; each file's net lines against the disk; taken back alone (LD4)"_test = [] {
+        const auto dir = scratch_dir("design-changes");
+        const std::string first = plans_page("Plans", "monthly");
+        write(dir / "logic" / "side.stub", first);
+        player::Manifest m;
+        m.id = "org.omui.design-changes";
+        m.base = dir;
+        m.scripts = {{"stub", "logic/side.stub"}};
+        Headless h(HeadlessOptions{.size = {320, 240}});
+        player::Player p(h.runtime(), m, {stub()}, {.design = true});
+        expect(p.start().has_value());
+        h.settle();
+        const auto as = [&](std::string_view agent, std::string_view verb, Value args = Value(Value::Map{})) {
+            Invocation call;
+            call.args = std::move(args);
+            call.actor = {"agent", std::string(agent), {}};
+            return h.runtime().verbs().invoke(verb, call);
+        };
+        const auto running = [&] { return p.text("logic/side.stub").value_or(""); };
+        const auto ok = [](const Envelope& answer) { return answer.exit_code().value_or(-1) == 0; };
+        const auto changes = [&](Value args = Value(Value::Map{})) {
+            const Envelope answer = as("ada", "design.changes", std::move(args));
+            return answer.data_value() ? *answer.data_value() : Value{};
+        };
+        const auto steps = [](const Value& of) { return of.get("steps") && of.get("steps")->list() ? *of.get("steps")->list() : Value::List{}; };
+        const auto whole = [](const std::string& text) { return Value{}.set("path", "logic/side.stub").set("text", text); };
+        const auto stretch = [](std::string_view find, std::string_view put) { return Value{}.set("path", "logic/side.stub").set("find", find).set("put", put); };
+
+        expect(steps(changes()).empty() && changes().get("added")->as_int() == 0) << "nothing yet";
+        expect(!hash_of_first(as("ada", "design.sources")).empty());
+        expect(ok(as("ada", "design.edit", whole(plans_page("Plans and prices", "monthly")).set("say", "a warmer header"))));
+        expect(ok(as("ben", "design.edit", stretch("monthly", "yearly"))));
+        const Value both = changes();
+        const auto two = steps(both);
+        expect(fatal(eq(two.size(), std::size_t{2}))) << both.json();
+        const Value& one = two[0];
+        expect(one.get("who")->as_string() == "agent:ada" && one.get("say")->as_string() == "a warmer header") << one.json();
+        expect(one.get("path")->as_string() == "logic/side.stub" && one.get("line")->as_int() == 2 && one.get("added")->as_int() == 1 && one.get("removed")->as_int() == 1) << one.json();
+        expect(one.get("hunks")->json().contains("\"text\\\": \\\"Plans\\\"") && one.get("hunks")->json().contains("Plans and prices")) << one.json();
+        expect(!one.get("node")->is_null() && !one.get("commit")->is_null()) << one.json();
+        expect(two[1].get("who")->as_string() == "agent:ben" && two[1].get("line")->as_int() == 4) << two[1].json();
+        expect(both.get("added")->as_int() == 2 && both.get("removed")->as_int() == 2 && both.get("files")->list()->size() == 1) << both.json();
+        expect(eq(steps(changes(Value{}.set("actor", "agent:ben"))).size(), std::size_t{1}));
+        const Value newest = changes(Value{}.set("limit", 1));
+        expect(steps(newest).size() == 1 && steps(newest)[0].get("who")->as_string() == "agent:ben" && newest.get("total")->as_int() == 2) << newest.json();
+
+        // Ada's step taken back: ben's change stays, and the taking back is a step.
+        const Envelope back = as("cal", "design.changes.revert", Value{}.set("step", *one.get("id")));
+        expect(ok(back)) << back.ndjson();
+        expect(eq(running(), plans_page("Plans", "yearly"))) << running();
+        const Value after = changes();
+        expect(steps(after).size() == 3 && steps(after)[2].get("who")->as_string() == "agent:cal" && steps(after)[2].get("say")->as_string() == "took back: a warmer header") << after.json();
+        expect(after.get("added")->as_int() == 1 && after.get("removed")->as_int() == 1) << after.json();
+        // One whose lines were changed again since cannot be taken back alone.
+        expect(ok(as("ada", "design.edit", stretch("yearly", "weekly"))));
+        const std::string kept = running();
+        const Envelope refused = as("ada", "design.changes.revert", Value{}.set("step", *two[1].get("id")));
+        expect(!ok(refused) && refused.ndjson().contains("\"code\":\"stale\"") && eq(running(), kept)) << refused.ndjson();
+        expect(!ok(as("ada", "design.changes.revert", Value{}.set("step", 999))));
+
+        // design.commit and design.discard begin it anew.
+        expect(ok(as("ada", "design.commit")));
+        expect(steps(changes()).empty() && changes().get("added")->as_int() == 0 && changes().get("files")->list()->empty()) << changes().json();
+        expect(ok(as("ada", "design.edit", stretch("weekly", "daily"))));
+        expect(eq(steps(changes()).size(), std::size_t{1}));
+        expect(ok(as("ada", "design.discard")));
+        expect(steps(changes()).empty() && changes().get("added")->as_int() == 0) << changes().json();
+        // A file saved by another hand: what is on disk is what runs, and no step of it is left to show.
+        expect(ok(as("ada", "design.edit", stretch("weekly", "daily"))));
+        (void)p.poll();
+        write(dir / "logic" / "side.stub", plans_page("Saved by hand", "weekly"));
+        (void)p.poll();
+        h.settle();
+        expect(steps(changes()).empty() && changes().get("added")->as_int() == 0) << changes().json();
+        // A branch switched to is a step of the one who switched, and the lines are counted against the disk as it is.
+        expect(ok(as("ada", "design.history.commit", Value{}.set("message", "as saved"))));
+        expect(ok(as("ada", "design.history.branch", Value{}.set("name", "other"))));
+        expect(ok(as("ada", "design.history.switch", Value{}.set("to", "other"))));
+        expect(ok(as("ada", "design.edit", stretch("Saved by hand", "Another way"))));
+        expect(ok(as("ben", "design.history.switch", Value{}.set("to", "main"))));
+        const Value switched = changes();
+        expect(steps(switched).size() == 2 && steps(switched)[1].get("who")->as_string() == "agent:ben" && switched.get("added")->as_int() == 0) << switched.json();
+        expect(ok(as("ben", "design.history.switch", Value{}.set("to", "other"))));
+        expect(changes().get("added")->as_int() == 1 && changes().get("removed")->as_int() == 1) << changes().json();
     };
 
     "design.locate: a node to the line of the script that built it, and a line to the nodes built there"_test = [] {

@@ -140,9 +140,9 @@ struct Window {
     bool click(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     // One of the viewport's actions on the view, as an agent on the interface sends it: empty when done, else what it said.
     std::string act(std::string_view action, omui::Value args) { return headless.act("view", action, std::move(args)); }
-    // A node chosen, as a press on it in the viewport does.
-    void choose(std::string_view object) {
-        expect(studio->ask(std::format(R"({{"op":"scene.designer.choose","of":"yard/world","item":"object.{}"}})", object)).done);
+    // A node chosen by the person, as a press on it does through the designer.
+    void choose(std::string_view node) {
+        expect(studio->ask(std::format(R"({{"op":"select","subject":"document","at":["yard/world/{}"]}})", node)).done);
         headless.settle();
     }
     // A node of the world as the document has it now.
@@ -165,7 +165,7 @@ static UTest cases{"mstudio.scene_designer", [] {
         const std::string scene = window.get("view", "scene");
         for (const std::string_view id : {"yard_world_floor", "yard_world_crate", "yard_world_ball"}) expect(scene.contains(id)) << id << " in " << scene;
         expect(!window.headless.find("yard_world_ball/name")) << "nothing is chosen";
-        window.choose("yard_world_ball");
+        window.choose("ball");
         expect(eq(window.get("yard_world_ball/name", "text"), std::string("ball"))) << window.get("yard_world_ball/name", "text");
         expect(eq(window.get("view", "selected"), std::string("object.yard_world_ball")));
     };
@@ -180,7 +180,7 @@ static UTest cases{"mstudio.scene_designer", [] {
         expect(window.studio->ask(R"({"op":"undo"})").done);
         window.headless.settle();
         expect(read(project.document) == before) << "taken back to the byte";
-        window.choose("yard_world_ball");
+        window.choose("ball");
         expect(fatal(window.click("yard_world_ball/paint.warm")));
         expect(window.world_node(project, "ball").contains("#ff6a3d")) << window.world_node(project, "ball");
         expect(window.studio->ask(R"({"op":"undo"})").done);

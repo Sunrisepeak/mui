@@ -5,6 +5,7 @@ import std;
 import mcpplibs.mtest;
 import mlibs.testing;
 import mlibs.ts;
+import mcpplibs.os;
 import meng.agent;
 import omui.core;
 import omui.view;
@@ -227,5 +228,57 @@ mount("main", column({ gap: 8 }, [
         const std::string running = text_of();
         const omui::Envelope breaks = as("ada", "design.edit", whole(changed(adas, ", button({ id: \"cancel\", text: \"Close\", width: 90 })", "")));
         expect(!ok(breaks) && breaks.ndjson().contains("agent:ben") && breaks.ndjson().contains("a way out stays") && eq(text_of(), running)) << breaks.ndjson();
+    };
+
+    "the time of a write on a file of 500 lines (LD10): ordinary, merged with another's change, and tried in a stand-in"_test = [] {
+        if (mcpplibs::os::env::get("OMUI_BENCH").value_or("").empty()) skip("a time is of a release build: OMUI_BENCH=1");
+        constexpr int items = 497, repeats = 100;
+        const auto dir = mlibs::testing::scratch_dir("designer-write-time");
+        std::string source = "import { column, text, mount } from \"openmui\";\nmount(\"main\", column({ id: \"all\" }, [\n";
+        for (int item = 0; item < items; ++item) source += std::format("  text({{ id: \"t{}\", text: \"line {}\" }}),\n", item, item);
+        source += "]));\n";
+        std::ofstream(dir / "app.ts", std::ios::binary) << source;
+        TypeScriptApp app(dir);
+        app.settle();
+        const auto as = [&](std::string_view who, std::string_view verb, omui::Value args) {
+            omui::Invocation call;
+            call.args = std::move(args);
+            call.actor = {"agent", std::string(who), {}};
+            return app.host().runtime().verbs().invoke(verb, call);
+        };
+        const auto with = [](std::string text, int item, int turn) {
+            const std::string from = std::format("id: \"t{}\", text: \"", item);
+            const auto begin = text.find(from) + from.size();
+            text.replace(begin, text.find('"', begin) - begin, std::format("turn {}", turn));
+            return text;
+        };
+        // Each writer sends the whole text from what it last had: with two, each write merges the other's.
+        const auto measured = [&](std::string_view kind, int writers) {
+            std::array<std::string, 2> had;
+            for (int writer = 0; writer < writers; ++writer) {
+                (void)as(writer ? "ben" : "ada", "design.sources", omui::Value(omui::Value::Map{}));
+                had[static_cast<std::size_t>(writer)] = app.player().text("app.ts").value_or("");
+            }
+            std::vector<double> whole, ran;
+            for (int turn = 0; turn < repeats; ++turn) {
+                const auto writer = static_cast<std::size_t>(turn % writers);
+                had[writer] = with(had[writer], static_cast<int>(writer) * 248 + turn, turn + static_cast<int>(kind.size()) * 1000);
+                const omui::Value args = omui::Value{}.set("path", "app.ts").set("text", had[writer]);
+                const auto begun = std::chrono::steady_clock::now();
+                const omui::Envelope answer = as(writer ? "ben" : "ada", "design.edit", args);
+                whole.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count());
+                expect(fatal(answer.exit_code().value_or(-1) == 0)) << answer.ndjson().substr(0, 400);
+                if (const omui::Value* data = answer.data_value(); data && data->get("took_ms")) ran.push_back(data->get("took_ms")->as_double());
+                app.settle();
+            }
+            std::ranges::sort(whole);
+            std::ranges::sort(ran);
+            std::println("write time, 500 lines, {}: median {:.2f} ms, p99 {:.2f} ms of {} (of it the script run: median {:.2f} ms)", kind,
+                         whole[whole.size() / 2], whole[(whole.size() * 99 + 99) / 100 - 1], whole.size(), ran.empty() ? 0.0 : ran[ran.size() / 2]);
+        };
+        measured("ordinary", 1);
+        measured("merged", 2);
+        (void)as("ben", "design.expect", omui::Value{}.set("say", "the last line stays").set("query", omui::Value{}.set("id", std::format("main/all/t{}", items - 1))));
+        measured("merged, stand-in", 2);
     };
 }};

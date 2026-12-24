@@ -1081,6 +1081,7 @@ struct Runtime::Impl {
     [[nodiscard]] bool is_focusable(NodeId id) const;
     [[nodiscard]] std::vector<NodeId> focus_order() const;
     [[nodiscard]] NodeId focusable_ancestor(NodeId id) const;
+    [[nodiscard]] bool pressable(NodeId id) const;  // a press is something to it: it may be activated
     [[nodiscard]] NodeId activatable_ancestor(NodeId id) const;
     // Styles the glyph commands recorded since `first` by the node's glyph motion.
     void restyle_glyphs(NodeId id, std::size_t first);

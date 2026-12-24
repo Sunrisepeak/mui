@@ -85,6 +85,11 @@ struct BoxOptions {
     std::string   shadow;       // a theme shadow token: sm md lg
     Prop<float>   opacity, translate_x, translate_y, scale, rotation;
     bool          clip = false;
+    // `fold`: what the row has not the room for is left out whole, the lowest `priority` of its children first; 0 stays
+    // (openmui V-8). `when_folded`: there only while something is left out.
+    std::string   overflow;     // visible clip scroll fold
+    int           priority = 0;
+    bool          when_folded = false;
     Prop<bool>    visible, disabled;
     std::string   label;        // the accessible name (spec S-6)
     std::string   description;

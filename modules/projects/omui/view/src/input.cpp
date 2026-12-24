@@ -1171,12 +1171,15 @@ std::string Runtime::Impl::own_answer(NodeId id, std::string_view action) const 
     return a && a->effect == Effect::external ? a->answer : std::string();
 }
 
+bool Runtime::Impl::pressable(NodeId id) const {
+    const Node& n = at(id);
+    return (n.type->contract && n.type->contract->action("activate")) || has_handler(id, "press") || has_handler(id, "activate") || n.props.contains("verb");
+}
+
 NodeId Runtime::Impl::activatable_ancestor(NodeId id) const {
     for (NodeId c = id; alive(c); c = at(c).parent) {
-        const Node& n = at(c);
-        if (n.state.disabled) return {};
-        if (n.type->contract && n.type->contract->action("activate")) return c;
-        if (has_handler(c, "press") || has_handler(c, "activate") || n.props.contains("verb")) return c;
+        if (at(c).state.disabled) return {};
+        if (pressable(c)) return c;
     }
     return {};
 }

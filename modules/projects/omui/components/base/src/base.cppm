@@ -31,6 +31,7 @@ export import :tabs_contract;
 export import :tab_contract;
 export import :menu_contract;
 export import :menu_item_contract;
+export import :more_contract;
 export import :dialog_contract;
 export import :tooltip_contract;
 export import :list_contract;
@@ -122,7 +123,7 @@ template <class... Component>
 struct ComponentList {};
 using BaseComponents = ComponentList<Button, Toggle, Checkbox, Slider, TextBox, Progress,
                                      Radio, Select, SelectPopup, SelectOption, Tabs, Tab,
-                                     Menu, MenuItem, Dialog, Tooltip, List, ListItem,
+                                     Menu, MenuItem, More, Dialog, Tooltip, List, ListItem,
                                      Badge, Avatar, Skeleton, Card, Accordion, Toast,
                                      Popover, Breadcrumb, Pagination, NumberInput, ActorLog, AgentPresence,
                                      Segmented, Chip, RangeSlider, Alert, Stepper, Timeline,

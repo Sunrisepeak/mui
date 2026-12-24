@@ -1347,5 +1347,6 @@ Size Runtime::content_size(NodeId node) const {
 }
 
 bool Runtime::folded(NodeId node) const { return valid(node) && impl_->layout.folded(impl_->at(node).layout); }
+bool Runtime::pressable(NodeId node) const { return valid(node) && impl_->pressable(node); }
 
 }  // namespace omui

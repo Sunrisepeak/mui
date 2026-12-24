@@ -57,7 +57,7 @@ struct Desk {
                                      {card("left", 100), card("right", 500), review_layer("review", reviewing, tools)}));
         headless.settle();
     }
-    [[nodiscard]] bool held() const { return !headless.runtime().still().empty(); }
+    [[nodiscard]] bool held() { return !headless.runtime().still().empty(); }
     void review() { reviewing.set(true), headless.settle(); }
     Point middle(std::string_view path) { return headless.bounds(path).center(); }
     void point(PointerKind kind, Point at, Modifiers mods = {}) {

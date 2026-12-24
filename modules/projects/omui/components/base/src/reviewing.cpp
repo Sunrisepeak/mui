@@ -340,7 +340,7 @@ void ReviewLayer::offer() {
     for (const Value& one : *properties->list()) {
         const Value *name = one.get("name"), *value = one.get("value"), *write = one.get("write");
         if (!name || !value || !write || write->is_null() || value->list() || value->map()) continue;
-        offered_.push_back({.property = std::string(name->as_string()), .value = value->json(), .words = value->type() == Value::Type::string});
+        offered_.push_back({.property = std::string(name->as_string()), .value = value->json(), .words = value->type() == Value::Type::text});
     }
     if (offered_.empty()) return;
     const auto wanted = std::ranges::find(offered_, mark.puts.empty() ? std::string("text") : mark.puts.begin()->first, &Offered::property);

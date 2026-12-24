@@ -97,6 +97,35 @@ static UTest cases{"ui.base.acts_shown", [] {
         expect(rest.pieces.empty() && rest.trail.empty() && !rest.moving && rest.pointer.has_value() && rest.hand == hanim::PresencePose{}) << "then nothing goes on; the pointer stays";
     };
 
+    "a value kept by a page beside the element it is changed with: the element is marked, not all of the page; alone, the page"_test = [] {
+        Desk desk;
+        desk.board.boxes = {{"page", {0, 0, 900, 400}}, {"page/signals", {0, 0, 900, 400}}, {"page/bar/end", {700, 40, 120, 30}}};
+        const auto insert = [&](double at, std::vector<Target> targets) {
+            Act one{.number = ++desk.acts, .actor = "agent:ada", .kind = ActKind::insert, .operation = "view.edit", .targets = std::move(targets), .place = {}, .time = {},
+                    .property = {}, .before = {}, .after = {}, .intent = {}, .code = {}, .text = {}, .at = at};
+            desk.shown.tell(one, nullptr, at, desk.board.place());
+            one.ended = at, one.batch = ++desk.batches;
+            desk.shown.tell(one, nullptr, at, desk.board.place());
+        };
+        // The boxes marked, and where the pointer is, once it is there.
+        const auto marked = [&](double from) {
+            std::set<float> widths;
+            Point pointer{};
+            for (double time = from; time < from + 1.5; time += frame) {
+                const ActsSeen& seen = desk.at(time);
+                for (const PieceSeen& one : seen.pieces) widths.insert(one.box.width);
+                if (seen.pointer) pointer = *seen.pointer;
+            }
+            return std::pair(widths, pointer);
+        };
+        insert(1, {{"view", "page/signals"}, {"view", "page/bar/end"}});
+        const auto [both, there] = marked(1);
+        expect(both.contains(120.0f) && !both.contains(900.0f)) << both.size();
+        expect(within(there, desk.board.boxes["page/bar/end"])) << there.x << there.y;
+        insert(6, {{"view", "page/signals"}});
+        expect(marked(6).first.contains(900.0f)) << "alone it is all there is to show";
+    };
+
     "five quick acts, the last taken back: each place is gone to in turn, without a jump, and it is soon where the work is"_test = [] {
         Desk desk;
         desk.act(0, ActKind::point, "e");

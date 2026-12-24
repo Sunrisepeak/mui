@@ -38,6 +38,20 @@ view->reload(new_text);                // in place: signals keep their values
 - **Schema and format.** `view_schema()` is the documents' JSON Schema (draft 2020-12), generated from the registered components and committed as `spec/schema/view.schema.json` (`omui schema`). `format_document` is the one canonical text (`omui fmt`). It is idempotent and keeps every value.
 - **Fuzzed.** Random documents never crash the reader or the runtime. Their diagnostics are one pinned hash on every platform.
 
+## The subject `view`: interfaces designed (feature `design`)
+
+`omui.viewdoc.design` makes a directory's view documents a designed subject (`meng.agent.design@1`), so that a generic editor and an agent design an interface the same way. The documents are the directory's own, its `ui/`'s and its plugins' (`plugins/<name>/ui/`), `.view.xdef.ts` or `.json`.
+
+```cpp
+omui::viewdoc::design::Views views(directory);   // a meng::agent::Subject: serve it, or ask it
+```
+
+**Agent face.** The catalog is `view.ops.xdef.ts`; the tree and properties are the kernel's own requests.
+
+- Nodes: `<document>`, its elements by `id` as they nest (one without an id by its place), `then`/`else` under an `if`, the body under a `for`, `<document>/signals/<name>`, `…/models/<name>`, `…/props/<name>`.
+- `props`: each property typed by its component's contract, with the request that sets it. An expression, a binding or a message is shown as its text (`unit`). What the module computes says where and takes no write.
+- `view.set`, `.insert`, `.remove`, `.move`, `.edit`: spliced into the author's text, comments kept; a document that would not read is refused at its place; `undo` gives back the bytes. An element put in without an `id` is given one.
+
 Observability: the log category `viewdoc`, and the trace spans `viewdoc.load`, `viewdoc.reload` and `viewdoc.define`.
 
 Depends on `omui.core`, `omui.view`, `omui.expr` and `openmui.trace`.

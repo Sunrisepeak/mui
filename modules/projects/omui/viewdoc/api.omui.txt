@@ -4,6 +4,49 @@ export import omui.expr;
 export import :document;
 export import :instance;
 export import :schema;
+== omui.viewdoc.design
+export import meng.agent;
+export import :catalog;
+export import :outline;
+namespace omui::viewdoc::design {
+  class Views final : public meng::agent::documents::Designed {
+    explicit Views(std::filesystem::path directory);
+    ~Views() override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] std::expected<meng::agent::SourcePlace, std::string> source_of(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+  };
+}
+== omui.viewdoc.design:catalog
+namespace omui::viewdoc::design {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_view_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_view_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_view_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_view_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_view_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_view_edit{…};
+  inline constexpr std::array<std::string_view, 1> examples_view_check{…};
+  inline constexpr std::array<std::string_view, 2> examples_view_set{…};
+  inline constexpr std::array<std::string_view, 2> examples_view_insert{…};
+  inline constexpr std::array<std::string_view, 1> examples_view_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_view_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_view_edit{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 6> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_change_an_interface{…};
+  inline constexpr std::array<std::string_view, 2> steps_add_a_row_of_buttons{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace omui::viewdoc::design {
+  inline constexpr std::string_view listing{…};
+}
 == omui.viewdoc:document
 namespace omui::viewdoc {
   inline constexpr std::string_view format_version = "0.1";

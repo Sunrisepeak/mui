@@ -1046,6 +1046,17 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             add("claims", std::string(where), std::format("not JSON: {}", ledger.error().message));
         } else {
             const std::string lead_rows = text_of(".agents/docs/evaluation/lead.ledger.xdef.jsonl");
+            // Each metric's newest row: the day it was measured last.
+            std::map<std::string, std::string, std::less<>> measured;
+            for (const auto part : std::views::split(std::string_view(lead_rows), '\n')) {
+                const std::string_view row(part.begin(), part.end());
+                const auto value = [&](std::string_view key) {
+                    const auto at = row.find(key);
+                    const auto from = at == std::string_view::npos ? row.size() : at + key.size();
+                    return row.substr(from, row.find('"', from) - from);
+                };
+                if (std::string& day = measured[std::string(value("\"metric\":\""))]; value("\"date\":\"") > day) day = value("\"date\":\"");
+            }
             std::string budgets;
             for (const auto& file : files)
                 if (file.starts_with("tests/bench/") && file.ends_with(".json")) budgets += text_of(file);
@@ -1073,6 +1084,8 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                     if (const auto metric = one["ledger"].text()) {
                         if (!lead_rows.contains(std::format("\"metric\":\"{}\"", *metric)))
                             add("claims", std::string(where), std::format("{}: no row of the lead ledger measures `{}`", id, *metric));
+                        else if (const auto last = measured.find(*metric); last != measured.end() && claim["date"].text().value_or("") < last->second)
+                            add("claims", std::string(where), std::format("{}: `{}` was measured again on {}: hold what it says to that row, then date it so", id, *metric, last->second));
                     } else if (const auto test = one["test"].text()) {
                         if (!tests.contains(std::format("\"{}\"_test", *test))) add("claims", std::string(where), std::format("{}: no test is named \"{}\"", id, *test));
                     } else if (const auto bench = one["bench"].text()) {

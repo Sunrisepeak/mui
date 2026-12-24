@@ -29,6 +29,8 @@ public:
 
     ActResult select(ActContext& ctx, const Value& item);
     ActResult deselect(ActContext& ctx);
+    // Escape where nothing is chosen is for what is around it.
+    [[nodiscard]] bool takes_key(std::string_view action) const { return action != "deselect" || !props.selected.empty(); }
     ActResult move_node(ActContext& ctx, const MoveNodeArgs& args);
     ActResult add_node(ActContext& ctx, const Value& node);
     ActResult remove_node(ActContext& ctx, const Value& node);

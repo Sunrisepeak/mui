@@ -1057,6 +1057,7 @@ bool Runtime::Impl::key_binding(NodeId id, const KeyEvent& e) {
             auto chords = parse_chords(k.chord);
             if (!chords || std::ranges::none_of(*chords, [&](const Chord& c) { return c.matches(e.key, e.mods); })) continue;
             KeyTarget t = parse_key_target(k.target);
+            if (n.type->takes_key && !n.type->takes_key(n.instance, t.name)) return false;
             // Positional arguments take the names the action declares; a
             // symbol (end, page, max) is the component's to interpret.
             const spec::ActionSpec* a = contract->action(t.name);

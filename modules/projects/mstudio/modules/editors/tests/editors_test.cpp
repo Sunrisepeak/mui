@@ -1090,6 +1090,20 @@ static UTest cases{"mstudio.editors", [] {
         expect(!(desk.bounds("canvas.canvas.floating").width > 0));
     };
 
+    "Escape on the canvas: what floats over it goes, then what is chosen is let go"_test = [] {
+        Desk desk;
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"home":"canvas","windows":[{"id":"main","title":"P","root":{"area":"canvas","editor":"canvas"}}]}}})").done));
+        expect(desk.studio->ask(R"({"op":"select","subject":"poster","at":"sky/sun"})").done && desk.studio->open_editor("plugins").done);
+        desk.headless.settle();
+        expect(desk.bounds("canvas.canvas.about").width > 0 && desk.bounds("canvas.canvas.floating").width > 0);
+        desk.headless.key(omui::Key::escape);
+        desk.headless.settle();
+        expect(!(desk.bounds("canvas.canvas.floating").width > 0) && desk.bounds("canvas.canvas.about").width > 0) << "the panel first";
+        desk.headless.key(omui::Key::escape);
+        desk.headless.settle();
+        expect(desk.studio->selection.peek().empty() && !(desk.bounds("canvas.canvas.about").width > 0)) << "then the choice";
+    };
+
     test("the plugins: each here with its state, turned on and off by a press; one an agent wrote says what it may do and starts at the person's yes") = [] {
         Desk desk;
         const auto at = std::filesystem::path(temp_dir()) / "plugins" / "helper.count";

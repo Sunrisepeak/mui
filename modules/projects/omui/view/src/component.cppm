@@ -746,6 +746,9 @@ struct ComponentType {
     void (*restyle)(void*) = nullptr;
     // An overlay's place (overlays only).
     Placement (*placement)(const void*) = nullptr;
+    // Whether a key of its contract has something to do now, by the action it runs; one that has not goes on to what is
+    // around it (Escape where nothing is chosen). None: every key of its contract is taken.
+    bool (*takes_key)(const void*, std::string_view action) = nullptr;
     // A composite component's own children (a select's popup and options),
     // after those its element gave; built again on Services::recompose.
     std::vector<Element> (*compose)(void*) = nullptr;
@@ -828,6 +831,8 @@ template <class C>
             x.device_leaves = [](void* p) { static_cast<C*>(p)->device_leaves(); };
         if constexpr (requires(const C& c) { { c.placement() } -> std::same_as<Placement>; })
             x.placement = [](const void* p) { return static_cast<const C*>(p)->placement(); };
+        if constexpr (requires(const C& c, std::string_view action) { { c.takes_key(action) } -> std::same_as<bool>; })
+            x.takes_key = [](const void* p, std::string_view action) { return static_cast<const C*>(p)->takes_key(action); };
         if constexpr (requires { C::contract(); }) x.contract = &C::contract();
         if constexpr (requires(C& c, std::function<Element(const Row&, std::size_t)> f) { c.item = std::move(f); })
             x.set_item = [](void* p, std::function<Element(const Row&, std::size_t)> f) { static_cast<C*>(p)->item = std::move(f); };

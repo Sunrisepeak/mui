@@ -37,6 +37,8 @@ public:
     ActResult next_item(ActContext& ctx);
     ActResult previous_item(ActContext& ctx);
     ActResult deselect(ActContext& ctx);
+    // Escape where nothing is chosen is for what is around it.
+    [[nodiscard]] bool takes_key(std::string_view action) const { return action != "deselect" || !props.selected.empty(); }
     ActResult transform(ActContext& ctx, const TransformArgs& args);
     ActResult move_by(ActContext& ctx, const MoveByArgs& args);
     ActResult set_bounds(ActContext& ctx, const SetBoundsArgs& args);

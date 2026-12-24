@@ -29,6 +29,8 @@ public:
     ActResult select_box(ActContext& ctx, const SelectBoxArgs& args);
     ActResult select_all(ActContext& ctx);
     ActResult deselect(ActContext& ctx);
+    // Escape where nothing is chosen is for what is around it.
+    [[nodiscard]] bool takes_key(std::string_view action) const { return action != "deselect" || !chosen_.empty(); }
     ActResult move_keys(ActContext& ctx, const Value& by);
     ActResult scale_keys(ActContext& ctx, const ScaleKeysArgs& args);
     ActResult nudge(ActContext& ctx, const Value& frames);

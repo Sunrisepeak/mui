@@ -51,6 +51,8 @@ public:
 
     ActResult select(ActContext& ctx, const Value& item);
     ActResult deselect(ActContext& ctx);
+    // Escape where nothing is chosen is for what is around it.
+    [[nodiscard]] bool takes_key(std::string_view action) const { return action != "deselect" || !props.selected.empty(); }
     ActResult set_transform(ActContext& ctx, const SetTransformArgs& args);
     ActResult move_object(ActContext& ctx, const MoveObjectArgs& args);
     ActResult rotate_object(ActContext& ctx, const RotateObjectArgs& args);

@@ -328,7 +328,7 @@ Element people_item(Studio& studio) {
     const auto people = part(studio, "people");
     const auto count = [people] { return list_at(people.get(), {}).size(); };
     return omui::when([count] { return count() > 0; }, [&studio, people, count] {
-        return item({.id = "workbench.people", .label = omui::derive([count] { return words("bar.here", Value{}.set("count", static_cast<double>(count()))); }), .card = [&studio] { return people_card(studio); }},
+        return leaving(item({.id = "workbench.people", .label = omui::derive([count] { return words("bar.here", Value{}.set("count", static_cast<double>(count()))); }), .card = [&studio] { return people_card(studio); }},
                     {omui::row({.gap = -5, .align = "center", .shrink = 0.0f}, {omui::dynamic([people] {
                          std::vector<Element> out;
                          const std::vector<Value> all = in_order(list_at(people.get(), {}));
@@ -339,7 +339,7 @@ Element people_item(Studio& studio) {
                          }
                          if (all.size() > most_faces) out.push_back(omui::row({.padding = omui::Edges(omui::Insets{0, 0, 0, 9})}, {quiet_text("workbench.people.more", std::format("+{}", all.size() - most_faces))}));
                          return out;
-                     })})});
+                     })})}), 40);
     });
 }
 
@@ -657,7 +657,7 @@ Element own_bar(Studio& studio) {
                leaving(step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again), 5), omui::more({.id = "workbench.bar.start.more", .label = spoken("window.more")})})),
          omui::row({.id = "workbench.bar.now", .width = mlibs::layout::pct(28), .min_width = 120, .max_width = 420, .shrink = 1.0f}, {now_of(studio)}),
          half(side("end", "end",
-              {leaving(people_item(studio), 40), waiting_item(studio), level_item(studio), leaving(review_item(studio), 20), stop_item(studio), omui::box({.width = 1, .height = 16, .shrink = 0.0f, .background = "border_strong"}),
+              {people_item(studio), waiting_item(studio), level_item(studio), leaving(review_item(studio), 20), stop_item(studio), omui::box({.width = 1, .height = 16, .shrink = 0.0f, .background = "border_strong"}),
                jobs_item(studio), leaving(plugins_item(studio), 6), leaving(frames_item(studio), 5), omui::more({.id = "workbench.bar.end.more", .label = spoken("window.more")})}), room("end"))});
 }
 

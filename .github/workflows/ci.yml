@@ -96,21 +96,22 @@ jobs:
           case "$version" in *"$MCPP_VERSION"*) ;; *) echo "::error::not mcpp $MCPP_VERSION"; exit 1 ;; esac
           mcpp self config --mirror GLOBAL
       - name: The lanes this run tests, and those it requests (.github/ci.lanes.xdef.json)
-        # First, so a rule's failure below does not take away the lanes a run asked for.
+        # First, so a rule's failure below does not take away the lanes a run asked for. By the common commands' own
+        # tool: the system's holds the same rules and every engine beside them, twenty minutes to build.
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           LANES: ${{ inputs.lanes }}
         run: >-
-          mcpp run meng-system -p system --profile ci -- ci plan --dispatch
+          mcpp run mlibs-devtools -p tools/devtools --profile ci -- ci plan --dispatch
           --event '${{ github.event_name }}' ${LANES:+--lanes "$LANES"}
           --commit '${{ github.event.pull_request.head.sha || github.sha }}'
           --ref '${{ github.head_ref || github.ref_name }}'
           --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
       - name: Repository rules
-        run: mcpp run meng-system -p system --profile ci -- lint
+        run: mcpp run mlibs-devtools -p tools/devtools --profile ci -- lint
       - name: Each rule catches a planted violation
-        run: mcpp run meng-system -p system --profile ci -- lint --self-test
+        run: mcpp run mlibs-devtools -p tools/devtools --profile ci -- lint --self-test
       - name: openmui.h is plain C99 and C++11
         run: |
           gcc -std=c99 -Wall -Wextra -pedantic -Werror -Ispec/include -fsyntax-only tools/lint/abi_c99.c

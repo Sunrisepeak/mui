@@ -69,7 +69,7 @@ private:
 // between commas, `light` and `dark` there without a fixture).
 // `read`: each fixture file as it was read while its text is the same.
 [[nodiscard]] std::expected<std::vector<Fixture>, std::string> states_of(const std::filesystem::path& directory, std::string_view stem, std::string_view asked,
-                                                                         meng::agent::documents::Kept<Fixture>& read);
+                                                                         meng::agent::documents::Kept<std::vector<Fixture>>& read);
 // The hash of the texts of every fixture of a document.
 [[nodiscard]] std::uint64_t fixtures_hash(const std::filesystem::path& directory, std::string_view stem);
 // A document's value with each element naming its address (`built_at`), as JSON.

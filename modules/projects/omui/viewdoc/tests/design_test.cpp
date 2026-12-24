@@ -352,6 +352,21 @@ UTest cases{"omui.viewdoc.design", [] {
         expect(full_now.has_value() && !full_now->empty()) << full_now.error_or("nothing there");
     };
 
+    "a fixture's variants are states of their own: its data, looked at otherwise; a file of the same name is the state"_test = [] {
+        Desk desk(small_directory("variants"));
+        write(desk.directory / "fixtures" / "small.default.fixture.xdef.json",
+              R"({"$format":"fixture@1","fixture":{"width":200,"height":120,"variants":{"narrow":{"width":100},"night":{"theme":"dark"},"full":{"width":50}}}})");
+        const auto narrow = drawn(desk.views, "small@narrow"), night = drawn(desk.views, "small@night");
+        expect(narrow.width == 100 && narrow.height == 120 && night.width == 200) << narrow.width << night.width;
+        expect(pixel(night, 190, 110)[0] < 80);
+        // In a row, 16 apart: the default, its two, and the file's `full`.
+        const auto all = desk.views.extent("small@*");
+        expect(all && all->width == 200 + 16 + 100 + 16 + 200 + 16 + 200) << (all ? all->width : 0);
+        write(desk.directory / "fixtures" / "small.default.fixture.xdef.json", R"({"$format":"fixture@1","fixture":{"variants":{"narrow":{"signals":{}}}}})");
+        const auto wrong = desk.views.preview({.at = "small@narrow", .asset = {}, .format = {}, .let_go = {}});
+        expect(!wrong.has_value() && wrong.error().contains("narrow") && wrong.error().contains("signals")) << (wrong ? "" : wrong.error());
+    };
+
     "the list a window draws: glyphs as their outlines, the same size as the picture"_test = [] {
         Desk desk(small_directory("list"));
         const auto shown = desk.views.drawing("small@default,full", 0);

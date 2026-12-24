@@ -48,7 +48,7 @@ struct Views::State {
     std::unordered_map<std::uint64_t, std::string> values;
     std::map<std::string, std::uint64_t, std::less<>> components;  // those defined, by their document's hash
     std::unique_ptr<Stages> stages;
-    documents::Kept<Fixture> fixtures;
+    documents::Kept<std::vector<Fixture>> fixtures;
     std::map<std::string, std::pair<std::uint64_t, Scene>, std::less<>> scenes;  // by what was asked, with what each was made of
 
     std::expected<std::string, std::string> value(const std::filesystem::path& directory, std::string_view text, std::string_view file) {

@@ -22,7 +22,7 @@ Numbers have eight points a digit, so that a changing number moves nothing. In a
 
 ## Its states
 
-![The bar's four samples: default, narrow, rest and trouble](media/states.webp)
+![The bar's samples: as it is, narrower twice, in Chinese, at rest and in trouble](media/states.webp)
 
 `ui/fixtures/` holds four samples: `default`, `rest`, `narrow` and `trouble`. The canvas shows all four, one under another, while the document is edited.
 

@@ -19,4 +19,6 @@ export default defineFixture({
       window: { frames: { moving: true, rate: 120, low: 118, work_ms: 1.4, missed: 0, line: "M0 20L10 18L20 22L30 20L40 19L50 21L60 20L70 23L80 20L90 19L100 20" }, nodes: { all: 183, painted: 41 }, drawn_by: "NVIDIA GeForce RTX 4080" },
     },
   },
+  // The same in a narrower window (what has no room leaves whole, the lowest priority first), and in Chinese.
+  variants: { medium: { width: 960 }, narrow: { width: 640 }, chinese: { language: "zh-Hans" } },
 });

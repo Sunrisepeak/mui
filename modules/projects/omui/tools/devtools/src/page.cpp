@@ -201,18 +201,19 @@ int split(const fs::path& root, const Split& asked) {
     }
     write_file(work / "page/index.html", *edited);
     // The first screen at each route asked (a site's in each language it speaks: a Chinese home draws with its
-    // own face, through code the English one never runs), merged.
+    // own face, through code the English one never runs), drawn each way a browser may draw it — a person's has a GPU, and
+    // a first screen that ran another device's code would call for the second half before it is here —, merged.
+    constexpr std::array<std::string_view, 3> renderers{"cpu", "webgl", "webgpu"};
     std::vector<std::string> merging{"--merge-profiles"};
-    for (std::size_t index = 0; index < routes.size(); ++index) {
-        const fs::path out = work / std::format("route-{}.profile", index);
-        if (profile({.page = work / "page", .out = out, .route = routes[index]}) != 0)
-            return 1;
-        merging.push_back(os::fs::utf8(out));
-    }
+    for (std::size_t index = 0; index < routes.size(); ++index)
+        for (const std::string_view renderer : renderers) {
+            const fs::path out = work / std::format("route-{}.{}.profile", index, renderer);
+            if (profile({.page = work / "page", .out = out, .route = routes[index], .renderer = std::string(renderer)}) != 0)
+                return 1;
+            merging.push_back(os::fs::utf8(out));
+        }
     merging.insert(merging.end(), {"-o", os::fs::utf8(work / "first-screen.profile")});
-    if (routes.size() == 1)
-        fs::copy_file(work / "route-0.profile", work / "first-screen.profile", fs::copy_options::overwrite_existing, error);
-    else if (!splitting(merging, "merge.log", "merge the profiles"))
+    if (!splitting(merging, "merge.log", "merge the profiles"))
         return 1;
     if (!splitting({"--split", "--profile=" + os::fs::utf8(work / "first-screen.profile"),
                     "--export-prefix=%", "--placeholder-namespace=placeholder", whole, "-o1",
@@ -271,7 +272,9 @@ int profile(const Profile& asked) {
         std::cerr << "page-profile: " << server.error() << '\n';
         return 1;
     }
-    auto launched = cdp::Browser::launch(*chrome, {.width = 1280, .height = 800});
+    std::vector<std::string> flags{"--disable-gpu"};
+    if (asked.renderer != "cpu") flags = {"--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"};
+    auto launched = cdp::Browser::launch(*chrome, {.width = 1280, .height = 800, .flags = flags});
     if (!launched) {
         std::cerr << "page-profile: " << launched.error() << '\n';
         return 1;
@@ -301,7 +304,7 @@ int profile(const Profile& asked) {
         return fail("page-profile: the page did not answer");
     if (const auto navigated =
             page.call("Page.navigate",
-                      {{"url", (*server)->url() + "index.html" +
+                      {{"url", (*server)->url() + "index.html?renderer=" + asked.renderer +
                                    (asked.route.empty() ? "" : "#" + asked.route)}});
         !navigated)
         return fail("page-profile: " + navigated.error());
@@ -362,7 +365,7 @@ int profile(const Profile& asked) {
     }
     const std::string bytes = cdp::from_base64(cdp::text(*encoded));
     write_file(asked.out, bytes);
-    std::cout << std::format("page-profile: {} bytes{}{}\n", bytes.size(),
+    std::cout << std::format("page-profile: {} bytes, drawn by {}{}{}\n", bytes.size(), asked.renderer,
                              asked.route.empty() ? "" : " (route " + asked.route + ")",
                              errors.empty() ? ""
                                             : std::format("; {} page exception(s): {}",

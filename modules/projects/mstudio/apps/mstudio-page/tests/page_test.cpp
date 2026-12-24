@@ -64,7 +64,7 @@ Page opened(const std::filesystem::path& directory) {
     page.server = std::move(*server);
     const auto chrome = omui::devtools::browser::chromium();
     expect(fatal(chrome.has_value())) << "no Chromium here (OMUI_CHROME, or one on PATH)";
-    auto browser = cdp::Browser::launch(*chrome, {.flags = {"--enable-unsafe-swiftshader"}});
+    auto browser = cdp::Browser::launch(*chrome, {.flags = {"--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"}});
     expect(fatal(browser.has_value())) << (browser ? "" : browser.error());
     page.browser = std::move(*browser);
     page.browser->on([thrown = page.thrown](const std::string& method, const json& params) {
@@ -117,42 +117,46 @@ UTest cases{"mstudio.page", [] {
     "the first picture is up and the program's second half is still on its way: what is pressed and asked waits, and nothing of it is lost"_test = [] {
         const auto directory = packed();
         if (!directory) return void(skip("MSTUDIO_PAGE names no packed page"));
-        Page page = opened(*directory);
-        // The second half held back until the test lets it in.
-        expect(fatal(page.browser->call("Page.addScriptToEvaluateOnNewDocument", {{"source", R"((() => {
-            const own = window.fetch; window.letIn = null;
-            const wait = new Promise((resolve) => { window.letIn = resolve; });
-            window.fetch = (url, ...rest) => String(url).includes('.deferred.wasm') ? wait.then(() => own(url, ...rest)) : own(url, ...rest);
-        })())"}}).has_value()));
-        expect(fatal(page.browser->call("Page.navigate", {{"url", page.server->url()}}).has_value()));
-        const auto until = [&](std::string_view holds) {
-            for (int turn = 0; turn < 600; ++turn) {
-                if (const auto now = page.browser->value(holds); now && cdp::truthy(*now)) return true;
-                page.browser->pump(std::chrono::milliseconds(50));
-            }
-            return false;
-        };
-        expect(fatal(until("window.omuiHasPresented === true"))) << "the first picture, by the first half alone: " << (page.thrown->empty() ? "" : page.thrown->front());
-        if (!cdp::truthy(page.browser->value("typeof window.omuiHeld === 'function'").value_or(json(false)))) return void(skip("a page that is not split"));
-        (void)page.browser->value("window.asked = null; window.omui.request({op: 'workbench.saved'}).then((answer) => { window.asked = answer.exitCode; }); true");
-        for (const char* kind : {"mouseMoved", "mousePressed", "mouseReleased"})
-            (void)page.browser->call("Input.dispatchMouseEvent", {{"type", kind}, {"x", 400}, {"y", 300}, {"button", std::string_view(kind) == "mouseMoved" ? "none" : "left"}, {"clickCount", 1}});
-        // (A key the program takes as the person's is not the browser's as well: its default is prevented.)
-        (void)page.browser->value("window.keys = []; window.addEventListener('keydown', (event) => window.keys.push([event.key, event.defaultPrevented])); true");
-        for (const char* kind : {"rawKeyDown", "keyUp"})
-            (void)page.browser->call("Input.dispatchKeyEvent", {{"type", kind}, {"key", "ArrowDown"}, {"code", "ArrowDown"}, {"windowsVirtualKeyCode", 40}});
-        page.browser->pump(std::chrono::milliseconds(500));
-        expect(cdp::truthy(page.browser->value("window.asked === null && window.keys.length === 0 && window.omuiDeferredState !== 'instantiated' && !window.omuiDeferredEarly").value_or(json(false))))
-            << "nothing called for the second half: " << page.browser->value("String(window.omuiDeferredEarly)").value_or(json("")).dump();
-        (void)page.browser->value("window.letIn(); true");
-        expect(until("window.asked === 0")) << "the request, answered once it is in";
-        expect(until("JSON.stringify(window.keys) === '[[\"ArrowDown\",true]]'")) << "the key pressed before, taken as the person's: " << page.browser->value("JSON.stringify(window.keys)").value_or(json("")).dump();
-        // An event a script made is still nobody's, whatever it says of itself.
-        (void)page.browser->value("try { window.omuiGiven = () => true; } catch {} document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', "
-                                  "{key: 'ArrowUp', code: 'ArrowUp', keyCode: 38, bubbles: true, cancelable: true})); true");
-        expect(cdp::truthy(page.browser->value("JSON.stringify(window.keys.slice(1)) === '[[\"ArrowUp\",false]]'").value_or(json(false))))
-            << "a script's key is not taken: " << page.browser->value("JSON.stringify(window.keys)").value_or(json("")).dump();
-        expect(page.thrown->empty()) << (page.thrown->empty() ? "" : page.thrown->front());
+        // Each way a browser may draw it: a person's has a GPU, whose device is code of its own.
+        for (const auto& [renderer, texts] : {std::pair{"cpu", ""}, std::pair{"webgl", "essl"}, std::pair{"webgpu", "wgsl"}}) {
+            Page page = opened(*directory);
+            // The second half held back until the test lets it in.
+            expect(fatal(page.browser->call("Page.addScriptToEvaluateOnNewDocument", {{"source", R"((() => {
+                const own = window.fetch; window.letIn = null;
+                const wait = new Promise((resolve) => { window.letIn = resolve; });
+                window.fetch = (url, ...rest) => String(url).includes('.deferred.wasm') ? wait.then(() => own(url, ...rest)) : own(url, ...rest);
+            })())"}}).has_value()));
+            expect(fatal(page.browser->call("Page.navigate", {{"url", std::format("{}?renderer={}", page.server->url(), renderer)}}).has_value()));
+            const auto until = [&](std::string_view holds) {
+                for (int turn = 0; turn < 600; ++turn) {
+                    if (const auto now = page.browser->value(holds); now && cdp::truthy(*now)) return true;
+                    page.browser->pump(std::chrono::milliseconds(50));
+                }
+                return false;
+            };
+            expect(fatal(until("window.omuiHasPresented === true"))) << renderer << ": the first picture, by the first half alone: " << (page.thrown->empty() ? "" : page.thrown->front());
+            if (*texts) expect(cdp::truthy(page.browser->value(std::format("'{}' in window.omuiApartState", texts)).value_or(json(false)))) << renderer << " draws it";
+            if (!cdp::truthy(page.browser->value("typeof window.omuiHeld === 'function'").value_or(json(false)))) return void(skip("a page that is not split"));
+            (void)page.browser->value("window.asked = null; window.omui.request({op: 'workbench.saved'}).then((answer) => { window.asked = answer.exitCode; }); true");
+            for (const char* kind : {"mouseMoved", "mousePressed", "mouseReleased"})
+                (void)page.browser->call("Input.dispatchMouseEvent", {{"type", kind}, {"x", 400}, {"y", 300}, {"button", std::string_view(kind) == "mouseMoved" ? "none" : "left"}, {"clickCount", 1}});
+            // (A key the program takes as the person's is not the browser's as well: its default is prevented.)
+            (void)page.browser->value("window.keys = []; window.addEventListener('keydown', (event) => window.keys.push([event.key, event.defaultPrevented])); true");
+            for (const char* kind : {"rawKeyDown", "keyUp"})
+                (void)page.browser->call("Input.dispatchKeyEvent", {{"type", kind}, {"key", "ArrowDown"}, {"code", "ArrowDown"}, {"windowsVirtualKeyCode", 40}});
+            page.browser->pump(std::chrono::milliseconds(500));
+            expect(cdp::truthy(page.browser->value("window.asked === null && window.keys.length === 0 && window.omuiDeferredState !== 'instantiated' && !window.omuiDeferredEarly").value_or(json(false))))
+                << "nothing called for the second half: " << page.browser->value("String(window.omuiDeferredEarly)").value_or(json("")).dump();
+            (void)page.browser->value("window.letIn(); true");
+            expect(until("window.asked === 0")) << "the request, answered once it is in";
+            expect(until("JSON.stringify(window.keys) === '[[\"ArrowDown\",true]]'")) << "the key pressed before, taken as the person's: " << page.browser->value("JSON.stringify(window.keys)").value_or(json("")).dump();
+            // An event a script made is still nobody's, whatever it says of itself.
+            (void)page.browser->value("try { window.omuiGiven = () => true; } catch {} document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', "
+                                      "{key: 'ArrowUp', code: 'ArrowUp', keyCode: 38, bubbles: true, cancelable: true})); true");
+            expect(cdp::truthy(page.browser->value("JSON.stringify(window.keys.slice(1)) === '[[\"ArrowUp\",false]]'").value_or(json(false))))
+                << "a script's key is not taken: " << page.browser->value("JSON.stringify(window.keys)").value_or(json("")).dump();
+            expect(page.thrown->empty()) << (page.thrown->empty() ? "" : page.thrown->front());
+        }
     };
 
     "loaded again in the middle of its writes: what was saved stays, a file is whole, only what was not saved yet is lost"_test = [] {

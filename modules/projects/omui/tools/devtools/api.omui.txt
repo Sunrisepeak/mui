@@ -189,6 +189,7 @@ namespace omui::devtools::page {
   struct Profile {
     std::filesystem::path page, out;
     std::string route;
+    std::string renderer = "cpu";
     int idle_ms = 4000;
   };
   [[nodiscard]] int profile(const Profile& asked);

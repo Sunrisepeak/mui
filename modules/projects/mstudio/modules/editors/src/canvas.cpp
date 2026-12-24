@@ -226,7 +226,8 @@ void Held::look() {
 // whole of the scene, which is where a canvas opens, as no view: whatever is there then is seen whole).
 void Held::moved(const world::Camera& camera) {
     zoom.set(camera.zoom);
-    studio->after(rests_after, [weak = canvases()[name], mine = ++moves, camera] {
+    if (!host) return;
+    (void)host->services().ambient_after(omui::seconds(rests_after), [weak = canvases()[name], mine = ++moves, camera] {
         const auto held = weak.lock();
         if (!held || held->moves != mine) return;
         held->near.set(camera.zoom);
@@ -324,7 +325,7 @@ public:
         if (!held || held->host == &host) return;
         // Shown anew: from where the layout says it looks, once this frame is drawn; its keys work at once.
         held->host = &host, held->kept = {0, 0, 1};
-        held->studio->after(0, [weak = held_] {
+        (void)host.services().ambient_after(omui::seconds(0), [weak = held_] {
             const auto held = weak.lock();
             if (!held) return;
             held->look();

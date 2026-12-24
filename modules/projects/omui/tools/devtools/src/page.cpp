@@ -1,4 +1,4 @@
-module site.devtools.pages;
+module omui.devtools.page;
 
 import std;
 import mcpplibs.os;
@@ -9,7 +9,7 @@ import omui.devtools.browser;
 import omui.devtools.cdp;
 import mlibs.devtools.run;
 
-namespace site::devtools::pages {
+namespace omui::devtools::page {
 
 namespace browser = omui::devtools::browser;
 namespace cdp = omui::devtools::cdp;
@@ -108,7 +108,7 @@ with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t si
     }
     if (count != 1)
         return std::unexpected(
-            std::format("site-split: the page states no decoded size for {}", wasm));
+            std::format("page-split: the page states no decoded size for {}", wasm));
     std::size_t digits = found + key.size();
     while (digits < page.size() && std::isdigit(static_cast<unsigned char>(page[digits])))
         ++digits;
@@ -117,13 +117,13 @@ with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t si
 }
 
 int split(const fs::path& root, const fs::path& given, const std::vector<std::string>& routes, const fs::path& names) {
-    const fs::path site = given.is_absolute() ? given : root / given;
-    const fs::path work = root / "target/site-split";
+    const fs::path packed = given.is_absolute() ? given : root / given;
+    const fs::path work = root / "target/page-split";
     const bool require = os::env::get("OMUI_REQUIRE_BROWSER") == "1";
     const auto give_up = [&](std::string_view why) {
         if (require)
-            return failed(std::format("site-split: {}", why));
-        std::cout << "::notice::site-split: " << why << "; the program stays whole\n";
+            return failed(std::format("page-split: {}", why));
+        std::cout << "::notice::page-split: " << why << "; the program stays whole\n";
         return 0;
     };
     std::vector<fs::path> splitters;
@@ -160,34 +160,34 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
         if (done && done->status == 0)
             return true;
         std::cout << last_lines(done ? done->out : done.error(), 5);
-        failed(std::format("site-split: wasm-split could not {}", what));
+        failed(std::format("page-split: wasm-split could not {}", what));
         return false;
     };
 
     fs::remove_all(work, error);
     fs::create_directories(work, error);
-    const auto page = mcpplibs::os::fs::read(site / "index.html");
+    const auto page = mcpplibs::os::fs::read(packed / "index.html");
     if (!page)
         return failed(
-            std::format("site-split: {} does not exist", os::fs::utf8(site / "index.html")));
+            std::format("page-split: {} does not exist", os::fs::utf8(packed / "index.html")));
     static const std::regex named(R"re(var omuiWasm = "([^"]+)";)re");
     std::smatch found;
     if (!std::regex_search(*page, found, named))
-        return failed(std::format("site-split: {} names no program (var omuiWasm)",
-                                  os::fs::utf8(site / "index.html")));
+        return failed(std::format("page-split: {} names no program (var omuiWasm)",
+                                  os::fs::utf8(packed / "index.html")));
     const std::string wasm = found[1].str();
     if (!page->contains("var omuiDeferred = null;"))
         return failed(
-            std::format("site-split: {} is split already, or its loader predates the split",
-                        os::fs::utf8(site / "index.html")));
+            std::format("page-split: {} is split already, or its loader predates the split",
+                        os::fs::utf8(packed / "index.html")));
     const std::string whole = os::fs::utf8(work / "whole.wasm"),
                       instrumented = os::fs::utf8(work / "instrumented.wasm");
-    fs::copy_file(site / wasm, work / "whole.wasm", fs::copy_options::overwrite_existing, error);
+    fs::copy_file(packed / wasm, work / "whole.wasm", fs::copy_options::overwrite_existing, error);
     if (!splitting({"--instrument", whole, "-o", instrumented}, "instrument.log",
                    "instrument the program"))
         return 1;
 
-    fs::copy(site, work / "page", fs::copy_options::recursive, error);
+    fs::copy(packed, work / "page", fs::copy_options::recursive, error);
     fs::copy_file(work / "instrumented.wasm", work / "page" / wasm,
                   fs::copy_options::overwrite_existing, error);
     const auto edited = with_decoded_size(mcpplibs::os::fs::read(work / "page/index.html").value_or(""), wasm,
@@ -197,12 +197,12 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
         return 1;
     }
     write_file(work / "page/index.html", *edited);
-    // The first screen at each route asked (the site's in each language it speaks: the Chinese home draws with its
+    // The first screen at each route asked (a site's in each language it speaks: a Chinese home draws with its
     // own face, through code the English one never runs), merged.
     std::vector<std::string> merging{"--merge-profiles"};
     for (std::size_t index = 0; index < routes.size(); ++index) {
         const fs::path out = work / std::format("route-{}.profile", index);
-        if (profile({.site = work / "page", .out = out, .route = routes[index]}) != 0)
+        if (profile({.page = work / "page", .out = out, .route = routes[index]}) != 0)
             return 1;
         merging.push_back(os::fs::utf8(out));
     }
@@ -217,12 +217,12 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
                    "split.log", "split the program"))
         return 1;
     if (!mcpp_shown(root, {"run", "omui-gen", "-p", "omui.gen", "--", "dist-toy-split",
-                           os::fs::utf8(site), "--primary", os::fs::utf8(work / "first.wasm"),
+                           os::fs::utf8(packed), "--primary", os::fs::utf8(work / "first.wasm"),
                            "--deferred", os::fs::utf8(work / "deferred.wasm"), "--lazy", ""}))
         return 1;
     for (const std::string name : {"whole.wasm", "first.wasm", "deferred.wasm"}) {
         const std::string data = mcpplibs::os::fs::read(work / name).value_or("");
-        std::cout << std::format("site-split: {:<14} {:6.2f} MiB, gzip {:5.2f} MiB\n", name,
+        std::cout << std::format("page-split: {:<14} {:6.2f} MiB, gzip {:5.2f} MiB\n", name,
                                  mib(data.size()), mib(mlibs::delivery::gzip(data, 9).size()));
     }
     // The first half by owner: the functions the first screen ran (the profile, by their index among the program's
@@ -231,7 +231,7 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
         std::vector<std::string> printing = features;
         printing.insert(printing.end(), {"--print-profile=" + os::fs::utf8(work / "first-screen.profile"), whole});
         const auto printed = run::program(root, wasm_split, printing, {.merged = false});
-        if (!printed || printed->status != 0) return failed("site-split: wasm-split could not print the profile");
+        if (!printed || printed->status != 0) return failed("page-split: wasm-split could not print the profile");
         std::string kept;
         bool keeping = false;
         for (const auto line : std::views::split(std::string_view(printed->out), '\n')) {
@@ -253,18 +253,18 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
 int profile(const Profile& asked) {
     const auto chrome = browser::chromium();
     if (!chrome) {
-        std::cerr << "usage: site-devtools site profile DIR PROFILE [--route R] [--idle MS] (no "
+        std::cerr << "usage: omui-devtools page profile DIR PROFILE [--route R] [--idle MS] (no "
                      "headless Chromium: OMUI_CHROME)\n";
         return 2;
     }
-    auto server = cdp::Server::start(cdp::pages(asked.site));
+    auto server = cdp::Server::start(cdp::pages(asked.page));
     if (!server) {
-        std::cerr << "site-profile: " << server.error() << '\n';
+        std::cerr << "page-profile: " << server.error() << '\n';
         return 1;
     }
     auto launched = cdp::Browser::launch(*chrome, {.width = 1280, .height = 800});
     if (!launched) {
-        std::cerr << "site-profile: " << launched.error() << '\n';
+        std::cerr << "page-profile: " << launched.error() << '\n';
         return 1;
     }
     auto& page = **launched;
@@ -289,25 +289,25 @@ int profile(const Profile& asked) {
   WebAssembly.instantiate = function (...a) { return instantiate.apply(this, a).then(keep); };
   if (streaming) WebAssembly.instantiateStreaming = function (...a) { return streaming.apply(this, a).then(keep); };
 })();)"}}))
-        return fail("site-profile: the page did not answer");
+        return fail("page-profile: the page did not answer");
     if (const auto navigated =
             page.call("Page.navigate",
                       {{"url", (*server)->url() + "index.html" +
                                    (asked.route.empty() ? "" : "#" + asked.route)}});
         !navigated)
-        return fail("site-profile: " + navigated.error());
+        return fail("page-profile: " + navigated.error());
     bool presented = false;
     for (int attempt = 0; attempt < 600 && !presented; ++attempt) {
         const auto seen = page.value("!!(window.omuiProfiled && window.omuiHasPresented)");
         if (!seen)
-            return fail("site-profile: " + seen.error());
+            return fail("page-profile: " + seen.error());
         presented = cdp::truthy(*seen);
         if (!presented)
             page.pump(std::chrono::milliseconds(100));
     }
     if (!presented)
         return fail(
-            std::format("site-profile: the instrumented page never presented its first frame{}",
+            std::format("page-profile: the instrumented page never presented its first frame{}",
                         errors.empty() ? "" : ": " + errors.front()));
     const auto mouse = [&](std::string type, double x, double y, json extra = json::object()) {
         json params = {{"type", std::move(type)}, {"x", x}, {"y", y}};
@@ -344,16 +344,16 @@ int profile(const Profile& asked) {
     page.close();
     (*server)->close();
     if (!encoded) {
-        std::cerr << "site-profile: " << encoded.error() << '\n';
+        std::cerr << "page-profile: " << encoded.error() << '\n';
         return 1;
     }
     if (!cdp::truthy(*encoded)) {
-        std::cerr << "site-profile: no profile written\n";
+        std::cerr << "page-profile: no profile written\n";
         return 1;
     }
     const std::string bytes = cdp::from_base64(cdp::text(*encoded));
     write_file(asked.out, bytes);
-    std::cout << std::format("site-profile: {} bytes{}{}\n", bytes.size(),
+    std::cout << std::format("page-profile: {} bytes{}{}\n", bytes.size(),
                              asked.route.empty() ? "" : " (route " + asked.route + ")",
                              errors.empty() ? ""
                                             : std::format("; {} page exception(s): {}",
@@ -364,7 +364,7 @@ int profile(const Profile& asked) {
 int drive(const Drive& asked) {
     const auto chrome = browser::chromium();
     if (!chrome) {
-        std::cerr << "usage: site-devtools site drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] "
+        std::cerr << "usage: omui-devtools page drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] "
                      "[SCRIPT] (no headless Chromium: OMUI_CHROME)\n";
         return 2;
     }
@@ -377,7 +377,7 @@ int drive(const Drive& asked) {
         cdp::Browser::launch(*chrome,
                              {.width = asked.width, .height = asked.height, .flags = flags});
     if (!launched) {
-        std::cerr << "site-devtools site drive: " << launched.error() << '\n';
+        std::cerr << "omui-devtools page drive: " << launched.error() << '\n';
         return 1;
     }
     auto& page = **launched;
@@ -396,7 +396,7 @@ int drive(const Drive& asked) {
             }
         auto server = cdp::Server::start(cdp::pages(top));
         if (!server) {
-            std::cerr << "site-devtools site drive: " << server.error() << '\n';
+            std::cerr << "omui-devtools page drive: " << server.error() << '\n';
             return 1;
         }
         served = std::move(*server);
@@ -461,4 +461,4 @@ int drive(const Drive& asked) {
     return 0;
 }
 
-}  // namespace site::devtools::pages
+}  // namespace omui::devtools::page

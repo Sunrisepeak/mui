@@ -1,18 +1,6 @@
 # site.devtools
 
-The site's tool, `site-devtools`: the repositories' common commands ([mlibs.devtools](../../../tools/devtools)) for this repository — `lint`, `ci plan` and `ci request`, `govern`, `api`, `docs` and the rest — and the site's own: its page tools (`site`) and the page as it ships (`check site`). Both moved from omui's tool (design 2026-12-17 §5.1); the page is driven through omui's page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`). The system's tool composes the same commands with the rest of the tree's.
-
-## site
-
-The page tools (moved from `tools/ci/site-split.sh`, `site-profile.mjs` and `drive-page.mjs`, D-206). The site is one page (G5): `omui build --web` packs it.
-
-```sh
-site-devtools site split [DIR] [--routes R,…] [--names MAP]   # the program cut in two by what its first screen runs (wasm-split; a profile at each route, default ""); --names: the first half by owner
-site-devtools site profile DIR OUT [--route R] [--idle MS]    # an instrumented page's first screen used; the functions that ran written
-site-devtools site drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] [SCRIPT] [--flag SWITCH]… [--click X,Y]
-```
-
-`split` gives up with a notice where there is no wasm-split or headless Chromium, and fails instead under `OMUI_REQUIRE_BROWSER=1` (CI).
+The site's tool, `site-devtools`: the repositories' common commands ([mlibs.devtools](../../../tools/devtools)) for this repository — `lint`, `ci plan` and `ci request`, `govern`, `api`, `docs` and the rest — and the page as it ships (`check site`). A packed page is split, profiled and driven by omui's tool ([omui-devtools page](../../../modules/projects/omui/tools/devtools)); the page is driven through omui's page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`). The system's tool composes the same commands with the rest of the tree's.
 
 ## check site
 

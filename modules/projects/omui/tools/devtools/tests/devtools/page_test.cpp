@@ -1,14 +1,14 @@
-// site-devtools site: the split's page edit (the loader's decoded size for the program, stated
+// omui-devtools page: the split's page edit (the loader's decoded size for the program, stated
 // once) and the newest of several tool paths by their versions, as `sort -V | tail -1` chose.
 import std;
 import mcpplibs.mtest;
-import site.devtools.pages;
+import omui.devtools.page;
 
 using namespace mcpplibs::mtest;
-namespace pages = site::devtools::pages;
+namespace pages = omui::devtools::page;
 
 static UTest cases{
-    "devtools.site", [] {
+    "devtools.page", [] {
         "the program's decoded size replaced where the page states it once; a page that does not, refused"_test =
             [] {
                 const std::string page =

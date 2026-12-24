@@ -1,6 +1,5 @@
-// site.devtools.pages — the website's page tools (moved from tools/ci/site-split.sh, site-profile.mjs and
-// drive-page.mjs, D-206; then from omui-devtools). The site is one page: `omui build --web` packs it, `site-devtools check site`
-// holds it.
+// omui.devtools.page — a packed page's program and the page itself in a real browser (from the website's tool, whose
+// page was the first to be split; Meng Studio's is another).
 //
 // split    the program cut in two by what its first screen runs (D5; Part 2 plan §4.1, LD2):
 // wasm-split instruments
@@ -17,20 +16,20 @@
 // drive    a page in a real browser in real time: loaded and left to run, then a script evaluated
 // in it (awaited),
 //          and the page captured; what it logged and threw printed.
-export module site.devtools.pages;
+export module omui.devtools.page;
 
 import std;
 
-export namespace site::devtools::pages {
+export namespace omui::devtools::page {
 
 // routes: the first screens profiled ("" the page's own; "/zh" … a route's), their profiles merged. names: the program's symbol
 // map (Emscripten's --emit-symbol-map, beside the build's program), when given the first half said by owner
-// (target/site-split/first.owners.{md,json}: what its first frame waits for, B3).
-[[nodiscard]] int split(const std::filesystem::path& root, const std::filesystem::path& site, const std::vector<std::string>& routes = {""},
+// (target/page-split/first.owners.{md,json}: what its first frame waits for, B3).
+[[nodiscard]] int split(const std::filesystem::path& root, const std::filesystem::path& given, const std::vector<std::string>& routes = {""},
                         const std::filesystem::path& names = {});
 
 struct Profile {
-    std::filesystem::path site, out;
+    std::filesystem::path page, out;
     std::string route;  // e.g. /zh
     int idle_ms = 4000;
 };
@@ -56,4 +55,4 @@ with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t si
 // The newest of `<version>/bin/<tool>` paths, by their versions (mlibs.version).
 [[nodiscard]] std::optional<std::filesystem::path> newest(std::vector<std::filesystem::path> paths);
 
-}  // namespace site::devtools::pages
+}  // namespace omui::devtools::page

@@ -75,7 +75,7 @@ jobs:
           cp -r "$(dirname "$(ls -t target/.build-mcpp/out/*/site/toy/site/index.html | head -1)")" target/site
           cp "$(ls -t target/wasm32-emscripten/*/bin/*/site.js.symbols | head -1)" target/site.symbols
       - name: The site's program cut in two by what its first screen runs (D5), its first half by owner
-        run: mcpp run meng-system -p system --profile ci -- site split target/site --names target/site.symbols
+        run: mcpp run meng-system -p system --profile ci -- page split target/site --names target/site.symbols
         env:
           OMUI_REQUIRE_BROWSER: '1'
       - name: The visitor's path — Live Design, Copy, the visitor's agent connected through omui connect, the bridge gone
@@ -134,7 +134,7 @@ jobs:
             target/site-perf.json
             target/site.json
             target/site-requests.report.xdef.json
-            target/site-split/first.owners.md
+            target/page-split/first.owners.md
             target/site-pictures/
             target/dist-toy-loading.report.xdef.json
             target/takeover.report.xdef.json
@@ -147,7 +147,7 @@ jobs:
           path: |
             target/site/
             target/pages/site.*.json
-            target/site-split/*.profile
+            target/page-split/*.profile
           if-no-files-found: ignore
       - name: Where the site's WebAssembly bytes go (W8; Q-38)
         # The release's code with its functions' names kept, by owner (module,

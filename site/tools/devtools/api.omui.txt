@@ -1,0 +1,8 @@
+== site.devtools.check
+namespace site::devtools::check {
+  [[nodiscard]] int site(const std::filesystem::path& root, const std::filesystem::path& built, const std::filesystem::path& omui, std::vector<std::string> parts);
+}
+== site.devtools.program
+namespace site::devtools::program {
+  [[nodiscard]] std::vector<mlibs::devtools::program::Command> commands();
+}

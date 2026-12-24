@@ -178,6 +178,29 @@ namespace omui::devtools::check {
   [[nodiscard]] int scroll(const std::filesystem::path& root, const Scroll& asked);
   [[nodiscard]] std::expected<std::string, std::string> render(std::string_view text, const std::map<std::string, std::string>& values);
 }
+== omui.devtools.page
+namespace omui::devtools::page {
+  [[nodiscard]] int split(const std::filesystem::path& root, const std::filesystem::path& given, const std::vector<std::string>& routes = {…}, const std::filesystem::path& names = {…});
+  struct Profile {
+    std::filesystem::path page, out;
+    std::string route;
+    int idle_ms = 4000;
+  };
+  [[nodiscard]] int profile(const Profile& asked);
+  struct Drive {
+    std::string url;
+    std::filesystem::path out;
+    double seconds = 6;
+    int width = 1280, height = 800;
+    std::string script;
+    std::vector<std::string> flags;
+    std::optional<std::pair<double, double>> click;
+    bool no_script = false;
+  };
+  [[nodiscard]] int drive(const Drive& asked);
+  [[nodiscard]] std::expected<std::string, std::string> with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t size);
+  [[nodiscard]] std::optional<std::filesystem::path> newest(std::vector<std::filesystem::path> paths);
+}
 == omui.devtools.pages
 namespace omui::devtools::pages {
   namespace fs = std::filesystem;

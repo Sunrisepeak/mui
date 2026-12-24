@@ -2,7 +2,7 @@
 
 omui's own checks beside the repositories' common commands (mlibs.devtools, design 2026-12-17 §5.1): CI's acceptance steps, AT-SPI, the README media and a wasm program in a real page. Its page driver (`omui.devtools.browser`, `omui.devtools.cdp`, `omui.devtools.pages`), the steps' support (`omui.devtools.support`) and a window's pictures (`omui.devtools.x11`) serve the tools above it. Its program is `omui-devtools`; the system's tool composes it with the rest of the tree's.
 
-The site's page tools and its check are the site's tool ([site.devtools](../../../../../site/tools/devtools)), the benchmarks against the best of each field the showcase's ([showcase.devtools](../../../../../showcase/tools/devtools)), the agents' evaluations Meng Studio's ([mstudio.devtools](../../../mstudio/tools/devtools)).
+The site's check is the site's tool ([site.devtools](../../../../../site/tools/devtools)), the benchmarks against the best of each field the showcase's ([showcase.devtools](../../../../../showcase/tools/devtools)), the agents' evaluations Meng Studio's ([mstudio.devtools](../../../mstudio/tools/devtools)).
 
 ## atspi
 
@@ -32,6 +32,18 @@ omui-devtools check doors --page DIR [--path /ROUTE/] [--oweb PATH] [--omui PATH
 `takeover` holds the bound of a page with a look (UI5, D-288): the page is served with its program held back, each word a reader sees is placed where the page's own document sets it, the program is let through, and when it has presented the same word is placed where the document layer sets it over the canvas — at each width, at the top of the document and with the reader scrolled 700 px down it. A word moves at most 2 px, half of them at most 1 px, none goes to another line, and at least 50 words are compared; one row over it fails, naming the two words that moved furthest (`target/takeover.report.xdef.json`). The page is still a text then: phrases of the document — two words that follow one another in one run of its text, up to eight on one line and eight where the line ends between them, and in a script written without spaces the two characters either side of a line's end — are asked of the browser's own find (`window.find`) once the words are placed, and one it does not reach fails, named in the report (`phrases.lost`; red 167). A page's live examples (the layer's elements marked `data-output`) are then operated: each one's first button that can be pressed is brought into view and pressed where the canvas shows it, and what the example shows must change — one that does not answer fails. Last, a link to another page of the site (the first the layer shows whose address has no scheme and another path) is pressed where the canvas shows it, and the browser must then be at its address — a page whose program follows nothing fails. Where the page's program keeps what serves an agent in a part of its own (a world's, `part.asked`), the check then loads the page again, twice — one of them made hidden — and asks `window.omui.describe()`: the part must not have been fetched before, the request must be answered, and no call may have brought the part in synchronously (`asked` in the report, with the time each answer took). Chromium only: Firefox's and WebKit's numbers are the design's own measurements.
 
 `dist-toy-loading` runs the generated loader in a frame of its own in the page (node's vm context before), against the browser's own fetch, streams and WebAssembly.
+
+## page
+
+A packed page (`omui build --web`, `mcpp pack --pkg-format dist-toy`) and its program: the website's and Meng Studio's are split with it.
+
+```sh
+omui-devtools page split [DIR] [--routes R,…] [--names MAP]   # the program cut in two by what its first screen runs (wasm-split; a profile at each route, default ""); --names: the first half by owner
+omui-devtools page profile DIR OUT [--route R] [--idle MS]    # an instrumented page's first screen used; the functions that ran written
+omui-devtools page drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] [SCRIPT] [--flag SWITCH]… [--click X,Y]
+```
+
+`split` gives up with a notice where there is no wasm-split or headless Chromium, and fails instead under `OMUI_REQUIRE_BROWSER=1` (CI).
 
 ## ask-page
 

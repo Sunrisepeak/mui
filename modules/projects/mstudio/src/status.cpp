@@ -93,14 +93,14 @@ std::string people_json(const Governance& rule, std::string_view self, std::size
     return out + "]";
 }
 
-// The person's review of a design: the one they are making, its marks so far; else the last they handed over that has a
-// mark not closed yet, how many are done and how many ask back.
+// The person's review of a design: the one they are making, its marks so far; the one they left with marks, not handed
+// over; else the last they handed over that has a mark not closed yet, how many are done and how many ask back.
 std::string review_json(const Governance& rule, std::string_view self) {
     if (!rule.annotations) return "null";
     const auto theirs = [&](const meng::agent::Review& one) { return meng::agent::participant_of(one.by) == self; };
     const std::vector<meng::agent::Annotation> all = rule.annotations->read({});
     for (const meng::agent::Review& review : rule.annotations->reviews() | std::views::reverse) {
-        if (!theirs(review) || review.state == meng::agent::ReviewState::left) continue;
+        if (!theirs(review)) continue;
         using enum meng::agent::MarkState;
         std::size_t marks = 0, finished = 0, asks = 0, left_open = 0;
         for (const meng::agent::Annotation& one : all) {
@@ -109,7 +109,7 @@ std::string review_json(const Governance& rule, std::string_view self) {
         }
         const bool making = review.state == meng::agent::ReviewState::making;
         if (!making && left_open == 0) continue;
-        return std::format(R"({{"making":{},"marks":{},"done":{},"asked":{}}})", making, marks, finished, asks);
+        return std::format(R"({{"making":{},"left":{},"marks":{},"done":{},"asked":{}}})", making, review.state == meng::agent::ReviewState::left, marks, finished, asks);
     }
     return "null";
 }

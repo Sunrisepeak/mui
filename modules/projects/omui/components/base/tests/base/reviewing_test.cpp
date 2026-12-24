@@ -295,6 +295,7 @@ static UTest cases{"ui.base.reviewing", [] {
         const auto marks = desk.marks();
         expect(fatal(!marks.empty()));
         expect(marks.back().root()["puts"]["text"].text() == "Light it") << desk.asked.back();
+        expect(marks.back().root()["seen"]["source"].text() == "a.ts:3") << "where it is worked out" << desk.asked.back();
     };
 
     "the picture held still is looked at nearer: a mark is at what is seen there, and the whole of it is back with a key"_test = [] {

@@ -404,7 +404,7 @@ void ReviewLayer::choose(std::optional<std::size_t> mark) {
 void ReviewLayer::offer() {
     offered_.clear(), puts_at_.clear();
     if (!chosen_ || !tools.ask) return;
-    const ReviewMark& mark = marks_[*chosen_];
+    ReviewMark& mark = marks_[*chosen_];
     const auto said = tools.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(mark.subject.empty() ? tools.subject : mark.subject), mlibs::quote::json(mark.at)));
     const Value* const properties = said ? said->get("properties") : nullptr;
     if (!properties || !properties->list()) return;
@@ -417,6 +417,7 @@ void ReviewLayer::offer() {
     for (const Value& one : *properties->list()) {
         const Value *name = one.get("name"), *value = one.get("value"), *type = one.get("type"), *unit = one.get("unit");
         if (!name || !value || (!is(one.get("write")) && !is(one.get("computed")))) continue;
+        if (is(one.get("computed")) && mark.source.empty()) mark.source = one.get("computed")->as_string();
         if (is(unit) && unit->as_string() == "expr") value = now_of(name->as_string());
         else if (value->is_null() && is(one.get("fallback"))) value = one.get("fallback");
         if (value && (value->list() || value->map())) continue;
@@ -433,7 +434,7 @@ void ReviewLayer::keep(std::size_t index) {
     if (!tools.ask || !mark.says()) return;
     const NodeId element = mark.subject.empty() || mark.subject == tools.subject ? found(mark.at) : NodeId{};
     const Rect whole = box_of(around_of(node_));
-    const auto request = [&] { return review_request(mark, mark.subject.empty() ? std::string_view(tools.subject) : std::string_view(mark.subject), {whole.width, whole.height}, services_->pixel_scale(), there(element) && tools.built_at ? tools.built_at(element) : std::string()); };
+    const auto request = [&] { return review_request(mark, mark.subject.empty() ? std::string_view(tools.subject) : std::string_view(mark.subject), {whole.width, whole.height}, services_->pixel_scale(), there(element) && tools.built_at ? tools.built_at(element) : mark.source); };
     const std::string says = request();
     if (says == mark.kept) return;  // as it was put down
     const auto done = tools.ask(says);

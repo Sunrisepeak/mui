@@ -39,6 +39,7 @@ struct ReviewMark {
     std::string                     words;
     std::map<std::string, std::string> puts;          // a property of the node to the value it should have (JSON)
     std::string                     asks = "change";  // change, question, keep
+    std::string                     source;           // where code works it out, as `props` says it: `file:line`
     std::string                     kept;             // the request it was last put down by
 
     // Whether there is anything to hand over: an element alone, with not a word, is none yet.

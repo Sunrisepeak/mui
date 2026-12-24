@@ -405,6 +405,7 @@ Element review_item(Studio& studio) {
     const auto said = [&studio, review] {
         const Value now = review.get();
         if (studio.reviewing.get()) return words("bar.review_making");
+        if (at(now, {"left"}).as_bool()) return words("bar.review_left", Value{}.set("marks", static_cast<double>(count_at(now, {"marks"}))));
         if (count_at(now, {"asked"})) return words("bar.review_asked", Value{}.set("count", static_cast<double>(count_at(now, {"asked"}))));
         if (count_at(now, {"marks"})) return words("bar.review_done", Value{}.set("done", static_cast<double>(count_at(now, {"done"}))).set("marks", static_cast<double>(count_at(now, {"marks"}))));
         return words("bar.review");
@@ -417,7 +418,7 @@ Element review_item(Studio& studio) {
                                         {std::move(icon), omui::when([review] { return count_at(review.get(), {"marks"}) > 0; }, [review] {
                                              return beside_icon("workbench.review.count", omui::derive([review] {
                                                                     const Value now = review.get();
-                                                                    return at(now, {"making"}).as_bool() ? std::format("{}", count_at(now, {"marks"})) : std::format("{}/{}", count_at(now, {"done"}), count_at(now, {"marks"}));
+                                                                    return at(now, {"making"}).as_bool() || at(now, {"left"}).as_bool() ? std::format("{}", count_at(now, {"marks"})) : std::format("{}/{}", count_at(now, {"done"}), count_at(now, {"marks"}));
                                                                 }), 4);
                                          })}),
                       omui::tooltip({.text = omui::derive(said)})});

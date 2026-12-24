@@ -172,6 +172,21 @@ static UTest cases{"mstudio.bar", [] {
         }
     };
 
+    test("a review left with marks is told by their number, not by how many are done, until it is handed over") = [] {
+        Desk desk;
+        expect(!desk.runtime().valid(desk.node("workbench.review.count")));
+        for (const std::string_view request : {R"({"op":"review.begin"})", R"({"op":"annotate","subject":"poster","at":"sky/sun","text":"warmer","asks":"change"})", R"({"op":"review.leave"})"}) {
+            const auto reply = desk.studio->ask(request);
+            expect(reply.kind != agent::Reply::Kind::error) << request << reply.text;
+        }
+        desk.read();
+        expect(fatal(desk.runtime().valid(desk.node("workbench.review.count")))) << desk.status();
+        expect(desk.headless.text("workbench.review.count") == "1") << desk.headless.text("workbench.review.count");
+        for (const std::string_view request : {R"({"op":"review.begin"})", R"({"op":"review.submit","words":""})"}) (void)desk.studio->ask(request);
+        desk.read();
+        expect(desk.headless.text("workbench.review.count") == "0/1") << desk.headless.text("workbench.review.count");
+    };
+
     test("the middle depends on the window's width alone: whoever comes, whatever is said, it stands where it stood") = [] {
         Desk desk;
         const omui::Rect alone = desk.bounds("workbench.find");

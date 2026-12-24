@@ -67,7 +67,7 @@ Element beside_icon(std::string id, omui::Prop<std::string> words, int leaves, o
 // A number that changes where it stands: its digits all as wide as one another, in the room its longest takes from the
 // start, so that nothing beside it moves.
 Element number_beside(std::string id, omui::Prop<std::string> words, std::size_t digits, int leaves, omui::Prop<omui::Fill> color = "text_muted") {
-    Element out = omui::text({.id = std::move(id), .align = "end", .text = std::move(words), .style = "figures", .color = std::move(color), .wrap = false, .max_lines = 1, .selectable = false});
+    Element out = omui::text({.id = std::move(id), .text = std::move(words), .style = "figures", .color = std::move(color), .align = "end", .wrap = false, .max_lines = 1, .selectable = false});
     out.prop("min_width", omui::Source(Value(7.0 * static_cast<double>(digits))));
     return leaving(std::move(out), leaves);
 }

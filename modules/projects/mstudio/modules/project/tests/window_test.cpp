@@ -12,6 +12,7 @@ import openas;
 import omui.host.headless;
 import omui.ui.window;
 import mstudio.project;
+import mstudio.project.designers;
 
 using namespace mcpplibs::mtest;
 namespace editors = mstudio::editors;
@@ -218,6 +219,42 @@ UTest cases{"mstudio.project.window", [] {
         window.settle();
         expect(std::filesystem::exists(directory / shot)) << "written";
         expect(!(window.bounds("canvas.canvas.begin").width > 0) && window.bounds("canvas.canvas.zoom").width > 0) << "and shown";
+        project.detach(window.runtime());
+    };
+    "what has no picture lies on the canvas as its designer shows it, seen and not worked on; entered it fills the window, by its name on the bar; what cannot be drawn says why in its place"_test = [] {
+        const auto carried = mstudio::designers(temp_dir() / "canvas-designers.carried");
+        expect(fatal(carried.has_value())) << (carried ? "" : carried.error());
+        const auto directory = in_code("canvas-designers", dot);
+        const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
+        std::filesystem::create_directories(directory / "data");
+        write("data/door.machine.xdef.json", R"({"$format": "machine@1", "machine": {"sources": ["shut", "open"], "inputs": [{"name": "near", "type": "boolean"}], "initial": "closed",
+            "states": [{"name": "closed", "play": {"source": "shut"}}, {"name": "opened", "play": {"source": "open"}}],
+            "transitions": [{"from": "closed", "to": "opened", "when": {"input": "near", "is": true}}, {"from": "opened", "to": "closed", "when": {"not": {"input": "near", "is": true}}}]}})");
+        write("data/torn.animation.xdef.json", R"({"$format": "animation@1", "animation": {"size": [200, 100]}, "world": {"nodes": [{"id": "figure", "mesh": {"gltf": "nowhere.glb"}}]}})");
+        auto opened = mstudio::Project::open({.directory = directory, .name = "hello", .domains = {mstudio::animation()}, .carried = *carried, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        mstudio::Project& project = **opened;
+        omui::HeadlessOptions options;
+        options.size = {1200, 800};
+        omui::Headless window(options);
+        project.attach(window.runtime());
+        window.mount("main", editors::window(project.studio()));
+        window.settle();
+        expect(window.save_png(pictures() / "designed.png").has_value());
+        expect(window.bounds("states").width > 0) << "the machine's graph";
+        expect(!window.find("inputs.title")) << "nothing over it on the canvas";
+        expect(window.text("torn.why").contains("nowhere.glb")) << "why there is no picture of it: " << window.text("torn.why");
+        // Pressed twice, it is entered; Escape goes back.
+        const omui::Point at = window.bounds("states").center();
+        window.click(at), window.click(at);
+        window.settle();
+        expect(project.workbench().in_designer()) << "entered";
+        expect(eq(window.text("workbench.title"), std::string("hello / door"))) << window.text("workbench.title");
+        expect(window.bounds("states").width > 1100 && static_cast<bool>(window.find("inputs.title"))) << "over the whole window, its inputs over it";
+        expect(window.save_png(pictures() / "entered.png").has_value());
+        window.key(omui::Key::escape);
+        window.settle();
+        expect(!project.workbench().in_designer() && eq(window.text("workbench.title"), std::string("hello")));
         project.detach(window.runtime());
     };
 }};

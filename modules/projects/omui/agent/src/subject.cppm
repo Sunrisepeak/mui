@@ -113,6 +113,8 @@ private:
     std::shared_ptr<std::string> last_ = std::make_shared<std::string>();
     Protocol         protocol_;
     InterfaceSubject interface_;
+    // What an answer that comes after the session is gone finds: nothing.
+    std::shared_ptr<ProcessSession*> self_ = std::make_shared<ProcessSession*>(this);
 };
 
 // What a page serves its agents through (omui.host.web): window.omui, a linked agent, the page's WebMCP tools. A

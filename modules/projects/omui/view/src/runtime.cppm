@@ -156,6 +156,27 @@ struct PointerFocus {
     NodeId               focus;
 };
 
+// One thing the person at the window did, as an agent is told of it (D-472).
+struct PersonDeed {
+    std::string   what;            // press, act, type, select, resize, take_over, hand_back, rest
+    std::string   node;            // by its nearest node with an id of its own ("": none)
+    std::string   action;          // a press: what it activated; an act: the action
+    Value         value;           // what an act set; a resize's [width, height]
+    std::string   built;           // an unanswered press: where a script built the control
+    std::size_t   chars = 0;       // typed or selected: how much, never what (D-148)
+    double        seconds = 0;     // how long the pointer rested
+    std::uint32_t times = 1;       // the same things merged
+    bool          taken = true;    // a press: false, nothing took it
+    bool          failed = false;  // what it activated or set did not succeed
+};
+
+// What the person did since one participant was last told (Runtime::person_did): at most five things and five
+// presses on what looks like a control (a role that acts, or focusable) and took nothing, the newest last.
+struct PersonDid {
+    std::vector<PersonDeed> done, unanswered;
+    [[nodiscard]] bool empty() const noexcept { return done.empty() && unanswered.empty(); }
+};
+
 // What the runtime refused a participant's input, or took from it (D-419: one control, one participant at a time): who
 // holds the control, what they do with it and how long to wait; or that the person took over what it was doing.
 struct InputNotice {
@@ -605,6 +626,15 @@ public:
     // The last press within a few pixels of `at`, or the one numbered
     // `cause`; nothing when none is recorded.
     [[nodiscard]] std::optional<Explanation> explain(std::optional<Point> at, std::uint64_t cause = 0) const;
+    // What the person did, for their agents (D-472): their presses, the values they set and the choices they made,
+    // what they typed (how much) and selected, the window resized, taking over and handing back, and where the pointer
+    // rested over a second — never a path of movement. Kept unless the recorder is off, whatever its level.
+    // `person_did` answers what was done since `participant` was last told, and takes note that it was.
+    [[nodiscard]] PersonDid person_did(std::string_view participant);
+    // Whether the person has done something `participant` was not told (a rest is not doing something).
+    [[nodiscard]] bool person_has_done(std::string_view participant);
+    // What was done until now is told to no one (the person turned the telling off, or on again).
+    void forget_person();
     [[nodiscard]] NodeId undoes(std::uint64_t entry) const override;
     bool undo_entry(std::uint64_t entry, const Actor* actor) override;
     // The actions a node offers now, with their effects.

@@ -11,7 +11,7 @@ export default defineOps({
   product: "omui",
   module: "omui.agent",
   namespace: "omui::agent",
-  doc: "Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.",
+  doc: "Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. An answer also says what the person did (`person`, `unanswered`). Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.",
   generated: "src/catalog",
   operations: [
     {
@@ -188,11 +188,12 @@ export default defineOps({
     {
       name: "ui.wait",
       effect: "read",
-      summary: "Answer when a condition holds: a node present or absent, the tree settled",
+      summary: "Answer when a condition holds: a node present or absent, the tree settled — or, with `person`, the person acts",
       params: [
         { name: "q", type: "json", doc: "a query that must match", optional: true },
         { name: "absent", type: "json", doc: "a query that must not match", optional: true },
         { name: "settled", type: "bool", doc: "no animation or layout of the application pending; how others at work are shown is not waited for", optional: true },
+        { name: "person", type: "bool", doc: "or until the person does something you were not told of (a press, a value or a choice, text, a selection, the window resized, taking over or handing back), whichever comes first; the result says it", optional: true },
         { name: "timeout", type: "seconds", optional: true },
       ],
       result: "json",
@@ -241,6 +242,8 @@ export default defineOps({
       params: [
         { name: "text", type: "string", doc: "the intent or the handoff's summary (\"\" withdraws it)" },
         { name: "node", type: "string", doc: "the node it is about", optional: true },
+        { name: "subject", type: "string", doc: "with `at`, a place of a domain's instead of a node: the subject (`subjects` lists them)", optional: true },
+        { name: "at", type: "string", doc: "the address in that subject: you are seen there in every editor that shows it", optional: true },
         { name: "hands_back", type: "bool", doc: "a handoff to the person, not an intent", optional: true },
       ],
       result: "json",
@@ -282,7 +285,7 @@ export default defineOps({
       name: "ui.timeline",
       keywords: ["history", "log", "events", "happened", "cause", "who"],
       effect: "read",
-      summary: "What input did, oldest first: each input event's records — what it hit, what stopped it (disabled, outside, nothing to press, refused), what it activated, what a canvas behaviour did with it (`behavior`: its transitions and operations) — at the recorder's level; and what was done (`actions`): every action with who did it, whatever led to it — a press, or an agent's request — kept at every level. The person's own input and actions, outside development, once they say yes (answer)",
+      summary: "What input did, oldest first: each input event's records — what it hit, what stopped it (disabled, outside, nothing to press, refused), what it activated, what a canvas behaviour did with it (`behavior`: its transitions and operations) — at the recorder's level; and what was done (`actions`): every action with who did it, whatever led to it — a press, or an agent's request — kept at every level. The person's own input and actions, outside development, once they say yes (answer); never with `agents.watch` off",
       params: [
         { name: "since", type: "integer", doc: "only after this cause (an input event's number)", optional: true },
         { name: "after", type: "integer", doc: "only actions after this one (an action's id)", optional: true },
@@ -438,7 +441,7 @@ export default defineOps({
     {
       name: "say-what-you-are-doing",
       summary: "Tell the person what is about to be done, and hand the task back when stopping with something left",
-      doc: "Say what is about to be done before a run of steps the person watches: `ui.intend` takes the steps or a note and the node it is about, and the person's screen shows it by the agent's presence until another is said. When stopping with something left, hand back with `hands_back`: what was done, what is left, what was unsure. If an action comes back `conflict` without `retry_after`, the person has taken over: stop, say so, and wait for them to hand back. With `retry_after`, someone is using that control (`holder` says who, the person or another agent): try it then, not before. Your `ui.input` has its own pointer and focus, beside the person's; where the person takes over what you hold, what your gesture changed is put back and you are told.",
+      doc: "Say what is about to be done before a run of steps the person watches: `ui.intend` takes the steps or a note and the node it is about, and the person's screen shows it by the agent's presence until another is said; for a place of another subject's (a clip, a world's thing), `subject` and `at` instead of `node`. When stopping with something left, hand back with `hands_back`: what was done, what is left, what was unsure. If an action comes back `conflict` without `retry_after`, the person has taken over: stop, say so, and wait for them to hand back. With `retry_after`, someone is using that control (`holder` says who, the person or another agent): try it then, not before. Your `ui.input` has its own pointer and focus, beside the person's; where the person takes over what you hold, what your gesture changed is put back and you are told.",
       steps: [
         { op: "ui.intend", text: "filling in the form" },
         { op: "ui.intend", text: "the form is filled in; the last field is left, as I was unsure which value it takes", hands_back: true },
@@ -460,6 +463,15 @@ export default defineOps({
       steps: [
         { op: "ui.timeline" },
         { op: "ui.explain", at: [24, 24] },
+      ],
+    },
+    {
+      name: "hear-what-the-person-does",
+      summary: "Know what the person did, or wait for it",
+      doc: "The result of any request carries `person`: what the person did since your last one, at most five things, the same ones counted (a press with what it activated or `taken: false`; a value or a choice set; text typed or selected, how much and never what; the window resized; taking over and handing back; where the pointer rested). `unanswered` lists presses on what looks like a control and took nothing, with the line that built it where known: a person expects something there, so read it as what to make next. To wait for them, `ui.wait` with `person: true` (with `q` or `settled`: whichever is first); a window at rest stays at rest meanwhile. In development it is given at once; elsewhere it is theirs until they say yes (`answer: \"yes\"`), and they can turn it off (`agents.watch`, theirs alone); `describe` says which.",
+      steps: [
+        { op: "ui.describe" },
+        { op: "ui.wait", person: true, settled: true, timeout: 5 },
       ],
     },
     {

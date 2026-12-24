@@ -15,6 +15,7 @@ import mlibs.crypto;
 import mlibs.delivery;
 import mlibs.delivery.bundle;
 import openas;
+import meng.agent.documents;
 import mstudio;
 import mstudio.assets;
 import mstudio.plugin.cts;

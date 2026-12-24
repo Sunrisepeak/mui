@@ -132,6 +132,7 @@ static UTest cases{"mstudio.workbench", [] {
                  R"({"op":"workbench.canvas.place","editor":"preview","of":"bounce","x":10,"y":20})",
                  R"({"op":"workbench.canvas.move","card":"bounce-card","x":600})",
                  R"({"op":"workbench.canvas.remove","card":"bounce-card"})",
+                 R"({"op":"workbench.canvas.arrange"})",
                  R"({"op":"workbench.canvas.expand","card":"bounce-card","beside":"outline","side":"right"})",
                  R"({"op":"workbench.canvas.collapse","area":"properties","x":0,"y":400})",
                  R"({"op":"workbench.layout.reset"})",

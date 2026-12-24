@@ -216,6 +216,12 @@ static UTest cases{"mstudio.plugin_design", [] {
         history.on_ask([&](const openas::Actor& by) { files.by(by); });
         agent::SubjectSession helper({&history, &files}, {.actor = {openas::Kind::agent, "helper", {}}, .changes = std::make_shared<agent::Changes>()});
 
+        // What it brings is told whole: its languages among it.
+        mstudio::Workbench workbench(mstudio::Layout{}, host);
+        agent::SubjectSession looks({&workbench}, {.actor = {openas::Kind::agent, "helper", {}}});
+        const Reply told = ask(looks, R"({"op":"workbench.plugin.describe","name":"notes"})");
+        expect(told.data.contains(R"("languages":["en","zh-Hans"])") && !told.data.contains("\"bar\"")) << told.data;
+
         const std::string at = "plugin/plugins/notes/notes.plugin.xdef.ts";
         const auto manifest = project / "plugins" / "notes" / "notes.plugin.xdef.ts";
         const std::string was = read(manifest);

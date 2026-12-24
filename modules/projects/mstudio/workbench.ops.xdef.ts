@@ -110,6 +110,10 @@ export default defineOps({
       params: [{ name: "card", type: "string" }], undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.remove", card: "bounce-card" }],
     },
     {
+      name: "workbench.canvas.arrange", effect: "reversible", summary: "The canvas tidied: the documents put somewhere by hand go back to where the canvas lays them out by itself (a card with a state of its own stays)", result: "json", cost: "frame",
+      undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.arrange" }],
+    },
+    {
       name: "workbench.canvas.view", effect: "reversible", summary: "Where the canvas looks and how near: its top left point and zoom (x 0, y 0 and zoom 1: the whole of what lies on it, whatever that is then)", result: "json", cost: "instant",
       params: [{ name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "zoom", type: "number", optional: true }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.view", zoom: 2 }],

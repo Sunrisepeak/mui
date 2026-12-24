@@ -1141,6 +1141,13 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         }
         return placed_area(id, "move");
     }
+    if (operation == "workbench.canvas.arrange") {
+        std::vector<std::string> back;
+        for (const Card& card : impl.layout.canvas.cards)
+            if (card.editor == "preview" && card.state.empty()) back.push_back(card.id);
+        std::erase_if(impl.layout.canvas.cards, [&](const Card& card) { return std::ranges::contains(back, card.id); });
+        return laid(std::format("\"arranged\":{}", strings_json(back)), back, "remove");
+    }
     if (operation == "workbench.canvas.collapse") {
         const std::string id = request["area"].text().value_or("");
         auto taken = arrange::take(impl.layout, id);
@@ -1484,10 +1491,26 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             const Manifest& manifest = entry->manifest;
             std::string editors;
             for (const EditorContribution& editor : manifest.editors) editors += std::format("{}{{\"id\":{},\"opens\":{}}}", editors.empty() ? "" : ",", json_text(editor.id), strings_json(editor.opens));
-            answer.data(std::format(R"({{"name":{},"summary":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"author":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{},"why":{},"service":{}}})",
+            // What else it brings, each where it has some.
+            std::string brings;
+            const auto listed = [&brings](std::string_view member, const auto& from, auto&& written) {
+                std::string out;
+                for (const auto& each : from) out += (out.empty() ? "" : ",") + written(each);
+                if (!out.empty()) brings += std::format(",\"{}\":[{}]", member, out);
+            };
+            listed("panels", manifest.panels, [](const PanelContribution& panel) { return std::format(R"({{"id":{},"place":{}}})", json_text(panel.id), json_text(panel.place)); });
+            listed("cards", manifest.cards, [](const CardContribution& card) { return json_text(card.id); });
+            listed("widgets", manifest.widgets, [](const WidgetContribution& widget) { return json_text(widget.type); });
+            if (!manifest.bar.empty()) brings += std::format(R"(,"bar":{})", json_text(manifest.bar));
+            listed("settings", manifest.settings, [](const Setting& setting) { return std::format(R"({{"name":{},"type":{},"default":{}}})", json_text(setting.name), json_text(setting.type), setting.value.empty() ? "null" : setting.value); });
+            listed("importers", manifest.importers, [](const std::string& format) { return json_text(format); });
+            listed("exporters", manifest.exporters, [](const std::string& format) { return json_text(format); });
+            listed("languages", manifest.messages, [](const auto& words) { return json_text(words.first); });
+            listed("requires", manifest.requirements, [](const Requirement& needed) { return json_text(std::format("{}@{}", needed.name, needed.range)); });
+            answer.data(std::format(R"({{"name":{},"summary":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"author":{},"effects":{},"editors":[{}],"kinds":{},"operations":{}{},"code":"{:016x}","usage":{},"why":{},"service":{}}})",
                                     json_text(manifest.name), json_text(manifest.summary), json_text(version_text(manifest.version)), json_text(role_name(manifest.role)),
                                     json_text(tier_name(manifest.tier)), json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), json_text(entry->author()),
-                                    strings_json(manifest.effects), editors, strings_json(manifest.kinds), strings_json(manifest.operations), entry->code,
+                                    strings_json(manifest.effects), editors, strings_json(manifest.kinds), strings_json(manifest.operations), brings, entry->code,
                                     usage_json(entry->usage), entry->why.empty() ? std::string("null") : json_text(entry->why), service_json(entry->service)));
             return answer.result();
         }

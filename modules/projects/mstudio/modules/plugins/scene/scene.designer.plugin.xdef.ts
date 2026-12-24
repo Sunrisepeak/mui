@@ -20,14 +20,7 @@ export default definePlugin({
         id: "scene-designer",
         opens: ["world"],
         view: "ui/scene-designer.view.xdef.ts",
-        layout: {
-          split: "row",
-          sizes: [3, 1],
-          children: [
-            { area: "scene", editor: "scene-designer", of: "@" },
-            { area: "properties", editor: "properties" },
-          ],
-        },
+        layout: { area: "scene", editor: "scene-designer", of: "@" },
       },
     ],
     messages: {

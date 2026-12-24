@@ -19,14 +19,7 @@ export default definePlugin({
         id: "part-designer",
         opens: ["part"],
         view: "ui/part-designer.view.xdef.ts",
-        layout: {
-          split: "row",
-          sizes: [3, 1],
-          children: [
-            { area: "part", editor: "part-designer", of: "@" },
-            { area: "properties", editor: "properties" },
-          ],
-        },
+        layout: { area: "part", editor: "part-designer", of: "@" },
       },
     ],
     messages: {

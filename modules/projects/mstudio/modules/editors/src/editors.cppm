@@ -325,6 +325,7 @@ public:
     // subjects to the window's agents (a plugin's from when it activates until it stops). `unserve` takes them back.
     void serve(omui::Services& services);
     void unserve();
+    [[nodiscard]] omui::Services* services() const noexcept;
     // How others' work is shown in the window `runtime` is (`attach` gives it, none once detached): over its theme's
     // motions of acts each active plugin's (`contributes.acts`), then the project's (`data/*.acts.xdef.ts` under
     // `project`), then the person's (`participants.acts`), and its presence layer turned to the person's
@@ -492,20 +493,63 @@ void register_components();
 
 // Each view by itself (what the window places in an area).
 [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
-// What plays a document that lies on a canvas: its controls in a row (to its start, play or pause, to its end, the moment),
-// and play or pause.
-struct Player {
-    std::function<omui::Element()> strip;
-    std::function<void()> toggle;
+// What plays a document at an area (playing.cpp; the plan 2026-12-21's ED8): the window's clock from the moment the area
+// is at, looped over its length, one of the document's own frames at a time; the moment a slider an agent reads and
+// moves; paused, the moment it stopped at becomes the area's (one request). `Studio::running` tells the moment meanwhile.
+class Playing : public std::enable_shared_from_this<Playing> {
+public:
+    // `subject`: whose document it is; what says how long it is, is the area's.
+    Playing(Studio& studio, const Area& area, std::string subject);
+    Playing(const Playing&) = delete;
+    Playing& operator=(const Playing&) = delete;
+    ~Playing();
+
+    // The window whose clock it goes by, and the node drawn again at each frame (none: what reads `running` alone).
+    void in(omui::Services& services, omui::NodeId node = {}) { services_ = &services, node_ = node; }
+    [[nodiscard]] omui::Services* services() const noexcept { return services_; }
+    [[nodiscard]] omui::NodeId node() const noexcept { return node_; }
+    void start(double from);
+    void stop();
+    void toggle();
+    void seek(double time);
+    // The moment shown, and whether it goes on; the document's frames a second (0: as many as the window shows).
+    [[nodiscard]] double moment() const;
+    [[nodiscard]] bool on() const noexcept { return on_; }
+    [[nodiscard]] double rate() const noexcept { return rate_; }
+    // To its start, play or pause, to its end, the moment and the moment in words, in a row; `more` after them.
+    [[nodiscard]] omui::Element strip(std::vector<omui::Element> more = {});
+
+private:
+    [[nodiscard]] double stated() const;  // the area's own moment
+    [[nodiscard]] double now() const;     // what is shown, followed
+    void tick();
+
+    Studio& studio_;
+    Area area_;
+    std::string subject_;
+    omui::Computed<double> length_;
+    omui::Signal<double> clock_ = omui::signal<double>(0.0);
+    omui::Signal<bool> playing_ = omui::signal<bool>(false);
+    bool on_ = false;
+    double from_ = 0, started_ = 0, ends_ = 0, rate_ = 0;
+    double stated_ = 0;  // the area's moment as it was read last: moved meanwhile, it goes on from there
+    omui::Services* services_ = nullptr;
+    omui::NodeId node_{};
+    std::uint64_t timer_ = 0;
 };
 // A document by itself, from edge to edge, as it lies on a canvas (preview.cpp): `near`, the canvas's zoom, which its
-// picture is as sharp as; `player`, what plays it, for the canvas to show.
-[[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, Player& player);
+// picture is as sharp as; `playing`, what plays it, for the canvas to show.
+[[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, std::shared_ptr<Playing>& playing);
 // The project on one infinite canvas (canvas.cpp, D-491): each document that has a picture, running, at its own size and
 // under its name, laid out by what it is until someone moves it; and the layout's cards, each an editor. A name dragged
 // moves what it names (one workbench.canvas.move, or place), the ground dragged and the wheel move the view (one
 // workbench.canvas.view as it rests).
 [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
+// What lies over the main window's ground (ground.cpp), the canvas or a designer's interface: the properties of what is
+// chosen, an editor asked for, and what plays what is there (`playing`, followed; none: nothing has a length).
+[[nodiscard]] omui::Element over_ground(Studio& studio, const std::string& id, std::function<std::shared_ptr<Playing>()> playing);
+// The main window as the interface of the designer that was entered: its `areas`, and what lies over them.
+[[nodiscard]] omui::Element designer_ground(Studio& studio, omui::Element areas);
 [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
 // The curve editor (`curves`, curves.cpp): the node's easings — every property typed `ease` — a curve each, its
@@ -752,6 +796,12 @@ void attend(Studio& studio, omui::Runtime& runtime);
 Studio::Reply save(Studio& studio);
 // An area's state with one member set to a JSON value ("" taken out), its others kept (timeline.cpp).
 [[nodiscard]] std::string state_with(std::string_view state, std::string_view member, std::string_view json);
+// An area's state (playing.cpp): read, an empty document where it has none; the one held for an area or a card; the
+// moment it says; one member of it set, as a request the person sends (a document's on a canvas: this window's own).
+[[nodiscard]] mlibs::json::Document read_state(std::string_view state);
+[[nodiscard]] std::string held_state(const Studio& studio, std::string_view area);
+[[nodiscard]] double time_in(std::string_view state);
+void keep_state(Studio& studio, std::string_view area, std::string_view member, std::string_view json);
 // A place of a source shown (`src/stage.ts:41`), its line marked: in the source area there is, else one opened at the
 // window's foot (source.cpp).
 void show_place(Studio& studio, std::string_view subject, std::string_view place);

@@ -24,22 +24,10 @@ constexpr double farthest = 0.02, nearest = 32, largest = 4096;
 // How far inside the area the whole of a document stands.
 constexpr float margin = 2 * measures::gap;
 
-// An area's state, read (an empty document where it has none).
-mlibs::json::Document state_of(std::string_view state) {
-    auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state");
-    return parsed ? std::move(*parsed) : *mlibs::json::Document::parse("{}", "state");
-}
-std::string held_state(Studio& studio, const std::string& area) {
-    const auto& states = studio.states.peek();
-    const auto found = states.find(area);
-    return found == states.end() ? std::string() : found->second;
-}
-double time_in(std::string_view state) { return state_of(state).root()["time"].number().value_or(0); }
-
 // Where the area looks (its state's `view`): a point of the document at its middle, `zoom` pixels a unit. None: at the
 // whole of it.
 std::optional<Camera> view_in(std::string_view state) {
-    const auto held = state_of(state);
+    const auto held = read_state(state);
     const auto view = held.root()["view"];
     const auto x = view["x"].number(), y = view["y"].number(), zoom = view["zoom"].number();
     if (!x || !y || !zoom || !(*zoom > 0)) return std::nullopt;
@@ -52,18 +40,6 @@ Camera camera_of(const std::optional<Camera>& view, double width, double height,
 // Where the document ends, seen on a ground of its own colour too.
 void edge(omui::PaintContext& context, omui::Rect seen) {
     context.list.stroke_round_rect({seen.x - 0.5f, seen.y - 0.5f, seen.width + 1, seen.height + 1}, mrender::CornerRadii::all(0), 1, mrender::Paint::solid(context.theme.color("border")));
-}
-
-// An area's state with one member set, as a request the person sends.
-void keep(Studio& studio, std::string_view area_id, std::string_view member, std::string_view json) {
-    for (const Area* each : areas_of(studio.workbench().layout()))
-        if (each->id == area_id)
-            return (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(area_id), state_with(each->state, member, json)));
-    std::string& state = studio.on_canvas[std::string(area_id)];
-    state = state_with(state, member, json);
-    auto all = studio.states.peek();
-    all.insert_or_assign(std::string(area_id), state);
-    studio.states.set(std::move(all));
 }
 
 // ── Direct manipulation over the preview (the plan 2026-12-21's ED3) ──
@@ -229,7 +205,7 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
              .label = words("preview.boxes", omui::Value{}.set("of", of)),
              .marquee = on_canvas ? omui::ManipulatorMarquee::none : omui::ManipulatorMarquee::touch,  // there a drag looks round
              // The picture is what is looked at: the chosen boxes and the one under the pointer alone, or every one asked for.
-             .outlines = state_of(state).root()["boxes"].boolean().value_or(false),
+             .outlines = read_state(state).root()["boxes"].boolean().value_or(false),
              .selected = chosen,
              // An edit made: each node's properties written, together; a marquee's choice made the person's selection.
              .on_edited =
@@ -301,8 +277,8 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
 }
 
 // A document drawn, looked at, played and taken by hand. On a canvas (`near`: how near its camera is) it is the document
-// alone, from edge to edge: the canvas looks nearer and moves, and what plays it is handed to the canvas (`player`).
-omui::Element drawn_view(Studio& studio, const Area& area, const std::string& domain, const omui::Signal<double>* near = nullptr, Player* player = nullptr) {
+// alone, from edge to edge: the canvas looks nearer and moves, and what plays it is handed to the canvas (`played`).
+omui::Element drawn_view(Studio& studio, const Area& area, const std::string& domain, const omui::Signal<double>* near = nullptr, std::shared_ptr<Playing>* played = nullptr) {
     const std::string area_id = area.id, of = area.of;
     const float round = near ? 0 : margin;
     const auto nearness = [near = near ? std::optional(*near) : std::nullopt] { return near ? std::max(1e-3, near->peek()) : 1.0; };
@@ -354,63 +330,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
     };
     auto placed = std::make_shared<Placed>();
     placed->round = round;
-    // Run mode (the plan 2026-12-21's ED8): the document played on the window's clock from the moment it is at, looped
-    // over its length, the moment a slider of the window shows — what an agent reads of it through the window's
-    // interface, and moves to seek; paused, the moment it stopped at becomes the area's (one request).
-    struct Run {
-        bool playing = false;
-        double from = 0, started = 0, length = 0, rate = 0;  // its frames a second (0: as many as the window shows)
-        double stated = 0;  // the area's moment as the run last read it: moved meanwhile, the run goes from there
-        omui::Services* services = nullptr;
-        omui::NodeId node{};
-        std::uint64_t timer = 0;
-    };
-    auto run = std::make_shared<Run>();
-    auto clock = omui::signal<double>(0.0);
-    auto playing = omui::signal<bool>(false);
-    const auto stated = [&studio, area_id] { return time_in(held_state(studio, area_id)); };
-    const auto moment = [&studio, area_id, stated, run, clock] { return run->playing ? clock.peek() : studio.missed_moment(area_id).value_or(stated()); };
-    // A frame's step of the run: the clock moved, the picture drawn again, the next step asked for while it plays — an
-    // ambient timer, as a caret's blink: the window wakes for it, a run waiting for the window to settle does not.
-    auto tick = std::make_shared<std::function<void()>>();
-    *tick = [&studio, domain, of, run, clock, stated, weak = std::weak_ptr<std::function<void()>>(tick)] {
-        run->timer = 0;
-        if (!run->playing || !run->services) return;
-        if (const double now = stated(); now != run->stated) run->stated = now, run->from = now, run->started = run->services->now().count();
-        const double elapsed = run->services->now().count() - run->started;
-        const double reached = run->length > 0 ? std::fmod(run->from + elapsed, run->length) : run->from + elapsed;
-        // One of its own frames, for as long as that frame is seen: nothing is drawn between two. (A thousandth of a frame
-        // early is on time: a clock and a timer round, and a frame missed by that is shown twice, the next not at all.)
-        const double frame = std::floor(reached * run->rate + 1e-3), at = run->rate > 0 ? frame / run->rate : reached;
-        if (at != clock.peek()) {
-            clock.set(at);
-            studio.running.set(Studio::Running{domain, of, at, run});
-            if (run->node) run->services->invalidate_paint(run->node);
-        }
-        const double next_in = run->rate > 0 ? std::max(0.001, (frame + 1) / run->rate - reached) : 1.0 / 60.0;
-        if (auto next = weak.lock()) run->timer = run->services->ambient_after(omui::seconds(next_in), *next);
-    };
-    const auto start = [&studio, domain, of, run, clock, playing, stated, tick](double from) {
-        if (!run->services) return;
-        auto timed = mlibs::json::Document::parse(studio.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(of))).data,
-                                                  "time");
-        const double length = timed ? timed->root()["duration"].number().value_or(0) : 0;
-        run->length = timed && timed->root()["ends"].boolean().value_or(false) ? length : 0;
-        run->rate = timed ? timed->root()["rate"].number().value_or(0) : 0;
-        run->from = from, run->started = run->services->now().count(), run->playing = true, run->stated = stated();
-        clock.set(from);
-        playing.set(true);
-        if (!run->timer) (*tick)();
-    };
-    const auto stop = [&studio, area_id, run, clock, playing] {
-        if (!run->playing) return;
-        run->playing = false;
-        if (run->timer && run->services) run->services->cancel(run->timer);
-        run->timer = 0;
-        playing.set(false);
-        keep(studio, area_id, "time", std::format("{}", clock.peek()));
-        studio.running.set(std::nullopt);
-    };
+    auto playing = std::make_shared<Playing>(studio, area, domain);
     // Where it looks: the area's, but while a hand moves it — then one request, once the hand rests.
     struct Look {
         bool moving = false, panning = false;
@@ -427,14 +347,15 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
     const auto rest = [&studio, area_id, view, look] {
         look->moving = false, look->resting = 0;
         const auto at = view.peek();
-        keep(studio, area_id, "view", at ? std::format(R"({{"x":{:.3f},"y":{:.3f},"zoom":{:.5f}}})", at->x, at->y, at->zoom) : std::string());
+        keep_state(studio, area_id, "view", at ? std::format(R"({{"x":{:.3f},"y":{:.3f},"zoom":{:.5f}}})", at->x, at->y, at->zoom) : std::string());
     };
-    const auto look_at = [run, view, look, rest](const Camera& next) {
+    const auto look_at = [playing, view, look, rest](const Camera& next) {
         view.set(next);
         look->moving = true;
-        if (!run->services) return;
-        if (look->resting) run->services->cancel(look->resting);
-        look->resting = run->services->after(omui::seconds(0.25), rest);
+        omui::Services* const services = playing->services();
+        if (!services) return;
+        if (look->resting) services->cancel(look->resting);
+        look->resting = services->after(omui::seconds(0.25), rest);
     };
     // What it looks at now, and the document's size: known once it is drawn.
     const auto looks = [placed, view] { return camera_of(view.peek(), placed->document.width, placed->document.height, placed->shown.size(), placed->round); };
@@ -444,8 +365,8 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
          .role = omui::Role::image,
          .label = words("preview.picture", omui::Value{}.set("of", of)),
          .paint =
-             [&studio, area, domain, area_id, of, placed, moment, run, view, look, nearness](omui::PaintContext& context) {
-                 run->services = &context.services, run->node = context.node;
+             [&studio, area, domain, area_id, of, placed, playing, view, look, nearness](omui::PaintContext& context) {
+                 playing->in(context.services, context.node);
                  if (!placed->watch.active()) {
                      Placed* held = placed.get();
                      placed->watch = omui::Watch([&studio, area, held, view, services = &context.services, node = context.node] {
@@ -460,7 +381,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  }
                  const omui::Rect box = context.content;
                  if (box.width <= 0 || box.height <= 0) return;
-                 const double time = moment();
+                 const double time = playing->moment();
                  placed->time = time;
                  // The domain's vectors, where it gives them: drawn by the window's renderer, at any size, on its device. A
                  // world under them takes a frame's time and more: it is the picture drawn apart; where nothing is, it is drawn
@@ -511,7 +432,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  if (natural) {
                      // In steps of an eighth: a resize by a pixel does not draw it again.
                      const double scale = std::clamp(std::round(placed->scale * nearness() * context.services.pixel_scale() * 8) / 8, 0.125, std::max(0.125, largest / std::max(wide, high)));
-                     shown = studio.shown(area_id, of, time, scale, domain, run->playing || look->moving, run->playing ? run->rate : 0);
+                     shown = studio.shown(area_id, of, time, scale, domain, playing->on() || look->moving, playing->on() ? playing->rate() : 0);
                  }
                  if (!shown || !shown->surface) return;
                  const auto& surface = shown->surface;
@@ -544,57 +465,18 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
          }});
     // What it shows is what is there: never between two, whatever moves around it.
     picture.prop("motion", omui::Source(omui::Value(std::string("none"))));
-    // Under the picture, what plays it: to its start, play or pause, to its end; the moment, a slider an agent reads and
-    // moves; and the moment in words.
-    const std::string run_id = "preview." + id_of(area_id) + ".run";
-    const omui::Computed<double> length([&studio, area, of] {
-        const auto timed = mlibs::json::Document::parse(
-            studio.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::quote::json(studio.reads(area)), mlibs::quote::json(of))).data, "time");
-        return timed ? timed->root()["duration"].number().value_or(0) : 0.0;
-    });
-    const auto now = [&studio, area_id, clock, playing, stated] {
-        (void)studio.states.get();
-        (void)studio.missed.get(), (void)studio.missed_step.get();  // the film caught up on moves it
-        return playing.get() ? clock.get() : studio.missed_moment(area_id).value_or(stated());
-    };
-    const auto seek = [&studio, area_id, run, start](double time) {
-        if (run->playing) return start(time);
-        keep(studio, area_id, "time", std::format("{}", time));
-    };
-    // A canvas has the first of them alone: what is seen of it, and how near, is the canvas's.
-    const auto controls = [=, &studio](bool alone) {
-        std::vector<omui::Element> items{
-            tool(run_id + ".first", "first", spoken("preview.first"), [seek] { seek(0); }),
-            omui::dynamic([run_id, run, start, stop, stated, playing] {
-                std::vector<omui::Element> out;
-                out.push_back(tool(run_id + ".play", playing.get() ? "pause" : "play", spoken(playing.get() ? "preview.pause" : "preview.play"), [run, start, stop, stated] {
-                    if (run->playing) stop();
-                    else start(stated());
-                }));
-                return out;
-            }),
-            tool(run_id + ".last", "last", spoken("preview.last"), [seek, length] { seek(length.peek()); }),
-            omui::slider({.id = run_id + ".moment",
-                          .label = words("preview.moment", omui::Value{}.set("of", of)),
-                          .max = omui::derive([length] { return length.get() > 0 ? length.get() : 600.0; }),
-                          .min = 0.0,
-                          .step = 1.0 / 60.0,
-                          .value = omui::derive(now),
-                          .on_changed = seek,
-                          .grow = 1}),
-            omui::box({.width = measures::gap}),
-            quiet_text(run_id + ".time", omui::derive([now, length] {
-                           return length.get() > 0 ? std::format("{:05.2f} / {:05.2f} s", now(), length.get()) : std::format("{:05.2f} s", now());
-                       }))};
-        if (!alone) {
-            std::vector<omui::Element> more{
+    // Under the picture, what plays it, whether every box is shown, and how near it is seen (on a canvas that is the
+    // canvas's).
+    const auto controls = [=, &studio] {
+        const std::string run_id = "preview." + id_of(area_id) + ".run";
+        std::vector<omui::Element> more{
                 omui::box({.width = measures::gap}),
                 // Every box, or the chosen ones alone.
                 omui::dynamic([&studio, area_id, run_id] {
                     (void)studio.states.get();
-                    const bool every = state_of(held_state(studio, area_id)).root()["boxes"].boolean().value_or(false);
+                    const bool every = read_state(held_state(studio, area_id)).root()["boxes"].boolean().value_or(false);
                     std::vector<omui::Element> out;
-                    out.push_back(tool(run_id + ".boxes", "group", spoken(every ? "preview.boxes_chosen" : "preview.boxes_all"), [&studio, area_id, every] { keep(studio, area_id, "boxes", every ? "" : "true"); }));
+                    out.push_back(tool(run_id + ".boxes", "group", spoken(every ? "preview.boxes_chosen" : "preview.boxes_all"), [&studio, area_id, every] { keep_state(studio, area_id, "boxes", every ? "" : "true"); }));
                     return out;
                 }),
                 // How near it is looked at: pressed, the whole of it, or a unit a pixel.
@@ -610,16 +492,13 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                       },
                                   .description = words("preview.zoom")}),
                     measures::tool, measures::gap)};
-            std::ranges::move(more, std::back_inserter(items));
-        }
-        return omui::row(
-            {.id = run_id, .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant"}, std::move(items));
+        return playing->strip(std::move(more));
     };
     if (near) {
         // Seen at another nearness: a picture as sharp as it is shown now, once the camera rests.
-        auto sharper = std::make_shared<omui::Watch>([placed, near = *near, run] {
+        auto sharper = std::make_shared<omui::Watch>([near = *near, playing] {
             (void)near.get();
-            if (run->services && run->node) run->services->invalidate_paint(run->node);
+            if (playing->services() && playing->node()) playing->services()->invalidate_paint(playing->node());
         });
         omui::Element alone = omui::stack({.min_width = 0,
                                            .min_height = 0,
@@ -644,12 +523,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
         alone.places = [domain, whole = std::string(of.substr(0, of.rfind('@')))](const omui::NodeIn& at) {
             return std::vector<omui::DomainPlace>{{domain, whole, at.services.drawn_bounds(at.node)}};
         };
-        if (player) *player = {.strip = [controls] { return controls(true); },
-                               .toggle =
-                                   [run, start, stop, stated] {
-                                       if (run->playing) stop();
-                                       else start(stated());
-                                   }};
+        if (played) *played = playing;
         return alone;
     }
     // The picture, and over it the boxes a person moves by hand; what plays it under them.
@@ -703,12 +577,12 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                               }},
                                              {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
                                      {std::move(picture), manipulation(studio, area, view, round, near != nullptr)}),
-                         controls(false)});
+                         controls()});
 }
 
 }  // namespace
 
-omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, Player& player) { return drawn_view(studio, area, studio.domain(area), &near, &player); }
+omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, std::shared_ptr<Playing>& playing) { return drawn_view(studio, area, studio.domain(area), &near, &playing); }
 
 omui::Element preview(Studio& studio, const Area& area) {
     // What it draws is the subject's to say: one that draws nothing here says why (a directory: name a document), and is

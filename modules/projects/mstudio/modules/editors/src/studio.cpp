@@ -47,6 +47,7 @@ struct Studio::Impl {
         return std::format("workbench.{}", ++count);  // one a studio: two in one program have each its own
     }();
     omui::Watch commanded;  // makes them again
+    omui::Watch played;     // moves the plugins' views with what plays
     // Where each domain comes from, in order: a subject given (whose owner keeps it), or an active plugin's, kept by
     // the plugin's name — a built-in plugin's subjects are made again when it activates and gone once it stops.
     struct Origin {
@@ -161,6 +162,7 @@ struct Studio::Impl {
     std::vector<meng::agent::Subject*> served;
     void serve_subjects(const std::vector<meng::agent::Subject*>& own);
     struct PluginShown {
+        Area area;  // of the layout, or lying on the canvas
         std::string plugin, file;
         std::uint64_t code = 0;
         std::optional<omui::viewdoc::View> view;
@@ -172,12 +174,14 @@ struct Studio::Impl {
         // To a view that declares it, what the person has selected: its buttons hand it on, and its reads are asked of
         // it — a plugin never reads a person's selection for itself (D-148).
         omui::Signal<omui::Value> selection = omui::signal<omui::Value>(omui::Value(omui::Value::List{}));
+        // Whether it is worked on: false for one that lies on the canvas, seen there and entered to be changed.
+        omui::Signal<omui::Value> entered = omui::signal<omui::Value>(omui::Value(true));
         std::string read;  // what the rows were read for: the plugin's code, the domains' states, of, moment, selection
         // Why rows are not shown, said in the area with what to do; empty: every row is.
         omui::Signal<std::string> refused = omui::signal(std::string());
     };
     // Reads a plugin view's models again when what they were read for changed (or always, `again`).
-    void fill(std::string_view area, PluginShown& shown, Studio& studio, bool again);
+    void fill(PluginShown& shown, Studio& studio, bool again);
     std::map<std::string, PluginShown, std::less<>> plugin_views;
     std::uint64_t bar_code = 0;  // the code the bar's plugin had when its document was read (Studio::take_bar)
     // What areas' views keep (`Studio::kept`), by "<area>/<editor>".
@@ -645,6 +649,7 @@ void Studio::unserve() {
     }
     impl_->served.clear();
     impl_->verbs.clear();
+    impl_->played = {};
     impl_->services = nullptr;  // nothing more served there (a plugin activating later is not)
 }
 
@@ -663,8 +668,17 @@ void register_components() {
     });
 }
 
+omui::Services* Studio::services() const noexcept { return impl_->services; }
+
 void Studio::serve(omui::Services& services) {
     impl_->services = &services;
+    // What plays moves the plugins' views that show it, a frame of it at a time.
+    impl_->played = omui::Watch([this] {
+        (void)running.get();
+        omui::untracked([this] {
+            for (auto& [area, shown] : impl_->plugin_views) impl_->fill(shown, *this, false);
+        });
+    });
     impl_->serve_subjects(subjects());
     register_components();
     // `studio.write`: what a plugin's view writes — a property the design service gives for a node, with a new value,
@@ -788,22 +802,23 @@ void Studio::serve(omui::Services& services) {
 // The window's model a plugin view's model is in an area: the area's own.
 std::string area_model(std::string_view area, std::string_view model) { return std::format("area:{}/{}", area, model); }
 
-void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studio, bool again) {
+void Studio::Impl::fill(PluginShown& shown, Studio& studio, bool again) {
     if (!shown.view || !services) return;
-    // The area's (or the canvas card's) `of` and moment (its state's `time`); one closed since is asked nothing.
+    // The area's (or the card's) `of` and moment (its state's `time`), as they are now; one closed since is asked nothing.
+    const std::string& area = shown.area.id;
     const Layout& now = workbench->layout();
-    const std::string* found_of = nullptr;
-    const std::string* found_state = nullptr;
-    const std::string* found_subject = nullptr;
+    bool there = area.starts_with("canvas.");  // a document on the canvas, by its key: no area of the layout
+    if (there) shown.area.state = held_state(studio, area);
     for (const Area* each : areas_of(now))
-        if (each->id == area) found_of = &each->of, found_state = &each->state, found_subject = &each->subject;
+        if (each->id == area) shown.area = *each, there = true;
     for (const Card& each : now.canvas.cards)
-        if (each.id == area) found_of = &each.of, found_state = &each.state, found_subject = &each.subject;
-    if (!found_of) return;
-    std::string of = *found_of;
-    double time = 0;
-    if (!found_state->empty())
-        if (auto state = mlibs::json::Document::parse(*found_state, "state")) time = state->root()["time"].number().value_or(0);
+        if (each.id == area) shown.area.of = each.of, shown.area.state = each.state, shown.area.subject = each.subject, there = true;
+    if (!there) return;
+    shown.entered.set(omui::Value(!area.starts_with("canvas.")));
+    const std::string of = shown.area.of, subject = shown.area.subject;
+    double time = time_in(shown.area.state);
+    // While it plays, the moment that has come to.
+    if (const auto& played = studio.running.peek(); played && !played->player.expired() && played->document == of && (subject.empty() || played->subject == subject)) time = played->time;
     shown.of.set(omui::Value(of));
     shown.moment.set(omui::Value(time));
     // What the person has selected, to a view that declares `selection`: handed on by its buttons and its reads.
@@ -818,14 +833,14 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
         shown.selection.set(omui::Value(std::move(addresses)));
     }
     const PluginEntry* entry = workbench->plugins().find(shown.plugin);
-    const std::string read = std::format("{:016x}|{:016x}|{}|{}|{}|{}", entry ? entry->code : 0, domains_state, *found_subject, of, time, chosen);
+    const std::string read = std::format("{:016x}|{:016x}|{}|{}|{}|{}", entry ? entry->code : 0, domains_state, subject, of, time, chosen);
     if (!again && read == shown.read) return;
     shown.read = read;
     // Each model it declares: the rows of the plugin's read of that name, asked with what the area shows.
     std::string refused;
     for (const auto& [model, type] : shown.view->document().models) {
         const std::string nodes = wants ? std::format(R"(,"nodes":[{}])", chosen) : std::string();
-        const std::string in = found_subject->empty() ? std::string() : std::format(R"(,"subject":{})", mlibs::quote::json(*found_subject));
+        const std::string in = subject.empty() ? std::string() : std::format(R"(,"subject":{})", mlibs::quote::json(subject));
         const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{}{},"time":{}{}}})", mlibs::quote::json(std::format("{}.{}", shown.plugin, model)), mlibs::quote::json(of), in, time, nodes));
         auto parsed = omui::parse_json(rows.data.empty() ? std::string_view("[]") : std::string_view(rows.data));
         std::vector<omui::Row> made;
@@ -938,9 +953,10 @@ omui::Element Studio::plugin_element(const Area& area) {
         impl_->rebuild();
     }
     auto& shown = impl_->plugin_views[area.id];
+    shown.area = area;
     const std::filesystem::path file = entry->directory / mcpplibs::os::fs::from_utf8(editor->view);
     if (!shown.view || shown.plugin != entry->manifest.name || shown.file != editor->view) {
-        shown = {.plugin = entry->manifest.name, .file = editor->view, .code = entry->code, .view = std::nullopt, .error = {}};
+        shown = {.area = area, .plugin = entry->manifest.name, .file = editor->view, .code = entry->code, .view = std::nullopt, .error = {}};
         auto json = view_json(file);
         if (!json) return why(std::format("`{}`'s view does not read: {}", entry->manifest.name, json.error()));
         // The area's `of` and moment, to a document that declares them `"provided": true`.
@@ -951,6 +967,7 @@ omui::Element Studio::plugin_element(const Area& area) {
                                                      if (name == "of") return held->of;
                                                      if (name == "moment") return held->moment;
                                                      if (name == "selection") return held->selection;
+                                                     if (name == "entered") return held->entered;
                                                      return std::nullopt;
                                                  },
                                                  // Its models the area's own: two areas of one view, each its rows.
@@ -958,7 +975,7 @@ omui::Element Studio::plugin_element(const Area& area) {
         if (!loaded) return why(std::format("`{}`'s view does not read: {}", entry->manifest.name, said(loaded.error(), editor->view)));
         shown.view.emplace(std::move(*loaded));
     }
-    impl_->fill(area.id, shown, *this, false);
+    impl_->fill(shown, *this, false);
     const omui::Signal<std::string> refused = shown.refused;
     return omui::column({.id = id, .min_height = 0, .grow = 1},
                         {omui::when([refused] { return !refused.get().empty(); },
@@ -1053,7 +1070,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
     }
     // The subject the window designs is where its person chose something last.
     if (const std::string at = impl_->workbench->selected_in(person()); !at.empty() && impl_->designed(at)) impl_->designing = at;
-    for (auto& [area, shown] : impl_->plugin_views) impl_->fill(area, shown, *this, false);
+    for (auto& [area, shown] : impl_->plugin_views) impl_->fill(shown, *this, false);
     // How others' work is shown, before what of it is: turned off, nothing of them is, neither on the rows nor at the top.
     if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
     const bool off = impl_->acts.off(*impl_->workbench);

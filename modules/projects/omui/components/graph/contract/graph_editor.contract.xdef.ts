@@ -35,6 +35,7 @@ export default defineContract({
     events: {
       changing: { args: { what: "string", item: "string" }, coalesce: "frame", doc: "While a gesture is under way: what it would make (`move_node`, `connect`) and the item." },
       edited: { args: { what: "string", item: "string", graph: "any" }, doc: "An edit was made (a gesture's end, a key, an agent): what, where, and the graph as it now is." },
+      chosen: { args: { item: "string" }, doc: "Another is chosen than before (its address; empty: nothing), by hand, by a key or by an agent." },
       opened: { args: { item: "string" }, doc: "A node was opened: a double click, or Enter on the chosen one (a designer goes into it)." },
     },
     actions: {

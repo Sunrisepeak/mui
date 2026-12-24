@@ -73,6 +73,17 @@ export default defineOps({
       examples: [{ op: "machine.designer.input", of: "button", time: 1.6, name: "press" }],
     },
     {
+      name: "machine.designer.choose",
+      effect: "read",
+      summary: "What is chosen in the graph chosen in the machine or the behaviour (`select`): its properties show, and others see it",
+      params: [
+        { name: "of", type: "string", doc: "the machine or the behaviour the graph shows" },
+        { name: "item", type: "string", doc: "node.<state> or edge.t<i>; empty: nothing", optional: true },
+      ],
+      result: "json",
+      examples: [{ op: "machine.designer.choose", of: "button", item: "node.hover" }],
+    },
+    {
       name: "machine.designer.scope",
       effect: "reversible",
       summary: "Shows a compound state's children (`node.<state>`, or its name), or the top states (empty)",

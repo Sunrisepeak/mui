@@ -231,6 +231,7 @@ omui::Element window(Studio& studio, bool barred) {
         std::vector<omui::Element> out;
         // The main window: the first (the canvas, its cards, is an area's editor: `canvas`).
         if (layout.windows.empty()) out.push_back(omui::text({.id = "workbench.empty", .text = words("window.empty"), .color = "text_muted"}));
+        else if (studio.workbench().in_designer()) out.push_back(designer_ground(studio, areas_view(studio, layout.windows.front(), true)));
         else out.push_back(areas_view(studio, layout.windows.front(), true));
         return out;
     }));

@@ -141,6 +141,11 @@ omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* grou
     auto choosing = omui::signal(false), more = omui::signal(false);
     // A canvas by itself is the window's ground: its bar is over it, and a head would say nothing more.
     if (area.editor == "canvas" && !group && main && areas_of(studio.workbench().layout()).size() == 1) return view_of(area.editor)(studio, area);
+    // Of a designer's interface what is worked on fills the window: the bar says where it is, a head nothing more.
+    if (main && !group && !area.of.empty() && studio.workbench().in_designer())
+        return omui::column({.id = base, .min_width = 0, .min_height = 0, .grow = 1, .background = "background", .label = title_of(area),
+                             .on = {{"pointer_enter", [&studio, id = area.id](const omui::Value&) { studio.in_front.set(id); }}}},
+                            {view_of(area.editor)(studio, area)});
     std::vector<omui::Element> head;
     if (group) head.push_back(tabs_of(studio, *group));
     // The editor by its name, another in its place where pressed; of a group, whose tabs have the names, the mark alone.

@@ -702,6 +702,7 @@ Element ReviewLayer::puts_row(std::size_t index) {
                                },
                            .on_submitted = [this](std::string) { choose(std::nullopt), services_->focus(node_); }, .grow = 1});
     to.key = puts_at_;
+    for (Element* each : {&property, &to}) each->prop("min_width", Source(Value(0.0)));  // both within the bubble
     return row({.gap = 8, .align = "center"}, {std::move(property), std::move(to)});
 }
 

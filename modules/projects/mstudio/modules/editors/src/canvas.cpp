@@ -1,6 +1,6 @@
 // mstudio.editors: the canvas (editors.cppm, D-491) — the project on one infinite canvas (omui.ui.canvas): each document
-// that has a picture lies there running, at its own size, under its name; the layout's cards beside them, each an editor
-// in a frame. Where a document lies is laid out here, by its subject, until someone moves it: then it is a card of the
+// that has a picture lies there running, at its own size, under its name; one that has none and a designer of its own (a
+// state machine, a rig, a part) as that designer shows it; the layout's cards beside them, each an editor in a frame. Where a document lies is laid out here, by its subject, until someone moves it: then it is a card of the
 // layout, at its place. The camera, its wheel and its flights, what is on screen and what is live are the canvas's own.
 module mstudio.editors;
 
@@ -24,6 +24,7 @@ constexpr double name_room = 0.34;     // between two rows, of the height of the
 constexpr double groups_apart = 200;   // between what is of one subject and what is of the next
 constexpr double least_row = 2400;     // a row goes on to here at least
 constexpr float  name_tall = 22;       // over each, on screen, as tall however near it is seen
+constexpr std::array designed{720.0, 450.0};  // as large as what its designer shows lies there
 constexpr float  least_named = 28;     // on screen: one narrower says no name
 constexpr double rests_after = 0.25;   // seconds: the camera stands, and where it looks is kept
 
@@ -52,7 +53,7 @@ struct Held {
     omui::Signal<double> near = omui::signal(1.0);               // the camera's zoom, once it stands: pictures are as sharp
     omui::Signal<double> zoom = omui::signal(1.0);
     omui::Signal<bool> empty = omui::signal(false);
-    std::map<std::string, Player, std::less<>> players;          // what plays each document that is live, by key
+    std::map<std::string, std::shared_ptr<Playing>, std::less<>> players;          // what plays each document that is live, by key
     omui::Signal<std::string> playable = omui::signal(std::string());  // the chosen document's key, where it has a length
     world::Host* host = nullptr;                                 // the canvas it is shown in, from its first frame
     std::array<double, 3> kept{0, 0, 1};                         // the layout's view as it was read last
@@ -76,7 +77,8 @@ struct Held {
     void put(std::string_view key);
 };
 
-// The documents of the project that have a picture and say how large it is, by subject, in the outline's order.
+// The documents of the project that have a picture and say how large it is, or a designer that shows them, by subject, in
+// the outline's order.
 std::vector<Lying> documents(Studio& studio) {
     std::vector<Lying> out;
     for (const std::string& subject : studio.designs()) {
@@ -109,7 +111,22 @@ std::vector<Lying> documents(Studio& studio) {
             }
             return some;
         };
-        if (!each(true) && !lay(subject, {}, studio.extent({}, 0, subject))) (void)each(false);
+        if (each(true) || lay(subject, {}, studio.extent({}, 0, subject)) || each(false)) continue;
+        // No picture of them, but a designer that shows them: each it opens (of a file of several, each of those).
+        const auto shown = [&](this const auto& shown, const mlibs::json::Document& nodes, bool inside) -> void {
+            for (const auto& node : nodes.root()["nodes"].items()) {
+                const std::string of(node["address"].text().value_or(""));
+                if (of.empty() || hidden(of)) continue;
+                const auto designer = studio.workbench().designer_of(subject, of);
+                if (designer && designer->of == of && !designer->editor.empty()) {
+                    out.push_back({.name = of.substr(of.find_last_of("/#") + 1), .subject = subject, .of = of, .editor = designer->editor, .card = {}, .document = true, .at = {0, 0, designed[0], designed[1]}});
+                } else if (inside) {
+                    const auto within = answered(studio, std::format(R"({{"op":"tree","subject":{},"at":{},"depth":1,"limit":400}})", json(subject), json(of)), "tree");
+                    if (within) shown(*within, false);
+                }
+            }
+        };
+        shown(*tree, true);
     }
     return out;
 }
@@ -149,8 +166,8 @@ void Held::lay() {
     }
     for (const Card& card : layout.canvas.cards) {
         // A document someone moved is where they put it; any other card is an editor's.
-        if (card.editor == "preview") {
-            const auto of = std::ranges::find_if(now, [&](const auto& each) { return each.second.document && each.second.of == card.of && (card.subject.empty() || card.subject == each.second.subject); });
+        {
+            const auto of = std::ranges::find_if(now, [&](const auto& each) { return each.second.document && each.second.editor == card.editor && each.second.of == card.of && (card.subject.empty() || card.subject == each.second.subject); });
             if (of != now.end()) {
                 of->second.card = card.id, of->second.at.x = card.x, of->second.at.y = card.y;
                 continue;
@@ -253,7 +270,7 @@ void Held::put(std::string_view key) {
     const world::WorldRect at = scene->rect(*node);
     const Lying one = found->second;
     if (at.x == one.at.x && at.y == one.at.y) return;
-    const auto reply = one.card.empty() ? studio->ask(std::format(R"({{"op":"workbench.canvas.place","editor":"preview","of":{},"subject":{},"id":{},"x":{:.2f},"y":{:.2f},"w":{},"h":{}}})", json(one.of),
+    const auto reply = one.card.empty() ? studio->ask(std::format(R"({{"op":"workbench.canvas.place","editor":{},"of":{},"subject":{},"id":{},"x":{:.2f},"y":{:.2f},"w":{},"h":{}}})", json(one.editor), json(one.of),
                                                                   json(one.subject), json(std::string(key)), at.x, at.y, at.width, at.height))
                                         : studio->ask(std::format(R"({{"op":"workbench.canvas.move","card":{},"x":{:.2f},"y":{:.2f}}})", json(one.card), at.x, at.y));
     if (!reply.done) scene->move(*node, one.at.x, one.at.y), studio->say(reply.text);
@@ -313,7 +330,7 @@ public:
         if (pressed.key == omui::Key::digit1 && host.scene().size() > 0) return see(host.scene().bounds(), 24), true;
         if (pressed.key == omui::Key::space) {
             const auto plays = held->players.find(held->playable.peek());
-            return plays != held->players.end() && plays->second.toggle ? (plays->second.toggle(), true) : false;
+            return plays != held->players.end() && plays->second ? (plays->second->toggle(), true) : false;
         }
         if (pressed.key != omui::Key::digit2) return false;
         if (const auto node = host.scene().find(held->chosen())) see(host.scene().rect(*node), 48);
@@ -406,6 +423,31 @@ omui::Element panel(Studio& studio, const Lying& one) {
                          omui::column({.min_height = 0, .grow = 1}, {std::move(body)})});
 }
 
+// A document as its designer shows it: seen here, and worked on inside (pressed twice, or Enter); pressed once, it is chosen.
+omui::Element designed_view(Studio& studio, const Area& area) {
+    const auto choose = [&studio, area] { (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(area.subject), json(area.of))); };
+    const auto enter = [&studio, area] { (void)studio.ask(std::format(R"({{"op":"workbench.designer.enter","subject":{},"of":{}}})", json(area.subject), json(area.of))); };
+    omui::Element shown = omui::column({.min_width = 0, .min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)});
+    shown.prop("pointer_events", omui::Source(omui::Value(std::string("none"))));
+    omui::Element out = omui::column({.id = id_of(area.id) + ".designed", .min_width = 0, .min_height = 0, .grow = 1, .background = "background", .border_color = "border", .border_width = 1, .clip = true,
+                                      .label = area.of,
+                                      .on = {{"pointer_down",
+                                              [choose, enter](const omui::Value& args) {
+                                                  const auto event = omui::event_from_value(args);
+                                                  const auto* pressed = event ? std::get_if<omui::PointerEvent>(&*event) : nullptr;
+                                                  if (pressed && pressed->button == omui::MouseButton::left) pressed->clicks >= 2 ? enter() : choose();
+                                              }}}},
+                                     {std::move(shown)});
+    // What is said and done at it is marked at the whole of it.
+    out.shows = [subject = area.subject, of = area.of](const omui::Showing& asked) -> std::optional<omui::Rect> {
+        const std::string_view at = asked.target.at;
+        if (asked.target.subject != subject || asked.place || !at.starts_with(of) || (at.size() > of.size() && at[of.size()] != '/')) return std::nullopt;
+        return asked.services.drawn_bounds(asked.node);
+    };
+    out.places = [subject = area.subject, of = area.of](const omui::NodeIn& at) { return std::vector<omui::DomainPlace>{{subject, of, at.services.drawn_bounds(at.node)}}; };
+    return out;
+}
+
 std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
     auto held = studio.kept<Held>(area);
     if (held->studio) return held;
@@ -424,6 +466,7 @@ std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
                                    .promote = [own, of](const world::Scene& scene, world::NodeRef node) {
                                        const Lying* const one = of(scene, node);
                                        if (!one) return omui::box({});
+                                       if (one->editor != "preview") return designed_view(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = one->editor, .of = one->of, .state = {}, .subject = one->subject});
                                        return document(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = "preview", .of = one->of, .state = {}, .subject = one->subject}, own->near,
                                                        own->players[std::string(scene.key(node))]);
                                    },
@@ -447,19 +490,6 @@ std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
         omui::untracked([&] { own->choose(); });
     });
     return held;
-}
-
-// A panel over the canvas, at its left or right: its name, a button that closes it (and one that makes it an area, where
-// there is `pin`), and what it holds, scrolled where it is taller than the canvas leaves room for.
-omui::Element panel_over(const std::string& id, std::string_view side, std::string title, std::function<void()> close, std::function<void()> pin, omui::Element body) {
-    std::vector<omui::Element> head{omui::text({.text = title, .style = "label", .wrap = false}), omui::spacer()};
-    if (pin) head.push_back(tool(id + ".pin", "split_right", spoken("canvas.pin"), std::move(pin)));
-    head.push_back(tool(id + ".close", "close", spoken("area.close"), std::move(close)));
-    omui::Element out = omui::column({.id = id, .width = 320, .min_height = 0, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .clip = true, .label = title},
-                                     {omui::row({.height = 30, .padding = omui::Edges(omui::Insets{0, 4, 0, 12}), .align = "center", .shrink = 0.0f}, std::move(head)), std::move(body)});
-    out.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop(std::string(side), omui::Source(omui::Value(12.0))).prop("top", omui::Source(omui::Value(12.0)))
-        .prop("max_height", omui::Source(omui::Value(std::string("70%"))));
-    return out;
 }
 
 // A project with nothing to see: what will be here, and the two ways to begin — a first source, an agent.
@@ -529,35 +559,11 @@ omui::Element canvas(Studio& studio, const Area& area) {
     omui::Element nearness = omui::when([empty = held->empty] { return !empty.get(); }, [tools = std::move(tools)] { return tools; });
     return omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
                      {std::move(ground), std::move(nearness),
-                      // What is chosen, by its properties, over the canvas for as long as something is.
-                      omui::when([&studio] { return !studio.selection.get().empty(); }, [&studio, id] {
-                          const std::string name = "properties:canvas";
-                          return panel_over(id + ".about", "right", words("editor.properties"), [&studio] { (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(studio.designing.peek()))); }, {},
-                                            properties(studio, {.id = name, .editor = "properties", .of = {}, .state = {}, .subject = {}}));
-                      }),
-                      // An editor asked for: over the canvas at its other side; pinned, an area beside it.
-                      omui::dynamic([&studio, id] {
-                          std::vector<omui::Element> out;
-                          const std::string editor = studio.floating.get();
-                          if (editor.empty()) return out;
-                          const auto pin = [&studio, editor] {
-                              studio.floating.set(std::string());
-                              (void)studio.ask(std::format(R"({{"op":"workbench.area.open","editor":{},"side":"right"}})", json(editor)));
-                          };
-                          out.push_back(panel_over(id + ".floating", "left", editor_name(editor), [&studio] { studio.floating.set(std::string()); }, pin,
-                                                   view_of(editor)(studio, {.id = "floating", .editor = editor, .of = {}, .state = {}, .subject = {}})));
-                          return out;
-                      }),
-                      // What plays the chosen document, along the foot of the canvas, where it has a length.
-                      omui::dynamic([held, id] {
-                          std::vector<omui::Element> out;
-                          const auto plays = held->players.find(held->playable.get());
-                          if (plays == held->players.end() || !plays->second.strip) return out;
-                          omui::Element strip = omui::column({.id = id + ".plays", .width = 420, .background = "surface", .border_color = "border", .border_width = 1, .radius = 8, .clip = true}, {plays->second.strip()});
-                          strip.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
-                          out.push_back(std::move(strip));
-                          return out;
-                      }),
+                      over_ground(studio, id,
+                                  [held] {
+                                      const auto plays = held->players.find(held->playable.get());
+                                      return plays == held->players.end() ? std::shared_ptr<Playing>() : plays->second;
+                                  }),
                       omui::when([empty = held->empty] { return empty.get(); }, [&studio, id] { return nothing_yet(studio, id); })});
 }
 

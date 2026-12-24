@@ -140,6 +140,8 @@ operation("machine.designer.machine", (asked: { of?: string; time?: number }) =>
         active,
         graph: { nodes, edges },
         machine,
+        inputs: chart.inputs.length,
+        plays: playing(chart).length,
       },
     ],
   };
@@ -155,16 +157,15 @@ operation("machine.designer.inputs", (asked: { of?: string; time?: number }) => 
     if (chart.subject === "behavior") return { ...row, value: 0, shown: input.type, fired: false, write: "" };
     const value = chart.tried && typeof chart.tried.inputs[input.name] === "number" ? chart.tried.inputs[input.name] : 0;
     const shown = input.type === "boolean" ? (value ? "true" : "false") : input.type === "trigger" ? "" : fixed(value);
-    return { ...row, value, shown, fired: input.type === "trigger" && value !== 0, write: input.type === "trigger" ? "fire" : input.type === "boolean" ? "turn" : "" };
+    return { ...row, value, shown, fired: input.type === "trigger" && value !== 0, write: input.type === "trigger" ? "fire" : input.type === "boolean" ? "turn" : "set" };
   });
   return { rows };
 });
 
-// What each layer of a machine plays at the moment; what a behaviour does without leaving a state (its transitions with
-// no `to`, which the graph has no edge for), of the states shown and what is inside them.
-operation("machine.designer.sources", (asked: { of?: string; time?: number }) => {
-  const { chart, note } = read(text(asked.of), seconds(asked.time));
-  if (!chart) return { rows: [], note };
+// What each layer of a machine plays at the moment (a source a fade has not yet brought in, or has taken out, has no
+// weight and is left out); what a behaviour does without leaving a state (its transitions with no `to`, which the graph
+// has no edge for), of the states shown and what is inside them.
+function playing(chart: Chart): Asked[] {
   if (chart.subject === "behavior") {
     const path = paths(chart.states, "", new Map());
     const rows: Asked[] = [];
@@ -174,18 +175,16 @@ operation("machine.designer.sources", (asked: { of?: string; time?: number }) =>
       const does = listed(transition.do).join("; ");
       rows.push({ key: `t${index}`, state: transition.from, source: "", shown: `${transition.from} ${transition.taken}${does === "" ? "" : `: ${does}`}` });
     });
-    return { rows };
+    return rows;
   }
-  // What plays: a source a fade has not yet brought in, or has taken out, has no weight and is left out.
-  const rows = (chart.tried ? chart.tried.sources : []).filter((source) => source.weight > 0).map((source, index) => ({
-    key: `source${index}`,
-    layer: source.layer,
-    state: source.state,
-    source: source.source,
-    time: rounded(source.time),
-    weight: rounded(source.weight),
-  }));
-  return { rows };
+  return (chart.tried ? chart.tried.sources : [])
+    .filter((source) => source.weight > 0)
+    .map((source, index) => ({ key: `source${index}`, layer: source.layer, state: source.state, source: source.source, time: rounded(source.time), weight: rounded(source.weight) }));
+}
+
+operation("machine.designer.sources", (asked: { of?: string; time?: number }) => {
+  const { chart, note } = read(text(asked.of), seconds(asked.time));
+  return chart ? { rows: playing(chart) } : { rows: [], note };
 });
 
 // ── Editing ──
@@ -287,6 +286,18 @@ operation("machine.designer.input", (asked: { of: string; time: number; name: st
   }
   const node = `${chart.at}/trial`;
   return { write, changed: [{ at: node, property: "insert", value: write }], undo: made({ op: "machine.insert", node, value: write }) };
+});
+
+// What is chosen in the graph chosen in its subject: a state, a transition; nothing, the machine itself no more.
+operation("machine.designer.choose", (asked: { of: string; item?: string }) => {
+  const { chart, note } = read(text(asked.of), 0);
+  if (!chart) throw new Error(note);
+  const item = text(asked.item);
+  const id = item.replace(/^(node|edge)\./, "");
+  const at = item === "" || id === "*" ? [] : [item.startsWith("edge.") ? `${chart.at}/transitions/${id.slice(1)}` : `${chart.at}/states/${scope === "" ? id : `${scope}/${id}`}`];
+  const answered = request({ op: "select", subject: chart.subject, at });
+  if (answered.error) throw new Error(answered.error.text);
+  return { chosen: at };
 });
 
 operation("machine.designer.scope", (asked: { state: string }) => {

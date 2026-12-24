@@ -262,6 +262,7 @@ static UTest cases{"ui.base.reviewing", [] {
         const NodeId field = desk.headless.find("puts");
         expect(fatal(desk.headless.runtime().valid(field))) << "what of it can be another";
         expect(desk.headless.runtime().get(field, "text").as_string() == "Save") << "its words first";
+        expect(desk.headless.bounds("puts").right() <= desk.headless.bounds("says").right()) << "within its bubble";
         expect(desk.headless.runtime().perform(field, "set_value", Value{}.set("value", "Keep it")));
         desk.headless.settle();
         expect(desk.headless.save_png(pictures() / "puts.png").has_value());
@@ -295,7 +296,6 @@ static UTest cases{"ui.base.reviewing", [] {
         const auto marks = desk.marks();
         expect(fatal(!marks.empty()));
         expect(marks.back().root()["puts"]["text"].text() == "Light it") << desk.asked.back();
-        expect(marks.back().root()["seen"]["source"].text() == "a.ts:3") << "where it is worked out" << desk.asked.back();
     };
 
     "the picture held still is looked at nearer: a mark is at what is seen there, and the whole of it is back with a key"_test = [] {
@@ -332,6 +332,7 @@ static UTest cases{"ui.base.reviewing", [] {
 
     "what a node shows of a domain's is marked there: the smallest pressed, those framed, and by keys in and out of it"_test = [] {
         Desk desk(true);
+        desk.props = *parse_json(R"({"properties":[{"name":"text","type":"text","value":"One","write":null,"computed":"page.ts:3"}]})");
         desk.review();
         const Rect right = desk.headless.bounds("right");
         const auto at = [&](float x, float y) { return Point{right.x + x, right.y + y}; };
@@ -345,6 +346,7 @@ static UTest cases{"ui.base.reviewing", [] {
         desk.headless.key(Key::enter);
         desk.headless.settle();
         expect(eq(last(), std::string("document page/line/one")));
+        expect(desk.marks().back().root()["seen"]["source"].text() == "page.ts:3") << "where the document's code works it out: " << desk.asked.back();
         // Framed: within the line, both words.
         desk.drag({at(12, 12), at(100, 40), at(185, 66)});
         desk.says("Nearer each other");

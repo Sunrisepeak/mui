@@ -20,14 +20,7 @@ export default definePlugin({
         id: "skeleton-designer",
         opens: ["rig", "joints"],
         view: "ui/skeleton-designer.view.xdef.ts",
-        layout: {
-          split: "row",
-          sizes: [3, 1],
-          children: [
-            { area: "skeleton", editor: "skeleton-designer", of: "@" },
-            { area: "properties", editor: "properties" },
-          ],
-        },
+        layout: { area: "skeleton", editor: "skeleton-designer", of: "@" },
       },
     ],
     messages: {

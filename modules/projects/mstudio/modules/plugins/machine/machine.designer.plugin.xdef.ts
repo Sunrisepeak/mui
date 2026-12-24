@@ -21,14 +21,7 @@ export default definePlugin({
         id: "machine-designer",
         opens: ["machine", "behavior"],
         view: "ui/machine-designer.view.xdef.ts",
-        layout: {
-          split: "row",
-          sizes: [3, 1],
-          children: [
-            { area: "machine", editor: "machine-designer", of: "@" },
-            { area: "properties", editor: "properties" },
-          ],
-        },
+        layout: { area: "machine", editor: "machine-designer", of: "@" },
       },
     ],
     messages: {

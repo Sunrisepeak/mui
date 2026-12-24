@@ -138,7 +138,15 @@ Value project_now(Studio& studio) {
     const Layout& layout = studio.workbench().layout();
     const std::optional<Unsaved> left = studio.unsaved.get();
     const std::string_view tone = left && !left->why.empty() ? "danger" : !studio.typed.get().empty() || (left && studio.unsaved_stands.get()) ? "warning" : "";
-    return Value{}.set("title", layout.windows.empty() ? std::string() : layout.windows.front().title).set("kept", saved_said(studio)).set("tone", tone).set("shared", studio.followed.get());
+    std::string title = layout.windows.empty() ? std::string() : layout.windows.front().title;
+    // In a designer's interface: what it was entered at, after the project it is of.
+    if (studio.in_designer.get())
+        for (const Area* each : areas_of(layout))
+            if (!each->of.empty()) {
+                title += std::format(" / {}", std::string_view(each->of).substr(each->of.find_last_of("/#") + 1));
+                break;
+            }
+    return Value{}.set("title", std::move(title)).set("kept", saved_said(studio)).set("tone", tone).set("shared", studio.followed.get());
 }
 
 // The project by its name, a dot beside it while something of it is not on disk; pressed, that is saved.

@@ -44,7 +44,8 @@ ActResult GraphEditor::restore_by(std::string what, std::string item, graph::Gra
 
 void GraphEditor::choose(std::string item) {
     if (props.selected == item) return;
-    write_selected(std::move(item));
+    write_selected(item);
+    if (attached()) emit_chosen(std::move(item));
     changed();
 }
 
@@ -71,7 +72,7 @@ ActResult GraphEditor::take_node(std::string_view id) {
     std::erase_if(after.nodes, [&](const graph::Node& node) { return node.id == id; });
     std::erase_if(after.edges, [&](const graph::Edge& edge) { return edge.from.node == id || edge.to.node == id; });
     const std::string item = graph::address_of({Address::Kind::node, std::string(id)});
-    if (props.selected == item) write_selected("");
+    if (props.selected == item) choose("");
     return restore_by("remove_node", item, std::move(after));
 }
 
@@ -81,7 +82,7 @@ ActResult GraphEditor::take_edge(std::string_view id) {
     graph::Graph after = graph_;
     std::erase_if(after.edges, [&](const graph::Edge& edge) { return edge.id == id; });
     const std::string item = graph::address_of({Address::Kind::edge, std::string(id)});
-    if (props.selected == item) write_selected("");
+    if (props.selected == item) choose("");
     return restore_by("disconnect", item, std::move(after));
 }
 

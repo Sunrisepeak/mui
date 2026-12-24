@@ -115,8 +115,13 @@ static UTest cases{"hanim.studio.light.device", [] {
     "a world seen through no look: a moment's picture is that moment's, whatever was drawn before it; a frame may be asked for again"_test = [] {
         const auto device = device_here();
         if (!device) return;
-        const auto from = film.find("  \"look\": {\"bloom\""), to = film.find("  \"world\":");
-        const std::string bare = std::string(film.substr(0, from)) + std::string(film.substr(to));
+        constexpr std::string_view bare = R"({"version": 1, "size": [480, 270], "background": "#04060f",
+  "world": {"camera": {"at": [0, 1.2, 4.6], "look": [0, 0.6, 0], "fov": 42}, "light": [-0.4, -1, -0.5], "shadows": true, "reflections": true, "nodes": [
+     {"id": "floor", "mesh": {"box": [12, 0.1, 12]}, "color": "#20242c", "roughness": 0.25, "at": [0, -0.05, 0]},
+     {"id": "block", "mesh": {"box": [0.7, 1.1, 0.5]}, "color": "#9aa4c0", "at": [-1.1, 0.56, -0.4]},
+     {"id": "lamp", "mesh": {"sphere": 0.13}, "color": "#ff8a3a", "glow": 5, "reach": 4, "at": [0.2, 0.9, 0.6]}]},
+  "objects": [],
+  "program": {"do": "place_to", "node": "lamp", "to": [-0.4, 1.4, 0.8], "duration": 1.2}})";
         const auto colour = device->create(rhi::TextureDesc{rhi::Format::rgba8_unorm, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "light.colour"});
         expect(fatal(colour.has_value()));
         const auto at = [&](studio::Studio& stage, double time) {

@@ -617,7 +617,8 @@ if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
     var give = function () {
       var again = new event.constructor(event.type, event);
       if (event.isTrusted) given.add(again);
-      target.dispatchEvent(again);
+      // (A canvas made anew meanwhile, its device lost, is where the old one was.)
+      (target.isConnected === false ? document.getElementById(target.id) || document.body : target).dispatchEvent(again);
       given.delete(again);  // theirs once: whoever keeps it cannot send it again as theirs
     };
     give.moves = moves ? event.type : null;

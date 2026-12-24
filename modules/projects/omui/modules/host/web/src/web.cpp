@@ -100,6 +100,11 @@ struct Web::Impl {
     mrender::raster::Surface                          frame;
     mrender::raster::Surface                          captured;  // a device's frame as a capture took it
     std::optional<std::chrono::steady_clock::time_point> remaking;  // the device was lost then: another is being made
+    std::chrono::steady_clock::time_point device_made{};
+    // How often each kind's device was lost as soon as it was made, one after another: a page may give one that cannot
+    // show anything (its canvas has no memory with it), and gives it anew for ever.
+    int webgpu_brief = 0, webgl_brief = 0;
+    [[nodiscard]] bool usable(Renderer kind) const noexcept { return (kind == Renderer::webgpu ? webgpu_brief : webgl_brief) < 2; }
     std::uint64_t                            shown = 0;   // the list hash on the canvas
     std::size_t                              frames_shown = 0;
     bool                                     told_ready = false;  // the page knows its first screen is there
@@ -355,6 +360,7 @@ struct Web::Impl {
         const Renderer want = options.renderer;
         if (!opened || want == Renderer::cpu) return;
         auto take = [&](Renderer kind) {
+            if (!usable(kind)) return false;
             // A software adapter counts as none for `automatic`: asked first
             // without the canvas, so that the canvas keeps no context of a
             // device that will not draw (and the CPU can still show its frames).
@@ -377,6 +383,7 @@ struct Web::Impl {
             device = std::move(*made);
             gpu.emplace(std::move(*renderer));
             drawn_by = kind == Renderer::webgpu ? "webgpu" : "webgl";
+            device_made = std::chrono::steady_clock::now();
             return true;
         };
         if (want != Renderer::webgl && take(Renderer::webgpu)) return;
@@ -390,6 +397,8 @@ struct Web::Impl {
     }
     void let_go_of_the_device() {
         warn("host.web: the {} device was lost: another is made", drawn_by);
+        int& brief = drawn_by == "webgpu" ? webgpu_brief : webgl_brief;
+        brief = std::chrono::steady_clock::now() - device_made < std::chrono::seconds(5) ? brief + 1 : 0;
         shown_pictures.release(*device);
         runtime->set_device(nullptr);
         if (target.valid()) device->destroy(target);
@@ -406,7 +415,8 @@ struct Web::Impl {
     void make_the_device_again() {
         choose_renderer(true);
         woken = true;
-        if (!gpu && std::chrono::steady_clock::now() - *remaking < std::chrono::seconds(2)) return;
+        const bool may_come = (options.renderer != Renderer::webgl && usable(Renderer::webgpu)) || (options.renderer != Renderer::webgpu && usable(Renderer::webgl));
+        if (!gpu && may_come && std::chrono::steady_clock::now() - *remaking < std::chrono::seconds(2)) return;
         if (!gpu) warn("host.web: the page gives no device again: the CPU draws");
         remaking.reset();
         runtime->set_renderer(std::string(drawn_by));

@@ -786,7 +786,12 @@ struct Runtime::Impl {
     std::deque<Runtime::ShownPlace>                       shown_places;  // not asked for yet (take_shown_places)
     std::optional<Runtime::OnePlace>                      changed_one;  // the last design change, where it is of one place
     std::map<std::string, HeldPlace, std::less<>>         held_places;  // by path: waiting, or playing
-    std::map<std::string, std::pair<std::string, std::uint32_t>, std::less<>> named_places;  // path → words, step
+    struct NamedPlace {
+        Runtime::Followed by;
+        std::string       words;
+        std::uint32_t     step = 0;
+    };
+    std::map<std::string, NamedPlace, std::less<>>        named_places;  // by path
     std::vector<std::pair<NodeId, Rect>>                  screens_before;  // by node index, before the change
     std::vector<NodeId>                                   started;         // the morphs this pass started
     mrender::DisplayList                                  complete;        // the drawing without what is held

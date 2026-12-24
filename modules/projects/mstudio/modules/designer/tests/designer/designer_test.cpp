@@ -207,10 +207,10 @@ struct App {
         expect(p->start().has_value());
         h->settle();
     }
-    Envelope verb(std::string_view name, Value args = Value(Value::Map{})) {
+    Envelope verb(std::string_view name, Value args = Value(Value::Map{}), std::string_view agent = "ada") {
         Invocation call;
         call.args = std::move(args);
-        call.actor = {"agent", "ada", {}};
+        call.actor = {"agent", std::string(agent), {}};
         return h->runtime().verbs().invoke(name, call);
     }
     Envelope whole(const std::string& text, std::string_view say = "") {
@@ -1668,6 +1668,22 @@ static UTest cases{"designer", [] {
         expect(seen.size() >= 4 && at_once.h->runtime().take_shown_places().empty()) << seen.size();
         expect(std::ranges::all_of(seen, [](const auto& one) { return one.made <= one.began && one.began < one.ended && one.place.starts_with("side/") && !one.who.empty(); }));
         expect(followed.h->runtime().take_shown_places().empty()) << "told once";
+    };
+
+    "two change something between two frames: each place is shown as its own author's"_test = [] {
+        App app("design-two", lines_page("before"));
+        app.followed();
+        const auto line = [&](std::string_view agent, int number) {
+            const auto of = [&](std::string_view word) { return std::format("\"text\": \"{} {}\"", word, number); };
+            const Envelope answer = app.verb("design.edit", Value{}.set("path", "logic/side.stub").set("find", of("before")).set("put", of("after")), agent);
+            expect(eq(answer.exit_code().value_or(-1), 0)) << answer.ndjson();
+        };
+        line("ada", 1);
+        line("ben", 5);
+        (void)app.h->advance(seconds(10));
+        std::map<std::string, std::string> whose;
+        for (const auto& shown : app.h->runtime().take_shown_places()) whose[shown.place] = shown.who;
+        expect(eq(whose["side/l1"], std::string("agent:ada")) && eq(whose["side/l5"], std::string("agent:ben"))) << whose["side/l1"] << whose["side/l5"];
     };
 
     "an element that became another kind of its name, followed: one is shown there in the end, and nothing of what it was"_test = [] {

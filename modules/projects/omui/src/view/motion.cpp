@@ -724,11 +724,13 @@ void Runtime::Impl::move_by_morphs() {
                 }
             }
             n.clock = {.at = t, .at_local = n.morph->start(), .rate = 1, .paused = true, .held = true};
+            // Whose it is and what for: the nearest place around it that was named, else the last change's.
+            Runtime::Followed by = *held_by;
             std::string words;
             std::uint32_t step = 0;
             for (std::string_view at = path; !at.empty(); at = at.substr(0, at.rfind('/') == std::string_view::npos ? 0 : at.rfind('/')))
                 if (const auto found = named_places.find(at); found != named_places.end()) {
-                    words = found->second.first, step = found->second.second;
+                    by = found->second.by, words = found->second.words, step = found->second.step;
                     break;
                 }
             // A place added and not shown yet is still to be added.
@@ -736,10 +738,10 @@ void Runtime::Impl::move_by_morphs() {
             const bool pending = there != held_places.end() && unshown.waits(path);
             const bool to_add = pending && there->second.kind == ChangeKind::added;
             const Rect seen = pending ? there->second.was : before.width > 0 ? before : n.screen;
-            held_places[path] = {id, seen, held_by->who, words, to_add && kind != ChangeKind::removed ? ChangeKind::added : kind};
+            held_places[path] = {id, seen, by.who, words, to_add && kind != ChangeKind::removed ? ChangeKind::added : kind};
             held_places[path].made = t;
             const Size window = self.size();
-            unshown.changed({.place = path, .who = held_by->who, .words = words, .change = held_by->change, .kind = kind,
+            unshown.changed({.place = path, .who = by.who, .words = words, .change = by.change, .kind = kind,
                              .size = window.width > 0 && window.height > 0 ? n.screen.width * n.screen.height / (window.width * window.height) : 0.0,
                              .step = step},
                             t);

@@ -14,12 +14,14 @@ namespace omui {
 
 void Runtime::follow_design(std::optional<Followed> by) {
     Impl& d = *impl_;
-    if (by && (!d.following || d.following->who != by->who || d.following->change != by->change)) d.named_places.clear();
+    // (What was named since the last frame is held at the next one, whoever's: two may change something between two.)
+    if (by && !d.hold_armed && (!d.held_by || d.held_by->who != by->who || d.held_by->change != by->change)) d.named_places.clear();
     d.following = std::move(by);
 }
 
 void Runtime::name_unshown(std::span<const std::string> places, std::string_view words, std::uint32_t step) {
-    for (const std::string& place : places) impl_->named_places[place] = {std::string(words), step};
+    if (!impl_->held_by) return;
+    for (const std::string& place : places) impl_->named_places[place] = {*impl_->held_by, std::string(words), step};
 }
 
 void Runtime::changed_one(std::optional<OnePlace> place) {

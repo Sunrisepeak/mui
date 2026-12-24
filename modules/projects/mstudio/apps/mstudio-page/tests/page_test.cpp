@@ -94,7 +94,7 @@ UTest cases{"mstudio.page", [] {
         // The designers come with the page; one opened runs its plugin in it, and its operations answer.
         const std::string editors = page.data({{"op", "workbench.editors"}}).dump();
         for (const std::string_view editor : {"animation-timeline", "machine-designer", "skeleton-designer", "vector-tools"}) expect(editors.contains(editor)) << editor << " in " << editors;
-        expect(cdp::number(cdp::at(page.ask({{"op", "workbench.area.open"}, {"editor", "vector-tools"}, {"beside", "preview"}}), "exitCode")) == 0);
+        expect(cdp::number(cdp::at(page.ask({{"op", "workbench.area.open"}, {"editor", "vector-tools"}, {"beside", "canvas"}}), "exitCode")) == 0);
         const std::string plugin = page.data({{"op", "workbench.plugin.describe"}, {"name", "vector.tools"}}).dump();
         expect(plugin.contains("\"active\"")) << plugin;
         // An edit, and a layout arranged; saved.

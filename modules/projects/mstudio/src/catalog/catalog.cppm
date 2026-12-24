@@ -183,13 +183,13 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_area_detach{
     "{\"op\":\"workbench.area.detach\",\"area\":\"properties\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_dock{{
-    "{\"op\":\"workbench.area.dock\",\"area\":\"properties\",\"beside\":\"preview\",\"side\":\"right\"}",
+    "{\"op\":\"workbench.area.dock\",\"area\":\"properties\",\"beside\":\"canvas\",\"side\":\"right\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{{
     "{\"op\":\"workbench.area.show\",\"area\":\"source\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_resize{{
-    "{\"op\":\"workbench.area.resize\",\"area\":\"outline\",\"beside\":\"preview\",\"share\":0.25}",
+    "{\"op\":\"workbench.area.resize\",\"area\":\"properties\",\"beside\":\"canvas\",\"share\":0.25}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_maximize{{
     "{\"op\":\"workbench.area.maximize\",\"area\":\"preview\"}",
@@ -352,7 +352,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31496\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31497\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -382,13 +382,13 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31496\0" "" R"li
      "examples": [{"op":"workbench.area.detach","area":"properties"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "window": {"type": "string", "description": "the new window's id (none: window-<area>)"}, "title": {"type": "string", "description": "its title (none: the editor and what it shows)"}}, "required": ["area"]}},
     {"name": "workbench.area.dock", "description": "An area of a window of its own put back in the main window beside another (its window closes when it held only it), keeping its id and state", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"workbench.area.dock","area":"properties","beside":"preview","side":"right"}],
+     "examples": [{"op":"workbench.area.dock","area":"properties","beside":"canvas","side":"right"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "beside": {"type": "string", "description": "the area it goes beside (none: the main window's first)"}, "side": {"type": "string", "enum": ["tab", "left", "right", "top", "bottom"]}}, "required": ["area"]}},
     {"name": "workbench.area.show", "description": "Bring an area to the front of its tab group", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.show","area":"source"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}}, "required": ["area"]}},
     {"name": "workbench.area.resize", "description": "Move the divider between two areas beside each other: `area`'s side takes `share` of the room the two have together, the others as large as they were", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"workbench.area.resize","area":"outline","beside":"preview","share":0.25}],
+     "examples": [{"op":"workbench.area.resize","area":"properties","beside":"canvas","share":0.25}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "share": {"type": "number", "description": "0 to 1, of the room of the two sides (neither less than 0.05)"}, "beside": {"type": "string", "description": "the area across the divider (none: the one after it in its split, else the one before)"}}, "required": ["area", "share"]}},
     {"name": "workbench.area.maximize", "description": "An area over the whole of its window for now, the others kept as they are; asked again, back among them", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.maximize","area":"preview"}],
@@ -510,5 +510,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "31496\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 31496};
+inline constexpr std::string_view listing{carried::listing + 23, 31497};
 }  // namespace mstudio::catalog

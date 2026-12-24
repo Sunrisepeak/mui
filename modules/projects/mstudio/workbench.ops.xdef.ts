@@ -63,7 +63,7 @@ export default defineOps({
     {
       name: "workbench.area.dock", effect: "reversible", summary: "An area of a window of its own put back in the main window beside another (its window closes when it held only it), keeping its id and state", result: "json", cost: "frame",
       params: [{ name: "area", type: "string" }, { name: "beside", type: "string", doc: "the area it goes beside (none: the main window's first)", optional: true }, { name: "side", type: "string", values: ["tab", "left", "right", "top", "bottom"], optional: true }],
-      undo: "the answer's `undo`", examples: [{ op: "workbench.area.dock", area: "properties", beside: "preview", side: "right" }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.dock", area: "properties", beside: "canvas", side: "right" }],
     },
     {
       name: "workbench.area.show", effect: "reversible", summary: "Bring an area to the front of its tab group", result: "json", cost: "instant",
@@ -77,7 +77,7 @@ export default defineOps({
         { name: "share", type: "number", doc: "0 to 1, of the room of the two sides (neither less than 0.05)" },
         { name: "beside", type: "string", doc: "the area across the divider (none: the one after it in its split, else the one before)", optional: true },
       ],
-      undo: "the answer's `undo`", examples: [{ op: "workbench.area.resize", area: "outline", beside: "preview", share: 0.25 }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.resize", area: "properties", beside: "canvas", share: 0.25 }],
     },
     {
       name: "workbench.area.maximize", effect: "reversible", summary: "An area over the whole of its window for now, the others kept as they are; asked again, back among them", result: "json", cost: "instant",

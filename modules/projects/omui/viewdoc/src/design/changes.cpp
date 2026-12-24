@@ -118,23 +118,59 @@ std::optional<std::pair<std::string, std::string>> content(std::string_view type
     return std::nullopt;
 }
 
-// A new element with the id it was not given, and content where it says none.
-std::string completed(const Node& value, const Node& beside) {
-    const std::string type = value["type"].text().value_or("");
-    std::string id = value["id"].text().value_or("");
-    if (id.empty()) {
-        const auto taken = [&](const std::string& one) {
-            return beside.is_array() && std::ranges::any_of(beside.items(), [&](const Node& each) { return each["id"].text() == one; });
-        };
-        id = type;
-        for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", type, counter);
+using Ids = std::set<std::string, std::less<>>;
+
+// The ids there are below a node, each an element's.
+void ids_below(const Node& node, Ids& out) {
+    if (node.is_array())
+        for (const Node& each : node.items()) ids_below(each, out);
+    if (!node.is_object()) return;
+    if (const auto id = node["id"].text(); id && node["type"].text()) out.insert(*id);
+    for (const std::string_view held : {"children", "then", "else", "body"}) ids_below(node[held], out);
+}
+
+// What is put in, every element of it with an id: the one it was given, else its kind — below another, that one's id
+// before it (`bar.undo.icon`) — with a number after it where that is taken. So each has an address of its own, whoever
+// puts something beside it. What a `for` repeats has none: a row is named by its key.
+std::string with_ids(const Node& value, std::string_view holder, Ids& taken, bool row = false) {
+    if (value.is_array()) {
+        std::string out = "[";
+        for (const Node& each : value.items()) out += (out.size() > 1 ? "," : "") + with_ids(each, holder, taken, row);
+        return out + "]";
     }
-    std::string out = std::format(R"({{"type":{},"id":{})", json_text(type), json_text(id));
-    if (!value["props"] && !value["children"])
-        if (const auto shown = content(type)) out += std::format(R"(,"props":{{{}:{}}})", json_text(shown->first), json_text(shown->second));
-    for (const auto& [key, member] : value.members())
-        if (key != "type" && key != "id") out += std::format(",{}:{}", json_text(key), member.dump());
+    if (!value.is_object()) return value.dump();
+    std::string out = "{", id;
+    const auto put = [&out](std::string_view key, std::string_view json) { out += std::format("{}{}:{}", out.size() > 1 ? "," : "", json_text(key), json); };
+    if (const auto type = value["type"].text()) {
+        id = value["id"].text().value_or("");
+        if (id.empty() && row) id = std::format("{}.{}", holder, *type);  // what is in it is named below it
+        else if (id.empty()) {
+            std::string kind = *type;
+            std::ranges::replace(kind, '_', '-');
+            const std::string wanted = holder.empty() ? kind : std::format("{}.{}", holder, kind);
+            id = wanted;
+            for (int counter = 2; taken.contains(id); ++counter) id = std::format("{}-{}", wanted, counter);
+        }
+        taken.insert(id);
+        put("type", json_text(*type));
+        if (!row) put("id", json_text(id));
+    }
+    for (const auto& [key, member] : value.members()) {
+        if (key == "type" || key == "id") continue;
+        const bool holds = key == "children" || key == "then" || key == "else" || key == "body";
+        put(key, holds ? with_ids(member, id.empty() ? holder : std::string_view(id), taken, key == "body") : member.dump());
+    }
     return out + "}";
+}
+
+// A new element with content where it says none, and an id for all of it.
+std::string completed(const Node& value, const Node& root) {
+    Ids taken;
+    for (const std::string_view body : {"view", "component"}) ids_below(root[body]["root"], taken);
+    std::string out = with_ids(value, {}, taken);
+    if (value["props"] || value["children"]) return out;
+    if (const auto shown = content(value["type"].text().value_or(""))) out.insert(out.size() - 1, std::format(R"(,"props":{{{}:{}}})", json_text(shown->first), json_text(shown->second)));
+    return out;
 }
 
 Steps insert(const std::string& file, const std::string& address, const Item& item, const Item& document, const Node& asked, const Node& root) {
@@ -142,12 +178,19 @@ Steps insert(const std::string& file, const std::string& address, const Item& it
     if (item.kind == "for") return std::unexpected(std::format("`{}` is a for: it has one element, insert into that one", address));
     if (item.kind == "signals" || item.kind == "models" || item.kind == "props") return insert_member(file, item, asked, root, document);
     if (!item.inside) return std::unexpected(std::format("`{}` takes nothing inside it: insert into an element, a then, an else or a section", address));
-    if (asked["from"]) return std::vector<std::string>{};  // a copy, as it is written
+    auto place = asked["index"].integer();
+    if (const auto before = asked["before"].text()) {
+        const std::string_view word = std::string_view(*before).substr(before->rfind('/') + 1);
+        const auto found = std::ranges::find(item.items, word, &Item::word);
+        if (found == item.items.end()) return std::unexpected(std::format("`{}` holds no `{}` to go before (ask `tree`)", address, word));
+        place = found - item.items.begin();
+    }
+    const std::string index = place ? std::format(R"("index":{},)", *place) : std::string();
+    if (const auto from = asked["from"].text())  // a copy, as it is written
+        return asked["before"] ? Steps(std::vector{std::format(R"({{"op":"view.insert","node":{},{}"from":{}}})", json_text(address), index, json_text(*from))}) : Steps(std::vector<std::string>{});
     const Node value = asked["value"];
     if (!value) return std::vector<std::string>{};  // refused as asked
-    const std::string written = value.is_object() && value["type"].text() ? completed(value, root.at(*item.inside)) : value.dump();
-    std::string index;
-    if (const auto at = asked["index"].integer()) index = std::format(R"("index":{},)", *at);
+    const std::string written = value.is_object() ? completed(value, root) : value.dump();
     return std::vector{std::format(R"({{"op":"view.insert","file":{},"pointer":{},{}"value":{}}})", json_text(file), json_text(*item.inside), index, written)};
 }
 

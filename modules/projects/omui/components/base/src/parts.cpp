@@ -175,6 +175,7 @@ mlibs::text::Paragraph& Label::shaped(Services& services, Color color, float wid
         ps.style.weight = tok.weight;
         ps.style.line_height = tok.line_height;
         ps.style.letter_spacing = tok.letter_spacing;
+        if (tok.tabular) ps.style.features.push_back(mlibs::text::Feature::on("tnum"));
         ps.style.color = color;
         ps.max_lines = max_lines_;
         ps.wrap = true;  // whatever width it is first shaped at: an infinite one does not wrap, a later finite one does
@@ -364,13 +365,14 @@ float palette_surface(PaintContext& ctx, std::size_t commands, bool said) {
     return top;
 }
 
-void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title) {
+void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title, float beside) {
     const Theme& theme = ctx.theme;
     if (chosen)
         ctx.part({.role = role, .reference = reference, .allocation = row, .kind = mrender::PartKind::box},
                  [&] { ctx.list.fill_round_rect(row, CornerRadii::all(6), mrender::Paint::solid(theme.color("accent").with_alpha(0.12f))); });
     const Color ink = chosen ? theme.color("accent") : theme.color("text");
-    const Size text = title.measure(ctx.services, ink);
+    title.set_max_lines(1);
+    const Size text = title.measure(ctx.services, ink, std::max(0.0f, row.width - 20 - (beside > 0 ? beside + 12 : 0)));
     title.paint(ctx, {row.x + 10, row.y + (row.height - text.height) / 2}, ink);
 }
 

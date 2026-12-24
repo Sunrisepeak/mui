@@ -440,7 +440,7 @@ struct View::State : Shared {
 
 std::expected<View, std::vector<Diagnostic>> View::load(Services& services, std::string_view json, LoadOptions options) {
     mlibs::trace::Span span("viewdoc.load", "viewdoc");
-    ReadResult r = read(json, {.file = options.file, .verbs = &services.verbs()});
+    ReadResult r = read(json, {.file = options.file, .verbs = options.alone ? nullptr : &services.verbs()});
     if (!r.ok()) return std::unexpected(std::move(r.diagnostics));
     if (r.document->component) {
         Diagnostic d;
@@ -502,7 +502,7 @@ NodeId View::mount(Runtime& runtime, std::string_view slot) {
 std::expected<void, std::vector<Diagnostic>> View::reload(std::string_view json) {
     mlibs::trace::Span span("viewdoc.reload", "viewdoc");
     State& st = *state_;
-    ReadResult r = read(json, {.file = st.options.file, .verbs = &st.services->verbs()});
+    ReadResult r = read(json, {.file = st.options.file, .verbs = st.options.alone ? nullptr : &st.services->verbs()});
     if (!r.ok()) return std::unexpected(std::move(r.diagnostics));
     if (r.document->component) {
         Diagnostic d;

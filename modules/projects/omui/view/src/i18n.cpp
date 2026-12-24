@@ -26,6 +26,9 @@ struct Languages::Impl {
     std::atomic<std::uint64_t>                 generation{0};
     std::set<std::string, std::less<>>         missing;  // keys logged as missing
 
+    // What is spoken here: this thread's own languages, else the person's. Under the lock.
+    [[nodiscard]] const mlibs::i18n::Translator& spoken() const;
+
     void remake() {  // under the lock
         translator = std::make_unique<mlibs::i18n::Translator>(library, requested, fallback);
         missing.clear();
@@ -33,7 +36,15 @@ struct Languages::Impl {
     }
 };
 
+struct Languages::Here::Spoken {
+    mlibs::i18n::Translator          translator;
+    std::vector<mlibs::i18n::Locale> requested;
+};
+
 namespace {
+
+// What this thread speaks instead of the person's languages, while a Languages::Here lives.
+thread_local const Languages::Here::Spoken* here = nullptr;
 
 // This thread's signal of the language (signals belong to their thread).
 Signal<std::uint64_t>& thread_signal(std::uint64_t generation) {
@@ -44,11 +55,20 @@ Signal<std::uint64_t>& thread_signal(std::uint64_t generation) {
 
 }  // namespace
 
+const mlibs::i18n::Translator& Languages::Impl::spoken() const { return here ? here->translator : *translator; }
+
 Languages::Languages() : impl_(std::make_unique<Impl>()) {
     std::scoped_lock g(impl_->lock);
     impl_->remake();
 }
 Languages::~Languages() = default;
+
+Languages::Here::Here(const Languages& of, std::vector<mlibs::i18n::Locale> requested) : before_(here) {
+    std::scoped_lock g(of.impl_->lock);
+    spoken_ = std::make_unique<Spoken>(mlibs::i18n::Translator(of.impl_->library, requested, of.impl_->fallback), requested);
+    here = spoken_.get();
+}
+Languages::Here::~Here() { here = before_; }
 
 void Languages::edit(const std::function<void(mlibs::i18n::Library&)>& change) {
     {
@@ -87,22 +107,23 @@ void Languages::set_fallback(mlibs::i18n::Locale source) {
 
 std::vector<mlibs::i18n::Locale> Languages::requested() const {
     std::scoped_lock g(impl_->lock);
-    return impl_->requested;
+    return here ? here->requested : impl_->requested;
 }
 
 std::vector<mlibs::i18n::Locale> Languages::chain() const {
     std::scoped_lock g(impl_->lock);
-    return impl_->translator->chain();
+    return impl_->spoken().chain();
 }
 
 mlibs::i18n::Translator::Result Languages::translate(std::string_view key, const mlibs::i18n::Args& args) const {
     std::scoped_lock g(impl_->lock);
-    auto r = impl_->translator->translate(key, args);
+    const mlibs::i18n::Translator& translator = impl_->spoken();
+    auto r = translator.translate(key, args);
     if (!r.found) {
         // A key no catalog has is its own message (MessageFormat 2), so a
         // source-language key reads well before any translation exists.
-        if (auto m = mlibs::i18n::Message::parse(key)) r.text = m->format(impl_->translator->formatter(), args, &r.errors);
-        if (impl_->missing.emplace(key).second) i18n_log.debug("no message `{}` in {}: shown as written", key, impl_->translator->chain().back().tag());
+        if (auto m = mlibs::i18n::Message::parse(key)) r.text = m->format(translator.formatter(), args, &r.errors);
+        if (impl_->missing.emplace(key).second) i18n_log.debug("no message `{}` in {}: shown as written", key, translator.chain().back().tag());
     }
     for (const auto& e : r.errors)
         if (r.found) i18n_log.warn("`{}`: {}", key, e);
@@ -111,17 +132,18 @@ mlibs::i18n::Translator::Result Languages::translate(std::string_view key, const
 
 std::string Languages::number(double value, const mlibs::i18n::NumberOptions& options) const {
     std::scoped_lock g(impl_->lock);
-    return impl_->translator->formatter().number(value, options).text;
+    return impl_->spoken().formatter().number(value, options).text;
 }
 
 std::string Languages::date(const mlibs::i18n::CivilTime& t, mlibs::i18n::DateStyle style) const {
     std::scoped_lock g(impl_->lock);
-    return impl_->translator->formatter().date(t, style);
+    return impl_->spoken().formatter().date(t, style);
 }
 
 std::string Languages::tag() const {
     std::scoped_lock g(impl_->lock);
-    return impl_->requested.empty() ? impl_->fallback.tag() : impl_->requested.front().tag();
+    const std::vector<mlibs::i18n::Locale>& requested = here ? here->requested : impl_->requested;
+    return requested.empty() ? impl_->fallback.tag() : requested.front().tag();
 }
 
 void Languages::track() const { (void)thread_signal(generation()).get(); }

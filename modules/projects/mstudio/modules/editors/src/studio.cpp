@@ -945,10 +945,11 @@ omui::Element Studio::plugin_element(const Area& area) {
 void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
     std::map<const meng::agent::Subject*, std::uint64_t> now;
     mlibs::hash::Fnv1a all;
+    const std::uint64_t spoken = words_state();  // a design with words in it is another in another language
     for (const auto* list : {&domains, &beside})
         for (const meng::agent::Subject* each : *list) {
             const auto before = states.find(each);
-            const std::uint64_t state = only && before != states.end() && !only->contains(each->name()) ? before->second : each->state_hash();
+            const std::uint64_t state = only && before != states.end() && !only->contains(each->name()) ? before->second : each->state_hash() ^ spoken;
             now.emplace(each, state);
             all.u64(state);
         }
@@ -1251,7 +1252,7 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
     if (!subject) return std::unexpected(named.empty() ? std::string("no domain here is designed: nothing has a picture") : std::format("no designed subject `{}` here", named));
     if (auto first = missed_picture(of, time)) return first;
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.picture.state", "mstudio.editors");
-    const std::uint64_t now = subject->state_hash();
+    const std::uint64_t now = subject->state_hash() ^ words_state();
     stage.reset();
     (void)settled.get();  // the view reading it reads again when the whole picture can be had
     // One kept for each subject, document and scale (an editor reads it at its size and at the size it is shown at).
@@ -1319,7 +1320,7 @@ Studio::Impl::Viewed& Studio::Impl::viewed_by(std::string_view view, const meng:
         if (held.standing) services->cancel(held.standing);
         held = {.subject = std::string(subject.name()), .of = std::string(of)};
     }
-    if (const std::uint64_t now = subject.state_hash(); held.state != now || held.time != time || held.scale != scale)
+    if (const std::uint64_t now = subject.state_hash() ^ words_state(); held.state != now || held.time != time || held.scale != scale)
         held.state = now, held.time = time, held.scale = scale, held.since = services->now().count();
     return held;
 }

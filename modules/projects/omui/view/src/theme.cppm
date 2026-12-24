@@ -20,6 +20,7 @@ struct TextToken {
     float                    line_height = 1.4f;  // a multiple of the size
     float                    letter_spacing = 0;
     std::vector<std::string> families{"Inter"};
+    bool                     tabular = false;  // every digit as wide as another: a number that changes moves nothing
 };
 
 // A shadow layer: moved by `offset`, blurred by `blur` (CSS: σ = blur / 2),

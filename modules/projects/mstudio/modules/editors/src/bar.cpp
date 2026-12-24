@@ -174,7 +174,9 @@ Element step_of(Studio& studio, std::string_view name, std::string_view keys, st
 Value doing_now(Studio& studio) {
     const Value now = at(studio.status.get(), {"activity"});
     if (studio.quiet.get() || text_at(now, {"who"}).empty()) return Value{}.set("who", "").set("name", "").set("number", std::int64_t{0}).set("words", "").set("mine", false).set("seconds", std::int64_t{0});
-    return Value{}.set("who", text_at(now, {"who"})).set("name", text_at(now, {"name"})).set("number", static_cast<std::int64_t>(count_at(now, {"number"}))).set("words", text_at(now, {"words"}))
+    const std::string kind = text_at(now, {"kind"}), said = text_at(now, {"words"});
+    const std::string line = kind == "ask" ? words("bar.asks") : kind == "refuse" ? words("bar.refused", Value{}.set("what", said)) : said;
+    return Value{}.set("who", text_at(now, {"who"})).set("name", text_at(now, {"name"})).set("number", static_cast<std::int64_t>(count_at(now, {"number"}))).set("words", line)
         .set("mine", text_at(now, {"who"}) == studio.person()).set("seconds", studio.at_it_for.get());
 }
 
@@ -188,14 +190,15 @@ Element now_of(Studio& studio) {
         if (!news()) return words("window.find");
         return others() ? std::format("{}: {}", text_at(doing.get(), {"name"}), text_at(doing.get(), {"words"})) : text_at(doing.get(), {"words"});
     };
+    Element said = omui::text({.id = "workbench.now", .text = omui::derive(line), .style = "caption", .color = omui::derive([news] { return news() ? std::string("text") : std::string("text_muted"); }), .wrap = false, .max_lines = 1, .selectable = false});
+    said.prop("min_width", omui::Source(Value(0.0))).prop("grow", omui::Source(Value(1.0)));  // what it says is cut, the field stays as wide
     return omui::row(
-        {.id = "workbench.find", .height = beside, .padding = omui::Edges(0, 10), .gap = 8, .align = "center", .grow = 1, .background = "surface", .border_color = "border", .border_width = 1, .radius = 8, .clip = true,
+        {.id = "workbench.find", .height = beside, .min_width = 0, .padding = omui::Edges(0, 10), .gap = 8, .align = "center", .grow = 1, .shrink = 1.0f, .background = "surface", .border_color = "border", .border_width = 1, .radius = 8, .clip = true,
          .label = words("window.find"), .on = {{"press", [&studio](const Value&) { studio.finding.set(true); }}}},
         {omui::when(others,
                     [doing] { return omui::avatar({.name = omui::derive([doing] { return text_at(doing.get(), {"name"}); }), .participant = omui::derive([doing] { return at(doing.get(), {"number"}).as_int(); }), .size = 16.0}); },
                     [] { return icon_of("search", "text_muted", 14); }),
-         omui::text({.id = "workbench.now", .text = omui::derive(line), .style = "caption", .color = omui::derive([news] { return news() ? std::string("text") : std::string("text_muted"); }), .wrap = false, .max_lines = 1, .selectable = false}),
-         omui::spacer(),
+         std::move(said),
          omui::when([doing] { return at(doing.get(), {"seconds"}).as_int() > 0; },
                     [doing] { return quiet_text("workbench.now.for", omui::derive([doing] { return words("bar.seconds", Value{}.set("seconds", at(doing.get(), {"seconds"}).as_double())); })); },
                     [] { return quiet_text("workbench.find.keys", omui::Kbd::written("Mod+K")); })});
@@ -679,7 +682,7 @@ Element bar(Studio& studio) {
     });
     // What a bar draws stays in it, and Mui is over that.
     Element out = omui::stack({.id = "workbench.bar", .height = tall, .shrink = 0.0f, .background = "surface_variant", .clip = true},
-                              {omui::row({.width = mlibs::layout::pct(100), .height = tall, .align = "stretch"}, {std::move(shown)}), mark_of(studio)});
+                              {omui::column({.width = mlibs::layout::pct(100), .height = tall, .align = "stretch"}, {std::move(shown)}), mark_of(studio)});
     out.prop("window_area", omui::Source(Value("drag")));
     return out;
 }

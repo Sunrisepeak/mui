@@ -8,9 +8,14 @@ People and agents design one project together, an application, an animation, a f
 mstudio new hello                 # a project whose film renders as it is
 mstudio open --dir hello          # its window: for you, and for every agent that joins
 mstudio render --dir hello        # hello/out/film.webm: the same bytes from the same code
+mstudio agent call hello '{"op":"subjects"}' --actor agent:ada    # an agent joins the window under its own name
 ```
 
-An agent joins the open window under its own name (`mstudio agent call hello '{"op":"subjects"}' --actor agent:ada`). It looks, holds what it is about to change, changes it and sees the picture; what it did, it can take back, and nobody else's work with it.
+## Three ideas
+
+1. **Code is everything. Everything is code.** An interface, an animation, a film and its sound, a plugin, the studio's own status bar: each is source in the project, read, compared, merged and taken back as source. What a hand drags is written into the same code; no part of the work lives in the tool alone.
+2. **Live design, all in one.** What runs is the canvas: a change is on screen in the next frame, and its state is kept. Interface, animation, film, sound and 3D are designed in one window, by people and agents at the same time, and the making plays back as a film.
+3. **Agents do it. You review it.** Agents write the code, each under its own name. You see it happen, mark on the picture what should be otherwise, decide, and take back what you like; a small change you make by hand.
 
 ## Signature features
 
@@ -18,18 +23,14 @@ An agent joins the open window under its own name (`mstudio agent call hello '{"
 |---|---|---|
 | The application is its own designer: an agent sends TypeScript or `design.*` operations and the edit is on screen the frame after its answer | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp), [slot_test](modules/designer/tests/designer/slot_test.cpp) |
 | A project is code and data in one layout, whatever it is of: a film's shots, sounds and cut are ordinary modules, checked with their types and rendered by one command | preview | [project_test](apps/mstudio/tests/cli/project_test.cpp), [One Dot](examples/one-dot) |
-| The design's history is git's: commit, branch, switch, merge line by line, diff, tag, revert — nothing lost | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
-| Previews and a variants board in stand-ins: their pictures and changes, the application untouched until one is taken | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
-| The work becomes a film: every request is on record with who made it and when; a first cut is made of it and edited like any other, and the film plays the work again, in any size, theme and language, with sound | preview | [docs/work-films.md](docs/work-films.md), [film_test](apps/mstudio/tests/cli/film_test.cpp), [works_test](modules/project/tests/works_test.cpp) |
-| Back after a while, the window offers what the others did meanwhile as a few seconds of film, there in the window | preview | [catching_up_test](apps/mstudio/tests/cli/catching_up_test.cpp) |
-| An application's own history as a captioned film (`mstudio design film`), and a replay cut, reordered, captioned and paced as the page plays it | preview | [cli](apps/mstudio/README.md), [replay_design_test](tests/replay_design_test.cpp), [designer_test](modules/designer/tests/designer/designer_test.cpp) |
+| The design's history is git's: commit, branch, switch, merge line by line, diff, tag, revert, nothing lost; previews and a variants board in stand-ins, the application untouched until one is taken | preview | [designer_test](modules/designer/tests/designer/designer_test.cpp) |
+| The work becomes a film: every request is on record with who made it and when; a first cut is made of it and edited like any other, and the film plays the work again, in any size, theme and language, with sound; back after a while, the window offers what the others did meanwhile as a few seconds of it; an application's own history is one too (`mstudio design film`), and a replay is cut, captioned and paced as the page plays it | preview | [docs/work-films.md](docs/work-films.md), [film_test](apps/mstudio/tests/cli/film_test.cpp), [works_test](modules/project/tests/works_test.cpp), [catching_up_test](apps/mstudio/tests/cli/catching_up_test.cpp), [replay_design_test](tests/replay_design_test.cpp) |
 | One workbench for people and agents: areas, docking and editor types over any domain's design; every edit a decided operation with its author and its `undo` | preview | [editors_test](modules/editors/tests/editors_test.cpp), [workbench_test](tests/workbench_test.cpp), [acceptance_test](apps/mstudio/tests/cli/acceptance_test.cpp) |
 | Designers as script plugins on the subjects' own operations: state machines and canvas behaviours, skeletons, timelines, formulas, 3D scenes, worlds, vector paths | preview | [plugins](modules/plugins/README.md), [the designers' tests](apps/mstudio/tests/cli) |
 | What each participant does is seen as it is done: the pointer goes there, then the thing answers, each kind of act with a motion of its own; the motions are data a theme, a plugin, a project or a person writes over, and none of them touches the work | preview | [acts_layer_test](../omui/components/base/tests/base/acts_layer_test.cpp), [acts_strips_test](../omui/components/base/tests/base/acts_strips_test.cpp), [acts_correct_test](apps/mstudio/tests/cli/acts_correct_test.cpp) |
 | The same workbench in a browser: the editors, the domains, the script plugins with their bounds, over a project the page keeps; what is not saved yet is said, and all that was is there after a reload | experimental | [page_test](apps/mstudio-page/tests/page_test.cpp), [project_test](modules/project/tests/project_test.cpp) |
 | A workbench shared with another machine: an invitation, encrypted sessions, grants by place, time and budget, a signed book of what was done | preview | [remote_test](apps/mstudio/tests/cli/remote_test.cpp), [workbench_test](tests/workbench_test.cpp) |
-| A plugin may be a program of its own, in any language: spoken to by the agent kernel's protocol, held to its memory, processor time and network, started again after an end and given up after three; any editor edits its design | preview | [service_test](tests/service_test.cpp), [tables](examples/tables) |
-| Plugins packed, signed by their publisher and installed only when every byte is what was signed; a catalogue lists what a directory has, searched and installed from by name | preview | [bundle_test](apps/mstudio/tests/cli/bundle_test.cpp), [plugins_test](apps/mstudio/tests/cli/plugins_test.cpp) |
+| A plugin may be a program of its own, in any language, held to its memory, processor time and network, started again after an end and given up after three; plugins are packed, signed by their publisher and installed only when every byte is what was signed, from a file or by name from a catalogue | preview | [service_test](tests/service_test.cpp), [tables](examples/tables), [bundle_test](apps/mstudio/tests/cli/bundle_test.cpp), [plugins_test](apps/mstudio/tests/cli/plugins_test.cpp) |
 | A settings page designed live by an agent, checked against the person's expectations | stable | [live_design_test](examples/live-design/tests/live_design_test.cpp) |
 
 ## A project

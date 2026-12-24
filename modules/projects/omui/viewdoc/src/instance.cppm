@@ -40,6 +40,8 @@ struct LoadOptions {
         std::string subject, document;
     };
     std::optional<Designed> designed;
+    // Shown away from the program that runs it (its design's picture): that program's verbs are not here, which is no news.
+    bool alone = false;
 };
 
 class View {

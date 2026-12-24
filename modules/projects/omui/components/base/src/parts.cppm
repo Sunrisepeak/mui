@@ -188,8 +188,9 @@ inline constexpr float command_row = 34, command_rows = 8, said_row = 22;
 void palette_style(mlibs::layout::Style& s, bool open, float width, std::size_t commands, bool said);
 // Its surface and the line over its commands; where the first of them begins.
 float palette_surface(PaintContext& ctx, std::size_t commands, bool said);
-// One command in the list: lit where it is the chosen one (a part of the picture, `role` and `reference`), its title.
-void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title);
+// One command in the list: lit where it is the chosen one (a part of the picture, `role` and `reference`), its title on
+// one line, cut before what is `beside` it at the row's end (that one's width).
+void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title, float beside = 0);
 // Up and Down in the palette's field, stopping at the ends: whether `key` was one of them.
 bool move_choice(std::string_view key, std::size_t& chosen, std::size_t count) noexcept;
 

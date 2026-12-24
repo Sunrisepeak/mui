@@ -54,6 +54,7 @@ struct TextPatch {
     std::optional<float>                    weight;
     std::optional<float>                    line_height;
     std::optional<float>                    letter_spacing;
+    std::optional<bool>                     tabular;
     std::optional<std::vector<std::string>> families;
 };
 
@@ -227,6 +228,9 @@ private:
 // composition that starts with a scheme follows the person's preference
 // (Runtime::dark_preferred): composed for it now, and again when it changes.
 std::expected<void, ThemeFailure> apply(Runtime& rt, std::span<const std::string> layers);
+// The same for a theme scope only (Runtime::set_scope): what is in it is drawn in this composition, the rest of the
+// window in its own — a bar in colours of its own over a tool.
+std::expected<void, ThemeFailure> apply(Runtime& rt, std::span<const std::string> layers, std::string_view scope);
 // A style: its theme and its effects to the runtime, seen as a cross-fade
 // from what was on screen (unless `crossfade` is false: a first frame).
 std::expected<void, ThemeFailure> apply_style(Runtime& rt, std::string_view name, bool crossfade = true);

@@ -45,11 +45,12 @@ export default defineOps({
     {
       name: "view.insert",
       effect: "reversible",
-      summary: "Put an element into another (or into an if's then or else), a signal, model or interface property into its section; or a copy `from` a node. An element without an `id` is given one, a button or a text without content its name",
+      summary: "Put an element into another (or into an if's then or else), a signal, model or interface property into its section; or a copy `from` a node. Every element put in without an `id` is given one, a button or a text without content its name",
       params: [
         { name: "value", type: "json", doc: "what to insert: an element {type, id?, props?, children?}, or a signal, model or property by `name` (or `from`)", optional: true },
         { name: "from", type: "string", doc: "a node of a document of the directory: a copy of it is put in, under an id of its own", optional: true },
-        { name: "index", type: "integer", doc: "before which element (none: at the end)", optional: true },
+        { name: "before", type: "string", doc: "the element it goes before, by its address or its last word: the same place whatever others put in meanwhile (none: at the end)", optional: true },
+        { name: "index", type: "integer", doc: "in place of `before`: before which element, by its number", optional: true },
         { name: "node", type: "string", doc: "the node it goes into: an element, `…/then`, `…/else`, `<document>/signals`, `…/models`", optional: true },
         { name: "file", type: "path", doc: "a document (with `pointer`)", optional: true },
         { name: "pointer", type: "string", doc: "the list's JSON pointer (with `file`)", optional: true },
@@ -59,7 +60,7 @@ export default defineOps({
       undo: "the answer's `undo`",
       examples: [
         { op: "view.insert", node: "counter/root", value: { type: "button", id: "reset", props: { text: "Reset" } } },
-        { op: "view.insert", node: "counter/root", index: 0, from: "counter/root/go" },
+        { op: "view.insert", node: "counter/root", before: "counter/root/go", from: "counter/root/go" },
       ],
       keywords: "add new create element button text column row copy duplicate signal model",
     },

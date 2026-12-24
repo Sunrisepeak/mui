@@ -60,6 +60,21 @@ public:
     // the one every key has (English unless the application says).
     void request(std::vector<mlibs::i18n::Locale> requested);
     void set_fallback(mlibs::i18n::Locale source);
+    // Other languages for this thread alone while it lives: a picture drawn in one of them beside a window that speaks
+    // the person's. No one is told, and `generation` stays.
+    class Here {
+    public:
+        Here(const Languages& of, std::vector<mlibs::i18n::Locale> requested);
+        ~Here();
+        Here(const Here&) = delete;
+        Here& operator=(const Here&) = delete;
+
+        struct Spoken;
+
+    private:
+        std::unique_ptr<Spoken> spoken_;
+        const Spoken*           before_ = nullptr;
+    };
     [[nodiscard]] std::vector<mlibs::i18n::Locale> requested() const;
     // The chain negotiated from them: what messages come from.
     [[nodiscard]] std::vector<mlibs::i18n::Locale> chain() const;

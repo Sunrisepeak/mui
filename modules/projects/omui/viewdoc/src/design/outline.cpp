@@ -23,17 +23,26 @@ std::string shown(const Node& value) {
     return value.dump();
 }
 
-std::string element_label(const Node& node, std::string_view type) {
+// An element by its name here — its id without its holder's before it — and the words written in it; one without an id
+// by its kind and what it shows.
+std::string element_label(const Node& node, std::string_view type, std::string_view holder) {
+    std::string id = node["id"].text().value_or("");
+    if (!holder.empty() && id.size() > holder.size() + 1 && id.starts_with(holder) && id[holder.size()] == '.') id.erase(0, holder.size() + 1);
     const Node props = node["props"];
-    for (const std::string_view name : {"text", "label", "title", "placeholder"})
-        if (const Node value = props[name]) return std::format("{} {}", type, shown(value));
-    return std::string(type);
+    for (const std::string_view each : {"text", "label", "title", "placeholder"}) {
+        const Node value = props[each];
+        if (!value) continue;
+        if (id.empty()) return std::format("{} {}", type, shown(value));
+        if (const auto words = value.text(); words && *words != id) return std::format("{} \"{}\"", id, *words);
+        break;
+    }
+    return id.empty() ? std::string(type) : id;
 }
 
-Item element(const Node& node, std::string pointer, std::string word);
+Item element(const Node& node, std::string pointer, std::string word, std::string_view holder);
 
 // The elements of an array, each a word: its id where it has one that no one else's place is, else its place.
-std::vector<Item> elements(const Node& list, const std::string& pointer, bool top) {
+std::vector<Item> elements(const Node& list, const std::string& pointer, bool top, std::string_view holder) {
     std::vector<Node> nodes;
     if (list.is_array()) nodes = list.items();
     else if (list) nodes = {list};
@@ -42,11 +51,12 @@ std::vector<Item> elements(const Node& list, const std::string& pointer, bool to
     std::vector<std::string> words = place_words(ids, top);
     std::vector<Item> out;
     for (std::size_t index = 0; index < nodes.size(); ++index)
-        out.push_back(element(nodes[index], list.is_array() ? std::format("{}/{}", pointer, index) : pointer, std::move(words[index])));
+        out.push_back(element(nodes[index], list.is_array() ? std::format("{}/{}", pointer, index) : pointer, std::move(words[index]), holder));
     return out;
 }
 
-Item element(const Node& node, std::string pointer, std::string word) {
+// `holder`: the id of the nearest element it is in.
+Item element(const Node& node, std::string pointer, std::string word, std::string_view holder) {
     Item out{.word = std::move(word), .kind = {}, .label = {}, .pointer = pointer, .inside = std::nullopt, .items = {}};
     if (const Node condition = node["if"]) {
         out.kind = "if";
@@ -54,7 +64,7 @@ Item element(const Node& node, std::string pointer, std::string word) {
         for (const std::string_view branch : {"then", "else"}) {
             const std::string at = std::format("{}/{}", pointer, branch);
             Item one{.word = std::string(branch), .kind = std::string(branch), .label = std::string(branch), .pointer = at, .inside = at, .items = {}};
-            one.items = elements(node[branch], at, false);
+            one.items = elements(node[branch], at, false, holder);
             out.items.push_back(std::move(one));
         }
         return out;
@@ -62,7 +72,7 @@ Item element(const Node& node, std::string pointer, std::string word) {
     if (const Node variable = node["for"]) {
         out.kind = "for";
         out.label = std::format("for {} in {}", variable.text().value_or("?"), node["in"].text().value_or("?"));
-        out.items = elements(node["body"], pointer + "/body", false);
+        out.items = elements(node["body"], pointer + "/body", false, holder);
         return out;
     }
     if (const Node slot = node["slot"]) {
@@ -71,9 +81,10 @@ Item element(const Node& node, std::string pointer, std::string word) {
         return out;
     }
     out.kind = node["type"].text().value_or("box");
-    out.label = element_label(node, out.kind);
+    out.label = element_label(node, out.kind, holder);
     out.inside = pointer + "/children";
-    out.items = elements(node["children"], pointer + "/children", false);
+    const std::string id = node["id"].text().value_or(std::string(holder));
+    out.items = elements(node["children"], pointer + "/children", false, id);
     return out;
 }
 
@@ -104,7 +115,7 @@ Item outline(const Node& root, std::string_view stem) {
     const Node document = root.at(body);
     Item out{.word = std::string(stem), .kind = "document", .label = {}, .pointer = body, .inside = std::nullopt, .items = {}};
     out.label = document["name"].text().value_or(std::string(stem));
-    if (const Node first = document["root"]) out.items = elements(first, body + "/root", true);
+    if (const Node first = document["root"]) out.items = elements(first, body + "/root", true, {});
     out.items.push_back(section("signals", "signal", document["signals"], body + "/signals"));
     out.items.push_back(section("models", "model", document["models"], body + "/models"));
     if (component) out.items.push_back(section("props", "prop", document["interface"]["props"], body + "/interface/props"));

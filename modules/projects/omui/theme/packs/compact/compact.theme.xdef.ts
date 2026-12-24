@@ -16,6 +16,7 @@ export default defineTheme({
       body: { size: 13, line_height: 1.4 },
       label: { size: 12 },
       caption: { size: 11 },
+      figures: { size: 11 },
       code: { size: 12, line_height: 1.45 },
     },
 

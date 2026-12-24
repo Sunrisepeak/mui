@@ -105,6 +105,7 @@ std::expected<void, ThemeFailure> layer_onto(const Layer& l, Theme& t, bool over
         if (p.line_height) to.line_height = *p.line_height;
         if (p.letter_spacing) to.letter_spacing = *p.letter_spacing;
         if (p.families) to.families = *p.families;
+        if (p.tabular) to.tabular = *p.tabular;
     });
 }
 
@@ -331,6 +332,7 @@ std::string write_style(const Style& st) {
         if (p.weight) out.set("weight", number(*p.weight));
         if (p.line_height) out.set("line_height", number(*p.line_height));
         if (p.letter_spacing) out.set("letter_spacing", number(*p.letter_spacing));
+        if (p.tabular) out.set("tabular", Value(*p.tabular));
         if (p.families) {
             Value::List families;
             for (const std::string& family : *p.families) families.emplace_back(family);
@@ -422,21 +424,26 @@ Library& library() {
     return l;
 }
 
-std::expected<void, ThemeFailure> apply(Runtime& rt, std::span<const std::string> layers) {
+std::expected<void, ThemeFailure> apply(Runtime& rt, std::span<const std::string> layers) { return apply(rt, layers, {}); }
+
+std::expected<void, ThemeFailure> apply(Runtime& rt, std::span<const std::string> layers, std::string_view scope) {
     if (library().follows(layers)) {
-        // A scheme: both of its themes compose, or neither is taken; then the runtime's theme is the one for the
-        // person's preference, composed again when that changes (a theme file saved in between is read then).
+        // A scheme: both of its themes compose, or neither is taken; then the theme is the one for the person's
+        // preference, composed again when that changes (a theme file saved in between is read then).
         for (const bool dark : {false, true})
             if (auto t = library().compose(layers, dark); !t) return std::unexpected(t.error());
-        rt.set_theme_by_preference([names = std::vector<std::string>(layers.begin(), layers.end())](bool dark) {
+        auto chosen = [names = std::vector<std::string>(layers.begin(), layers.end())](bool dark) {
             auto t = library().compose(names, dark);
             return t ? std::move(*t) : dark ? Theme::dark_theme() : Theme::light();
-        });
+        };
+        if (scope.empty()) rt.set_theme_by_preference(std::move(chosen));
+        else rt.set_scope_by_preference(scope, std::move(chosen));
         return {};
     }
     auto t = library().compose(layers);
     if (!t) return std::unexpected(t.error());
-    rt.set_theme(std::move(*t));
+    if (scope.empty()) rt.set_theme(std::move(*t));
+    else rt.set_scope(scope, std::move(*t));
     return {};
 }
 

@@ -634,6 +634,8 @@ void load_words();
 // The words the workbench's plugins bring (`contributes.messages`, D-454), each below its plugin's name, given to omui's
 // languages: once, and again where a plugin reloaded says otherwise.
 void take_words(const PluginHost& plugins);
+// Which language is spoken and with which words: what is drawn with words in it is drawn again where this is another.
+[[nodiscard]] std::uint64_t words_state();
 // What a plugin's words call an editor of its (empty: nothing).
 [[nodiscard]] std::string plugin_editor_name(std::string_view editor);
 

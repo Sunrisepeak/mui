@@ -50,6 +50,7 @@ export default defineTheme({
       body: { size: 15, weight: 400, line_height: 1.45, letter_spacing: 0, families: ["Inter"] },
       label: { size: 14, weight: 500, line_height: 1.3, letter_spacing: 0, families: ["Inter"] },
       caption: { size: 12, weight: 400, line_height: 1.35, letter_spacing: 0.1, families: ["Inter"] },
+      figures: { size: 12, weight: 400, line_height: 1.35, letter_spacing: 0, families: ["Inter"], tabular: true },  // a number that changes where it stands
       code: { size: 13, weight: 400, line_height: 1.5, letter_spacing: 0, families: ["JetBrains Mono"] },
     },
 

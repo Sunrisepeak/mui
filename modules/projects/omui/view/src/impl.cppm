@@ -833,6 +833,7 @@ struct Runtime::Impl {
         Theme                   theme;
         std::vector<EffectRule> rules;
         Theme                   opaque;  // its theme with less transparency asked for (see opaque_theme)
+        std::function<Theme(bool)> by_preference;  // its theme follows the person's preference by it
     };
     // Components' own motions said in a paint (Services::moving): this paint's, and the nodes flagged by the last.
     std::vector<NodeId> moving_said, moving_flagged;

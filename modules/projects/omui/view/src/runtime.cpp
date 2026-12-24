@@ -657,6 +657,11 @@ void Runtime::set_dark_preferred(bool dark) {
     if (d.dark_preferred == dark) return;
     d.dark_preferred = dark;
     if (d.theme_by_preference) themed(d.theme_by_preference(dark));
+    // The scopes that follow it too (by name: what is set anew may move them).
+    std::vector<std::pair<std::string, std::function<Theme(bool)>>> following;
+    for (const Impl::Scope& one : d.scopes)
+        if (one.by_preference) following.emplace_back(one.name, one.by_preference);
+    for (auto& [name, chosen] : following) set_scope_by_preference(name, std::move(chosen));
 }
 
 bool Runtime::dark_preferred() const noexcept { return impl_->dark_preferred; }
@@ -772,9 +777,16 @@ void Runtime::set_scope(std::string_view name, Theme theme, std::vector<EffectRu
     }
     d.scopes[s].theme = std::move(theme);
     d.scopes[s].rules = std::move(rules);
+    d.scopes[s].by_preference = nullptr;  // set outright: it follows nothing
     d.make_opaque();
     if (d.alive(d.root)) d.rescope(d.root, 0, s);
     d.touch(dirty_layout | dirty_paint | dirty_semantics);
+}
+
+void Runtime::set_scope_by_preference(std::string_view name, std::function<Theme(bool dark)> chosen) {
+    if (name.empty() || !chosen) return;
+    set_scope(name, chosen(impl_->dark_preferred));
+    impl_->scopes[impl_->scope_named(name)].by_preference = std::move(chosen);
 }
 
 void Runtime::remove_scope(std::string_view name) {

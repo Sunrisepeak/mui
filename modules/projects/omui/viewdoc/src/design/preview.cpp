@@ -124,26 +124,15 @@ Layout layout(const Scene& scene) {
     return out;
 }
 
-// The process's language while a state is mounted or drawn (a language is one for the process).
+// A state's language while it is mounted or drawn: this thread's alone, the window beside it speaks its person's.
 class Spoken {
 public:
     explicit Spoken(const std::string& language) {
-        if (language.empty()) return;
-        if (const auto locale = mlibs::i18n::Locale::parse(language)) {
-            before_ = languages().requested();
-            languages().request({*locale});
-            spoken_ = true;
-        }
+        if (const auto locale = language.empty() ? std::nullopt : std::optional(mlibs::i18n::Locale::parse(language)); locale && *locale) here_.emplace(languages(), std::vector{**locale});
     }
-    ~Spoken() {
-        if (spoken_) languages().request(std::move(before_));
-    }
-    Spoken(const Spoken&) = delete;
-    Spoken& operator=(const Spoken&) = delete;
 
 private:
-    std::vector<mlibs::i18n::Locale> before_;
-    bool spoken_ = false;
+    std::optional<Languages::Here> here_;
 };
 
 Value empty_of(std::string_view type) {
@@ -200,7 +189,8 @@ struct Stages::Impl {
     // `scale`: none, whatever it was drawn at.
     Stage& stage(const Scene& scene, const Fixture& state, double time, std::optional<double> asked) {
         const std::string key = scene.stem + "\n" + state.name;
-        const std::uint64_t said = hashed(std::format("{}\n{}\n{}\n{}", state.data, state.language, state.width, state.height)) ^
+        // Made again where the person's language or the words are others too.
+        const std::uint64_t said = hashed(std::format("{}\n{}\n{}\n{}\n{}", state.data, state.language, state.width, state.height, languages().generation())) ^
                                    hashed(std::accumulate(state.theme.begin(), state.theme.end(), std::string()));
         const std::uint64_t document = hashed(scene.json);
         Stage& out = stages[key];
@@ -279,7 +269,7 @@ struct Stages::Impl {
                 if (auto made = coerce(declared->type, *value)) return Signal<Value>(std::move(*made));
             return Signal<Value>(empty_of(declared->type));
         };
-        auto view = View::load(runtime, scene.json, {.file = scene.file, .provide = provide});
+        auto view = View::load(runtime, scene.json, {.file = scene.file, .provide = provide, .alone = true});
         if (!view) return std::unexpected(view.error().front().text(scene.file));
         out.view.reset();  // before the runtime it is mounted in
         out.host = std::move(host);

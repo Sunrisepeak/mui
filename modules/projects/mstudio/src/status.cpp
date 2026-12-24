@@ -48,7 +48,8 @@ std::optional<Activity> activity_of(const Governance& rule, const std::vector<Wi
             if (act.kind == look || act.kind == point || act.kind == select || act.kind == hold) continue;
             const meng::agent::Target target = act.targets.empty() ? meng::agent::Target{} : act.targets.front();
             out = Activity{.who = act.actor, .kind = std::string(meng::agent::act_kind_name(act.kind)), .subject = target.subject, .at = target.at,
-                           .words = !act.intent.empty() ? act.intent : !act.text.empty() ? act.text : act.operation, .since = act.at, .under_way = act.ended < 0};
+                           .words = !act.intent.empty() ? act.intent : act.text.empty() || act.kind == ask || act.kind == refuse ? act.operation : act.text,  // (what was said to its asker is theirs)
+                           .since = act.at, .under_way = act.ended < 0};
         }
     }
     for (const WindowStatus::Doing& one : doing)

@@ -778,6 +778,8 @@ public:
     // leaves the node in its parent's. "window" rules apply to the node that
     // joins the scope. Setting a registered scope again restyles its nodes.
     void set_scope(std::string_view name, Theme theme, std::vector<EffectRule> rules = {});
+    // The same with a theme that follows the person's preference, as `set_theme_by_preference` for the whole window.
+    void set_scope_by_preference(std::string_view name, std::function<Theme(bool dark)> chosen);
     void remove_scope(std::string_view name);
     [[nodiscard]] const Theme* scope_theme(std::string_view name) const;
     [[nodiscard]] const std::vector<EffectRule>* scope_rules(std::string_view name) const;

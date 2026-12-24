@@ -252,6 +252,7 @@ struct TextNode {
             ps.style.weight = weight.value_or(tok.weight);
             ps.style.line_height = tok.line_height;
             ps.style.letter_spacing = tok.letter_spacing;
+            if (tok.tabular) ps.style.features.push_back(mlibs::text::Feature::on("tnum"));
             ps.style.color = theme.color(color.empty() ? std::string_view("text") : std::string_view(color), Color::black());
             ps.align = parse_align(align);
             ps.wrap = wrap;

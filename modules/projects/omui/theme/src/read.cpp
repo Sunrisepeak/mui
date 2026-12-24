@@ -21,7 +21,7 @@ constexpr std::array<std::string_view, 16> theme_keys{"doc",     "dark",    "ext
                                                       "spacing", "radius",  "shadows", "motion",  "marks",   "acts", "icons", "corner_smoothing", "scheme"};
 constexpr std::array<std::string_view, 2> scheme_keys{"doc", "scheme"};
 constexpr std::array<std::string_view, 2> scheme_sides{"light", "dark"};
-constexpr std::array<std::string_view, 5> text_keys{"size", "weight", "line_height", "letter_spacing", "families"};
+constexpr std::array<std::string_view, 6> text_keys{"size", "weight", "line_height", "letter_spacing", "families", "tabular"};
 constexpr std::array<std::string_view, 7> shadow_keys{"x", "y", "blur", "spread", "color", "ambient", "tint"};
 constexpr std::array<std::string_view, 5> shadow_layer_keys{"x", "y", "blur", "spread", "color"};
 constexpr std::array<std::string_view, 15> style_keys{"doc",     "theme",  "crossfade", "effects", "motions", "colors",          "text",
@@ -151,6 +151,10 @@ struct Reader {
         if (auto x = at["weight"]) p.weight = number(x, "weight", 1);
         if (auto x = at["line_height"]) p.line_height = number(x, "line_height", 0.5f);
         if (auto x = at["letter_spacing"]) p.letter_spacing = number(x, "letter_spacing");
+        if (auto x = at["tabular"]) {
+            if (x.value->type() == Value::Type::boolean) p.tabular = x.value->as_bool();
+            else error(x, "tabular is true or false: every digit as wide as another");
+        }
         if (auto x = at["families"]) {
             std::vector<std::string> f;
             if (const Value::List* list = x.value->list())

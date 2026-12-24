@@ -15,7 +15,7 @@
 // (`fixtures/<document>.<state>.fixture.xdef.{ts,json}` beside it: theme, language, width, height, scale, the provided
 // signals' values and the models' rows), or the blank one. A picture's node is `<document>[/…][@<state>,…]`, `@*` every
 // fixture: several states stand side by side, each named. A document that stops reading keeps its last picture, with
-// why. The language is one for the process: a state's is asked for while it is drawn.
+// why. A state's language is spoken where it is drawn alone: the window beside it speaks its person's.
 export module omui.viewdoc.design;
 
 import std;

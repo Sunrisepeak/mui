@@ -54,7 +54,7 @@ omui::viewdoc::design::Views views(directory);   // a meng::agent::Subject: serv
 - `preview` with `at` `<document>[/…][@<state>,…]` (`@*`: every fixture), `at` a point, `space` boxes. A state is `fixtures/<document>.<state>.fixture.xdef.{ts,json}` beside the document: `{ theme, language, width, height, scale, signals: {…}, models: {…: [{key, …}]} }` (`import { defineFixture } from "omui/viewdoc"`); `light` and `dark` are there without a file.
 - `drawing(of, time)`: the same as a display list with glyphs as outlines, for a window that draws at its own zoom.
 
-Text is measured by the shaper the program installed (a host does). A language is one for the process: a state's language is asked for while it is drawn and put back after. A document that stops reading keeps its last picture and says why on it.
+Text is measured by the shaper the program installed (a host does). A state's language is spoken on the thread that draws it, while it does (`Languages::Here`). A document that stops reading keeps its last picture and says why on it.
 
 Observability: the log category `viewdoc`, and the trace spans `viewdoc.load`, `viewdoc.reload` and `viewdoc.define`.
 

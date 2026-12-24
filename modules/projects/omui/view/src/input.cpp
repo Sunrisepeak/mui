@@ -380,8 +380,8 @@ void Runtime::Impl::publish(ParticipantInput& in) {
     }
     if (now_at.under == in.written.under && now_at.focus == in.written.focus && now_at.place == in.written.place && now_at.doing == in.written.doing) return;
     in.written = now_at;
-    static const Actor person{"person", "user", {}};
-    const std::string who = (&in == &system_input ? person : in.actor).text();
+    // The person at the window by the name the books have for them: one person, not the devices' beside them.
+    const std::string who = &in != &system_input ? in.actor.text() : kernel_books.person.empty() ? std::string("person:user") : kernel_books.person;
     const double at_time = clock.now().count();
     std::optional<meng::agent::Pointed> where;
     if (now_at.under) {

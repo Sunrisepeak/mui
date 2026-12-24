@@ -332,12 +332,10 @@ void CatalogPalette::paint(PaintContext& ctx) const {
     const std::size_t first = first_row();  // the rows follow the chosen one
     for (std::size_t index = first; index < shown_.size() && index < first + static_cast<std::size_t>(parts::command_rows); ++index) {
         const Rect row{8, top + static_cast<float>(index - first) * parts::command_row, ctx.size.width - 16, parts::command_row};
-        parts::command_entry(ctx, row, index == chosen_, "chosen", shown_[index].id, titles_[index]);
-        if (!shown_[index].keys.empty()) {
-            const Color muted = theme.color("text_muted");
-            const Size keys = keys_[index].measure(ctx.services, muted);
-            keys_[index].paint(ctx, {row.right() - 10 - keys.width, row.y + (row.height - keys.height) / 2}, muted);
-        }
+        const Color muted = theme.color("text_muted");
+        const Size keys = shown_[index].keys.empty() ? Size{} : keys_[index].measure(ctx.services, muted);
+        parts::command_entry(ctx, row, index == chosen_, "chosen", shown_[index].id, titles_[index], keys.width);
+        if (keys.width > 0) keys_[index].paint(ctx, {row.right() - 10 - keys.width, row.y + (row.height - keys.height) / 2}, muted);
     }
     if (!outcome_.empty()) parts::caption(ctx, outcome_, {16, ctx.size.height - 8 - 20}, theme.color(outcome_ok_ ? "text_muted" : "danger"));
 }

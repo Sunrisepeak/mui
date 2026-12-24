@@ -1047,6 +1047,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             if (Area* mine = find_area(bare, each->id)) mine->state.clear();
         }
         layout.set(write_layout(bare));
+        held.insert(on_canvas.begin(), on_canvas.end());
         states.set(std::move(held));
         selection.set(impl_->workbench->selection(person()));
         const meng::agent::Subject* subject = impl_->designed();

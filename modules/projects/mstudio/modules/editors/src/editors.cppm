@@ -234,6 +234,9 @@ public:
     // window designs (`domain()`), the person's selection in it and its state (its hash).
     omui::Signal<std::string> layout = omui::signal<std::string>("");
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({});
+    // The states of the documents that lie on a canvas and are no areas of the layout (the moment each is at): this
+    // window's own, among `states` too.
+    std::map<std::string, std::string> on_canvas;
     omui::Signal<std::string> designing = omui::signal<std::string>("");
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
@@ -462,9 +465,15 @@ void register_components();
 
 // Each view by itself (what the window places in an area).
 [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
+// What plays a document that lies on a canvas: its controls in a row (to its start, play or pause, to its end, the moment),
+// and play or pause.
+struct Player {
+    std::function<omui::Element()> strip;
+    std::function<void()> toggle;
+};
 // A document by itself, from edge to edge, as it lies on a canvas (preview.cpp): `near`, the canvas's zoom, which its
-// picture is as sharp as.
-[[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near);
+// picture is as sharp as; `player`, what plays it, for the canvas to show.
+[[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, Player& player);
 // The project on one infinite canvas (canvas.cpp, D-491): each document that has a picture, running, at its own size and
 // under its name, laid out by what it is until someone moves it; and the layout's cards, each an editor. A name dragged
 // moves what it names (one workbench.canvas.move, or place), the ground dragged and the wheel move the view (one

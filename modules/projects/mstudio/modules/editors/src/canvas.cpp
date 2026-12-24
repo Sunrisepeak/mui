@@ -51,22 +51,26 @@ struct Held {
     omui::Signal<double> near = omui::signal(1.0);               // the camera's zoom, once it stands: pictures are as sharp
     omui::Signal<double> zoom = omui::signal(1.0);
     omui::Signal<bool> empty = omui::signal(false);
+    std::map<std::string, Player, std::less<>> players;          // what plays each document that is live, by key
+    omui::Signal<std::string> playable = omui::signal(std::string());  // the chosen document's key, where it has a length
     world::Host* host = nullptr;                                 // the canvas it is shown in, from its first frame
     std::array<double, 3> kept{0, 0, 1};                         // the layout's view as it was read last
     std::uint64_t moves = 0;
-    omui::Watch follows;
+    omui::Watch follows, plays;
 
     Held() = default;
     Held(const Held&) = delete;
     Held& operator=(const Held&) = delete;
     ~Held() {
-        follows = {};
+        follows = {}, plays = {};
         canvases().erase(name);
         if (scene) world::drop_scene(name);
     }
 
     void lay();
     void look();
+    void choose();
+    [[nodiscard]] std::string chosen() const;
     void moved(const world::Camera& camera);
     void put(std::string_view key);
 };
@@ -106,6 +110,9 @@ std::vector<Lying> documents(Studio& studio) {
     }
     return out;
 }
+
+// The document's address, whatever of its states are shown.
+std::string address_of(const Lying& one) { return one.of.substr(0, one.of.rfind('@')); }
 
 std::string key_of(const Lying& one) { return !one.document ? id_of(one.card) : one.of.empty() ? id_of(one.subject) : id_of(std::format("{}.{}", one.subject, one.of)); }
 
@@ -167,6 +174,31 @@ void Held::lay() {
         if (static_cast<float>(was.width) != width || static_cast<float>(was.height) != height) scene->resize(*node, width, height);
     }
     empty.set(lying.empty());
+}
+
+// The document what is chosen is in, by its key; empty where nothing on the canvas is.
+std::string Held::chosen() const {
+    const auto& all = studio->selection.peek();
+    if (all.empty()) return {};
+    const std::string subject = studio->designing.peek();
+    for (const auto& [key, one] : lying) {
+        const std::string document = address_of(one);
+        const std::string_view first = all.front();
+        if (one.document && one.subject == subject && first.starts_with(document) && (document.empty() || first.size() == document.size() || first[document.size()] == '/' || first[document.size()] == '#')) return key;
+    }
+    return {};
+}
+
+// What plays the chosen document is shown where it has a length.
+void Held::choose() {
+    std::string key = chosen();
+    if (!key.empty()) {
+        const Lying& one = lying.find(key)->second;
+        const auto answer = studio->ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", json(one.subject), json(address_of(one))));
+        const auto timed = mlibs::json::Document::parse(answer.data.empty() ? std::string_view("{}") : std::string_view(answer.data), "time");
+        if (!answer.done || !timed || !(timed->root()["duration"].number().value_or(0) > 0)) key.clear();
+    }
+    playable.set(std::move(key));
 }
 
 // The layout's view, where it is another than what was read of it last: the camera there.
@@ -240,8 +272,31 @@ public:
         if (!node) return world::Claim::take;
         if (input.kind == omui::PointerKind::cancel) host.scene().move(*node, was_.x, was_.y), dragged_.clear();
         else host.scene().move(*node, was_.x + input.world[0] - from_[0], was_.y + input.world[1] - from_[1]);
-        if (input.kind == omui::PointerKind::up) held->put(std::exchange(dragged_, {}));
+        if (input.kind == omui::PointerKind::up) {
+            // Let go where it was pressed: what it names is chosen.
+            const world::WorldRect now = host.scene().rect(*node);
+            const std::string key = std::exchange(dragged_, {});
+            const auto one = held->lying.find(key);
+            if (now.x != was_.x || now.y != was_.y) held->put(key);
+            else if (one != held->lying.end() && one->second.document && !one->second.of.empty())
+                (void)held->studio->ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(one->second.subject), json(address_of(one->second))));
+        }
         return world::Claim::take;
+    }
+
+    // 1: all there is; 2: the document what is chosen is in; space: that one played, or stopped.
+    bool key(world::Host& host, const omui::KeyEvent& pressed) override {
+        const auto held = held_.lock();
+        if (!held || pressed.mods.has(omui::Modifier::ctrl) || pressed.mods.has(omui::Modifier::meta) || pressed.mods.has(omui::Modifier::alt)) return false;
+        const auto see = [&](const world::WorldRect& of, float margin) { host.animate_to(world::Camera::fit(of, host.viewport(), margin, 0.01, 16)); };
+        if (pressed.key == omui::Key::digit1 && host.scene().size() > 0) return see(host.scene().bounds(), 24), true;
+        if (pressed.key == omui::Key::space) {
+            const auto plays = held->players.find(held->playable.peek());
+            return plays != held->players.end() && plays->second.toggle ? (plays->second.toggle(), true) : false;
+        }
+        if (pressed.key != omui::Key::digit2) return false;
+        if (const auto node = host.scene().find(held->chosen())) see(host.scene().rect(*node), 48);
+        return true;
     }
 
     void paint_under(world::Host& host, mrender::DisplayList&) override {
@@ -327,7 +382,8 @@ std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
                                    .promote = [own, of](const world::Scene& scene, world::NodeRef node) {
                                        const Lying* const one = of(scene, node);
                                        if (!one) return omui::box({});
-                                       return document(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = "preview", .of = one->of, .state = {}, .subject = one->subject}, own->near);
+                                       return document(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = "preview", .of = one->of, .state = {}, .subject = one->subject}, own->near,
+                                                       own->players[std::string(scene.key(node))]);
                                    },
                                    .role = omui::Role::group});
     held->scene->kind("card", {.tiers = {{0, box}, {12, promote}},
@@ -341,6 +397,12 @@ std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
         (void)own->studio->layout.get();
         (void)own->studio->domains.get();
         omui::untracked([&] { own->lay(), own->look(); });
+    });
+    held->plays = omui::Watch([own] {
+        (void)own->studio->selection.get();
+        (void)own->studio->designing.get();
+        (void)own->studio->domains.get();
+        omui::untracked([&] { own->choose(); });
     });
     return held;
 }
@@ -365,6 +427,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                          .behaviors = std::vector<std::string>{"mstudio.names:" + held->name},
                                          .label = words("canvas.label"),
                                          .promotion = "always",
+                                         .live_input = "shared",
                                          .scene = held->name,
                                          .start = chosen ? "" : "fit",
                                          .on_camera_changed = [weak = std::weak_ptr(held)](double x, double y, double zoom) {
@@ -404,6 +467,16 @@ omui::Element canvas(Studio& studio, const Area& area) {
                           about.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("top", omui::Source(omui::Value(12.0)))
                               .prop("max_height", omui::Source(omui::Value(std::string("70%"))));
                           return about;
+                      }),
+                      // What plays the chosen document, along the foot of the canvas, where it has a length.
+                      omui::dynamic([held, id] {
+                          std::vector<omui::Element> out;
+                          const auto plays = held->players.find(held->playable.get());
+                          if (plays == held->players.end() || !plays->second.strip) return out;
+                          omui::Element strip = omui::box({.id = id + ".plays", .width = 420, .background = "surface", .border_color = "border", .border_width = 1, .radius = 8, .clip = true}, {plays->second.strip()});
+                          strip.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
+                          out.push_back(std::move(strip));
+                          return out;
                       }),
                       omui::when([empty = held->empty] { return empty.get(); }, [id] {
                           omui::Element none = omui::text({.id = id + ".none", .text = words("canvas.none"), .style = "caption", .color = "text_muted"});

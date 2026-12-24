@@ -58,7 +58,12 @@ void edge(omui::PaintContext& context, omui::Rect seen) {
 void keep(Studio& studio, std::string_view area_id, std::string_view member, std::string_view json) {
     for (const Area* each : areas_of(studio.workbench().layout()))
         if (each->id == area_id)
-            (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(area_id), state_with(each->state, member, json)));
+            return (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(area_id), state_with(each->state, member, json)));
+    std::string& state = studio.on_canvas[std::string(area_id)];
+    state = state_with(state, member, json);
+    auto all = studio.states.peek();
+    all.insert_or_assign(std::string(area_id), state);
+    studio.states.set(std::move(all));
 }
 
 // ── Direct manipulation over the preview (the plan 2026-12-21's ED3) ──
@@ -268,8 +273,8 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
 }
 
 // A document drawn, looked at, played and taken by hand. On a canvas (`near`: how near its camera is) it is the document
-// alone, from edge to edge: the canvas looks nearer and moves, and nothing plays it under it.
-omui::Element drawn_view(Studio& studio, const Area& area, const std::string& domain, const omui::Signal<double>* near = nullptr) {
+// alone, from edge to edge: the canvas looks nearer and moves, and what plays it is handed to the canvas (`player`).
+omui::Element drawn_view(Studio& studio, const Area& area, const std::string& domain, const omui::Signal<double>* near = nullptr, Player* player = nullptr) {
     const std::string area_id = area.id, of = area.of;
     const float round = near ? 0 : margin;
     const auto nearness = [near = near ? std::optional(*near) : std::nullopt] { return near ? std::max(1e-3, near->peek()) : 1.0; };
@@ -511,25 +516,6 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
          }});
     // What it shows is what is there: never between two, whatever moves around it.
     picture.prop("motion", omui::Source(omui::Value(std::string("none"))));
-    if (near) {
-        // Seen at another nearness: a picture as sharp as it is shown now, once the camera rests.
-        auto sharper = std::make_shared<omui::Watch>([placed, near = *near, run] {
-            (void)near.get();
-            if (run->services && run->node) run->services->invalidate_paint(run->node);
-        });
-        omui::Element alone = omui::stack({.min_height = 0,
-                                           .grow = 1,
-                                           .on = {{"pointer_move",
-                                                   [&studio, domain, of, placed, sharper](const omui::Value& args) {
-                                                       const omui::Value *x = args.get("x"), *y = args.get("y");
-                                                       if (!x || !y || !(placed->scale > 0)) return;
-                                                       (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{},"place":[{:.2f},{:.2f}]}})", mlibs::quote::json(domain), mlibs::quote::json(of),
-                                                                                    (x->as_double() - placed->dest.x) / placed->scale, (y->as_double() - placed->dest.y) / placed->scale));
-                                                   }},
-                                                  {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
-                                          {std::move(picture), manipulation(studio, area, view, round)});
-        return alone;
-    }
     // Under the picture, what plays it: to its start, play or pause, to its end; the moment, a slider an agent reads and
     // moves; and the moment in words.
     const std::string run_id = "preview." + id_of(area_id) + ".run";
@@ -547,52 +533,85 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
         if (run->playing) return start(time);
         keep(studio, area_id, "time", std::format("{}", time));
     };
-    auto controls = omui::row(
-        {.id = run_id, .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant"},
-        {tool(run_id + ".first", "first", spoken("preview.first"), [seek] { seek(0); }),
-         omui::dynamic([run_id, run, start, stop, stated, playing] {
-             std::vector<omui::Element> out;
-             out.push_back(tool(run_id + ".play", playing.get() ? "pause" : "play", spoken(playing.get() ? "preview.pause" : "preview.play"), [run, start, stop, stated] {
-                 if (run->playing) stop();
-                 else start(stated());
-             }));
-             return out;
-         }),
-         tool(run_id + ".last", "last", spoken("preview.last"), [seek, length] { seek(length.peek()); }),
-         omui::slider({.id = run_id + ".moment",
-                       .label = words("preview.moment", omui::Value{}.set("of", of)),
-                       .max = omui::derive([length] { return length.get() > 0 ? length.get() : 600.0; }),
-                       .min = 0.0,
-                       .step = 1.0 / 60.0,
-                       .value = omui::derive(now),
-                       .on_changed = seek,
-                       .grow = 1}),
-         omui::box({.width = measures::gap}),
-         quiet_text(run_id + ".time", omui::derive([now, length] {
-                        return length.get() > 0 ? std::format("{:05.2f} / {:05.2f} s", now(), length.get()) : std::format("{:05.2f} s", now());
-                    })),
-         omui::box({.width = measures::gap}),
-         // Every box, or the chosen ones alone.
-         omui::dynamic([&studio, area_id, run_id] {
-             (void)studio.states.get();
-             const bool every = state_of(held_state(studio, area_id)).root()["boxes"].boolean().value_or(false);
-             std::vector<omui::Element> out;
-             out.push_back(tool(run_id + ".boxes", "group", spoken(every ? "preview.boxes_chosen" : "preview.boxes_all"), [&studio, area_id, every] { keep(studio, area_id, "boxes", every ? "" : "true"); }));
-             return out;
-         }),
-         // How near it is looked at: pressed, the whole of it, or a unit a pixel.
-         low(omui::button({.id = run_id + ".zoom", .text = omui::derive([view] {
-                               const auto at = view.get();
-                               return at ? std::format("{:.0f}%", at->zoom * 100) : words("preview.whole");
-                           }),
-                           .variant = omui::ButtonVariant::ghost,
-                           .on_activated =
-                               [view, placed, look, rest]() {
-                                   view.set(view.peek() ? std::nullopt : std::optional(Camera{.x = placed->document.width / 2.0, .y = placed->document.height / 2.0, .zoom = 1}));
-                                   rest();
-                               },
-                           .description = words("preview.zoom")}),
-             measures::tool, measures::gap)});
+    // A canvas has the first of them alone: what is seen of it, and how near, is the canvas's.
+    const auto controls = [=, &studio](bool alone) {
+        std::vector<omui::Element> items{
+            tool(run_id + ".first", "first", spoken("preview.first"), [seek] { seek(0); }),
+            omui::dynamic([run_id, run, start, stop, stated, playing] {
+                std::vector<omui::Element> out;
+                out.push_back(tool(run_id + ".play", playing.get() ? "pause" : "play", spoken(playing.get() ? "preview.pause" : "preview.play"), [run, start, stop, stated] {
+                    if (run->playing) stop();
+                    else start(stated());
+                }));
+                return out;
+            }),
+            tool(run_id + ".last", "last", spoken("preview.last"), [seek, length] { seek(length.peek()); }),
+            omui::slider({.id = run_id + ".moment",
+                          .label = words("preview.moment", omui::Value{}.set("of", of)),
+                          .max = omui::derive([length] { return length.get() > 0 ? length.get() : 600.0; }),
+                          .min = 0.0,
+                          .step = 1.0 / 60.0,
+                          .value = omui::derive(now),
+                          .on_changed = seek,
+                          .grow = 1}),
+            omui::box({.width = measures::gap}),
+            quiet_text(run_id + ".time", omui::derive([now, length] {
+                           return length.get() > 0 ? std::format("{:05.2f} / {:05.2f} s", now(), length.get()) : std::format("{:05.2f} s", now());
+                       }))};
+        if (!alone) {
+            std::vector<omui::Element> more{
+                omui::box({.width = measures::gap}),
+                // Every box, or the chosen ones alone.
+                omui::dynamic([&studio, area_id, run_id] {
+                    (void)studio.states.get();
+                    const bool every = state_of(held_state(studio, area_id)).root()["boxes"].boolean().value_or(false);
+                    std::vector<omui::Element> out;
+                    out.push_back(tool(run_id + ".boxes", "group", spoken(every ? "preview.boxes_chosen" : "preview.boxes_all"), [&studio, area_id, every] { keep(studio, area_id, "boxes", every ? "" : "true"); }));
+                    return out;
+                }),
+                // How near it is looked at: pressed, the whole of it, or a unit a pixel.
+                low(omui::button({.id = run_id + ".zoom", .text = omui::derive([view] {
+                                      const auto at = view.get();
+                                      return at ? std::format("{:.0f}%", at->zoom * 100) : words("preview.whole");
+                                  }),
+                                  .variant = omui::ButtonVariant::ghost,
+                                  .on_activated =
+                                      [view, placed, look, rest]() {
+                                          view.set(view.peek() ? std::nullopt : std::optional(Camera{.x = placed->document.width / 2.0, .y = placed->document.height / 2.0, .zoom = 1}));
+                                          rest();
+                                      },
+                                  .description = words("preview.zoom")}),
+                    measures::tool, measures::gap)};
+            std::ranges::move(more, std::back_inserter(items));
+        }
+        return omui::row(
+            {.id = run_id, .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant"}, std::move(items));
+    };
+    if (near) {
+        // Seen at another nearness: a picture as sharp as it is shown now, once the camera rests.
+        auto sharper = std::make_shared<omui::Watch>([placed, near = *near, run] {
+            (void)near.get();
+            if (run->services && run->node) run->services->invalidate_paint(run->node);
+        });
+        omui::Element alone = omui::stack({.min_height = 0,
+                                           .grow = 1,
+                                           .on = {{"pointer_move",
+                                                   [&studio, domain, of, placed, sharper](const omui::Value& args) {
+                                                       const omui::Value *x = args.get("x"), *y = args.get("y");
+                                                       if (!x || !y || !(placed->scale > 0)) return;
+                                                       (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{},"place":[{:.2f},{:.2f}]}})", mlibs::quote::json(domain), mlibs::quote::json(of),
+                                                                                    (x->as_double() - placed->dest.x) / placed->scale, (y->as_double() - placed->dest.y) / placed->scale));
+                                                   }},
+                                                  {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
+                                          {std::move(picture), manipulation(studio, area, view, round)});
+        if (player) *player = {.strip = [controls] { return controls(true); },
+                               .toggle =
+                                   [run, start, stop, stated] {
+                                       if (run->playing) stop();
+                                       else start(stated());
+                                   }};
+        return alone;
+    }
     // The picture, and over it the boxes a person moves by hand; what plays it under them.
     return omui::column({.min_height = 0, .align = "stretch", .grow = 1, .background = "background"},
                         {// The pointer over the picture is the person's pointer (`point`): at that point of the document the area
@@ -644,12 +663,12 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                               }},
                                              {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
                                      {std::move(picture), manipulation(studio, area, view, round)}),
-                         std::move(controls)});
+                         controls(false)});
 }
 
 }  // namespace
 
-omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near) { return drawn_view(studio, area, studio.domain(area), &near); }
+omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, Player& player) { return drawn_view(studio, area, studio.domain(area), &near, &player); }
 
 omui::Element preview(Studio& studio, const Area& area) {
     // What it draws is the subject's to say: one that draws nothing here says why (a directory: name a document), and is

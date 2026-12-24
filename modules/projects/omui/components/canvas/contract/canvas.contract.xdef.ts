@@ -54,6 +54,11 @@ export default defineContract({
         bindable: true,
         doc: "When a node whose tier is live goes live: `at_rest` once the camera has rested a moment (while it moves, nodes not live yet keep their textures, so a flight never waits on their layout), `always` at once, moving or not (what live nodes cost while the camera moves, seen), `never` (textures only; the focused node still goes live).",
       },
+      live_input: {
+        type: "string",
+        default: "kept",
+        doc: "Whose a wheel and a drag are over a live node, where the node itself does nothing with them: `kept` the node's (a page being read: its end is not a zoom), `shared` the camera's (what lies there is looked at as much as worked in).",
+      },
       bounded: {
         type: "bool",
         default: false,

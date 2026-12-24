@@ -292,6 +292,26 @@ UTest cases{"ui.canvas", [] {
         expect(renamed && renamed->name == "Renamed") << "the touched node composed again";
     };
 
+    "a wheel and a drag over a live node are the node's; with `live_input: shared`, what it leaves alone moves the camera"_test = [] {
+        auto& sc = world::scene("live-input");
+        sc.clear();
+        sc.kind("live", world::Kind{.tiers = {{0, world::Tier::Draw::promote}}, .promote = [](const world::Scene&, world::NodeRef) -> Element { return box({.id = "body", .background = Color::hex(0x334455)}); }});
+        sc.add({.kind = "live", .x = 0, .y = 0, .width = 400, .height = 300, .key = "one"});
+        for (const std::string policy : {"kept", "shared"}) {
+            Headless h{HeadlessOptions{.size = {800, 600}}};
+            h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .promotion = "always", .live_input = policy, .scene = "live-input", .x = 200, .y = 150, .width = 800, .height = 600})}));
+            h.settle();
+            const auto where = [&] {
+                const auto one = h.tree().node("main/c/one");
+                return one && one->bounds ? *one->bounds : Rect{};
+            };
+            const Rect was = where();
+            expect(fatal(was.width > 0));
+            h.scroll({400, 300}, {0, -120});
+            expect(eq(where().width > was.width, policy == "shared")) << policy << where().width;
+        }
+    };
+
     "promotion: live at rest by default, at once with `always`, never with `never`"_test = [] {
         auto& sc = world::scene("promotion");
         sc.clear();

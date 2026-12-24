@@ -764,8 +764,8 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
         const Point at{w->position.x - origin.x, w->position.y - origin.y};
         // Over a live node (a page being read) the wheel is the page's: what
         // it does not scroll stops there, the camera stays (⌃ or ⌘ held still
-        // zooms) — a page's end is not a zoom.
-        if (!w->mods.has(Modifier::ctrl) && !w->mods.has(Modifier::meta))
+        // zooms) — a page's end is not a zoom (`live_input`: shared, and it is the camera's).
+        if (props.live_input != "shared" && !w->mods.has(Modifier::ctrl) && !w->mods.has(Modifier::meta))
             if (world::Scene* s = scene()) {
                 const auto wp = camera_.to_world(at, vp);
                 if (const auto h = s->hit(wp[0], wp[1]); h && std::ranges::find(promoted_, s->key(h->node)) != promoted_.end()) return true;
@@ -895,7 +895,7 @@ bool Canvas::on_event(EventContext& ctx, const InputEvent& e) {
             }
             // Over a live node (a page being read, worked in) a drag is the page's, as its wheel is: what it
             // does not take (a scroll at its end, text) does not move the camera under it. Two fingers still do.
-            if (pointers_.empty())
+            if (pointers_.empty() && props.live_input != "shared")
                 if (world::Scene* s = scene()) {
                     const auto w = camera_.to_world(at, vp);
                     if (const auto h = s->hit(w[0], w[1]); h && std::ranges::find(promoted_, s->key(h->node)) != promoted_.end() && p->type != PointerType::touch)

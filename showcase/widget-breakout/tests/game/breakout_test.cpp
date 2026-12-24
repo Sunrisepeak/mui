@@ -557,6 +557,16 @@ static UTest cases{"showcase.widget_breakout", [] {
             return wrong;
         };
         expect(eq(agrees(), std::size_t{0}));
+        // A switch drawn live shows what the simulation has: its brick's own state, however long it has been on screen.
+        std::size_t switches = 0;
+        g.state().world.each<bo::Brick>([&](meng::Entity, const bo::Brick& brick) {
+            const NodeId live = g.h.runtime().find(std::format("{}/{}", g.h.runtime().path(cloud), bo::brick_id(brick.id)));
+            if (def.bricks[brick.id].kind != bo::Kind::toggle || !g.h.runtime().valid(live)) return;
+            ++switches;
+            const NodeId shown = g.h.runtime().children(live).at(0);
+            expect(eq(g.h.runtime().get(shown, "checked").as_bool(), brick.on != 0)) << std::format("{}: the brick is {}", def.bricks[brick.id].label, brick.on != 0 ? "on" : "off");
+        });
+        std::println("    {} live switches", switches);
         std::println("    chamber {:016x}", chamber);
         expect(eq(chamber, std::uint64_t{0xe59fbd4073a0798f}));  // GCC (LLVM: CI)
     };

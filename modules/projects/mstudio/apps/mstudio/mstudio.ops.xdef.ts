@@ -206,6 +206,7 @@ export default defineOps({
       params: [
         { name: "name", type: "string", doc: "the plugin's name: words of lowercase letters and digits, a '.' between (notes, animation.keys)" },
         { name: "role", type: "string", doc: "what it is: a view (an editor of its own), a domain (a design the generic editors read) or a service (no face); view when absent", optional: true, values: ["view", "domain", "service"] },
+        { name: "face", type: "string", doc: "what a view puts in the window: an editor of its own, or the bar over it (its manifest and its view alone: what it shows it is given); editor when absent", optional: true, values: ["editor", "bar"] },
         { name: "tier", type: "string", doc: "how it runs: script (the template's); builtin and service are said why not", optional: true, values: ["script", "builtin", "service"] },
         { name: "dir", type: "path", doc: "where it goes, a directory of its own (default: ./<name>)", optional: true },
         { name: "author", type: "string", doc: "who writes it, as openas writes an actor (agent:helper): its operations do no more than its author may", optional: true },

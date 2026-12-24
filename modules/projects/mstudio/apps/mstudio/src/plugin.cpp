@@ -68,8 +68,9 @@ int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& act
     const std::string name = arguments.value("name").value_or("");
     const auto role = role_of(arguments.value("role").value_or("view"));
     const auto tier = tier_of(arguments.value("tier").value_or("script"));
-    if (name.empty() || !role || !tier) {
-        err << "mstudio plugin new: NAME [--role view|domain|service] [--tier script] [--dir DIR] [--author agent:NAME]\n";
+    const std::string face = arguments.value("face").value_or("editor");
+    if (name.empty() || !role || !tier || (face != "editor" && face != "bar")) {
+        err << "mstudio plugin new: NAME [--role view|domain|service] [--face editor|bar] [--tier script] [--dir DIR] [--author agent:NAME]\n";
         return 2;
     }
     const std::filesystem::path directory = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or(name));
@@ -79,7 +80,7 @@ int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& act
     const std::string author = actor.kind != openas::Kind::person         ? openas::short_form(actor)
                                : said && said->kind == openas::Kind::agent ? openas::short_form(*said)
                                                                             : arguments.value("author").value_or("");
-    auto written = write_plugin(directory, {.name = name, .role = *role, .tier = *tier, .author = author});
+    auto written = write_plugin(directory, {.name = name, .role = *role, .face = face == "bar" ? Face::bar : Face::editor, .tier = *tier, .author = author});
     if (!written) {
         err << std::format("mstudio plugin new: {}\n", written.error());
         return 1;

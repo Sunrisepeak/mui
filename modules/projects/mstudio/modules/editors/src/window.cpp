@@ -128,6 +128,7 @@ void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed 
     if (read < 0 || now - read >= 0.25 || (owed && !awaited)) {
         studio.refresh();
         studio.read_status(now);
+        studio.keep_reviews(runtime, false);
         read = now;
         studio.on_cpu.set(now > device_awaited && !runtime.deterministic() && !runtime.on_device());
     }
@@ -294,11 +295,13 @@ void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path&
     studio.workbench().window_tells([&studio, &runtime] { return window_status(studio, runtime); });  // before the bar is read: it says how the window runs
     studio.share(governance);
     studio.follow_changes(runtime);
+    studio.read_reviews(runtime, project);
     studio.read_status(runtime.now().count());  // the bar whole in the window's first frame
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
 }
 
 void detach(Studio& studio, omui::Runtime& runtime) {
+    studio.keep_reviews(runtime, true);
     studio.workbench().window_tells(nullptr);
     studio.shows_in(nullptr);
     studio.unserve();

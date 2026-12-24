@@ -249,6 +249,38 @@ static UTest cases{"meng.agent.review", [] {
         expect(!done(ask(room.alice, R"({"op":"review.submit"})"))) << "none being made";
     };
 
+    "the book kept as a text and put back in another session: remarks, a review handed over and one being made, as long ago as they were"_test = [] {
+        agent::Annotations book;
+        agent::Changes changes;
+        const std::uint64_t talk = book.add("board", "a", "value", {.by = "person:alice", .text = "warmer?", .at = 10});
+        expect(book.reply(talk, {.by = "agent:bo", .text = "done \"so\"", .at = 12}).has_value());
+        const std::uint64_t first = book.begin("person:alice", 0, "41", 3.5, 20);
+        agent::Mark mark{};
+        mark.asks = agent::Asks::keep, mark.box = {0.25, 0, 0.5, 1}, mark.ink = {{0, 0, 1, 1}}, mark.with = {"c"}, mark.seen = {.version = "41", .time = 3.5, .size = {{900, 600}}, .scale = 2, .source = "app.ts:5", .values = {}, .picture = "1.png"};
+        const std::uint64_t kept = book.put(first, "board", "b", "", {.by = "person:alice", .text = "stays", .at = 21}, mark, changes);
+        expect(book.submit("person:alice", "all fine", 25, changes).has_value());
+        const std::uint64_t second = book.begin("person:alice", 0, "", {}, 30);
+        const std::uint64_t draft = book.put(second, "board", "c", "", {.by = "person:alice", .text = "half a", .at = 31}, {}, changes);
+
+        const std::string text = book.kept(40, 1000);
+        agent::Annotations again;
+        const auto read = again.restore(text, 2, 1060, 0);  // a minute later, the clock two seconds old
+        expect(fatal(read.has_value())) << (read ? "" : read.error());
+        const auto thread = again.find(talk);
+        expect(fatal(thread && thread->thread.size() == 2u));
+        expect(thread->thread[1].text == "done \"so\"" && thread->thread[1].by == "agent:bo" && thread->property == "value" && thread->thread[0].at == 2 - 60 - 30.0) << thread->thread[0].at;
+        const auto mark_again = again.find(kept);
+        expect(fatal(mark_again && mark_again->mark.has_value()));
+        expect(mark_again->mark->state == agent::MarkState::open && mark_again->mark->asks == agent::Asks::keep && mark_again->mark->box == mark.box && mark_again->mark->ink == mark.ink &&
+               mark_again->mark->with == mark.with && mark_again->mark->seen.size == mark.seen.size && mark_again->mark->seen.source == "app.ts:5");
+        expect(again.review(first)->state == agent::ReviewState::submitted && again.review(first)->words == "all fine" && again.review(first)->version == "41");
+        expect(again.awaits("agent:bo")) << "handed over and not done: told to who comes";
+        // The one being made is gone on with, its draft there; nothing new has the number of something old.
+        expect(eq(again.begin("person:alice", 0, "", {}, 3), second) && again.find(draft)->mark->state == agent::MarkState::draft);
+        expect(again.add("board", "a", "", {.by = "agent:bo", .text = "new", .at = 3}) > draft);
+        expect(agent::Annotations{}.kept(1, 1).empty() && !again.restore("[]", 0, 0, 0) && again.find(talk).has_value()) << "what does not read changes nothing";
+    };
+
     "the review requests are described and found; an answer is no slower for a review"_test = [] {
         Room room;
         expect(ask(room.bo, R"({"op":"describe","subject":"review"})").contains("do-a-mark"));

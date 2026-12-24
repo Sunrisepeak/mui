@@ -27,6 +27,7 @@ struct Desk {
     std::vector<std::string> asked;
     bool                     held = false;
     int                      presses = 0;
+    Value                    left;  // what `reviews` answers: a review left before
     std::uint64_t            last = 0;
     Signal<bool>             reviewing = signal(false);
     Headless                 headless{[] {
@@ -41,6 +42,7 @@ struct Desk {
         tools.ask = [this](std::string_view request) -> std::expected<Value, std::string> {
             asked.emplace_back(request);
             if (request.contains("\"op\":\"annotate\"") && request.contains("\"at\":")) return Value{}.set("id", static_cast<std::int64_t>(++last));
+            if (request.contains("\"op\":\"reviews\"") && !left.is_null()) return left;
             return Value{Value::Map{}};
         };
         tools.hold = [this](bool on) { held = on; };
@@ -92,7 +94,7 @@ static UTest cases{"ui.base.reviewing", [] {
     "an element pressed is a mark at it, not a press of it; its words said, it is put down as the kernel has it"_test = [] {
         Desk desk;
         desk.review();
-        expect(desk.held && desk.asked.size() == 1u && desk.asked[0].contains("review.begin"));
+        expect(desk.held && desk.asked.size() == 2u && desk.asked[0].contains("review.begin") && desk.asked[1].contains("reviews"));
         desk.press(desk.middle("left/first"));
         expect(eq(desk.presses, 0)) << "the design is looked at, not used";
         desk.says("Wider, please");
@@ -165,7 +167,7 @@ static UTest cases{"ui.base.reviewing", [] {
         Desk desk;
         desk.review();
         desk.headless.key(Key::up);
-        for (int step = 0; step < 6 && desk.asked.size() < 2; ++step) {
+        for (int step = 0; step < 6 && desk.marks().empty(); ++step) {
             desk.headless.key(Key::down);
             desk.headless.key(Key::enter);
             desk.headless.settle();
@@ -177,5 +179,31 @@ static UTest cases{"ui.base.reviewing", [] {
         desk.headless.key(Key::escape);
         desk.headless.settle();
         expect(desk.asked.back().contains("review.leave") && !desk.reviewing.peek() && !desk.held) << desk.asked.back();
+    };
+
+    "one left before, or with a window that closed, is gone on with: its marks at their elements, said again as the same; what is being written is put down as it rests"_test = [] {
+        Desk desk;
+        const auto left = parse_json(R"({"reviews":[{"id":1,"state":"submitted","marks":[{"id":2,"address":"main/page/right","asks":"keep","thread":[{"text":"handed over"}]}]},
+            {"id":4,"state":"making","marks":[{"id":7,"address":"main/page/left/first","asks":"question","thread":[{"text":"why blue?"}],"box":[0.5,0,0.5,1],"ink":[[0,0,1,1]]}]}]})");
+        expect(fatal(left.has_value()));
+        desk.left = *left;
+        desk.review();
+        const auto layer = [&] { return desk.headless.tree().snapshot({.root = "main"}); };
+        const auto said = [&] {
+            std::string out;
+            for (const auto& node : layer().nodes)
+                if (node.id.ends_with("review")) out = node.description;
+            return out;
+        };
+        expect(said() == "1. question main/page/left/first: why blue?") << said();
+        expect(desk.headless.save_png(pictures() / "taken_up.png").has_value());
+        // Pressed where it is and written on: the same mark, once the words rest.
+        desk.press(desk.middle("right/first"));
+        desk.says("Smaller");
+        expect(desk.marks().empty());
+        (void)desk.headless.advance(seconds(1));
+        const auto marks = desk.marks();
+        expect(fatal(marks.size() == 1u));
+        expect(marks[0].root()["text"].text() == "Smaller" && marks[0].root()["at"].text().value_or("").ends_with("right/first"));
     };
 }};

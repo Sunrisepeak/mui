@@ -366,6 +366,10 @@ public:
     // (`read_status`) twice a second at most, told where it is another.
     omui::Signal<omui::Value> status = omui::signal<omui::Value>({});
     void read_status(double now);
+    // What was said and marked here, kept beside the project (`.mstudio/reviews/book.json`): read as the window opens, and
+    // written once it has stood between two looks, or `now`.
+    void read_reviews(omui::Runtime& runtime, const std::filesystem::path& project);
+    void keep_reviews(omui::Runtime& runtime, bool now);
     // Whether what was done last is no news any more, nobody being at it: the bar says what the window is about again. And
     // while someone is at something, for how many whole seconds (0: nobody is).
     omui::Signal<bool> quiet = omui::signal(true);
@@ -435,6 +439,8 @@ private:
     void read_again(std::string_view operation, const std::set<std::string, std::less<>>* only);
     double status_read_ = -1;
     std::string status_said_;
+    std::filesystem::path reviews_file_;  // where the book of remarks and reviews is kept ("": nowhere)
+    std::uint64_t reviews_seen_ = 0, reviews_kept_ = 0;  // its revision at the last look, and as written
     void take_bar();  // the bar the person chose, as its plugin has it now
 
 public:

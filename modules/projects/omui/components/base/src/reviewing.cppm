@@ -76,6 +76,8 @@ private:
     ReviewMark& begin(NodeId element);
     void  choose(std::optional<std::size_t> mark);
     void  keep(std::size_t mark);     // put down, or said again
+    void  keep_soon();                // the chosen one, once what is written rests
+    void  take_up();                  // a review left before: its marks again
     void  drop(std::size_t mark);
     void  hand_over();
     void  leave();
@@ -96,6 +98,8 @@ private:
     Signal<std::string>        refused_ = signal("");
     std::string                whole_;      // what is said of the whole
     bool                       begun_ = false, writes_ = false;  // … its words' box to be focused
+    std::uint64_t              written_ = 0;  // how often something was written
+    std::shared_ptr<int>       alive_ = std::make_shared<int>(0);
     mutable bool               asking_ = false;  // what lies beneath is asked for: the layer is not there
 };
 

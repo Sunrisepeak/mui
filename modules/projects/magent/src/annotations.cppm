@@ -197,6 +197,11 @@ public:
     [[nodiscard]] std::string list(std::string_view participant, bool open, const Changes& changes) const;
     // Where the host keeps the pictures of reviews (a directory, one of its own a review); "": nowhere said. Never a
     // project's own files: not committed, not exported.
+    // The whole book as a text a host keeps beside its project ("" where nothing was said), at `now` of the host's clock
+    // and `wall` of the wall's, in seconds; and put back in a book of another session, whose changes stand at `cursor`: a
+    // review that was being made is one left, taken up again by `begin`. Error: why it does not read; nothing changed.
+    [[nodiscard]] std::string kept(double now, double wall) const;
+    std::expected<void, std::string> restore(std::string_view text, double now, double wall, std::uint64_t cursor);
     void set_pictures(std::filesystem::path directory) { pictures_ = std::move(directory); }
     [[nodiscard]] const std::filesystem::path& pictures() const noexcept { return pictures_; }
 

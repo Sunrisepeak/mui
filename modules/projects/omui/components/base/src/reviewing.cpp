@@ -118,6 +118,7 @@ void ReviewLayer::laid_out() {
         if (tools.hold) tools.hold(true);
         if (tools.ask)
             if (const auto done = tools.ask(R"({"op":"review.begin"})"); !done) refused_.set(done.error());
+            else take_up();
         services_->focus(node_);
     }
     if (writes_)
@@ -170,6 +171,49 @@ NodeId ReviewLayer::around(const Rect& window) const {
 }
 
 // ── Marks ──
+
+// One left before, or with a window that closed, is gone on with: its marks as they were, each where its element is now.
+void ReviewLayer::take_up() {
+    const auto said = tools.ask(R"({"op":"reviews"})");
+    const Value* const reviews = said ? said->get("reviews") : nullptr;
+    if (!reviews || !reviews->list()) return;
+    const auto text = [](const Value& of, std::string_view key) { return std::string(of.get(key) ? of.get(key)->as_string() : std::string_view{}); };
+    for (const Value& review : *reviews->list()) {
+        const Value* const marks = review.get("marks");
+        if (text(review, "state") != "making" || !marks || !marks->list()) continue;
+        for (const Value& one : *marks->list()) {
+            ReviewMark mark{.id = static_cast<std::uint64_t>(one.get("id") ? one.get("id")->as_int() : 0), .at = text(one, "address"), .with = {}, .node = {}, .part = {}, .ink = {}, .words = {}, .asks = text(one, "asks")};
+            if (const NodeId element = services_->find(mark.at); there(*services_, element)) mark.node = services_->drawn_bounds(element);
+            const auto across = [&](double x) { return mark.node.x + static_cast<float>(x) * mark.node.width; };
+            const auto down = [&](double y) { return mark.node.y + static_cast<float>(y) * mark.node.height; };
+            const Value* const thread = one.get("thread");
+            if (thread && thread->list() && !thread->list()->empty()) mark.words = text(thread->list()->front(), "text");
+            if (const Value* const box = one.get("box"); box && box->list() && box->list()->size() == 4) {
+                const Value::List& at = *box->list();
+                mark.part = Rect{across(at[0].as_double()), down(at[1].as_double()), static_cast<float>(at[2].as_double()) * mark.node.width, static_cast<float>(at[3].as_double()) * mark.node.height};
+            }
+            if (const Value* const ink = one.get("ink"); ink && ink->list())
+                for (const Value& line : *ink->list()) {
+                    std::vector<Point> points;
+                    if (line.list())
+                        for (std::size_t at = 0; at + 1 < line.list()->size(); at += 2) points.push_back({across((*line.list())[at].as_double()), down((*line.list())[at + 1].as_double())});
+                    if (points.size() > 1) mark.ink.push_back(std::move(points));
+                }
+            if (const Value* const with = one.get("with"); with && with->list())
+                for (const Value& other : *with->list()) mark.with.emplace_back(other.as_string());
+            if (mark.id) marks_.push_back(std::move(mark));
+        }
+    }
+    count_.set(static_cast<std::int64_t>(marks_.size()));
+    services_->invalidate_paint(node_);
+}
+
+// What is being written is put down as it rests, not only once the next mark is begun.
+void ReviewLayer::keep_soon() {
+    (void)services_->ambient_after(seconds(0.6), [this, still = std::weak_ptr<int>(alive_), mine = ++written_] {
+        if (!still.expired() && mine == written_ && chosen_ && *chosen_ < marks_.size()) keep(*chosen_);
+    });
+}
 
 ReviewMark& ReviewLayer::begin(NodeId element) {
     marks_.push_back({.id = 0, .at = services_->path(element), .with = {}, .node = services_->drawn_bounds(element), .part = {}, .ink = {}, .words = {}});
@@ -453,7 +497,7 @@ Element ReviewLayer::bubble(std::size_t index) {
                          {text_box({.id = "words", .label = word("what"), .multiline = true, .placeholder = word("what"), .submit_on_enter = true, .text = mark.words,
                                     .on_changed =
                                         [this, index](std::string words) {
-                                            if (index < marks_.size()) marks_[index].words = std::move(words);
+                                            if (index < marks_.size()) marks_[index].words = std::move(words), keep_soon();
                                         },
                                     .on_submitted = [this](std::string) { choose(std::nullopt), services_->focus(node_); }}),
                           row({.gap = 8, .align = "center"},
@@ -462,6 +506,7 @@ Element ReviewLayer::bubble(std::size_t index) {
                                               [this, index](std::string asks) {
                                                   if (index >= marks_.size()) return;
                                                   marks_[index].asks = std::move(asks);
+                                                  keep_soon();
                                                   services_->invalidate_paint(node_);
                                               }}),
                                spacer(), tool_button({.id = "drop", .label = word("drop"), .on_activated = [this, index] { if (index < marks_.size()) drop(index); }}, {icon({.name = "close", .size = 16.0})})})});

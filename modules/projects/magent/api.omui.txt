@@ -525,6 +525,8 @@ namespace meng::agent {
     [[nodiscard]] std::vector<Act> read(std::uint64_t since, std::string_view actor = {…}, std::size_t limit = 200) const;
     [[nodiscard]] const Act* of_batch(std::uint64_t batch) const noexcept;
     [[nodiscard]] std::uint64_t last() const noexcept;
+    void read_to(std::uint64_t number) noexcept;
+    [[nodiscard]] std::uint64_t read_to() const noexcept;
   };
   [[nodiscard]] std::string json_of(const Act& act);
 }
@@ -1376,6 +1378,7 @@ namespace meng::agent {
     [[nodiscard]] const Participant* of(std::string_view actor) const noexcept;
     [[nodiscard]] std::span<const Participant> all() const noexcept;
     [[nodiscard]] std::uint64_t revision() const noexcept;
+    [[nodiscard]] std::size_t number(std::string_view actor) const;
   };
   [[nodiscard]] std::string participant_of(std::string_view actor);
 }
@@ -1577,6 +1580,9 @@ namespace meng::agent {
 == meng.agent:work
 namespace meng::agent {
   using FileStates = std::map<std::string, std::string>;
+  struct ShownAt {
+    double began = 0, ended = 0;
+  };
   struct Requested {
     double at = 0;
     openas::Actor by{…};
@@ -1586,6 +1592,7 @@ namespace meng::agent {
     FileStates files;
     std::string was;
     std::optional<ActKind> kind;
+    std::optional<ShownAt> shown;
     [[nodiscard]] bool by_others() const noexcept;
   };
   struct Requests {
@@ -1612,6 +1619,7 @@ namespace meng::agent {
     Recorder& operator=(const Recorder&) = delete;
     [[nodiscard]] const std::filesystem::path& file() const noexcept;
     void look(double now);
+    void shown(std::uint64_t fact, double began, double ended, std::string_view place = {…});
     [[nodiscard]] std::string_view failed() const noexcept;
     struct State;
   };

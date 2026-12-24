@@ -1,0 +1,23 @@
+# The making of Meng Studio's status bar: a film played again from the record of the work that made it. `mstudio render`.
+[package]
+namespace   = "mstudio.example"
+name        = "status_bar"
+version     = "0.1.0"
+description = "How a status bar was designed by three agents in an open window: a film made from the record of their work"
+license     = "Apache-2.0"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: Meng Studio's example status-bar, a film"
+kind = "example"
+agent = { library = "a film: its code is read, checked and rendered by the subjects `video` (meng.video.tool) and `mstudio`" }
+domains = ["hanim", "meng.video"]
+
+[package.metadata.openmui.entries]
+making = "src/making.ts"
+
+[dev-dependencies]
+mstudio.cli    = { path = "../../apps/mstudio" }  # its film read, and the record played again
+mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.testing: a scratch directory
+mcpplibs.os    = "0.4.23"
+mcpplibs.mtest = "0.11.7"

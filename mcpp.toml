@@ -166,6 +166,7 @@ members = [
     "modules/projects/mstudio/apps/mstudio-page",
     "modules/projects/mstudio/examples/live-design",
     "modules/projects/mstudio/examples/one-dot",
+    "modules/projects/mstudio/examples/status-bar",
     "modules/projects/mstudio/examples/tables",
     "modules/projects/meng/apps/meng-inspector",
     "modules/projects/meng/modules/audition",

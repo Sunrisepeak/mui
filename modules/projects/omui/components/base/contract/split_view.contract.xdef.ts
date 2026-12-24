@@ -13,6 +13,8 @@ export default defineContract({
     props: {
       ratio: { type: "f64", default: 0.5, bindable: true, doc: "The first pane's share of the room, 0–1." },
       min: { type: "f64", default: 0.15, doc: "The least share either pane keeps." },
+      first_least: { type: "f64", default: 0, doc: "The least room the first pane keeps, logical pixels; where both do not fit, each its part of what there is." },
+      last_least: { type: "f64", default: 0, doc: "The second's." },
       vertical: { type: "bool", default: false, doc: "One above the other." },
       label: { type: "string", default: "" },
     },

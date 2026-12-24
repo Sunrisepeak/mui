@@ -146,7 +146,12 @@ omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* grou
                            measures::tool, 1.5f * measures::gap));
     head.push_back(omui::popover({.id = base + ".choices", .arrow = false, .label = words("area.another"), .open = choosing},
                                  {omui::when([choosing] { return choosing.get(); }, [&studio, area, choosing] { return choices(studio, area, choosing); })}));
-    if (!group && !area.of.empty()) head.push_back(quiet_text(base + ".of", area.of));
+    // (Of a head too narrow for all, the document's name leaves first, then the tool that fills the window.)
+    if (!group && !area.of.empty()) {
+        omui::Element of = quiet_text(base + ".of", area.of);
+        of.prop("min_width", omui::Source(omui::Value(64.0))).prop("priority", omui::Source(omui::Value(std::int64_t{1})));
+        head.push_back(std::move(of));
+    }
     head.push_back(omui::spacer());
     // Who else is inside the document it shows (their selections and claims): before the tools, so that nothing a person
     // reaches for moves as others come and go; in a place of its own that is always there, so that no path of the tools
@@ -158,14 +163,16 @@ omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* grou
             if (auto here = studio.presence_in(area.of, studio.domain(area)); !here.empty()) out.push_back(omui::presence_marks(std::move(here), base + ".here"));
             return out;
         })}));
-    head.push_back(tool(base + ".maximize", maximized ? "restore" : "maximize", spoken(maximized ? "area.restore" : "area.maximize"),
-                        [&studio, request = area_request("area.maximize", area)] { (void)studio.ask(request); }));
+    omui::Element fill = tool(base + ".maximize", maximized ? "restore" : "maximize", spoken(maximized ? "area.restore" : "area.maximize"),
+                              [&studio, request = area_request("area.maximize", area)] { (void)studio.ask(request); });
+    fill.prop("priority", omui::Source(omui::Value(std::int64_t{2})));
+    head.push_back(std::move(fill));
     head.push_back(tool(base + ".more", "more", spoken("area.more"), [more]() mutable { more.set(!more.peek()); }));
     head.push_back(omui::when([more] { return more.get(); }, [&studio, area, main, more] { return menu_of(studio, area, main, more); }));
     omui::Element whole = omui::column({.id = base, .min_width = 0, .min_height = 0, .grow = 1, .background = "surface", .label = title_of(area),
                                         .on = {{"pointer_enter", [&studio, id = area.id](const omui::Value&) { studio.in_front.set(id); }}}},
                                        {omui::row({.id = base + ".head", .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant",
-                                                   .clip = true},
+                                                   .clip = true, .overflow = "fold"},
                                                   std::move(head)),
                                         omui::column({.min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)})});
     // Carried by its head, or a tab of it, to another area.

@@ -40,9 +40,24 @@ std::vector<NodeId> SplitView::panes() const {
     return out;
 }
 
+std::array<float, 2> SplitView::least() const {
+    std::array<float, 2> out{static_cast<float>(std::max(0.0, props.first_least)), static_cast<float>(std::max(0.0, props.last_least))};
+    const Rect me = services().bounds(node());
+    const float both = (props.vertical ? me.height : me.width) - room(), asked = out[0] + out[1];
+    if (both > 0 && asked > both)
+        for (float& one : out) one *= both / asked;
+    return out;
+}
+
 double SplitView::kept(double ratio) const noexcept {
-    const double lo = std::clamp(props.min, 0.0, 0.5);
-    return std::clamp(ratio, lo, 1 - lo);
+    double lo = std::clamp(props.min, 0.0, 0.5), hi = 1 - lo;
+    const Rect me = services().bounds(node());
+    if (const double both = (props.vertical ? me.height : me.width) - room(); both > 0) {
+        const auto [first, last] = least();
+        lo = std::max(lo, first / both), hi = std::min(hi, 1 - last / both);
+        if (lo > hi) lo = hi = first + last > 0 ? first / static_cast<double>(first + last) : 0.5;
+    }
+    return std::clamp(ratio, lo, hi);
 }
 
 void SplitView::apply() {
@@ -54,7 +69,7 @@ void SplitView::apply() {
         services().set(p[i], "grow", Value(i == 0 ? r : 1 - r));
         services().set(p[i], "shrink", Value(1.0));
         services().set(p[i], "basis", Value(0.0));
-        services().set(p[i], props.vertical ? "min_height" : "min_width", Value(0.0));
+        services().set(p[i], props.vertical ? "min_height" : "min_width", Value(static_cast<double>(least()[i])));
     }
     services().invalidate_layout(node());
 }
@@ -63,8 +78,12 @@ void SplitView::laid_out() {
     // Another pane in the place of one (what is shown made again) has the share it was made with, not the place's.
     const auto p = panes();
     const double r = kept(props.ratio);
-    for (std::size_t i = 0; i < p.size(); ++i)
-        if (const Value grown = services().get(p[i], "grow"); !grown.is_number() || std::abs(grown.as_double() - (i == 0 ? r : 1 - r)) > 1e-6) return apply();
+    // … and the least room of each is less in a window that has not enough for both.
+    const auto kept_room = least();
+    for (std::size_t i = 0; i < p.size(); ++i) {
+        const Value grown = services().get(p[i], "grow"), room = services().get(p[i], props.vertical ? "min_height" : "min_width");
+        if (!grown.is_number() || std::abs(grown.as_double() - (i == 0 ? r : 1 - r)) > 1e-6 || std::abs(room.as_double() - kept_room[i]) > 0.01) return apply();
+    }
 }
 
 void SplitView::prop_changed(SplitViewProp p) {

@@ -26,9 +26,17 @@ std::string nearest(std::string_view at, const So& so) {
 }  // namespace
 
 Studio::Reply Studio::open_editor(std::string_view editor) {
-    // There already: that one, brought to the front.
-    for (const Area* const area : areas_of(workbench().layout()))
-        if (area->editor == editor) return ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", json(area->id)));
+    // There already: in front, closed; behind another of its group, brought to the front.
+    const auto behind = [](this const auto& self, const LayoutNode& node, const Area* area) -> bool {
+        for (std::size_t index = 0; index < node.children.size(); ++index)
+            if (node.kind == LayoutNode::Kind::tabs ? &node.children[index].area == area && index != node.active : self(node.children[index], area)) return true;
+        return false;
+    };
+    for (const Area* const area : areas_of(workbench().layout())) {
+        if (area->editor != editor) continue;
+        const bool hidden = std::ranges::any_of(workbench().layout().windows, [&](const Window& window) { return behind(window.root, area); });
+        return ask(std::format(R"({{"op":"workbench.area.{}","area":{}}})", hidden ? "show" : "close", json(area->id)));
+    }
     return ask(std::format(R"({{"op":"workbench.area.open","editor":{},"side":"right"}})", json(editor)));
 }
 

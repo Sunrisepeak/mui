@@ -44,6 +44,15 @@ struct Shares {
     }
 };
 
+// The least room of an area, and of what is arranged of several: a head that can be read, and something under it.
+constexpr double area_wide = 160, area_tall = 120;
+double least_of(const LayoutNode& node, bool wide) {
+    if (node.kind != LayoutNode::Kind::split) return wide ? area_wide : area_tall;
+    double out = 0;
+    for (const LayoutNode& child : node.children) out = node.row == wide ? out + least_of(child, wide) + (out > 0 ? 1 : 0) : std::max(out, least_of(child, wide));
+    return out;
+}
+
 omui::Element split_of(Studio& studio, const LayoutNode& node, bool main) {
     auto shares = std::make_shared<Shares>(node);
     const auto pane = [&](std::size_t index) {
@@ -54,13 +63,17 @@ omui::Element split_of(Studio& studio, const LayoutNode& node, bool main) {
         return held;
     };
     omui::Element out = pane(node.children.size() - 1);
+    double after = least_of(node.children.back(), node.row);
     for (std::size_t divider = node.children.size() - 1; divider-- > 0;) {
         const std::string one = first_area(node.children[divider]).id, other = first_area(node.children[divider + 1]).id;
         std::vector<omui::Element> panes;
         panes.push_back(pane(divider));
         panes.push_back(std::move(out));
+        const double least = least_of(node.children[divider], node.row);
         out = omui::split_view({.id = std::format("split.{}.{}", id_of(one), id_of(other)),
+                                .first_least = least,
                                 .label = std::format("{} | {}", one, other),
+                                .last_least = after,
                                 .min = 0.02,
                                 .ratio = shares->ratios[divider],
                                 .vertical = !node.row,
@@ -73,6 +86,7 @@ omui::Element split_of(Studio& studio, const LayoutNode& node, bool main) {
                                     },
                                 .grow = 1},
                                std::move(panes));
+        after += least + 1;
     }
     return out;
 }

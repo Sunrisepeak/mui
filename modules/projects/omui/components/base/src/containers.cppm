@@ -45,6 +45,7 @@ public:
     [[nodiscard]] double kept(double ratio) const noexcept;
 
 private:
+    [[nodiscard]] std::array<float, 2> least() const;  // the panes' least room as it is given them: less where both do not fit
     void apply();                      // its panes' shares of the room
     void change(double ratio);         // shown and said; not yet an action
     ActResult to(double ratio, bool exact = false);

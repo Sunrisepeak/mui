@@ -527,15 +527,18 @@ var omuiSecond = omuiPart(omuiDeferred, 'Deferred'), omuiAgents = omuiPart(omuiD
 window.omuiDeferredState = omuiDeferred ? 'waiting' : 'none';
 window.omuiAskedState = omuiAgents.about ? 'waiting' : 'none';
 function omuiPartUrl(part) { return part.about.url; }
-// The first half called for the large second before it could be here: the page is loaded again, once, main waiting for it.
+// Whether main waits for the large second half: where this page has had it before. Whoever comes back finds the program in
+// the browser's cache, both halves as soon as one, and may have left anything open here, which the first half was not cut for.
+// Also where the first half called for it before it could be here: the page is then loaded again, once.
 function omuiWhole(set) {
+  var name = 'omuiWhole:' + location.pathname;
   try {
-    if (set) sessionStorage.setItem('omuiWhole', omuiDeferred.url);
-    return sessionStorage.getItem('omuiWhole') === omuiDeferred.url;
+    if (set) localStorage.setItem(name, '1');
+    return localStorage.getItem(name) === '1';
   } catch (error) { return false; }
 }
 function omuiDeferredLazy() {
-  if (omuiDeferred && omuiWhole()) return false;
+  if (omuiPartLarge(omuiSecond) && omuiWhole()) return false;
   // The route's first part after its language, if it names one (#/zh/components: components).
   var parts = (document.URL.split('#')[1] || '').replace(/^\//, '').split('/');
   if (/^[a-z]{2}$/.test(parts[0])) parts.shift();
@@ -568,6 +571,7 @@ function omuiFetchPart(part) {
     var data = omuiApartPage.want('data').catch(function () {});
     return Promise.all([omuiPrimaryHere, data]).then(function () { return WebAssembly.instantiate(part.module, {primary: omuiPrimary.exports}); }).then(function () {
       part.done = true; window[state] = 'instantiated';
+      if (part === omuiSecond && omuiPartLarge(part)) omuiWhole(true);
       if (part.came) part.came();
       return part.module;
     });

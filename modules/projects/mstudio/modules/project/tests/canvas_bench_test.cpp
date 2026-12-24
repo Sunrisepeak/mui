@@ -35,7 +35,7 @@ static Bench hundred_cards{"studio/canvas-100", at_most{"pan.p99", 0.001}, at_mo
     window.settle();
     const omui::Point over = window.bounds("canvas.canvas").center();
     window.move(over);
-    window.scroll(over, {0, -240});  // nearer than the whole: the cards read
+    window.scroll(over, {0, -240}, false);  // nearer than the whole: the cards read
     window.settle();
     const auto turned = [&](omui::Point by, bool precise) {
         omui::WheelEvent wheel;

@@ -329,7 +329,7 @@ UTest cases{"ui.canvas", [] {
                                                                            .on_camera_changed = [&](double, double, double to) { zoom = to; }, .width = 800, .height = 600})}));
             h.settle();
             expect(fatal(h.tree().node("main/c/one/body").has_value()));
-            h.scroll({400, 300}, {0, -120});
+            h.scroll({400, 300}, {0, -120}, false);  // a wheel's: nearer
             expect(eq(zoom > 1, policy == "shared")) << policy << zoom;
         }
     };

@@ -189,6 +189,9 @@ struct Element {
     // The other way round: every place of a domain's this node shows now, with its box in the window — what a press on the
     // picture is of. In no order: of those at a point the smallest is meant.
     std::function<std::vector<DomainPlace>(const NodeIn&)> places;
+    // Where this node draws words of its own (window coordinates), no node of theirs: a name of someone at work is laid
+    // clear of them, as it is of a text's.
+    std::function<std::vector<Rect>(const NodeIn&)>  written;
     std::source_location                             where = std::source_location::current();
     // Where a script built it, `file:line:column` (development mode: Live
     // Design maps a node to its source and back). Empty: built in C++, or not kept.

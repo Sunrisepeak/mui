@@ -49,6 +49,7 @@ struct Held {
     std::string name;
     world::Scene* scene = nullptr;
     world::Labels labels;
+    std::vector<omui::Rect> names;                               // where they were drawn last, in the canvas
     std::map<std::string, Lying, std::less<>> lying;             // by key
     std::map<std::string, std::array<double, 2>, std::less<>> places;  // where each document was laid first: it stays there
     omui::Signal<double> near = omui::signal(1.0);               // the camera's zoom, once it stands: pictures are as sharp
@@ -379,6 +380,7 @@ public:
         omui::Services& services = host.services();
         const omui::Theme& theme = services.theme();
         const world::Camera camera = host.camera();
+        held->names.clear();
         for (const world::NodeRef node : seen(host)) {
             const omui::Rect screen = camera.to_screen(host.scene().rect(node), host.viewport());
             if (screen.width < least_named) continue;
@@ -387,8 +389,9 @@ public:
             const bool moves = key == dragged_;
             const auto& label = held->labels.get(context, moves ? key + "!" : key, std::string(host.scene().text(node, "title")), 12, 500, theme.color(moves ? "accent" : "text_muted"), "caption");
             const omui::Rect band = band_of(host, node, screen);
+            held->names.push_back({band.x, band.y, std::min(band.width, label.size().width + 8), band.height});
             list.push_clip(band);
-            if (band.y == screen.y) list.fill_rect({band.x, band.y, std::min(band.width, label.size().width + 8), band.height}, mrender::Paint::solid(theme.color("surface")));
+            if (band.y == screen.y) list.fill_rect({band.x, band.y, held->names.back().width, band.height}, mrender::Paint::solid(theme.color("surface")));
             world::Labels::paint(label, list, {band.x + (band.y == screen.y ? 4 : 1), band.y + 3});
             list.pop_clip();
         }
@@ -571,6 +574,14 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                          }});
     // (What lies on it is as large as it is: not what the canvas is made as large as.)
     ground.prop("grow", omui::Source(omui::Value(1.0))).prop("min_width", omui::Source(omui::Value(0.0))).prop("min_height", omui::Source(omui::Value(0.0)));
+    ground.written = [weak = std::weak_ptr(held)](const omui::NodeIn& at) {
+        std::vector<omui::Rect> out;
+        const auto held = weak.lock();
+        if (!held) return out;
+        const omui::Rect whole = at.services.bounds(at.node);
+        for (const omui::Rect& name : held->names) out.push_back({whole.x + name.x, whole.y + name.y, name.width, name.height});
+        return out;
+    };
     const auto nearer = [weak = std::weak_ptr(held)](double factor) {
         const auto held = weak.lock();
         if (!held || !held->host) return;

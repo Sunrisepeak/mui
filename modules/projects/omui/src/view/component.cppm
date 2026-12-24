@@ -395,6 +395,8 @@ public:
     [[nodiscard]] virtual std::span<const StillPlace> still() const noexcept { return {}; }
     // What of a domain's a node shows now (Element::places); nothing where it shows none.
     [[nodiscard]] virtual std::vector<DomainPlace> places(NodeId node) const { return (void)node, std::vector<DomainPlace>{}; }
+    // Where a node draws words of its own (Element::written).
+    [[nodiscard]] virtual std::vector<Rect> written(NodeId node) const { return (void)node, std::vector<Rect>{}; }
     virtual void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {}) { (void)owner, (void)live, (void)hidden; }
     virtual void let_go() {}
     // The picture held still looked at nearer: where a point of it is in the window. What is live over it stays as it is.

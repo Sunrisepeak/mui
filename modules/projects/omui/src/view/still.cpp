@@ -73,6 +73,12 @@ std::vector<DomainPlace> Runtime::places(NodeId node) const {
     return told ? told({*this, node}) : std::vector<DomainPlace>{};
 }
 
+std::vector<Rect> Runtime::written(NodeId node) const {
+    if (!valid(node)) return {};
+    const auto& told = impl_->at(node).written;
+    return told ? told({*this, node}) : std::vector<Rect>{};
+}
+
 const mrender::DisplayList& Runtime::Impl::live_list() const noexcept { return still && still->shown ? still->under : list; }
 
 // The list as the application draws it, back in its place: what the next frame moves from, and is made over.

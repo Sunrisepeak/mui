@@ -69,6 +69,7 @@ NodeId Runtime::Impl::create(Element& e, NodeId parent) {
     n.handlers = std::move(e.handlers);
     n.shows = std::move(e.shows);
     n.places = std::move(e.places);
+    n.written = std::move(e.written);
     note_gamepads(type, n.handlers);
     for (auto& [k, t] : e.transitions) n.transitions[k] = t;
     if (e.configure) e.configure(n.instance);
@@ -309,6 +310,7 @@ void Runtime::Impl::update_from(NodeId id, Element& e) {
     n.handlers = std::move(e.handlers);
     n.shows = std::move(e.shows);
     n.places = std::move(e.places);
+    n.written = std::move(e.written);
     note_gamepads(*n.type, n.handlers);
     n.transitions.clear();
     for (auto& [k, t] : e.transitions) n.transitions[k] = t;

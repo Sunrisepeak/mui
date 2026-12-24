@@ -238,6 +238,7 @@ struct Node {
     std::vector<std::pair<std::string, Handler>>   handlers;
     std::function<std::optional<Rect>(const Showing&)> shows;  // Element::shows
     std::function<std::vector<DomainPlace>(const NodeIn&)> places;  // Element::places
+    std::function<std::vector<Rect>(const NodeIn&)> written;        // Element::written
     std::map<std::string, Transition, std::less<>> transitions;
 
     Visual               visual;

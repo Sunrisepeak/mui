@@ -39,8 +39,8 @@ std::string given(const Value& args) {
 }
 
 // Who, as a record says it: the actor's own name (agent:guide → guide).
-// What a card over the page should not cover: the boxes of the page's leaves
-// (window coordinates), but the presence's own and those inside the node acted on.
+// What a card over the page should not cover: the boxes of the page's leaves and the words
+// a node draws itself (window coordinates), but the presence's own and those inside the node acted on.
 std::vector<Rect> page_leaves(const Services& services, NodeId presence, const Rect& acted_on) {
     NodeId top = presence;
     while (services.parent(top)) top = services.parent(top);
@@ -50,6 +50,7 @@ std::vector<Rect> page_leaves(const Services& services, NodeId presence, const R
         const NodeId node = pending.back();
         pending.pop_back();
         if (node == presence) continue;
+        out.append_range(services.written(node));
         const auto children = services.children(node);
         if (!children.empty()) {
             pending.insert(pending.end(), children.begin(), children.end());

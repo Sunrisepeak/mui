@@ -153,11 +153,12 @@ void Held::lay() {
     // Those laid before stay; what is new goes on after them, a subject at a time: beside the one before it where the
     // whole of it has room there, else in rows of its own.
     std::map<std::string, double, std::less<>> long_of;
+    std::set<std::string, std::less<>> there;
     for (const Lying& one : all)
-        if (!places.contains(key_of(one))) long_of[one.subject] += one.at.width + apart;
+        if (there.insert(key_of(one)); !places.contains(key_of(one))) long_of[one.subject] += one.at.width + apart;
     double x = 0, y = 0, tall = 0;
     for (const auto& [key, place] : places)
-        if (const auto was = lying.find(key); was != lying.end()) y = std::max(y, place[1] + beyond(was->second.at.height));
+        if (const auto was = lying.find(key); was != lying.end() && there.contains(key)) y = std::max(y, place[1] + beyond(was->second.at.height));
     std::string group;
     for (Lying& one : all) {
         const std::string key = key_of(one);

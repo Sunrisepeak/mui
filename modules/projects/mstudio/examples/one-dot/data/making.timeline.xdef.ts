@@ -6,7 +6,7 @@ const record = "data/making/2026-12-24.requests.jsonl";
 /** Where a shot lies on the canvas they worked at: its middle in the window, and how near to look. */
 type Look = [x: number, y: number, zoom: number];
 const all: Look = [640, 360, 1];
-const card = (column: number, row: number): Look => [Math.min(173 + 311 * column, 1015), [128, 296, 464, 580][row], 2.4];
+const card = (column: number, row: number): Look => [Math.min(199 + 294 * column, 1013), [124, 283, 442, 570][row], 2.4];
 const home = card(3, 1), run = card(3, 2), walk = card(3, 3);
 /** From where in the record, to where, how fast, what is said over it, and what is looked at. */
 const parts: [from: number, to: number, speed: number, words: string, look: Look][] = [

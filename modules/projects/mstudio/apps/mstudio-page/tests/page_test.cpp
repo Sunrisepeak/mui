@@ -142,7 +142,7 @@ UTest cases{"mstudio.page", [] {
             // The document on the canvas is drawn too: its ball is among what is shown.
             const auto held = page.browser->call("Page.captureScreenshot");
             expect(fatal(held.has_value()));
-            const std::string png = cdp::from_base64(cdp::text(cdp::at(*held, "data")));
+            const std::string png = cdp::from_base64(cdp::text(cdp::dig(*held, "result", "data")));
             const auto shown = mlibs::image::decode_png({reinterpret_cast<const std::uint8_t*>(png.data()), png.size()});
             expect(fatal(shown.has_value()));
             std::size_t ball = 0;

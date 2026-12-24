@@ -962,6 +962,36 @@ static UTest cases{"mstudio.editors", [] {
         desk.studio->unserve();
     };
 
+    test("several edits of a source are told apart: each its own lines, where they are now, in its author's colour") = [] {
+        Desk desk;
+        const auto changes = std::make_shared<agent::Changes>();
+        const auto presence = std::make_shared<agent::Presence>();
+        desk.govern({.changes = changes, .presence = presence});
+        const std::uint64_t seen = desk.studio->changes_seen();
+        const auto edited = [&](std::string_view who, std::string_view value) {
+            changes->publish({agent::Delta{.subject = "project", .address = "poster/poster.json", .value = std::string(value), .actor = {openas::Kind::agent, std::string(who), {}}}});
+        };
+        edited("ada", R"({"lines":[20,21],"was":[20,20]})");
+        edited("bo", R"({"lines":[3,7],"was":[3,4]})");
+        const auto lines = desk.studio->lines_since(seen, "poster/poster.json", {.from = 3, .to = 24});
+        expect(fatal(eq(lines.size(), std::size_t{2})));
+        expect(lines[0].from == 23 && lines[0].to == 24 && lines[1].from == 3 && lines[1].to == 7) << lines[0].from << "–" << lines[0].to << ", " << lines[1].from << "–" << lines[1].to;
+        expect(lines[0].hue >= 0 && lines[1].hue >= 0 && lines[0].hue != lines[1].hue);
+        const auto whole = desk.studio->lines_since(seen, "poster/other.json", {.from = 1, .to = 2});
+        expect(whole.size() == 1 && whole[0].from == 1 && whole[0].hue == lines[1].hue) << "no lines told: all that differs, whoever changed last";
+    };
+
+    test("two tabs of one editor on one thing are told apart") = [] {
+        Desk desk;
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"home":"a","windows":[{"id":"main","title":"P","root":{"tabs":[{"area":"a","editor":"preview"},{"area":"b","editor":"preview"}]}}]}}})").done));
+        desk.headless.settle();
+        std::vector<std::string> names;
+        for (const auto& node : desk.headless.tree().snapshot().nodes)
+            if (node.role == omui::Role::tab) names.push_back(node.name);
+        expect(fatal(eq(names.size(), std::size_t{2})));
+        expect(names[1] == names[0] + " (2)") << names[0] << ", " << names[1];
+    };
+
     test("a source that is a node is written where it is read: typed it is the person's alone, over what others change meanwhile; kept it is one request; refused it says why and stays") = [] {
         Modules modules;
         Desk desk(&modules);

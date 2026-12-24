@@ -18,6 +18,7 @@ import mstudio.project.vector;
 import mstudio.project.designers;
 import mstudio.project.content;
 import mstudio.project.views;
+import :templates;
 import meng.agent.documents.code;
 import meng.cli;
 import omui;
@@ -238,6 +239,10 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
             return std::unexpected(std::string());  // (said)
         }
         project = std::move(*opened);
+        // Nothing to see in it yet: a shot of the template to begin with, and how an agent gets here.
+        const auto first = std::ranges::find(template_files, std::string_view("film/src/shots/leave.ts"), [](const auto& file) { return std::string_view(file.first); });
+        project->studio().beginning = {.path = "document/src/first.ts", .text = first != std::ranges::end(template_files) ? std::string(first->second) : std::string(),
+                                       .command = std::format("mstudio agent call {} '{{\"op\":\"subjects\"}}' --actor agent:<name>", options.agent_name)};
         return {};
     };
     // Its bar is the window's title bar, on every system.

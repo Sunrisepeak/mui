@@ -126,6 +126,12 @@ std::vector<mlibs::text::StyledRange> code_ranges(std::string_view text, std::st
     return out;
 }
 
+// A whole number of a mark, or what stands for it.
+std::int64_t number_of(const Value& mark, std::string_view name, std::int64_t otherwise) {
+    const Value* found = mark.get(name);
+    return found ? found->as_int(otherwise) : otherwise;
+}
+
 }  // namespace
 
 TextBox::~TextBox() {
@@ -174,11 +180,13 @@ void TextBox::restyle() { paragraph_dirty_ = true; }
 bool TextBox::set_prop(std::string_view k, const Value& v) {
     if (k == "bare") bare_ = v.as_bool();
     else if (k == "language") language_ = std::string(v.as_string()), paragraph_dirty_ = true;
-    else if (k == "mark_from" || k == "mark_to") {
-        std::int64_t& line = k == "mark_from" ? mark_from_ : mark_to_;
-        if (line == v.as_int()) return true;
-        line = v.as_int(), reveal_owed_ = true;
-    } else if (k == "mark_hue") mark_hue_ = v.as_int();
+    else if (k == "marks") {
+        if (v == marks_) return true;
+        // (One that went away is nothing to look at.)
+        const Value::List *before = marks_.list(), *now = v.list();
+        if (now) reveal_owed_ = std::ranges::any_of(*now, [&](const Value& mark) { return !before || !std::ranges::contains(*before, mark); });
+        marks_ = v;
+    }
     else return TextBoxContract<TextBox>::set_prop(k, v);
     if (attached()) services().restyle(node()), services().invalidate_layout(node());
     return true;
@@ -187,9 +195,7 @@ bool TextBox::set_prop(std::string_view k, const Value& v) {
 Value TextBox::get_prop(std::string_view k) const {
     if (k == "bare") return Value(bare_);
     if (k == "language") return Value(language_);
-    if (k == "mark_from") return Value(mark_from_);
-    if (k == "mark_to") return Value(mark_to_);
-    if (k == "mark_hue") return Value(mark_hue_);
+    if (k == "marks") return marks_;
     return TextBoxContract<TextBox>::get_prop(k);
 }
 
@@ -321,12 +327,18 @@ void TextBox::paint(PaintContext& ctx) const {
         const std::string& t = paragraph_text_;
         std::size_t number = 1, label = 0;
         std::size_t seen = 0;
-        float marked_top = std::numeric_limits<float>::infinity(), marked_bottom = 0;
+        struct Marked {
+            std::int64_t from, to, hue;
+            float top = std::numeric_limits<float>::infinity(), bottom = 0;
+        };
+        std::vector<Marked> marked;
+        if (const Value::List* marks = marks_.list())
+            for (const Value& mark : *marks) marked.push_back({number_of(mark, "from", 0), number_of(mark, "to", number_of(mark, "from", 0)), number_of(mark, "hue", -1)});
         for (const mlibs::text::Line& line : p.lines()) {
             for (; seen < line.begin && seen < t.size(); ++seen)
                 if (t[seen] == '\n') ++number;
-            if (const auto at = static_cast<std::int64_t>(number); at >= mark_from_ && at <= mark_to_)
-                marked_top = std::min(marked_top, line.top), marked_bottom = std::max(marked_bottom, line.top + line.height);
+            for (Marked& mark : marked)
+                if (const auto at = static_cast<std::int64_t>(number); at >= mark.from && at <= mark.to) mark.top = std::min(mark.top, line.top), mark.bottom = std::max(mark.bottom, line.top + line.height);
             if (line.begin != 0 && (line.begin > t.size() || t[line.begin - 1] != '\n')) continue;
             if (label >= numbers_.size()) numbers_.emplace_back(), numbers_.back().set_style("code");
             parts::Label& n = numbers_[label++];
@@ -335,18 +347,20 @@ void TextBox::paint(PaintContext& ctx) const {
             n.paint(ctx, {gutter.right() - 10 - ns.width, origin.y + line.top + (line.height - ns.height) / 2}, th.color("text_disabled"));
         }
         // The lines marked: tinted across, a bar by their numbers, in the colour of who marked them.
-        if (mark_from_ > 0 && marked_bottom > marked_top) {
-            const Color ink = mark_hue_ < 0 ? th.color("accent") : agent_ink(th, static_cast<std::size_t>(mark_hue_));
-            const Rect marked{gutter.x, origin.y + marked_top, ctx.content.right() - gutter.x, marked_bottom - marked_top};
-            ctx.part({.role = "mark", .id = "mark", .allocation = marked}, [&] {
+        for (std::size_t each = 0; each < marked.size(); ++each) {
+            const Marked& mark = marked[each];
+            if (!(mark.bottom > mark.top)) continue;
+            const Color ink = mark.hue < 0 ? th.color("accent") : agent_ink(th, static_cast<std::size_t>(mark.hue));
+            const Rect lines{gutter.x, origin.y + mark.top, ctx.content.right() - gutter.x, mark.bottom - mark.top};
+            ctx.part({.role = "mark", .id = each == 0 ? "mark" : std::format("mark.{}", each + 1), .allocation = lines}, [&] {
                 Color tint = ink;
                 tint.a *= 0.14f;
-                ctx.list.fill_rect(marked, tint);
-                ctx.list.fill_rect({marked.x, marked.y, 3, marked.height}, ink);
+                ctx.list.fill_rect(lines, tint);
+                ctx.list.fill_rect({lines.x, lines.y, 3, lines.height}, ink);
             });
-            // Scrolled to once laid out, a few lines about it in view.
-            if (std::exchange(reveal_owed_, false)) {
-                const float top = std::max(0.0f, marked.y - 3 * line_height_), bottom = std::min(ctx.size.height, marked.bottom() + 3 * line_height_);
+            // The last of them scrolled to once laid out, a few lines about it in view.
+            if (each + 1 == marked.size() && std::exchange(reveal_owed_, false)) {
+                const float top = std::max(0.0f, lines.y - 3 * line_height_), bottom = std::min(ctx.size.height, lines.bottom() + 3 * line_height_);
                 ctx.services.after(seconds(0), [services = &ctx.services, node = ctx.node, part = Rect{0, top, ctx.size.width, bottom - top}] { services->scroll_into_view(node, part); });
             }
         }

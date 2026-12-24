@@ -175,6 +175,13 @@ Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<Ti
 
 namespace {
 
+// The files of the project's own plugins, as one of its domains.
+struct PluginFilesDomain final : Plugin {
+    PluginFiles files;
+    PluginFilesDomain(PluginHost& host, const std::filesystem::path& directory) : files(host, directory, {".view.xdef.ts", ".view.xdef.json"}) {}
+    std::vector<meng::agent::Subject*> subjects() override { return {&files}; }
+};
+
 // The domains whose pictures are drawn on the pictures' thread, made there over the project's files as they are.
 struct Pictured final : editors::PictureSource {
     std::vector<std::unique_ptr<Plugin>> made;
@@ -444,8 +451,18 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         });
         if (auto enabled = plugins.enable(name); !enabled) return std::unexpected(enabled.error());
     }
+    // The files of the plugins inside the project are its sources too (the views are their domain's already).
+    plugins.add_builtin(domain_manifest("mstudio.plugin.files"), [&impl, dir](const Manifest&) {
+        auto made = std::make_unique<PluginFilesDomain>(*impl.plugins, dir);
+        impl.served["mstudio.plugin.files"] = made.get();
+        return made;
+    });
+    if (auto enabled = plugins.enable("mstudio.plugin.files"); !enabled) return std::unexpected(enabled.error());
     // Every domain's sources under one history — the authority's, where this project follows another's.
     impl.history = std::make_unique<ProjectHistory>([&impl] { return impl.plugins ? impl.plugins->subjects() : std::vector<meng::agent::Subject*>{}; }, dir / ".mstudio" / "history");
+    impl.history->on_ask([&impl](const openas::Actor& by) {
+        if (const auto files = impl.served.find("mstudio.plugin.files"); files != impl.served.end()) static_cast<PluginFilesDomain&>(*files->second).files.by(by);
+    });
     impl.follows = std::move(opening.follows);
     if (!impl.follows) {
         Manifest manifest = domain_manifest("mstudio.history");

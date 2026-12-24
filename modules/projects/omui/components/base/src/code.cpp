@@ -69,9 +69,7 @@ std::vector<Element> CodeEditor::compose() {
     f.prop("min_height", Source{Value(static_cast<double>(tall)), {}, {}});
     f.prop("bare", Source{Value(true), {}, {}});
     f.prop("language", Source{Value(std::string(language_key())), {}, {}});
-    f.prop("mark_hue", Source{Value(props.mark_hue), {}, {}});
-    f.prop("mark_from", Source{Value(props.mark_from), {}, {}});
-    f.prop("mark_to", Source{Value(std::max(props.mark_from, props.mark_to)), {}, {}});
+    f.prop("marks", Source{props.marks, {}, {}});
     return {std::move(f)};
 }
 
@@ -93,7 +91,15 @@ void CodeEditor::paint(PaintContext& ctx) const {
 void CodeEditor::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     if (node.name.empty()) node.name = props.label.empty() ? std::format("{} code", language_name()) : props.label;
     node.value = Value{}.set("language", std::string(language_key())).set("lines", static_cast<std::int64_t>(std::ranges::count(props.text, '\n') + 1));
-    if (props.mark_from > 0) node.value.set("marked", Value(Value::List{Value(props.mark_from), Value(std::max(props.mark_from, props.mark_to))}));
+    if (const Value::List* marks = props.marks.list(); marks && !marks->empty()) {
+        Value::List marked;
+        for (const Value& mark : *marks) {
+            const Value *from = mark.get("from"), *to = mark.get("to");
+            const std::int64_t first = from ? from->as_int() : 0;
+            marked.emplace_back(Value::List{Value(first), Value(to ? to->as_int() : first)});
+        }
+        node.value.set("marked", Value(std::move(marked)));
+    }
 }
 
 ActResult CodeEditor::set_value(ActContext&, const Value& value) {

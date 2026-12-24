@@ -295,10 +295,14 @@ void ReviewLayer::keep(std::size_t index) {
     if (!tools.ask || !mark.says()) return;
     const NodeId element = services_->find(mark.at);
     const Rect whole = services_->drawn_bounds(services_->parent(node_));
-    const auto done = tools.ask(review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), there(*services_, element) && tools.built_at ? tools.built_at(element) : std::string()));
+    const auto request = [&] { return review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), there(*services_, element) && tools.built_at ? tools.built_at(element) : std::string()); };
+    const std::string says = request();
+    if (says == mark.kept) return;  // as it was put down
+    const auto done = tools.ask(says);
     if (!done) return refused_.set(done.error());
     refused_.set("");
     if (const Value* id = done->get("id"); id && !mark.id) mark.id = static_cast<std::uint64_t>(id->as_int());
+    mark.kept = request();
 }
 
 void ReviewLayer::drop(std::size_t index) {

@@ -18,6 +18,7 @@ import std;
 import meng.agent;
 import meng.agent.control;
 import :host;
+import :plugin_files;
 
 export namespace mstudio {
 

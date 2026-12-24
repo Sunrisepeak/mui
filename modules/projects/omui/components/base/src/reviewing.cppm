@@ -36,6 +36,7 @@ struct ReviewMark {
     std::vector<std::vector<Point>> ink;     // lines drawn
     std::string                     words;
     std::string                     asks = "change";  // change, question, keep
+    std::string                     kept;             // the request it was last put down by
 
     // Whether there is anything to hand over: an element alone, with not a word, is none yet.
     [[nodiscard]] bool says() const noexcept { return !words.empty() || !ink.empty() || asks == "keep"; }

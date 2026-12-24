@@ -9,6 +9,7 @@
 //   :scaffold  a plugin's first files (`mstudio plugin new`), and its cases, `cases@1`
 //   :host      the plugin host: found, enabled, activated by events, built in, scripted or a program of their own
 //   :workbench the workbench as a subject: its layout, selections, plugins and settings, changed by `workbench.*`
+//   :plugin_files  the files of a project's own plugins among its sources (`project.edit`)
 //   :plugin_design a plugin as a designed subject: its files its sources, edited and kept in a history (`plugin.*`)
 //   :project_history a project as one design: every domain's sources put in together and kept in a history (`project.*`)
 //   :replay_design a replay (replay@1) as a designed subject: its steps cut, put back, reordered, captioned, paced (`replay.*`)
@@ -24,6 +25,7 @@ export import :script;
 export import :service;
 export import :scaffold;
 export import :host;
+export import :plugin_files;
 export import :plugin_design;
 export import :plugin_catalog;
 export import :project_history;

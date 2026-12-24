@@ -462,6 +462,25 @@ omui::Element panel_over(const std::string& id, std::string_view side, std::stri
     return out;
 }
 
+// A project with nothing to see: what will be here, and the two ways to begin — a first source, an agent.
+omui::Element nothing_yet(Studio& studio, const std::string& id) {
+    const Studio::Beginning& beginning = studio.beginning;
+    std::vector<omui::Element> said{omui::text({.id = id + ".none", .text = words("canvas.none"), .style = "body", .color = "text"})};
+    if (!beginning.path.empty())
+        said.push_back(omui::button({.id = id + ".begin", .text = words("canvas.begin"), .variant = omui::ButtonVariant::primary, .on_activated = [&studio] {
+            const Studio::Beginning& beginning = studio.beginning;
+            if (const Reply made = studio.ask(std::format(R"({{"op":"project.edit","texts":{{{}:{}}}}})", json(beginning.path), json(beginning.text))); !made.done) studio.say(made.text);
+        }}));
+    if (!beginning.command.empty()) {
+        said.push_back(omui::text({.id = id + ".reach", .text = words("canvas.reach"), .style = "caption", .color = "text_muted"}));
+        said.push_back(omui::text({.id = id + ".command", .text = beginning.command, .style = "code", .color = "text"}));
+    }
+    omui::Element whole = omui::column({.id = id + ".nothing", .gap = 12, .align = "center", .justify = "center"}, std::move(said));
+    whole.prop("position", omui::Source(omui::Value(std::string("absolute"))));
+    for (const char* side : {"left", "top", "right", "bottom"}) whole.prop(side, omui::Source(omui::Value(0.0)));
+    return whole;
+}
+
 }  // namespace
 
 omui::Element canvas(Studio& studio, const Area& area) {
@@ -507,8 +526,9 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                                    }}),
                                      tool(id + ".nearer", "plus", spoken("canvas.nearer"), [nearer] { nearer(1.25); })});
     tools.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
+    omui::Element nearness = omui::when([empty = held->empty] { return !empty.get(); }, [tools = std::move(tools)] { return tools; });
     return omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
-                     {std::move(ground), std::move(tools),
+                     {std::move(ground), std::move(nearness),
                       // What is chosen, by its properties, over the canvas for as long as something is.
                       omui::when([&studio] { return !studio.selection.get().empty(); }, [&studio, id] {
                           const std::string name = "properties:canvas";
@@ -538,11 +558,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                           out.push_back(std::move(strip));
                           return out;
                       }),
-                      omui::when([empty = held->empty] { return empty.get(); }, [id] {
-                          omui::Element none = omui::text({.id = id + ".none", .text = words("canvas.none"), .style = "caption", .color = "text_muted"});
-                          none.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(16.0))).prop("top", omui::Source(omui::Value(16.0)));
-                          return none;
-                      })});
+                      omui::when([empty = held->empty] { return empty.get(); }, [&studio, id] { return nothing_yet(studio, id); })});
 }
 
 }  // namespace mstudio::editors

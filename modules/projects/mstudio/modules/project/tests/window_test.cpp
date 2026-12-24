@@ -193,4 +193,33 @@ UTest cases{"mstudio.project.window", [] {
         expect(rows >= 36) << rows << " of the objects, with the groups' own rows above them";
         expect(desk.window.save_png(pictures() / "rows.png").has_value());
     };
+
+    "a project with nothing to see offers a way to begin; taken, what it made is on the canvas, and taken back it is offered again"_test = [] {
+        const auto directory = temp_dir() / "nothing-yet";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        auto opened = mstudio::Project::open({.directory = directory, .name = "new", .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        mstudio::Project& project = **opened;
+        project.studio().beginning = {.path = "document/src/first.ts",
+                                      .text = "import { animation } from \"hanim\";\nexport const first = animation({ size: [320, 160], objects: [{ id: \"dot\", shape: { circle: 20 }, at: [40, 80], fill: \"#ff8a3d\" }], "
+                                              "program: { do: \"move_to\", object: \"dot\", to: [280, 80], duration: 1 } });\n",
+                                      .command = "mstudio agent call new"};
+        omui::HeadlessOptions options;
+        options.size = {1000, 700};
+        omui::Headless window(options);
+        project.attach(window.runtime());
+        window.mount("main", editors::window(project.studio()));
+        window.settle();
+        const omui::Rect all = window.bounds("canvas.canvas"), said = window.bounds("canvas.canvas.none");
+        expect(std::abs(said.center().x - all.center().x) < 2 && window.bounds("canvas.canvas.command").width > 0 && !(window.bounds("canvas.canvas.zoom").width > 0)) << "in the middle; nothing to zoom";
+        expect(window.click("canvas.canvas.begin"));
+        window.settle();
+        expect(std::filesystem::exists(directory / "src" / "first.ts")) << "written";
+        expect(!(window.bounds("canvas.canvas.begin").width > 0) && window.bounds("canvas.canvas.zoom").width > 0) << "and shown";
+        expect(project.studio().ask(R"({"op":"undo"})").done);
+        window.settle();
+        expect(window.bounds("canvas.canvas.begin").width > 0);
+        project.detach(window.runtime());
+    };
 }};

@@ -561,14 +561,29 @@ std::uint64_t Studio::changes_seen() const {
     return rule.changes ? rule.changes->last() : 0;
 }
 
-std::int64_t Studio::hue_since(std::uint64_t seen) {
+std::vector<Studio::Lines> Studio::lines_since(std::uint64_t seen, std::string_view source, Lines whole) {
     const Governance& rule = impl_->workbench->governance();
-    if (!rule.changes) return -1;
+    if (!rule.changes) return {whole};
     const std::vector<meng::agent::Delta> changed = rule.changes->read({.since = seen, .subject = {}, .at = {}, .limit = std::numeric_limits<std::size_t>::max()});
-    if (changed.empty()) return -1;
-    const std::string actor = meng::agent::participant_of(openas::format(changed.back().actor));
-    if (actor == impl_->self()) return -1;
-    return rule.presence ? static_cast<std::int64_t>(rule.presence->number(actor)) : -1;
+    const auto hue = [&](const openas::Actor& by) {
+        const std::string actor = meng::agent::participant_of(openas::format(by));
+        return rule.presence && actor != impl_->self() ? static_cast<std::int64_t>(rule.presence->number(actor)) : -1;
+    };
+    std::vector<Lines> out;
+    for (const meng::agent::Delta& change : changed) {
+        if (change.address != source || change.value.empty()) continue;
+        const auto value = mlibs::json::Document::parse(change.value, "lines");
+        if (!value) continue;
+        const auto line = [&](std::string_view of, std::size_t which) { return value->root()[of][which].integer().value_or(0); };
+        const Lines now{.from = line("lines", 0), .to = line("lines", 1), .hue = hue(change.actor)};
+        if (now.from < 1) continue;
+        // What was below moves with it.
+        for (Lines& earlier : out)
+            if (const std::int64_t moved = now.to - line("was", 1); earlier.from > line("was", 1)) earlier.from += moved, earlier.to += moved;
+        out.push_back(now);
+    }
+    if (out.empty()) whole.hue = changed.empty() ? -1 : hue(changed.back().actor), out.push_back(whole);
+    return out;
 }
 
 void Studio::after(double wait, std::function<void()> run) {

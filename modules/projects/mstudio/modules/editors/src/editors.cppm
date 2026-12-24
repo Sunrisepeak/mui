@@ -146,10 +146,16 @@ public:
     [[nodiscard]] std::string written_in(std::string_view subject);
     // Where the node at `address` is written in its sources (none: it cannot say).
     [[nodiscard]] std::optional<meng::agent::SourcePlace> place_of(std::string_view address, std::string_view subject = {});
-    // The book of changes' place now (0: none kept), and the colour of who changed last after `seen`: a participant's, as
-    // their presence is drawn; -1 where it is the person, or no one.
+    // The book of changes' place now (0: none kept).
     [[nodiscard]] std::uint64_t changes_seen() const;
-    [[nodiscard]] std::int64_t hue_since(std::uint64_t seen);
+    // Lines of a source marked: from the first to the last, from 1; whose colour (a participant's, as their presence is
+    // drawn; -1 the person's own, or no one's).
+    struct Lines {
+        std::int64_t from = 0, to = 0, hue = -1;
+    };
+    // What was changed of a source (`view/plugins/bar/ui/bar.view.xdef.ts`) after `seen`, each edit's lines where they are
+    // now and its author's colour; `whole`, all that differs, in the colour of who changed last, where the book says no lines.
+    [[nodiscard]] std::vector<Lines> lines_since(std::uint64_t seen, std::string_view source, Lines whole);
     // `run` after `wait` seconds on the window's clock; nothing where no window serves this studio.
     void after(double wait, std::function<void()> run);
     // The designed subjects here that have a structure, by name, in order (D-447): what an area can show the documents of.
@@ -222,6 +228,11 @@ public:
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
+    // What a project with nothing to see yet offers on its canvas: a first source to begin with (a path as `project.edit`
+    // has it, and its text), and the command an agent reaches this window by. Empty: not offered.
+    struct Beginning {
+        std::string path, text, command;
+    } beginning;
     // The subject that comes first where the window lists or picks them: what the project starts from (empty: as given).
     void leads(std::string_view subject);
     // A domain that draws its moments in vectors: the preview draws those on the window's device instead of a picture.

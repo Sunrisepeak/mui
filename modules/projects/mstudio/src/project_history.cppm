@@ -12,6 +12,7 @@
 export module mstudio:project_history;
 
 import std;
+import openas;
 import meng.agent;
 import meng.agent.control;
 
@@ -40,6 +41,9 @@ public:
     // Another after each of its operations that changes something: a domain's state is the domain's to tell.
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+
+    // Told who asks before each of its operations: a domain whose sources have authors keeps whose the change is.
+    void on_ask(std::function<void(const openas::Actor& by)> told);
 
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;

@@ -111,8 +111,11 @@ void dock(Studio& studio, const std::string& area, std::string_view from, const 
 // The tabs of a group, in place of the editor's name.
 omui::Element tabs_of(Studio& studio, const LayoutNode& group) {
     std::vector<omui::Element> tabs;
+    std::map<std::string, int> titled;  // (the second of one name is its second)
     for (const LayoutNode& child : group.children) {
-        omui::Element tab = omui::tab({.id = "tab." + id_of(child.area.id), .text = title_of(child.area)});
+        std::string title = title_of(child.area);
+        if (const int nth = ++titled[title]; nth > 1) title += std::format(" ({})", nth);
+        omui::Element tab = omui::tab({.id = "tab." + id_of(child.area.id), .text = std::move(title)});
         tab.prop("min_height", omui::Source(omui::Value(static_cast<double>(measures::head)))).prop("padding", omui::Prop<omui::Edges>(omui::Edges(0, 2 * measures::gap)).source());
         tabs.push_back(std::move(tab));
     }

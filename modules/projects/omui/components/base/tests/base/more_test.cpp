@@ -1091,8 +1091,8 @@ static UTest cases{"ui.base.more", [] {
         Headless h(options({480, 360}));
         std::string text;
         for (int line = 1; line <= 200; ++line) text += std::format("line {}\n", line);
-        auto marked = signal<std::int64_t>(0);
-        h.mount("main", column({}, {scroll({.id = "view", .height = 200.0f}, {code_editor({.id = "code", .mark_from = marked, .mark_to = marked, .text = text})})}));
+        auto marked = signal(Value(Value::List{}));
+        h.mount("main", column({}, {scroll({.id = "view", .height = 200.0f}, {code_editor({.id = "code", .marks = marked, .text = text})})}));
         h.settle();
         // Where a line's top is in the window: the field's, and the lines before it (each as tall as the code style's).
         const auto top_of = [&](int line) {
@@ -1102,21 +1102,21 @@ static UTest cases{"ui.base.more", [] {
         };
         const Rect view = h.runtime().bounds(h.runtime().find("main/view"));
         expect(fatal(view.height > 0 && top_of(150) > view.bottom())) << "below what is shown: " << top_of(150) << " in " << view.y << " … " << view.bottom();
-        marked.set(150);
+        marked.set(Value(Value::List{Value{}.set("from", std::int64_t{150})}));
         h.settle();
         expect(top_of(150) >= view.y && top_of(150) < view.bottom()) << "scrolled to: " << top_of(150) << " in " << view.y << " … " << view.bottom();
         const auto value = sem(h, "main/view/code")->value;
-        expect(value.get("marked") && value.get("marked")->list()->front().as_int() == 150) << value.json();
+        expect(value.get("marked") && value.get("marked")->json() == "[[150,150]]") << value.json();
     };
 
     "code editor: another text and another mark in one update: the field shows the new text"_test = [] {
         Headless h(options({480, 360}));
         auto text = signal<std::string>("one\ntwo");
-        auto marked = signal<std::int64_t>(1);
-        h.mount("main", column({}, {code_editor({.id = "code", .mark_from = marked, .mark_to = marked, .text = text})}));
+        auto marked = signal(Value(Value::List{Value{}.set("from", std::int64_t{1})}));
+        h.mount("main", column({}, {code_editor({.id = "code", .marks = marked, .text = text})}));
         h.settle();
         batch([&] {
-            marked.set(0);
+            marked.set(Value(Value::List{}));
             text.set("three\nfour");
         });
         h.settle();

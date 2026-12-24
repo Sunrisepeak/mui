@@ -102,7 +102,13 @@ omui::Element source(Studio& studio, const Area& area) {
     struct Shown {
         std::string name, text, selected;
         std::uint64_t seen = 0, marking = 0;
-        std::int64_t from = 0, to = 0, hue = -1, line = 0;
+        std::int64_t line = 0;
+        struct Mark {
+            Studio::Lines lines;
+            std::uint64_t which = 0;  // the marking it came with: they go together
+            bool place = false;       // where something is written, not a change
+        };
+        std::vector<Mark> marks;
     };
     auto shown = std::make_shared<Shown>();
     auto unmarked = omui::signal<std::uint64_t>(0);
@@ -142,22 +148,28 @@ omui::Element source(Studio& studio, const Area& area) {
         const auto typed = studio.typed.peek().find(name);
         const bool unkept = typed != studio.typed.peek().end();
         const meng::agent::TextMerge text = unkept ? over(typed->second, chosen->second) : meng::agent::TextMerge{.text = chosen->second};
-        const auto mark = [&](std::size_t from, std::size_t to, std::int64_t hue) {
-            shown->from = static_cast<std::int64_t>(from), shown->to = static_cast<std::int64_t>(to), shown->hue = hue;
-            studio.after(4.0, [shown, unmarked, mine = ++shown->marking] {
-                if (shown->marking != mine) return;
-                shown->from = shown->to = 0;
-                unmarked.set(unmarked.peek() + 1);
+        if (shown->name != name) shown->marks.clear();
+        // Each for a moment of its own: what another changes elsewhere meanwhile takes no one's away.
+        const auto mark = [&](const std::vector<Studio::Lines>& lines, bool place) {
+            const std::uint64_t mine = ++shown->marking;
+            if (place) std::erase_if(shown->marks, &Shown::Mark::place);
+            for (const Studio::Lines& each : lines) shown->marks.push_back({each, mine, place});
+            studio.after(4.0, [shown, unmarked, mine] {
+                if (std::erase_if(shown->marks, [&](const Shown::Mark& each) { return each.which == mine; }) > 0) unmarked.set(unmarked.peek() + 1);
             });
         };
+        const auto at_line = [](std::int64_t line) { return std::vector{Studio::Lines{.from = line, .to = line}}; };
         if (shown->name == name && shown->text != text.text) {
             const meng::agent::LineChange change = meng::agent::changed_lines(shown->text, text.text);
-            mark(change.line, change.line + static_cast<std::size_t>(std::ranges::count(change.after, '\n')), studio.hue_since(shown->seen));
+            const auto first = static_cast<std::int64_t>(change.line), was = first + std::ranges::count(change.before, '\n'), now = first + std::ranges::count(change.after, '\n');
+            for (Shown::Mark& each : shown->marks)
+                if (each.lines.from > was) each.lines.from += now - was, each.lines.to += now - was;
+            mark(studio.lines_since(shown->seen, std::format("{}/{}", keeper, name), {.from = first, .to = now}), false);
         } else if (const std::int64_t asked = line_in(area.state); asked > 0 && (shown->line != asked || shown->name != name)) {
-            mark(static_cast<std::size_t>(asked), static_cast<std::size_t>(asked), -1);
+            mark(at_line(asked), true);
             shown->line = asked;
         } else if (place && place->path == name && (shown->selected != selected || shown->name != name)) {
-            mark(place->line, place->line, -1);
+            mark(at_line(static_cast<std::int64_t>(place->line)), true);
         }
         shown->name = name, shown->text = text.text, shown->selected = selected, shown->seen = studio.changes_seen();
         const auto language = name.ends_with(".ts") ? omui::CodeEditorLanguage::typescript : name.ends_with(".json") ? omui::CodeEditorLanguage::json : omui::CodeEditorLanguage::plain;
@@ -171,12 +183,12 @@ omui::Element source(Studio& studio, const Area& area) {
         const auto why = refusals.find(name);
         const std::string said = text.conflict ? words("source.apart") : why == refusals.end() ? std::string() : why->second;
         if (!said.empty()) out.push_back(omui::text({.id = base + ".refused", .text = said, .style = "caption", .color = "danger"}));
+        omui::Value::List marks;
+        for (const Shown::Mark& each : shown->marks) marks.push_back(omui::Value{}.set("from", each.lines.from).set("to", each.lines.to).set("hue", each.lines.hue));
         out.push_back(omui::code_editor({.id = base + ".text",
                                          .label = words("source.named", omui::Value{}.set("name", name)),
                                          .language = language,
-                                         .mark_from = shown->from,
-                                         .mark_hue = shown->hue,
-                                         .mark_to = shown->to,
+                                         .marks = omui::Value(std::move(marks)),
                                          .readonly = !writes,
                                          .text = text.text,
                                          .on_changed = [&studio, shown, name, keeper, from = text.conflict ? typed->second.from : chosen->second](std::string now) {

@@ -120,6 +120,7 @@ struct ProjectHistory::Impl {
     std::unique_ptr<meng::agent::History> history;
     std::unique_ptr<meng::agent::HistoryOperations> operations;
     std::uint64_t revision = 1;
+    std::function<void(const openas::Actor& by)> asked;
 };
 
 ProjectHistory::ProjectHistory(std::function<std::vector<meng::agent::Subject*>()> served, std::filesystem::path directory) : impl_(std::make_unique<Impl>()) {
@@ -145,12 +146,30 @@ meng::agent::Sources* ProjectHistory::sources() noexcept { return &impl_->domain
 std::set<std::string, std::less<>> ProjectHistory::domains() const { return impl_->domains.served().second; }
 std::uint64_t ProjectHistory::state_hash() const { return impl_->revision; }
 
+void ProjectHistory::on_ask(std::function<void(const openas::Actor& by)> told) { impl_->asked = std::move(told); }
+
 void ProjectHistory::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     Impl& impl = *impl_;
+    if (impl.asked) impl.asked(request.actor);
     const std::string as_it_is = std::format("[{}]", meng::agent::way_out("the project's texts as they are", R"({"op":"sources","subject":"project"})"));
     // What put sources in: each source changed, and the request that puts them back.
     const auto put_in = [&](const SourceChanges& changed, const std::string& undo) {
         for (const auto& [path, text] : changed) answer.changed(path, "", text ? "set" : "remove");
+        if (!undo.empty()) answer.undo(undo);
+    };
+    // What an edit put in: of each source the lines it has now, and those they stand for (what shows several edits of one
+    // source at once tells them apart by these).
+    const auto edited = [&](const SourceChanges& changed, const Texts& before, const Texts& after, const std::string& undo) {
+        for (const auto& [path, text] : changed) {
+            const auto was = before.find(path), is = after.find(path);
+            if (was == before.end() || is == after.end()) {
+                answer.changed(path, "", text ? "set" : "remove");
+                continue;
+            }
+            const meng::agent::LineChange change = meng::agent::changed_lines(was->second, is->second);
+            const auto last = [&](const std::string& lines) { return change.line + static_cast<std::size_t>(std::ranges::count(lines, '\n')); };
+            answer.changed(path, "", "set", std::format(R"({{"lines":[{},{}],"was":[{},{}]}})", change.line, last(change.after), change.line, last(change.before)));
+        }
         if (!undo.empty()) answer.undo(undo);
     };
     if (operation == "project.edit") {
@@ -167,7 +186,7 @@ void ProjectHistory::operate(std::string_view operation, const meng::agent::Requ
         // What is there now, as each domain writes it.
         const Texts after = impl.domains.texts();
         const SourceChanges changed = meng::agent::changes_between(before, after), back = meng::agent::changes_between(after, before);
-        put_in(changed, back.empty() ? std::string() : std::format(R"({{"op":"project.edit","texts":{},"expects":{}}})", meng::agent::json_of(back), meng::agent::expectation(back, after)));
+        edited(changed, before, after, back.empty() ? std::string() : std::format(R"({{"op":"project.edit","texts":{},"expects":{}}})", meng::agent::json_of(back), meng::agent::expectation(back, after)));
         ++impl.revision;
         answer.data(std::format(R"({{"changes":{},"hashes":{},"lines":{}}})", *applied, meng::agent::expectation(changed, after), meng::agent::changed_lines_json(before, after)));
         return answer.result();

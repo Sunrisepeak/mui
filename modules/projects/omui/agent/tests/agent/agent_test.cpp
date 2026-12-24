@@ -135,6 +135,15 @@ Element count(std::string id) {
     return e;
 }
 
+// A domain served beside the interface: a name, no operations.
+struct World final : meng::agent::Subject {
+    [[nodiscard]] std::string_view name() const noexcept override { return "world"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return "test.world@0.1"; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+    void operate(std::string_view, const meng::agent::Request&, meng::agent::Answer&) override {}
+};
+
 }  // namespace
 
 static UTest cases{"agent", [] {
@@ -189,6 +198,30 @@ static UTest cases{"agent", [] {
         const auto back = talk(p, R"({"op":"intend","text":"Saved; the rest is yours","hands_back":true,"actor":"agent:guide"})");
         expect(exit_of(back) == 0 && !app.rt.agent_notes()[0].under_way) << "a handoff is no work under way";
         expect(exit_of(talk(p, R"({"op":"intend","text":"","actor":"agent:guide"})")) == 0 && app.rt.agent_notes().empty()) << "withdrawn";
+    };
+
+    "intend: a place of a domain's by `subject` and `at`, seen wherever that address is shown; an unknown subject refused with those there are (D-470)"_test = [] {
+        World world;
+        Notes app;
+        app.rt.add_subject(world);
+        app.rt.kernel_books().presence = std::make_shared<meng::agent::Presence>();
+        agent::Protocol p(app.rt, {.app = "org.example.notes"});
+        const auto said = talk(p, R"({"op":"intend","text":"Warm the key light","subject":"world","at":"lights/key","actor":"agent:guide"})");
+        expect(exit_of(said) == 0 && said[0].get("data")->get("shown_at")->as_string() == "world/lights/key") << said[0].json();
+        expect(fatal(app.rt.agent_notes().size() == 1));
+        expect(app.rt.agent_notes()[0].node.empty() && app.rt.agent_notes()[0].under_way) << "no node of the interface";
+        const meng::agent::Participant* one = app.rt.kernel_books().presence->of("agent:guide");
+        expect(fatal(one != nullptr && one->pointer.has_value()));
+        expect(one->pointer->target.subject == "world" && one->pointer->target.at == "lights/key");
+        // The interface by its own name, as by `node`.
+        const auto own = talk(p, R"({"op":"intend","text":"Save","subject":"ui","at":"notes/save","actor":"agent:guide"})");
+        expect(exit_of(own) == 0 && app.rt.agent_notes()[0].node == "notes/save" && one->pointer->target.subject == "ui") << own[0].json();
+        const auto unknown = talk(p, R"({"op":"intend","text":"Cut it","subject":"film","at":"shots/3","actor":"agent:guide"})");
+        expect(exit_of(unknown) == 1 && unknown[0].get("code")->as_string() == "not-found") << unknown[0].json();
+        expect(unknown[0].get("text")->as_string().contains("ui, world")) << unknown[0].json();
+        expect(app.rt.agent_notes()[0].node == "notes/save") << "nothing said of it";
+        expect(exit_of(talk(p, R"({"op":"intend","text":"Both","node":"notes/save","subject":"world","at":"lights/key"})")) == 1);
+        expect(exit_of(talk(p, R"({"op":"intend","text":"Half","subject":"world"})")) == 1);
     };
 
     "act: needs-answer, then with the answer (S-1, S-2)"_test = [] {

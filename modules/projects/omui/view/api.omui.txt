@@ -238,6 +238,7 @@ namespace omui {
     std::string text;
     std::string node;
     bool hands_back = false;
+    bool under_way = false;
     double at = 0;
   };
   struct WebPage {
@@ -1013,6 +1014,22 @@ namespace omui {
     NodeId dragged;
     NodeId focus;
   };
+  struct PersonDeed {
+    std::string what;
+    std::string node;
+    std::string action;
+    Value value;
+    std::string built;
+    std::size_t chars = 0;
+    double seconds = 0;
+    std::uint32_t times = 1;
+    bool taken = true;
+    bool failed = false;
+  };
+  struct PersonDid {
+    std::vector<PersonDeed> done, unanswered;
+    [[nodiscard]] bool empty() const noexcept;
+  };
   struct InputNotice {
     Actor participant;
     std::string node;
@@ -1270,6 +1287,9 @@ namespace omui {
       std::string summary;
     };
     [[nodiscard]] std::optional<Explanation> explain(std::optional<Point> at, std::uint64_t cause = 0) const;
+    [[nodiscard]] PersonDid person_did(std::string_view participant);
+    [[nodiscard]] bool person_has_done(std::string_view participant);
+    void forget_person();
     [[nodiscard]] NodeId undoes(std::uint64_t entry) const override;
     bool undo_entry(std::uint64_t entry, const Actor* actor) override;
     [[nodiscard]] std::vector<spec::ActionDesc> actions(NodeId node) const;

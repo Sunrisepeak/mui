@@ -260,6 +260,21 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     }
     if (!kernels) return protocol_.request(line, reply);
 
+    // The kernel's answers say what the person did too (D-472): what the protocol's did not already say for them.
+    std::string asker = default_actor_;
+    if (auto asked = mlibs::json::Document::parse(line, "request"); asked && asked->root().is_object())
+        if (const std::string named = asked->root()["actor"].text().value_or(""); !named.empty()) asker = named;
+    const meng::agent::Reply told = [session = std::weak_ptr(self_), reply, asker](std::string_view record) {
+        const auto held = session.lock();
+        if (held && Actor::parse(asker) && record.contains("\"result\""))
+            if (auto whole = parse_json(record); whole && whole->map() && whole->get("kind") && whole->get("kind")->as_string() == "result")
+                if (const Value beside = (*held)->protocol_.told(asker); beside.map()) {
+                    for (const auto& [key, value] : *beside.map()) whole->set(key, value);
+                    return reply(whole->json());
+                }
+        reply(record);
+    };
+
     std::vector<meng::agent::Subject*> subjects{&interface_};
     for (meng::agent::Subject* held : runtime_.subjects()) subjects.push_back(held);
     const auto session = protocol_.session();
@@ -282,7 +297,7 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     if (options.role_of) options.role = options.role_of(options.actor);
     options.clock = [&runtime = runtime_] { return runtime.now().count(); };
     options.last = last_;
-    meng::agent::SubjectSession(std::move(subjects), std::move(options)).request(line, reply);
+    meng::agent::SubjectSession(std::move(subjects), std::move(options)).request(line, told);
 }
 
 namespace {

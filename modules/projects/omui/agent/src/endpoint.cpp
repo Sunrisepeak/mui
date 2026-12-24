@@ -54,7 +54,9 @@ struct Endpoint::Impl {
                     .loopback = options.loopback}) {}
 };
 
-Endpoint::Endpoint(Runtime& runtime, EndpointOptions options) : impl_(std::make_unique<Impl>(runtime, std::move(options))) {}
+Endpoint::Endpoint(Runtime& runtime, EndpointOptions options) : impl_(std::make_unique<Impl>(runtime, std::move(options))) {
+    offer_watch(runtime);  // the person's from the start: before any agent connects
+}
 Endpoint::~Endpoint() { stop(); }
 
 std::expected<void, AgentFailure> Endpoint::start() {

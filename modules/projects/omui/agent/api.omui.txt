@@ -55,10 +55,10 @@ namespace omui::agent {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_preview{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_history{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_restore{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_wait{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_wait{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_capture{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_input{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_intend{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_intend{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_claim{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_release{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_timeline{…};
@@ -109,11 +109,12 @@ namespace omui::agent {
   inline constexpr std::array<std::string_view, 2> steps_say_what_you_are_doing{…};
   inline constexpr std::array<std::string_view, 2> steps_ask_what_happened{…};
   inline constexpr std::array<std::string_view, 2> steps_explain_a_press{…};
+  inline constexpr std::array<std::string_view, 2> steps_hear_what_the_person_does{…};
   inline constexpr std::array<std::string_view, 2> steps_read_what_changed{…};
   inline constexpr std::array<std::string_view, 2> steps_see_what_it_looks_like{…};
   inline constexpr std::array<std::string_view, 6> steps_see_motion{…};
   inline constexpr std::array<std::string_view, 4> steps_check_health{…};
-  inline constexpr std::array<meng::agent::control::Task, 11> guide_tasks{…};
+  inline constexpr std::array<meng::agent::control::Task, 12> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
 }
 namespace omui::agent {
@@ -266,10 +267,11 @@ namespace omui::agent {
     [[nodiscard]] std::size_t queued() const noexcept;
     [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const noexcept;
     [[nodiscard]] std::shared_ptr<const AgentSession> session();
+    [[nodiscard]] Value told(std::string_view actor);
     [[nodiscard]] std::optional<AgentInput> take_input();
     [[nodiscard]] static std::optional<AgentInput> take_input(std::span<Protocol* const> protocols, std::string& turn);
   };
-  [[nodiscard]] std::vector<std::string> lines(const Envelope& envelope, const Value& re = {…});
+  [[nodiscard]] std::vector<std::string> lines(const Envelope& envelope, const Value& re = {…}, const Value& beside = {…});
 }
 == omui.agent:service
 namespace omui::agent {

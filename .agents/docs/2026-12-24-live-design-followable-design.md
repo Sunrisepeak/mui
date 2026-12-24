@@ -249,7 +249,7 @@ Meng Studio 里改动是工作台的状态项 `changes` 与编辑器 `changes`�
 | 规则 | 用例 |
 |---|---|
 | F1、F2、F3 | `omui.ui.base` 的 `followable_test`，各一条；减少动态效果时另一条 |
-| F4 | 没有用例。稿子上只剩参与者层，代码卡与说明卡已撤去；真实窗口的面积待量 |
+| F4 | 代码卡与说明卡已撤去，稿子上只剩参与者层；这一层显示多少都不改变它下面的画面（`acts_layer_test`） |
 | F5、F8 | `omui` 的 `unshown_test`；F8 另有 `mstudio.designer` 在画面上的一条 |
 | F6 | `omui.agent` 的 `person_test`（`wait` 与 `person`） |
 | F7、F11 | `mstudio.designer` 的 `designer_test`：两位轮流写 60 次，全部留下 |

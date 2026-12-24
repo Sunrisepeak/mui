@@ -208,17 +208,15 @@ static UTest cases{"mstudio.catching_up", [] {
                 for (int frame = 0; frame < 30; ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
             });
             keep(at.window.pixels(), pictures / "offered.png");
-            // Pressed: the first picture, then the first one of the film going on (its time past 0).
+            // Pressed: the first picture is on screen with the frame of the press; then the first one of the film going on (its
+            // time past 0).
             const auto moves = [&] {
                 const auto& running = at.project->studio().running.peek();
                 return running && running->time > 0;
             };
             double warm = 0;
             const double going = milliseconds([&] {
-                warm = milliseconds([&] {
-                    expect(fatal(at.window.click("workbench.catchup.play")));
-                    (void)at.window.step();
-                });
+                warm = milliseconds([&] { expect(fatal(at.window.click("workbench.catchup.play"))); });
                 for (int frame = 0; frame < 300 && !moves(); ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
             });
             expect(fatal(moves())) << name;
@@ -256,10 +254,9 @@ static UTest cases{"mstudio.catching_up", [] {
             at.skipped += 601;
             (void)at.window.advance(omui::seconds(0.2));
             *at.held = true;
-            const double cold = milliseconds([&] {
-                expect(fatal(at.window.click("workbench.catchup.play")));
-                (void)at.window.step();
-            });
+            const double cold = milliseconds([&] { expect(fatal(at.window.click("workbench.catchup.play"))); });
+            expect(std::string(at.window.text("preview.preview.run.time")).ends_with("20.00 s")) << "the preview shows the cut with the frame of the press";
+            (void)at.window.step();
             expect(at.project->studio().catching_up() && !moves()) << "the film waits for what draws it";
             expect(cold < 1000.0) << cold;
             *at.held = false;

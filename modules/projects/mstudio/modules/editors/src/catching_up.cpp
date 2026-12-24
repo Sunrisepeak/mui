@@ -20,6 +20,7 @@ struct Studio::Away {
     // The stretch offered: its record, its seconds, how long it plays, and the request that takes its cut away.
     std::string record, remove;
     double      from = 0, to = 0, length = 0;
+    bool        lined = false;  // the timeline shows it
     std::shared_ptr<const mrender::raster::Surface> first;  // its first picture (missed_picture)
     // Playing: the areas it plays in, the layout as it was, where the film is.
     std::string           preview, layout;
@@ -76,8 +77,9 @@ double time_of(Studio& studio, std::string_view area) {
     return 0;
 }
 
-void step(Studio& studio);
-void schedule(Studio& studio) {
+void        step(Studio& studio);
+std::string shows(Studio& studio, std::string_view editor, std::string_view beside, std::string_view side);
+void        schedule(Studio& studio) {
     Studio::Away& held = kept(studio);
     if (held.timer || !held.runtime) return;
     held.timer = held.runtime->ambient_after(omui::seconds(every), [&studio, alive = std::weak_ptr<int>(held.alive)] {
@@ -106,6 +108,8 @@ void step(Studio& studio) {
         return;
     }
     if (missed.state == Studio::Missed::State::none) return;
+    // The timeline a frame after the preview: laying out its clips is not waited for by the first picture.
+    if (!std::exchange(held.lined, true)) (void)shows(studio, "timeline", held.preview, "bottom");
     const double stated = time_of(studio, held.preview);
     // Sought meanwhile (the timeline, the slider): from there on.
     if (std::abs(stated - held.stated) > 1e-6) {
@@ -205,7 +209,7 @@ void play(Studio& studio) {
         (void)requested(studio, std::format(R"({{"op":"workbench.area.maximize","area":{}}})", mlibs::quote::json(windows.front().maximized)));
     held.preview = shows(studio, "preview", "", "right");
     if (held.preview.empty()) return studio.stop_catching_up();
-    (void)shows(studio, "timeline", held.preview, "bottom");
+    held.lined = false;
     (void)requested(studio, std::format(R"({{"op":"workbench.area.state","area":{},"state":{{"time":0}}}})", mlibs::quote::json(held.preview)));
     make_commands(studio);  // Escape is the way back
     schedule(studio);

@@ -33,7 +33,9 @@ struct EndpointOptions {
 // The per-user directory endpoints live in: the runtime directory (XDG),
 // else a temporary one, plus "openmui".
 [[nodiscard]] std::filesystem::path default_directory();
-using meng::agent::own_directory, meng::agent::anothers;
+// It made where it is not, for this user alone (error: it is another user's); and whether a directory is another user's.
+std::expected<void, std::string> own_directory(const std::filesystem::path& directory);
+[[nodiscard]] bool anothers(const std::filesystem::path& directory);
 
 struct EndpointInfo {
     std::string           name;

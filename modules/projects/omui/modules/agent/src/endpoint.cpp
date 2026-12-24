@@ -10,6 +10,8 @@ namespace omui::agent {
 namespace kernel = meng::agent;
 
 std::filesystem::path default_directory() { return kernel::default_directory(); }
+std::expected<void, std::string> own_directory(const std::filesystem::path& directory) { return kernel::own_directory(directory); }
+bool anothers(const std::filesystem::path& directory) { return kernel::anothers(directory); }
 
 std::vector<EndpointInfo> list(const std::filesystem::path& directory) {
     std::vector<EndpointInfo> out;

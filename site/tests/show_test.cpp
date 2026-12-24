@@ -41,9 +41,12 @@ struct Stage {
     player::Player                      page;
     std::optional<generate::Generation> generation;
 
-    Stage(const player::Manifest& manifest, const std::string& replay, const std::string& show, std::string sound = {})
+    // `marks` off: the page alone, without the layer its maker is seen on (their pointer, name and words, which have a time
+    // of their own and change nothing under them: omui.ui.base's acts_layer_test).
+    Stage(const player::Manifest& manifest, const std::string& replay, const std::string& show, std::string sound = {}, bool marks = true)
         : host({.level = HeadlessLevel::pixels, .size = manifest.size}), page(host.runtime(), manifest, {lang::js::typescript(), lang::js::javascript()}) {
         expect(fatal(page.start().has_value()));
+        if (!marks) host.runtime().mount(agent_presence_slot, agent_presence({.id = "presence", .skin = AgentPresenceSkin::none}));
         settle();
         generation.emplace(host.runtime(),
                            generate::GenerationOptions{.replay = replay,
@@ -278,7 +281,7 @@ static UTest cases{"site.show", [] {
 
     "the show sampled in time: each beat ends on its step, passes between, and lands where it is taken — paused, sent on or back"_test = [] {
         const Site site = read_site();
-        Stage stage(*site.manifest, site.replay, site.show);
+        Stage stage(*site.manifest, site.replay, site.show, {}, false);
         using Shot = Stage::Shot;
 
         // Where each step is, gone to and settled (a page as it ships shows it at once); 0 the page as it ships.

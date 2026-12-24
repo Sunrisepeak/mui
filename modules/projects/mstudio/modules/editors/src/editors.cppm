@@ -672,7 +672,7 @@ void take_words(const PluginHost& plugins);
 namespace mstudio::editors {
 // The window's own measures, at the theme's density; no editor writes its own.
 namespace measures {
-constexpr float head = 28, tool = 22, tool_padding = 4, row = 24, gap = 6;
+constexpr float head = 28, tool = 24, tool_padding = 4, row = 24, gap = 6;
 }
 // A button as low as a bar's, `padding` at its sides.
 [[nodiscard]] omui::Element low(omui::Element button, float height, float padding);

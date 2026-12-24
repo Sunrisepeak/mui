@@ -164,7 +164,7 @@ ActResult MenuItem::activate(ActContext&) {
 // ── more ──
 
 void More::style(const Theme& theme, mlibs::layout::Style& s) const {
-    s.width = s.height = mlibs::layout::pt(theme.scaled(more_size));
+    s.width = s.height = mlibs::layout::pt(std::max(24.0f, theme.scaled(more_size)));  // a pointer finds it (WCAG 2.5.8)
     s.shrink = 0;
     s.when_folded = true;
 }
@@ -245,7 +245,7 @@ void More::paint(PaintContext& ctx) const {
 }
 
 void More::paint_over(PaintContext& ctx) const {
-    parts::focus_ring(ctx, {0, 0, ctx.size.width, ctx.size.height}, CornerRadii::all(ctx.theme.corner("small", 4)));
+    if (ctx.state.focused && ctx.state.focus_visible) parts::focus_ring(ctx, {0, 0, ctx.size.width, ctx.size.height}, CornerRadii::all(ctx.theme.corner("small", 4)));
 }
 
 void More::semantics(SemanticsContext&, spec::SemanticNode& node) const {

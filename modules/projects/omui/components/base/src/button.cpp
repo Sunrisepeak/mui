@@ -16,6 +16,7 @@ constexpr float padding_x = 16;
 constexpr float padding_y = 6;  // a label wrapped onto more lines keeps off the edge
 constexpr float icon_beside = 16, icon_alone = 18, icon_gap = 6;
 constexpr float tool_height = 28, tool_padding = 7, tool_gap = 6;
+constexpr float least_target = 24;  // however small a theme's sizes, a pointer finds it (WCAG 2.5.8)
 
 }  // namespace
 
@@ -162,7 +163,7 @@ void ToolButton::style(const Theme& theme, mlibs::layout::Style& s) const {
     s.align_items = mlibs::layout::Align::center;
     s.padding = {0, beside, 0, beside};
     s.column_gap = theme.scaled(tool_gap);
-    s.height = mlibs::layout::pt(theme.scaled(tool_height));
+    s.height = mlibs::layout::pt(std::max(least_target, theme.scaled(tool_height)));
     s.shrink = 0;
     s.overflow_x = mlibs::layout::Overflow::fold;
 }

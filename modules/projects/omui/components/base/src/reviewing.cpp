@@ -417,15 +417,23 @@ Element ReviewLayer::strip() {
         const std::int64_t marks = count.get();
         return marks == 0 ? word("how") : word("count", Value{}.set("count", marks));
     };
-    Element out = row({.id = "strip", .padding = Edges(8, 10), .gap = 10, .align = "center", .background = "surface", .border_color = "border", .border_width = 1, .radius = 12, .shadow = "lg", .label = word("reviewing")},
-                      {icon({.color = "accent", .name = "review", .size = 18.0}), text({.id = "count", .text = derive(counted), .style = "caption", .wrap = false, .max_lines = 1}),
-                       text_box({.id = "whole", .label = word("whole"), .placeholder = word("whole"), .on_changed = [this](std::string words) { whole_ = std::move(words); },
-                                 .on_submitted = [this](std::string) { hand_over(); }, .width = 260}),
-                       tool_button({.id = "pen", .label = word("pen"), .selected = pen_, .on_activated = [this] { pen_.set(!pen_.peek()); }}, {icon({.name = "pen", .size = 16.0})}),
+    // As wide as it asks, or as there is: its words give way first, then its field; its buttons are always whole.
+    Element how = text({.id = "count", .text = derive(counted), .style = "caption", .max_lines = 1});
+    how.prop("min_width", Source(Value(0.0))).prop("shrink", Source(Value(100.0)));
+    Element whole = text_box({.id = "whole", .label = word("whole"), .placeholder = word("whole"), .on_changed = [this](std::string words) { whole_ = std::move(words); },
+                              .on_submitted = [this](std::string) { hand_over(); }, .width = 260});
+    whole.prop("min_width", Source(Value(96.0))).prop("shrink", Source(Value(1.0)));
+    const auto firm = [](Element element) {
+        element.prop("shrink", Source(Value(0.0)));
+        return element;
+    };
+    Element out = row({.id = "strip", .min_width = 0, .padding = Edges(8, 10), .gap = 10, .align = "center", .background = "surface", .border_color = "border", .border_width = 1, .radius = 12, .shadow = "lg", .label = word("reviewing")},
+                      {firm(icon({.color = "accent", .name = "review", .size = 18.0})), std::move(how), std::move(whole),
+                       firm(tool_button({.id = "pen", .label = word("pen"), .selected = pen_, .on_activated = [this] { pen_.set(!pen_.peek()); }}, {icon({.name = "pen", .size = 16.0})})),
                        when([refused = refused_] { return !refused.get().empty(); }, [refused = refused_] { return text({.id = "refused", .text = derive([refused] { return refused.get(); }), .style = "caption", .color = "danger", .max_lines = 2, .max_width = 220}); }),
-                       button({.id = "leave", .text = word("leave"), .variant = ButtonVariant::ghost, .on_activated = [this] { leave(); }}),
-                       button({.id = "submit", .text = word("submit"), .variant = ButtonVariant::primary, .on_activated = [this] { hand_over(); }})});
-    Element foot = row({.id = "foot", .justify = "center"}, {std::move(out)});
+                       firm(button({.id = "leave", .text = word("leave"), .variant = ButtonVariant::ghost, .on_activated = [this] { leave(); }})),
+                       firm(button({.id = "submit", .text = word("submit"), .variant = ButtonVariant::primary, .on_activated = [this] { hand_over(); }}))});
+    Element foot = row({.id = "foot", .padding = Edges(0, 12), .justify = "center"}, {std::move(out)});
     foot.prop("position", Source(Value("absolute"))).prop("left", Source(Value(0.0))).prop("right", Source(Value(0.0))).prop("bottom", Source(Value(16.0)));
     foot.prop("pointer_events", Source(Value("children")));
     return foot;

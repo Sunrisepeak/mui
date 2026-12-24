@@ -306,7 +306,7 @@ void add_render_benchmarks() {
             pass->record_surface(list, world, seen, view, surface, depth, width, height, options_of);
             open->record(list, view, surface, shadows.open, width, height, options_of);
             pass->record(list, world, seen, view, materials, light, depth, width, height, options_of, &shadows, panes ? &layers : nullptr);
-            glow->record(list, light, one, other, colour, width, height, bloom, {.exposure = 1, .filmic = true});
+            glow->record(list, light, one, other, colour, width, height, {.bloom = bloom, .tone = {.exposure = 1, .filmic = true}});
             const auto submitted = on.submit(list);
             s.counter("encode_ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count());
             const auto waited = on.wait_idle();
@@ -528,8 +528,8 @@ void add_render_benchmarks() {
                     const math::Vec3 ball{1.5f + 0.4f * through, 11.2f, -9};
                     (void)world.move(2, math::translation(ball)), lamp.at = ball, (void)world.set(lamp);
                     const film::Instant instant{
-                        .options = {.background = {0.001f, 0.001f, 0.004f}, .ambient = {0.003f, 0.005f, 0.017f}, .shadows = true, .jitter = mesh::jitter_of(index), .samples = 1, .occlusion_seed = number, .lamp_seed = number,
-                                    .instant = index, .instants = instants, .reflection_rays = 1, .fog = {.density = 1 / 60.0f, .into_background = true}},
+                        .options = {.background = {0.001f, 0.001f, 0.004f}, .ambient = {0.003f, 0.005f, 0.017f}, .shadows = true, .jitter = mesh::jitter_of(index), .samples = 1, .fog = {.density = 1 / 60.0f, .into_background = true}, .occlusion_seed = number, .lamp_seed = number,
+                                    .instant = index, .instants = instants, .reflection_rays = 1},
                         .world = {.scene = &world, .view = view, .meshes = meshes, .versions = versions, .materials = materials},
                         .points = grains, .moment = particle::Moment{.at = through, .before = static_cast<float>(index) / instants, .seen_before = view}, .planes = planes};
                     if (auto exposed = made->expose(instant, 1.0f / instants); !exposed) return exposed;
@@ -561,9 +561,9 @@ void add_render_benchmarks() {
             mesh::Glow glow;
             std::vector<std::uint8_t> colour;
             const mesh::Bloom bloom{.threshold = 1, .radius = 7, .strength = 0.6f, .workers = 1};
-            mesh::Glow::Told told = glow.show(light, width, height, bloom, colour);
+            mesh::Glow::Told told = glow.show(light, width, height, {.bloom = bloom}, colour);
             s.items(width * height);
-            while (s.next()) told = glow.show(light, width, height, bloom, colour);
+            while (s.next()) told = glow.show(light, width, height, {.bloom = bloom}, colour);
             s.note("scope", std::format("{} pixels brighter than the display; six passes of 15 texels; one thread", told.bright));
         });
 }

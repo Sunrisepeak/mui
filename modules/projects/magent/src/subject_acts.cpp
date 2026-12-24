@@ -80,8 +80,12 @@ void SubjectSession::Doing::took(Subject& subject, const Answer::Noted& noted, s
     if (act.kind != ActKind::undo && !placed)
         for (const Answer::Noted::Change& change : noted.changes) aim(change.subject.empty() ? subject.name() : std::string_view(change.subject), change.address);
     if (!noted.changes.empty()) changed(&subject, noted.changes.front().address, noted.changes.front().property, noted.changes.front().kind);
-    // One value set: from what to what, the way back saying what it was.
-    if (act.targets.size() <= 1 && noted.changes.size() == 1 && noted.changes.front().kind == "set") {
+    // One value set: from what to what, told with it, else as the way back has it.
+    if (!noted.changes.empty() && noted.changes.front().kind == "set" && !noted.changes.front().before.empty()) {
+        act.property = noted.changes.front().property;
+        act.before = noted.changes.front().before;
+        act.after = noted.changes.front().value;
+    } else if (act.targets.size() <= 1 && noted.changes.size() == 1 && noted.changes.front().kind == "set") {
         act.property = noted.changes.front().property;
         act.after = noted.changes.front().value;
         if (const auto back = mlibs::json::Document::parse(noted.undo, "undo"); back && back->root().is_object())

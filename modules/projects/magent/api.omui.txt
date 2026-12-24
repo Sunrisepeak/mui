@@ -1091,7 +1091,7 @@ namespace meng::agent {
     void closed(std::function<void(std::string_view code, std::string_view text)> told);
     [[nodiscard]] bool finished() const noexcept;
     [[nodiscard]] std::string_view code() const noexcept;
-    void changed(std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
+    void changed(std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…}, std::string_view before = {…});
     void changed_in(std::string_view subject, std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
     void undo(std::string_view request);
     void tell_changes();
@@ -1099,6 +1099,7 @@ namespace meng::agent {
       struct Change {
         std::string address, property, kind, value;
         std::string subject = {…};
+        std::string before = {…};
       };
       std::vector<Change> changes;
       std::string undo;

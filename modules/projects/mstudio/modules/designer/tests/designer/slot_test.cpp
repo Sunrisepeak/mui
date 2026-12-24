@@ -231,6 +231,47 @@ mount("main", column({ gap: 8 }, [
         expect(!ok(breaks) && breaks.ndjson().contains("agent:ben") && breaks.ndjson().contains("a way out stays") && eq(text_of(), running)) << breaks.ndjson();
     };
 
+    "a change of one property is seen as what it is (D-481): its act says from what to what; what a press does, in its maker's words"_test = [] {
+        const auto dir = mlibs::testing::scratch_dir("designer-values");
+        std::ofstream(dir / "app.ts", std::ios::binary) << R"ts(import { column, text, button, signal, mount } from "openmui";
+const open = signal(false);
+mount("main", column({ gap: 8, align: "start" }, [
+  button({ id: "save", text: "Save", width: 280, onActivated: () => open.set(false) }),
+  text({ id: "note", text: "Kept here" }),
+]));
+)ts";
+        TypeScriptApp app(dir);
+        app.settle();
+        omui::Runtime& runtime = app.host().runtime();
+        omui::agent::ProcessSession session(runtime, {.app = "org.openmui.designer-slot", .default_actor = "agent:designer"});
+        std::vector<meng::agent::Act> seen;
+        const auto following = runtime.kernel_books().acts->on_act([&](const meng::agent::Act& act) {
+            if (act.ended >= 0) seen.push_back(act);
+        });
+        const auto edit = [&](std::string_view find, std::string_view put, std::string_view say) {
+            std::string answered;
+            const std::string args = omui::Value{}.set("path", "app.ts").set("find", find).set("put", put).set("say", say).json();
+            session.request(std::format(R"({{"op":"invoke","verb":"design.edit","args":{}}})", args), [&](std::string_view record) { answered += record; });
+            app.settle();
+            expect(answered.contains("\"exitCode\":0")) << answered.substr(0, 600);
+            expect(fatal(!seen.empty())) << find;
+            return seen.back();
+        };
+        const auto of = [](const meng::agent::Act& act, std::string_view node) { return !act.targets.empty() && act.targets.front().subject == "ui" && act.targets.front().at == node; };
+
+        const meng::agent::Act wider = edit("width: 280", "width: 320", "room for its words");
+        expect(wider.kind == meng::agent::ActKind::set && of(wider, "main/save")) << meng::agent::act_kind_name(wider.kind);
+        expect(wider.property == "width" && wider.before == "280" && wider.after == "320") << wider.property << wider.before << wider.after;
+        const meng::agent::Act renamed = edit(R"(text: "Save")", R"(text: "Save all")", "says how much");
+        expect(renamed.property == "text" && renamed.before == R"("Save")" && renamed.after == R"("Save all")") << renamed.property << renamed.before << renamed.after;
+        const meng::agent::Act added = edit(R"(text: "Kept here")", R"(text: "Kept here", color: "accent")", "in the accent");
+        expect(added.property == "color" && of(added, "main/note") && added.after == R"("accent")") << added.property << added.before << added.after;
+        // Nothing drawn is another: its frame, and what its maker says of it.
+        const meng::agent::Act pressed = edit("open.set(false)", "open.set(true)", "opens the card when pressed");
+        expect(of(pressed, "main/save") && pressed.property == "opens the card when pressed" && pressed.before.empty() && pressed.after.empty())
+            << pressed.property << pressed.before << pressed.after;
+    };
+
     "the time of a write on a file of 500 lines (LD10): ordinary, merged with another's change, and tried in a stand-in"_test = [] {
         if (mcpplibs::os::env::get("OMUI_BENCH").value_or("").empty()) skip("a time is of a release build: OMUI_BENCH=1");
         constexpr int items = 497, repeats = 100;

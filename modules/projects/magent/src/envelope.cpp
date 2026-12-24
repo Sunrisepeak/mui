@@ -58,8 +58,8 @@ void answer_within(Answer& answer, std::optional<std::int64_t> budget, std::stri
 
 Answer::Answer(Reply reply, std::string re) : reply_(std::move(reply)), re_(std::move(re)) {}
 
-void Answer::changed(std::string_view address, std::string_view property, std::string_view kind, std::string_view value) {
-    noted_->changes.push_back({std::string(address), std::string(property), std::string(kind), std::string(value)});
+void Answer::changed(std::string_view address, std::string_view property, std::string_view kind, std::string_view value, std::string_view before) {
+    noted_->changes.push_back({std::string(address), std::string(property), std::string(kind), std::string(value), {}, std::string(before)});
 }
 
 void Answer::changed_in(std::string_view subject, std::string_view address, std::string_view property, std::string_view kind, std::string_view value) {

@@ -782,6 +782,7 @@ struct Runtime::Impl {
     std::optional<Runtime::Followed>                      following, held_by;  // whose change; whose is held
     bool                                                  hold_armed = false, holding = false;  // a change followed: the next frame's
     Unshown                                               unshown;
+    std::optional<Runtime::OnePlace>                      changed_one;  // the last design change, where it is of one place
     std::map<std::string, HeldPlace, std::less<>>         held_places;  // by path: waiting, or playing
     std::map<std::string, std::pair<std::string, std::uint32_t>, std::less<>> named_places;  // path → words, step
     std::vector<std::pair<NodeId, Rect>>                  screens_before;  // by node index, before the change
@@ -812,6 +813,7 @@ struct Runtime::Impl {
     [[nodiscard]] bool named_in(NodeId id, const std::vector<Still::Named>& names) const;
     void copy(const mrender::DisplayList& from, mrender::DisplayList& into, bool live) const;
     void advance_showing();                                 // each frame: what is needed, what starts
+    [[nodiscard]] std::vector<double> one_after_another(const ShowNow& show) const;  // seconds after the first, by place
     void show_together();                                   // which places would lie over each other apart
     void release_due(double t);                             // what starts at `t` moves from then
     void find_drawn();                                      // where each held place is in the picture

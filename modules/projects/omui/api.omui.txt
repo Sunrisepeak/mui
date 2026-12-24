@@ -892,6 +892,7 @@ namespace omui {
     [[nodiscard]] virtual Rect drawn_bounds(NodeId node) const = 0;
     [[nodiscard]] virtual std::span<const StillPlace> still() const noexcept;
     [[nodiscard]] virtual std::vector<DomainPlace> places(NodeId node) const;
+    [[nodiscard]] virtual std::vector<Rect> written(NodeId node) const;
     virtual void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {…});
     virtual void let_go();
     virtual void view_still(const Affine& view);
@@ -1179,6 +1180,7 @@ namespace omui {
     std::function<void(void* instance)> configure;
     std::function<std::optional<Rect>(const Showing&)> shows;
     std::function<std::vector<DomainPlace>(const NodeIn&)> places;
+    std::function<std::vector<Rect>(const NodeIn&)> written;
     std::source_location where = std::source_location::current();
     std::string built_at;
     std::function<Element()> kept;
@@ -1890,6 +1892,12 @@ namespace omui {
     };
     void follow_design(std::optional<Followed> by);
     void name_unshown(std::span<const std::string> places, std::string_view words, std::uint32_t step);
+    struct OnePlace {
+      std::string node, property, before, after;
+      double at = 0;
+    };
+    void changed_one(std::optional<OnePlace> place);
+    [[nodiscard]] std::optional<OnePlace> take_changed_one();
     struct Waiting {
       std::size_t places = 0;
       std::optional<double> since;
@@ -1902,6 +1910,7 @@ namespace omui {
     void view_still(const Affine& view) override;
     [[nodiscard]] std::span<const StillPlace> still() const noexcept override;
     [[nodiscard]] std::vector<DomainPlace> places(NodeId node) const override;
+    [[nodiscard]] std::vector<Rect> written(NodeId node) const override;
     void set_slot_presented(std::string_view slot, bool presented);
     [[nodiscard]] bool slot_presented(std::string_view slot) const;
     void set_record_level(RecordLevel level);

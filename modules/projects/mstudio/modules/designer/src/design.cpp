@@ -256,6 +256,7 @@ private:
             rt.name_unshown(places, said, step_of.value_or(0));
         }
         const std::string after = player.text(path).value_or(std::string()), who = participant();
+        rt.changed_one(step_of ? std::nullopt : one_place(path, before, after, said));
         known.changed(who, path, before, after, places_between(before, after), said, rt.now().count(), writing_whole);
         const Value* node = done->get("node");
         steps.record(who, said, path, before, after, node ? std::string(node->as_string()) : std::string(), rt.now().count());
@@ -286,6 +287,36 @@ private:
     }
     std::string                                compared_before, compared_after;
     std::vector<omui::lang::ts::PlaceChange> compared_places;
+
+    // A change of one property of one component: where it is drawn, and its values where both are plain; what a press does
+    // is told in its maker's words (D-481).
+    std::optional<Runtime::OnePlace> one_place(const std::string& path, std::string_view before, std::string_view after, std::string_view words) {
+        const auto changes = places_between(before, after);
+        if (changes.size() != 1 || changes.front().edit == omui::lang::ts::PlaceEdit::moved || changes.front().place.property.empty()) return std::nullopt;
+        const omui::lang::ts::PlaceChange& change = changes.front();
+        const bool gone = change.edit == omui::lang::ts::PlaceEdit::removed;
+        const auto node = node_of(path, after, change.place.component, gone ? change.was.begin : change.is.begin);
+        if (!node) return std::nullopt;
+        const auto was = plain_value(change.before), is = plain_value(change.after);
+        if (!was || !is) return Runtime::OnePlace{rt.path(*node), std::string(words), {}, {}};
+        return Runtime::OnePlace{rt.path(*node), change.place.property, *was, *is};
+    }
+    // The value a property's text gives (`width: 280`), as JSON: a number, a word or a text; "null" where there is none.
+    // None: it is worked out by code.
+    static std::optional<std::string> plain_value(std::string_view text) {
+        if (text.empty()) return "null";
+        const auto trimmed = [](std::string_view part) {
+            const auto first = part.find_first_not_of(" \t\n,"), last = part.find_last_not_of(" \t\n,");
+            return first == std::string_view::npos ? std::string_view() : part.substr(first, last - first + 1);
+        };
+        std::string_view value = trimmed(text);
+        const auto colon = value.find(':');
+        if (colon != std::string_view::npos && value.substr(0, colon).find_first_of("\"'`({[") == std::string_view::npos) value = trimmed(value.substr(colon + 1));
+        if (value.size() >= 2 && (value.front() == '\'' || value.front() == '`') && value.back() == value.front() && !value.contains("${") && !value.contains('\\'))
+            return Value(std::string(value.substr(1, value.size() - 2))).json();
+        const auto read = parse_json(value);
+        return read && !read->map() && !read->list() ? std::optional(read->json()) : std::nullopt;
+    }
 
     static bool by_person(std::string_view who) { return who.starts_with("person"); }
     static bool truthy(const Value* given) { return given && given->type() == Value::Type::boolean && given->as_bool(); }

@@ -624,6 +624,14 @@ public:
     void follow_design(std::optional<Followed> by);
     // Of the change followed: these places' words, and their step of a batch (shown in order).
     void name_unshown(std::span<const std::string> places, std::string_view words, std::uint32_t step);
+    // A design change of one place, as its source says it: the node, the property and its values as JSON. One that is no
+    // value (what a press does) has none, and its maker's words for a property. Taken once, by who tells the change as an act, at the moment it was made.
+    struct OnePlace {
+        std::string node, property, before, after;
+        double      at = 0;  // now()'s
+    };
+    void changed_one(std::optional<OnePlace> place);
+    [[nodiscard]] std::optional<OnePlace> take_changed_one();
     // How many places wait to be shown, and when the oldest was made (now()'s clock).
     struct Waiting {
         std::size_t           places = 0;

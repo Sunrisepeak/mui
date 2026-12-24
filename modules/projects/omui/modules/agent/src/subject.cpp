@@ -14,16 +14,21 @@ namespace {
 // What a committed step says it changed — a verb's answer with a `commit` beside its `changes`, as the designer's
 // steps answer — noted as the kernel's changes: the step's act takes its places and its kind from them as any
 // domain's does (D-283, D-434). Without an inverse: a step is taken back through its own history, and one made here
-// would take others' steps with it.
-void note_step(meng::agent::Answer& answer, const mlibs::json::Node& data) {
+// would take others' steps with it. A step of one place is that place's first, with its values before and after.
+void note_step(meng::agent::Answer& answer, const mlibs::json::Node& data, Runtime& runtime) {
     const mlibs::json::Node changes = data["changes"];
     if (!data["commit"] || !changes.is_object()) return;
+    const std::optional<Runtime::OnePlace> one_place = runtime.take_changed_one();
+    if (one_place) answer.changed(one_place->node, one_place->property, "set", one_place->after, one_place->before);
+    const auto told = [&](const mlibs::json::Node& one) { return one_place && one["id"].text().value_or("") == one_place->node; };
     for (const auto& one : changes["added"].items()) answer.changed(one["id"].text().value_or(""), {}, "insert", one["now"].dump());
     for (const auto& one : changes["changed"].items())
-        for (const auto& [field, value] : one["fields"].members()) answer.changed(one["id"].text().value_or(""), field, "set", value["after"].dump());
+        if (!told(one))
+            for (const auto& [field, value] : one["fields"].members()) answer.changed(one["id"].text().value_or(""), field, "set", value["after"].dump());
     for (const auto& one : changes["removed"].items()) answer.changed(one["id"].text().value_or(""), {}, "remove");
     // One that changed looks alone is seen where its line draws (`node`): there, it set something.
-    if (const auto seen = data["node"].text(); seen && changes["added"].size() + changes["changed"].size() + changes["removed"].size() == 0) answer.changed(*seen, {}, "set");
+    if (const auto seen = data["node"].text(); seen && !one_place && changes["added"].size() + changes["changed"].size() + changes["removed"].size() == 0)
+        answer.changed(*seen, {}, "set");
 }
 
 }  // namespace
@@ -208,11 +213,11 @@ void InterfaceSubject::operate(std::string_view operation, const meng::agent::Re
     // Its records, as they come — now, or later for what waits (a condition, frames shown): this copy of the
     // answer ends then, and the session does not end the original.
     auto later = std::make_shared<meng::agent::Answer>(answer.later());
-    protocol_.request(line.json(), [later, invokes = operation == "ui.invoke"](std::string_view record) {
+    protocol_.request(line.json(), [this, later, invokes = operation == "ui.invoke"](std::string_view record) {
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed || !parsed->root().is_object()) return;
         std::string kind, members;
-        if (invokes) note_step(*later, parsed->root()["data"]);
+        if (invokes) note_step(*later, parsed->root()["data"], runtime_);
         for (const auto& [key, value] : parsed->root().members()) {
             if (key == "kind") {
                 kind = value.text().value_or("");

@@ -22,6 +22,16 @@ void Runtime::name_unshown(std::span<const std::string> places, std::string_view
     for (const std::string& place : places) impl_->named_places[place] = {std::string(words), step};
 }
 
+void Runtime::changed_one(std::optional<OnePlace> place) {
+    if (place) place->at = now().count();
+    impl_->changed_one = std::move(place);
+}
+
+std::optional<Runtime::OnePlace> Runtime::take_changed_one() {
+    auto last = std::exchange(impl_->changed_one, std::nullopt);
+    return last && last->at == now().count() ? last : std::nullopt;
+}
+
 Runtime::Waiting Runtime::unshown() const { return {impl_->unshown.waiting(), impl_->unshown.since()}; }
 
 void Runtime::show_newest() {
@@ -150,17 +160,44 @@ std::optional<Point> Runtime::Impl::press_shift(Point window) const {
     return std::nullopt;
 }
 
+// What is shown together goes out from its first place, where its maker's hand is: each begins the later the farther it is
+// (D-481). Places that move or make room are one movement, and what is needed at once waits for nothing.
+std::vector<double> Runtime::Impl::one_after_another(const ShowNow& show) const {
+    constexpr double most = 0.3, long_enough = 0.8;  // seconds
+    std::vector<double> out(show.places.size());
+    if (out.size() < 2 || show.length < long_enough) return out;
+    std::vector<Point> middles;
+    for (const std::string& place : show.places) {
+        const auto found = held_places.find(place);
+        if (found == held_places.end() || !alive(found->second.node)) return out;
+        if (found->second.kind == ChangeKind::moved || found->second.kind == ChangeKind::removed) return out;
+        middles.push_back(at(found->second.node).screen.center());
+    }
+    const auto away = [](Point one, Point other) {
+        const double across = one.x - other.x, down = one.y - other.y;
+        return std::sqrt(across * across + down * down);
+    };
+    double farthest = 0;
+    for (std::size_t index = 0; index < out.size(); ++index)
+        farthest = std::max(farthest, out[index] = away(middles[index], middles[0]));
+    if (farthest > 0)
+        for (double& each : out) each *= most / farthest;
+    return out;
+}
+
 void Runtime::Impl::release_due(double t) {
     for (const ShowNow& show : unshown.tick(t)) {
         bool said = false;
-        for (const std::string& place : show.places) {
+        const std::vector<double> after = one_after_another(show);
+        for (std::size_t index = 0; index < show.places.size(); ++index) {
+            const std::string& place = show.places[index];
             const auto found = held_places.find(place);
             if (found == held_places.end() || !alive(found->second.node)) continue;
             Node& n = at(found->second.node);
             if (!n.morph || !n.clock.held || !n.clock.paused) continue;
             const double whole = n.morph->end() - n.morph->start();
             // Never slower than it is made to be seen; faster where its turn is shorter.
-            n.clock = {.at = t, .at_local = n.morph->start(), .rate = show.length > 0 ? std::max(1.0, whole / show.length) : 1000.0,
+            n.clock = {.at = t + after[index], .at_local = n.morph->start(), .rate = show.length > 0 ? std::max(1.0, whole / (show.length - after[index])) : 1000.0,
                        .paused = false, .held = false};
             if (!said && !found->second.words.empty() && found->second.who.starts_with("agent"))
                 self.note({.actor = found->second.who, .text = found->second.words, .node = place}), said = true;

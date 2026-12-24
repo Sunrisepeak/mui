@@ -268,7 +268,14 @@ std::string node_json(const DesignNode& node, std::string_view parent, std::size
 std::string property_json(const DesignProperty& property, bool brief) {
     std::string out = std::format("{{\"name\":{},\"type\":{},\"value\":{}", json_text(property.name), json_text(value_type_name(property.type)),
                                   property.value.empty() ? std::string("null") : property.value);
-    if (!property.values.empty()) out += std::format(",\"values\":{}", json_text(property.values));
+    if (!property.values.empty()) {
+        // A list, as an operation's parameter says its words.
+        out += ",\"values\":[";
+        std::string_view between;
+        for (const auto word : std::views::split(std::string_view(property.values), ' '))
+            if (!std::string_view(word).empty()) out += std::format("{}{}", std::exchange(between, ","), json_text(std::string_view(word)));
+        out += "]";
+    }
     if (!property.unit.empty()) out += std::format(",\"unit\":{}", json_text(property.unit));
     if (!brief) {
         if (property.minimum) out += std::format(",\"minimum\":{}", number_text(*property.minimum));

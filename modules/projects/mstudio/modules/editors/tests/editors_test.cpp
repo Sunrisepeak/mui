@@ -871,6 +871,13 @@ static UTest cases{"mstudio.editors", [] {
         });
         expect(answered.contains("poster.set") && answered.contains("\"name\":\"you\"")) << answered;
         expect(desk.bounds("properties.props.x").width > 0) << "the field is drawn again, with the new value";
+        // A choice offers the property's words as a list to pick from; the one picked is written.
+        const omui::NodeId kind = desk.node("properties.props.kind");
+        expect(fatal(desk.headless.runtime().semantic_node(kind).role == omui::Role::combo_box)) << "a choice is not a text to type";
+        const std::string before = desk.poster.text();
+        expect(desk.headless.runtime().perform(kind, "set_value", omui::Value{}.set("value", "rect")));
+        desk.headless.settle();
+        expect(desk.poster.text() != before && !desk.poster.text().contains("\"circle\"")) << desk.poster.text();
     };
 
     test("the timeline: moving its moment moves the document's previews; pressing a span selects what it times") = [] {

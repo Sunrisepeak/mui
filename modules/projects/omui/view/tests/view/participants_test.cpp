@@ -922,8 +922,10 @@ static UTest when_the_person_last_said_anything{"the person's devices say when t
         const Sided* seen = rt.component<Sided>(rt.find("main/sided"));
         expect(fatal(seen != nullptr));
         for (int frame = 0; frame < 4; ++frame) (void)rt.frame({seconds(0.5), {}});  // at rest
+        // (Coming over the page changes what is hovered, and that is drawn: counted from after it.)
+        (void)rt.frame({seconds(0.01), {PointerEvent{.position = {30, 150}}}});
         const int before = seen->drawn;
-        for (int x = 30; x < 110; x += 10) (void)rt.frame({seconds(0.01), {PointerEvent{.position = {static_cast<float>(x), 150}}}});
+        for (int x = 40; x < 110; x += 10) (void)rt.frame({seconds(0.01), {PointerEvent{.position = {static_cast<float>(x), 150}}}});
         expect(seen->told == 8 && seen->drawn == before) << seen->told << seen->drawn - before;
         (void)rt.frame({seconds(0.01), {PointerEvent{.position = {200, 150}}}});
         (void)rt.frame({seconds(0.01), {}});

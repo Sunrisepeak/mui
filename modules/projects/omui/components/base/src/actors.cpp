@@ -494,9 +494,10 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states) {
     const meng::agent::Presence* const known = services.presence();
     const meng::agent::Presence& book = known ? *known : nobody;
     for (AgentPresenceState& state : states) state.hue = book.number(state.actor);
-    std::vector<ParticipantMark> marks = participant_marks(book, claims, own_participant, services.now().count(),
+    // The person at the window has no marks here, and takes no colour from those who have.
+    const std::string_view person = services.window_person();
+    std::vector<ParticipantMark> marks = participant_marks(book, claims, person.empty() ? own_participant : person, services.now().count(),
                                                            [&](const meng::agent::Target& target, const meng::agent::Place* place) { return place_shown(services, target, place); });
-    std::erase_if(marks, [&](const ParticipantMark& one) { return one.participant == services.window_person(); });
     for (AgentPresenceState& state : states) {
         state.role = services.role_of(state.actor);
         for (const ParticipantMark& one : marks)

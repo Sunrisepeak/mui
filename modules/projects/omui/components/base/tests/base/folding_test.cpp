@@ -132,7 +132,9 @@ UTest cases{"folding", [] {
         bar.headless.step();
         const Rect more = bar.runtime().bounds(bar.at("more"));
         const Rect card = bar.runtime().bounds(bar.at("card"));
-        expect(card.y >= more.bottom() && std::abs(card.x - std::min(more.x, 170 - card.width)) < 1.5f)
+        // (One its anchor would put past the window's side stands a little in from it.)
+        const float at = more.x + card.width > 170 ? 170 - card.width - std::min(6.0f, std::max(0.0f, 170 - card.width)) : more.x;
+        expect(card.y >= more.bottom() && std::abs(card.x - at) < 1.5f)
             << std::format("card {} {}, more {} {}", card.x, card.y, more.x, more.bottom());
         bar.wide(900);
         bar.headless.step();

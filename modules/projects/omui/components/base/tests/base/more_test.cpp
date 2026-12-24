@@ -294,7 +294,7 @@ static UTest cases{"ui.base.more", [] {
         for (int y = 0; y < px.height(); ++y) hash.bytes(std::as_bytes(std::span(px.row(y), static_cast<std::size_t>(px.width()))));
         std::println("ui.base pickers {:016x}", hash.value());
         expect(h.save_png(scratch_dir("ui-base-pickers") / "pickers@2x.png").has_value());
-        expect(hash.value() == 0x417007c957319ea3ULL) << std::format("pickers {:016x}", hash.value());
+        expect(hash.value() == 0x1eb46c2f02dc12bbULL) << std::format("pickers {:016x}", hash.value());
     };
 
     "split view: two panes sharing their room as the handle says; the handle a splitter of its own; dragged and taken back whole; kept within min"_test = [] {

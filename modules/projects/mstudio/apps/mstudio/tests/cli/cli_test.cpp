@@ -105,7 +105,7 @@ static UTest cases{"mstudio", [] {
         expect(history.commit({{"app.ts", "mount(\"main\", text({ text: \"THREE\" }));\n"}}, "shouts three", "agent:designer", "t3").has_value());
         expect(history.tag("first-try", "main").has_value());
 
-        const auto ran = invoke({"mstudio", "design", "sync", "--dir", mcpplibs::os::fs::utf8(repository / "app"), "--json"});
+        const auto ran = invoke({"mstudio", "design", "sync", "--dir", mcpplibs::os::fs::utf8(repository / "app")});
         expect(eq(ran.code, 0)) << ran.err;
         expect(eq(records(ran.out).size(), std::size_t{2})) << ran.out;
         expect(eq(git({"show", "design/main:app/app.ts"}).second, std::string("mount(\"main\", text({ text: \"two\" }));")));
@@ -153,7 +153,7 @@ static UTest cases{"mstudio", [] {
         for (const omui::cli::Verbs& carried : mstudio::cli::designer_verbs()) verbs.push_back(omui::parse_json(carried.listing).value());
         omui::mcp::Server server({.directory = std::filesystem::temp_directory_path() / "mstudio-mcp-empty", .verbs = verbs, .every_tool = true});
         const Value::List tools = server.tools();
-        expect(eq(tools.size(), std::size_t{74})) << "twenty ui_* tools, Live Design's thirty-five (design.history.offer the last), runtime generation's sixteen and the tasks' three";
+        expect(eq(tools.size(), std::size_t{78})) << "twenty ui_* tools, Live Design's thirty-nine (design.steps and design.changes' three among them), runtime generation's sixteen and the tasks' three";
         std::set<std::string> names;
         for (const Value& tool : tools) names.insert(std::string(tool.get("name")->as_string()));
         for (const auto* name : {"design_begin", "design_sources", "design_edit", "design_set", "design_history_commit", "design_show", "design_commit", "design_pace"})

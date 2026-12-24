@@ -94,7 +94,9 @@ struct Modules final : agent::DesignSubject, agent::Sources {
     std::optional<std::pair<agent::Answer, std::string>> owed;
     void answer() {
         auto [reply, now] = std::move(*std::exchange(owed, std::nullopt));
-        now.contains("bad") ? reply.fail("invalid-argument", "src/one.ts:2: `bad` is no name") : (all["src/one.ts"] = now, reply.data("{}"));
+        if (now.contains("bad")) return reply.fail("invalid-argument", "src/one.ts:2: `bad` is no name");
+        all["src/one.ts"] = now;
+        reply.data("{}");
         reply.result();
     }
 

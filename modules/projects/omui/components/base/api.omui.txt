@@ -1598,6 +1598,7 @@ namespace omui {
     std::string words;
     std::map<std::string, std::string> puts;
     std::string asks = "change";
+    std::string source;
     std::string kept;
     [[nodiscard]] bool says() const noexcept;
   };

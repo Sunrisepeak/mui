@@ -121,6 +121,7 @@ namespace mstudio::editors {
     void follow_changes(omui::Services& services);
     void serve(omui::Services& services);
     void unserve();
+    [[nodiscard]] omui::Services* services() const noexcept;
     void shows_in(omui::Runtime* runtime, std::filesystem::path project = {…});
     void keys_to(omui::NodeId node);
     [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
@@ -196,12 +197,28 @@ namespace mstudio::editors {
   void register_components();
   [[nodiscard]] EditorView view_of(std::string_view editor);
   [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
-  struct Player {
-    std::function<omui::Element()> strip;
-    std::function<void()> toggle;
+  class Playing : public std::enable_shared_from_this<Playing> {
+    Playing(Studio& studio, const Area& area, std::string subject, bool on_canvas = false);
+    Playing(const Playing&) = delete;
+    Playing& operator=(const Playing&) = delete;
+    ~Playing();
+    void in(omui::Services& services, omui::NodeId node = {…});
+    [[nodiscard]] omui::Services* services() const noexcept;
+    [[nodiscard]] omui::NodeId node() const noexcept;
+    void start(double from);
+    void stop();
+    void toggle();
+    void seek(double time);
+    [[nodiscard]] double moment() const;
+    [[nodiscard]] double stands() const;
+    [[nodiscard]] bool on() const noexcept;
+    [[nodiscard]] double rate() const noexcept;
+    [[nodiscard]] omui::Element strip(std::vector<omui::Element> more = {…});
   };
-  [[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, Player& player);
+  [[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, std::shared_ptr<Playing>& playing);
   [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element over_ground(Studio& studio, const std::string& id, std::function<std::shared_ptr<Playing>()> playing);
+  [[nodiscard]] omui::Element designer_ground(Studio& studio, omui::Element areas);
   [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element curves(Studio& studio, const Area& area);

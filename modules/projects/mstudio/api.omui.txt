@@ -687,6 +687,7 @@ namespace mstudio {
     };
     [[nodiscard]] std::expected<Designer, std::string> designer_of(std::string_view subject, std::string_view of) const;
     [[nodiscard]] bool in_designer() const;
+    void shows_editor(std::string_view editor);
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
     [[nodiscard]] std::string selected_in(std::string_view participant) const;
     [[nodiscard]] std::map<std::string, std::vector<std::string>> selections() const;

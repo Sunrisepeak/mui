@@ -179,14 +179,6 @@ struct Window {
     }
     std::string text(std::string_view id) { return headless.text(id); }
 };
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
-        for (float moved = 4; moved <= pixels; moved += 4)
-            headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {at.x + moved, at.y}, .buttons = 1}});
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = {at.x + pixels, at.y}, .button = omui::MouseButton::left}});
-        headless.settle();
-        return true;
-    }
-};
 
 // The kernel's changes of a subject, as the person's session reads them: each batch's operation, once.
 std::vector<std::string> batches(editors::Studio& studio, std::string_view subject) {

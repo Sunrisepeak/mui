@@ -189,9 +189,9 @@ struct Window {
     std::function<WindowArea(Point)> hit;      // a frameless window's parts (set_hit_test)
     WindowArea              pointed = WindowArea::client;  // what `hit` said last, and where (logical pixels)
     Point                   pointed_at{};
-    std::uint64_t           pressed_ns = 0;    // the last press on a part that moves the window (X11), and where
-    std::uint64_t           heard_ns = 0;      // the last hit test SDL told
-    Point                   pressed_at{};
+    // X11: the last two presses the server told, the newer last, and when the one last answered was (its milliseconds).
+    std::array<std::optional<system::Press>, 2> presses{};
+    unsigned long           answered = 0;
     std::uint32_t           reach = 0;         // the shadow's reach told to the window manager, pixels
     bool                    alpha = false;     // X11: made with a visual that has an alpha channel
     system::X11             x11{};             // X11: the window's display and id
@@ -212,10 +212,14 @@ struct Window {
 namespace {
 
 // The windows that answer the X11 resize handshake: what SDL's event hook reads for each (on the thread that pumps).
-std::vector<Window*> handshaking;
+std::vector<Window*> listening;
 
-bool resize_events(void*, XEvent* event) {
-    for (Window* w : handshaking) {
+bool x11_events(void*, XEvent* event) {
+    for (Window* w : listening) {
+        // One press may be told twice — by the mouse and by its device, the one held back while the window manager looks at
+        // it — however far apart the two arrive: it is told by when it was made.
+        if (const auto press = system::press_news(w->x11, event); press && (!w->presses[1] || w->presses[1]->at != press->at))
+            w->presses = {w->presses[1], press};
         const system::ResizeNews news = system::resize_news(w->x11, event);
         if (news.asked) w->asked = *news.asked;
         if (news.configured && w->asked) {
@@ -230,7 +234,7 @@ bool resize_events(void*, XEvent* event) {
 
 void WindowDeleter::operator()(Window* w) const noexcept {
     if (!w) return;
-    if (std::erase(handshaking, w) > 0) system::resize_forget(w->x11, w->counter);
+    if (std::erase(listening, w) > 0) system::resize_forget(w->x11, w->counter);
     for (auto& [name, c] : w->cursors) SDL_DestroyCursor(c);
     if (w->texture) SDL_DestroyTexture(w->texture);
     if (w->renderer) SDL_DestroyRenderer(w->renderer);
@@ -501,10 +505,9 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     if (o.framework) system_edge(w->window);
     if (video_driver() == "x11") {
         w->x11 = x11_of(w->window);
-        if ((w->counter = system::resize_counter(w->x11)) != 0) {
-            handshaking.push_back(w.get());
-            SDL_SetX11EventHook(&resize_events, nullptr);
-        }
+        w->counter = system::resize_counter(w->x11);
+        listening.push_back(w.get());
+        SDL_SetX11EventHook(&x11_events, nullptr);
     }
     if (quiet) {
         ask_no_keyboard(w->window);
@@ -810,18 +813,16 @@ void translate(Window& w, Polled& out, const SDL_Event& e) {
         // so two of them close together and soon are the interface's double click (Windows and macOS do it themselves).
         case SDL_EVENT_WINDOW_HIT_TEST: {
             if (video_driver() != "x11" || w.pointed != WindowArea::drag) break;
-            // SDL tells one press twice where XInput2 reports it for the mouse and for its device (SDL 3.4.18): two
-            // hit tests closer than a finger can press twice are one press.
-            const std::uint64_t since = e.window.timestamp - std::exchange(w.heard_ns, e.window.timestamp);
-            if (since < 20'000'000) break;
+            const auto& [before, press] = w.presses;
+            if (!press || press->at == w.answered) break;  // the same press told again
+            w.answered = press->at;
             const char* hint = SDL_GetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_TIME);
-            std::uint64_t within = 500;
+            unsigned long within = 500;
             if (hint) (void)std::from_chars(hint, hint + std::string_view(hint).size(), within);
-            const bool again = w.pressed_ns != 0 && e.window.timestamp - w.pressed_ns <= within * 1'000'000 &&
-                               std::abs(w.pointed_at.x - w.pressed_at.x) <= 8 && std::abs(w.pointed_at.y - w.pressed_at.y) <= 8;
-            w.pressed_ns = again ? 0 : e.window.timestamp;
-            w.pressed_at = w.pointed_at;
-            if (!again) break;
+            if (!before || press->at - before->at > within || std::abs(press->x - before->x) > 8 || std::abs(press->y - before->y) > 8) break;
+            // (The one before was on the bar too, not on something of it that has gone since or stands beside.)
+            if (const float k = w.to_logical(); w.hit && w.hit({static_cast<float>(before->x) * k, static_cast<float>(before->y) * k}) != WindowArea::drag) break;
+            w.presses[0].reset(), w.presses[1] = system::Press{press->at, -1e6, -1e6};  // a third press soon after begins anew
             // SDL asked for a move by this press too. The manager holding it while the window changes size keeps the
             // pointer past the release and takes the next press (mutter): the move is called off first.
             system::cancel_move(x11_of(w.window));

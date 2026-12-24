@@ -497,7 +497,10 @@ bool Runtime::Impl::windows_own(NodeId id) const {
 }
 
 void Runtime::Impl::place_overlays() {
-    const Rect window{0, 0, size.width, size.height};
+    // Within the window's edge: what its frame keeps round it (a shadow, set_slot_insets) is no place for an overlay.
+    const Insets kept = self.slot_insets("main");
+    const float over = std::min(kept.left, kept.top);  // (the rest at the top is the title bar's, which one may cover)
+    const Rect window{kept.left, over, std::max(0.0f, size.width - kept.horizontal()), std::max(0.0f, size.height - over - kept.bottom)};
     // How far each edge's and corner's overlays reach in so far (they stack).
     std::array<float, 13> stacked{};
     for (std::size_t overlay_index = 0; overlay_index < overlays.size(); ++overlay_index) {
@@ -611,8 +614,10 @@ void Runtime::Impl::place_overlays() {
                 break;
             }
         }
-        // Inside its available region, as far as it fits.
-        at.x = std::clamp(at.x, area.x, std::max(area.x, area.right() - w));
+        // Inside its available region, as far as it fits; one its anchor would put past a side, a little in from it.
+        const bool by_anchor = !p.point && (p.side == Placement::Side::below || p.side == Placement::Side::above);
+        const float room = by_anchor && at.x + w > area.right() ? std::min(6.0f, std::max(0.0f, area.width - w)) : 0.0f;
+        at.x = std::clamp(at.x, area.x, std::max(area.x, area.right() - w - room));
         at.y = std::clamp(at.y, area.y, std::max(area.y, area.bottom() - h));
         // Where it opens from (B5: origin-aware): beside an anchor, the anchor's middle as a fraction of the overlay
         // — a menu below its button grows from the button's edge; at a point, the point. Over the middle or at an

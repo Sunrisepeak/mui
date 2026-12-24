@@ -88,7 +88,8 @@ void WindowFrame::prop_changed(WindowFrameProp p) {
     if (!attached()) return;
     switch (p) {
         case WindowFrameProp::title: services().invalidate_paint(node()); break;
-        case WindowFrameProp::radius: services().invalidate_paint(node()); break;
+        case WindowFrameProp::radius:
+        case WindowFrameProp::corners: services().invalidate_paint(node()); break;
         default:
             services().restyle(node());
             services().recompose(node());
@@ -193,7 +194,8 @@ void WindowFrame::paint(PaintContext& ctx) const {
     const float i = inset();
     const Rect edge{i, i, std::max(0.0f, ctx.size.width - 2 * i), std::max(0.0f, ctx.size.height - 2 * i)};
     const float r = square() ? 0 : static_cast<float>(std::max(0.0, props.radius));
-    const CornerRadii radii = CornerRadii::all(r).fitted({edge.width, edge.height});
+    CornerRadii radii = CornerRadii::all(r).fitted({edge.width, edge.height});
+    if (props.corners == WindowFrameCorners::top) radii.bottom_left = radii.bottom_right = 0;
     if (i > 0) {
         // Deeper for the active window, as the systems draw it.
         const Color shadow = t.color("#0f172a / 0.30");

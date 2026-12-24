@@ -25,6 +25,13 @@ std::string nearest(std::string_view at, const So& so) {
 
 }  // namespace
 
+Studio::Reply Studio::open_editor(std::string_view editor) {
+    // There already: that one, brought to the front.
+    for (const Area* const area : areas_of(workbench().layout()))
+        if (area->editor == editor) return ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", json(area->id)));
+    return ask(std::format(R"({{"op":"workbench.area.open","editor":{},"side":"right"}})", json(editor)));
+}
+
 Studio::Reply Studio::show(std::string_view subject, std::string_view at) {
     const std::vector<const Area*> areas = areas_of(workbench().layout());
     const std::string before = front();

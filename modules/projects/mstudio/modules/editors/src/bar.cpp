@@ -30,7 +30,7 @@ constexpr float       mark_side = 24;  // Mui in it: she is drawn at about 20 of
 constexpr float       mark_at = 8;     // from what the window's own takes at the start
 constexpr std::size_t most_faces = 3;  // the rest a number: a bar is no list of people
 constexpr std::size_t most_rows = 8;   // of a card
-constexpr float       card_width = 300;
+constexpr float       card_width = 294;    // with a hover card's edges its widest, 320
 
 // ── What the status says ──
 
@@ -310,7 +310,7 @@ std::vector<Element> what_was(Studio& studio, bool in_words) {
 
 Element people_card(Studio& studio) {
     omui::Signal<std::string> shows = omui::signal("now");
-    return omui::column({.id = "workbench.people.here", .width = 340, .gap = measures::gap},
+    return omui::column({.id = "workbench.people.here", .width = card_width, .gap = measures::gap},
                         {omui::segmented({.id = "workbench.people.shows", .label = words("participants.label"), .labels = std::vector<std::string>{words("bar.now"), words("bar.said"), words("bar.done")},
                                           .options = std::vector<std::string>{"now", "said", "done"}, .value = shows}),
                          omui::dynamic([&studio, shows] {
@@ -436,7 +436,7 @@ Element plugins_item(Studio& studio) {
                             return failed() ? words("bar.plugins_failed", Value{}.set("count", static_cast<double>(failed()))) : words("bar.plugins", Value{}.set("count", static_cast<double>(count_at(plugins.get(), {"active"}))));
                         }),
                         .card = [&studio] { return plugins_card(studio); },
-                        .pressed = [&studio] { (void)studio.ask(R"({"op":"workbench.area.open","editor":"plugins","side":"right"})"); }},
+                        .pressed = [&studio] { (void)studio.open_editor("plugins"); }},
                        {icon_of("plug", omui::Prop<std::string>(omui::derive([failed] { return failed() ? std::string("danger") : std::string("text_muted"); }))),
                         number_beside("workbench.plugins.count", omui::derive([plugins] { return std::format("{}", count_at(plugins.get(), {"active"})); }), 2, 2)});
 }
@@ -446,7 +446,7 @@ Element branch_item(Studio& studio) {
     const omui::Computed<std::string> branch = omui::computed([&studio] { return text_at(studio.status.get(), {"branch"}); });
     return omui::when([branch] { return !branch.get().empty(); }, [&studio, branch] {
         return leaving(item({.id = "workbench.branch", .label = omui::derive([branch] { return words("bar.branch", Value{}.set("name", branch.get())); }),
-                             .pressed = [&studio] { (void)studio.ask(R"({"op":"workbench.area.open","editor":"commits","side":"right"})"); }},
+                             .pressed = [&studio] { (void)studio.open_editor("commits"); }},
                             {icon_of("branch", "text_muted", 15), beside_icon("workbench.branch.name", omui::derive([branch] { return branch.get(); }), 1)}),
                        3);
     });

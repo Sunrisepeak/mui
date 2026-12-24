@@ -237,6 +237,9 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     // Its bar is the window's title bar, on every system.
     spec.bar = [&project] { return editors::bar(project->studio()); };
     spec.frame.title_bar = 40;
+    // The bar's two corners are round, the work's below it square.
+    spec.frame.corners = "top";
+    spec.transparent_frame = true;
     spec.view = [&project] { return editors::window(project->studio(), false); };
     // Shared with other machines (`--share HOST:PORT`, CO1): the window is the project's authority; its address and key
     // said on the output as it starts.

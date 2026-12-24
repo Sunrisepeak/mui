@@ -207,6 +207,13 @@ struct ResizeNews {
     bool                        configured = false;  // the window's size (or place) changed
 };
 [[nodiscard]] ResizeNews resize_news(const X11& w, const void* event);  // what an X event says of this window
+// A press of the first button in this window as an X event tells it: when the server heard it (its milliseconds, the
+// same in every event that tells the press) and where, in the window's pixels.
+struct Press {
+    unsigned long at = 0;
+    double        x = 0, y = 0;
+};
+[[nodiscard]] std::optional<Press> press_news(const X11& w, const void* event);
 // What the server shows where no frame has reached (0xAARRGGBB), the picture there is kept at the top left.
 void ground(const X11& w, std::uint32_t argb);
 }  // namespace system

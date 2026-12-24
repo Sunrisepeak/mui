@@ -740,8 +740,8 @@ void Studio::serve(omui::Services& services) {
         return Reply{.done = true};
     });
     pressed("studio.save", "Write what is not saved yet", {}, [this](const omui::Value&) { return editors::save(*this); });
-    pressed("studio.open", "Open an editor at the window's right", {{"editor", "string"}}, [this, text_arg](const omui::Value& args) {
-        return ask(std::format(R"({{"op":"workbench.area.open","editor":{},"side":"right"}})", mlibs::quote::json(text_arg(args, "editor"))));
+    pressed("studio.open", "Bring an editor to the front, opened at the window's right where there is none", {{"editor", "string"}}, [this, text_arg](const omui::Value& args) {
+        return open_editor(text_arg(args, "editor"));
     });
     pressed("studio.undo", "Take the person's last change back", {}, [this](const omui::Value&) { return ask(R"({"op":"undo"})"); });
     pressed("studio.redo", "Do again what the person took back last", {}, [this](const omui::Value&) { return ask(R"({"op":"redo"})"); });

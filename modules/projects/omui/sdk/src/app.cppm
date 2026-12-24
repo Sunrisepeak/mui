@@ -78,6 +78,9 @@ struct AppSpec {
     // A file that keeps what the first window showed as it closed: shown again from the moment the window is there until its
     // first frame (a desktop's; empty: nothing is kept).
     std::filesystem::path launch_picture;
+    // A frame of the interface's own keeps its rounded corners and its shadow where a device draws the window
+    // (DesktopOptions::transparent_frame); without it such a window is square.
+    bool                  transparent_frame = false;
     // Called before the runtime goes, whichever way the run ends: what setup
     // made that holds on to the runtime (a player, its timers) lets go here.
     std::function<void(Runtime&)> teardown;

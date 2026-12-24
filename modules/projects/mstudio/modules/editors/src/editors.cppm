@@ -162,6 +162,8 @@ public:
     [[nodiscard]] std::string reads(const Area& area);
     // What the person has chosen in a subject, followed ("" the window's; another than the window's: nothing).
     [[nodiscard]] std::vector<std::string> chosen(std::string_view subject = {});
+    // An editor in front: the first area that has it, else one opened at the window's right.
+    Reply open_editor(std::string_view editor);
     // A document of a subject shown here, as one edit of the layout: the nearest around `at` that is drawn, in the area in
     // front that previews (else the first that does; none: one opened), and in every area that showed what it did. What
     // has no picture but lasts (a record of work): on a timeline, the same way.

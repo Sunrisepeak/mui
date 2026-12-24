@@ -143,6 +143,41 @@ struct Configure {
     unsigned long window;
 };
 
+struct ButtonPress {  // XButtonEvent
+    int           type;
+    unsigned long serial;
+    int           send_event;
+    void*         display;
+    unsigned long window, root, subwindow;
+    unsigned long time;
+    int           x, y, x_root, y_root;
+    unsigned      state, button;
+};
+
+struct GenericEvent {  // XGenericEventCookie
+    int           type;
+    unsigned long serial;
+    int           send_event;
+    void*         display;
+    int           extension, evtype;
+    unsigned      cookie;
+    void*         data;
+};
+
+struct DevicePress {  // XIDeviceEvent, as far as this file reads it
+    int           type;
+    unsigned long serial;
+    int           send_event;
+    void*         display;
+    int           extension, evtype;
+    unsigned long time;
+    int           deviceid, sourceid, detail;
+    unsigned long root, event, child;
+    double        root_x, root_y, event_x, event_y;
+};
+
+constexpr int button_press = 4;       // ButtonPress, and XInput2's XI_ButtonPress
+constexpr int generic_event = 35;     // GenericEvent
 constexpr int client_message = 33;    // ClientMessage
 constexpr int configure_notify = 22;  // ConfigureNotify
 
@@ -221,6 +256,23 @@ ResizeNews resize_news(const X11& w, const void* event) {
     }
     if (type == configure_notify && static_cast<const Configure*>(event)->window == w.window) return {std::nullopt, true};
     return {};
+}
+
+std::optional<Press> press_news(const X11& w, const void* event) {
+    if (!event || !w.display) return std::nullopt;
+    const int type = *static_cast<const int*>(event);
+    if (type == button_press) {
+        const auto& press = *static_cast<const ButtonPress*>(event);
+        if (press.window == w.window && press.button == 1) return Press{press.time, static_cast<double>(press.x), static_cast<double>(press.y)};
+    }
+    // (XInput2's is the one generic event with a press in it that this program takes, and SDL has read its data.)
+    if (type == generic_event) {
+        const auto& told = *static_cast<const GenericEvent*>(event);
+        if (told.evtype != button_press || !told.data) return std::nullopt;
+        const auto& press = *static_cast<const DevicePress*>(told.data);
+        if (press.type == generic_event && press.evtype == button_press && press.event == w.window && press.detail == 1) return Press{press.time, press.event_x, press.event_y};
+    }
+    return std::nullopt;
 }
 
 void ground(const X11& w, std::uint32_t argb) {

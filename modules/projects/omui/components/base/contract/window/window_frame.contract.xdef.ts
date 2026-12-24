@@ -40,6 +40,7 @@ export default defineContract({
       },
       title_bar: { type: "f64", default: 36, doc: "The title bar's height, logical pixels." },
       radius: { type: "f64", default: 10, doc: "The frame's corner radius, logical pixels (none when maximized)." },
+      corners: { type: "enum", values: ["all", "top"], default: "all", doc: "Which corners the radius rounds: all four, or the title bar's two, the content's square." },
       shadow: {
         type: "f64",
         default: 16,

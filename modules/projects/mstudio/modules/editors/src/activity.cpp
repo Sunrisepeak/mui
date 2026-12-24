@@ -125,19 +125,25 @@ struct Checked {
     omui::Signal<std::string> answer = omui::signal<std::string>(std::string());
 };
 
+// A field with its name over it: what it is stays said once it holds something.
+omui::Element called(std::string_view name, omui::Element field) {
+    return omui::column({.min_width = 0, .gap = 2, .grow = 1}, {omui::text({.text = words(name), .style = "caption", .color = "text_muted"}), std::move(field)});
+}
+
 omui::Element granting_form(Studio& studio, const std::string& base, const std::shared_ptr<Granting>& form) {
     // Each box shows what the form holds, so that what is given is what is shown.
     const auto box = [&base](std::string_view name, omui::Signal<std::string> held) {
-        return omui::text_box({.id = std::format("{}.grant.{}", base, name), .label = words(std::format("grants.{}", name)), .placeholder = words(std::format("grants.{}_example", name)),
-                               .text = held, .on_changed = [held](std::string text) { held.set(std::move(text)); }, .grow = 1});
+        return called(std::format("grants.{}", name),
+                      omui::text_box({.id = std::format("{}.grant.{}", base, name), .label = words(std::format("grants.{}", name)), .placeholder = words(std::format("grants.{}_example", name)),
+                                      .text = held, .on_changed = [held](std::string text) { held.set(std::move(text)); }}));
     };
     return omui::column(
         {.id = base + ".grant", .padding = omui::Edges(6), .gap = 4, .background = "surface", .radius = 6},
         {omui::text({.text = words("grants.give_label"), .style = "label"}),
          omui::row({.gap = 6, .align = "center", .wrap = "wrap"},
                    {box("who", form->who),
-                    omui::field({.id = base + ".grant.effect", .type = "choice", .value = mlibs::quote::json(form->effect.peek()), .values = {"read", "reversible", "irreversible", "external"},
-                                 .label = words("grants.effect"), .on_changed = [form](std::string chosen) { form->effect.set(chosen.size() > 1 ? chosen.substr(1, chosen.size() - 2) : chosen); }})}),
+                    called("grants.effect", omui::field({.id = base + ".grant.effect", .type = "choice", .value = mlibs::quote::json(form->effect.peek()), .values = {"read", "reversible", "irreversible", "external"},
+                                 .label = words("grants.effect"), .on_changed = [form](std::string chosen) { form->effect.set(chosen.size() > 1 ? chosen.substr(1, chosen.size() - 2) : chosen); }}))}),
          omui::row({.gap = 6, .wrap = "wrap"}, {box("operations", form->operations), box("places", form->places)}),
          // A list left empty limits nothing: said before the grant is given.
          omui::dynamic([form, base] {
@@ -197,9 +203,6 @@ omui::Element participants(Studio& studio, const Area& area) {
             return [&studio, name = std::move(name)](std::string chosen) {
                 (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::quote::json(name), chosen));
             };
-        };
-        const auto called = [](std::string_view name, omui::Element field) {
-            return omui::row({.gap = 6, .align = "center", .wrap = "wrap"}, {omui::text({.text = words(name), .style = "caption", .color = "text_muted"}), std::move(field)});
         };
         out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center", .wrap = "wrap"},
                                 {called("participants.shown", omui::field({.id = base + ".shown",

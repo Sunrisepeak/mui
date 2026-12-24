@@ -25,9 +25,14 @@ const lands = begins("light");
 
 /** A sound at a moment of a shot. */
 const heard = (shot: Shot, sound: string, after: number, more: { gain?: number; pan?: number; pitch?: number } = {}) => ({ sound, at: begins(shot) + after, ...more });
-/** Feet on the water: a step every `every` seconds, no two alike. */
-const steps = (shot: Shot, every: number, gain: number, from = 0.2) =>
-  Array.from({ length: Math.floor((BARS[shot] * BAR - from) / every) }, (_, index) => heard(shot, "step", from + index * every, { gain: gain * (index % 2 ? 0.85 : 1), pitch: [1, 1.12, 0.94, 1.06][index % 4], pan: index % 2 ? 0.12 : -0.12 }));
+/** Feet on the water: a step every `every` seconds, no two alike; as loud as the camera is near, duller from far (`away`: metres, at the first step and at the last). */
+const steps = (shot: Shot, every: number, gain: number, away: [number, number], from = 0.2) => {
+  const count = Math.floor((BARS[shot] * BAR - from) / every);
+  return Array.from({ length: count }, (_, index) => {
+    const metres = away[0] + (away[1] - away[0]) * (index / Math.max(1, count - 1));
+    return heard(shot, metres > 5.6 ? "step_far" : "step", from + index * every, { gain: gain * (6 / metres) * (index % 2 ? 0.85 : 1), pitch: [1, 1.12, 0.94, 1.06][index % 4], pan: index % 2 ? 0.12 : -0.12 });
+  });
+};
 /** The letters in the order the light reaches them from the stem, a note each: E♭ G B♭ C E♭. */
 const letters = [3, 2, 4, 1, 0].map((letter, index) => heard("light", "letter", 0.1 + 0.17 * Math.abs(letter - 3), { pitch: [1, 1.26, 1.5, 1.682, 2][index], pan: (letter - 2) * 0.3 }));
 
@@ -44,8 +49,8 @@ export default film({
       heard("fall", "falls", 0.5), heard("fall", "strikes", strikes, { gain: 0.36 }),
       heard("wake", "gathers", 0.4, { gain: 1.5 }),
       heard("touch", "shies", shies), heard("touch", "rests", rests, { gain: 0.34 }),
-      ...steps("walk", 0.667, 1.7), heard("missing", "dark", 0, { gain: 0.5 }), ...steps("run", 0.333, 2.2, 0.1),
-      heard("throws", "leaves", leaves - 0.12), heard("light", "soars", -3.5),
+      ...steps("walk", 0.667, 1.6, [6.4, 5.2]), heard("missing", "dark", 0, { gain: 0.5 }), ...steps("run", 0.333, 1.6, [4.3, 4.3], 0.1),
+      heard("throws", "leaves", leaves - 0.12), heard("light", "soars", -3.5, { gain: 0.78 }),
       heard("light", "lands", 0, { gain: 0.72 }), ...letters,
       heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 1.2 }), heard("home", "rests", 2.4, { gain: 0.26 }),
     ],

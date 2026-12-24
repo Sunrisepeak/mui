@@ -632,7 +632,7 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                  }},
                                 at);
             // Where each node of a world is in three dimensions: a node of the structure, a place and a size of finite
-            // numbers, a turn of unit length, a shape an editor draws, and each property a move, a turn or a resize names
+            // numbers, a turn of unit length, a shape an editor draws or a form of its own, and each property a move, a turn or a resize names
             // the node's own, of its kind (a vector, a rotation, a number or a vector), written by a request it owns.
             mlibs::cts::declare({.id = "design.world.placements", .contract = of, .level = Level::semantic, .needs = {"world", "structure", "properties"},
                                  .body = [&probe](Check& check) {
@@ -661,7 +661,13 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                              check.that(std::abs(std::sqrt(length) - 1) < 1e-3, std::format("`{}`'s turn is a unit quaternion", address));
                                          }
                                          const std::string shape = placed["shape"].text().value_or("");
-                                         check.that(shape == "box" || shape == "sphere" || shape == "cylinder" || shape == "plane", std::format("`{}`'s shape `{}` is one an editor draws", address, shape));
+                                         if (shape == "own") {
+                                             // None of an editor's: its form is asked for, a mesh stored (`omsh`).
+                                             const auto form = parse(ask(session, std::format(R"({{"op":"form","subject":{},"at":{},"time":{},"bytes":false}})", json_text(subject->name()), json_text(address), probe.time)).data);
+                                             check.that(form && form->root()["format"].text() == "omsh" && form->root()["size"].integer().value_or(0) > 0, std::format("`{}`'s own form is given", address));
+                                         } else {
+                                             check.that(shape == "box" || shape == "sphere" || shape == "cylinder" || shape == "plane", std::format("`{}`'s shape `{}` is one an editor draws", address, shape));
+                                         }
                                          auto props = parse(ask(session, std::format(R"({{"op":"props","subject":{},"at":{}}})", json_text(subject->name()), json_text(address))).data);
                                          for (const auto& [member, types] : std::array<std::pair<std::string_view, std::array<std::string_view, 2>>, 3>{
                                                   {{"moves", {"vector", "vector"}}, {"turns", {"rotation", "rotation"}}, {"sizes", {"number", "vector"}}}}) {

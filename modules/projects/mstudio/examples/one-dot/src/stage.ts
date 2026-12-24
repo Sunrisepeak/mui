@@ -97,6 +97,9 @@ export const ball = (at: Vec3, radius: number): WorldNode[] => [
   }),
 ];
 
+/** What it casts about its own feet: a lamp not seen, low and weak, the colour of its grains, going with it. */
+export const feet = (glow = 2.4, reach = 3.5, color = "#ff5c8a"): WorldNode => ({ id: "feet", mesh: { sphere: 0.02 }, hidden: true, color, glow, reach, at: { node: "one", plus: [0.35, 0.12, 0.95] } });
+
 /** The light in its right hand, just out of the fingers: a hand about it would put it out. */
 export const held = (glow = 7, reach = 16, radius = 0.07): WorldNode => ({ ...spark([0, 0, 0], glow, reach, radius), at: { node: "one", joint: "hand_r", plus: [0, 0.13, 0], turned: true } });
 

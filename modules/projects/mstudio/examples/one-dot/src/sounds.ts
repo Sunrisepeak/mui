@@ -43,6 +43,13 @@ export const bank = sounds({
       { wave: "noise", length: 0.16, envelope: { attack: 0.002, decay: 0.15, sustain: 0, release: 0.005 }, filter: { kind: "bandpass", cutoff: [2600, 900], q: 0.8 }, gain: 0.09, seed: 31 },
     ],
   },
+  // The same foot from far away: less of what is bright, a breath longer.
+  step_far: {
+    layers: [
+      { wave: "sine", length: 0.13, pitch: [330, 560], envelope: { attack: 0.006, decay: 0.12, sustain: 0, release: 0.005 }, gain: 0.08 },
+      { wave: "noise", length: 0.2, envelope: { attack: 0.006, decay: 0.19, sustain: 0, release: 0.005 }, filter: { kind: "bandpass", cutoff: [1300, 500], q: 0.8 }, gain: 0.1, seed: 31 },
+    ],
+  },
   // What is missing: the ground of the sound gives way.
   dark: {
     layers: [

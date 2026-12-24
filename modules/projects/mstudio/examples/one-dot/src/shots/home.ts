@@ -26,7 +26,7 @@ export const home = animation({
       ...["dot", ...BALL_PARTS].map((part) => sequence(wait(3), move(part, above, settled - 3, "in_out_cubic"))),
       sequence(wait(0.25), parallel(colour("grains", "#ffffff", 0.3), flow("grains", { character: "one" }, 2, { swirl: 0.7, sweep: 0.5 }))),
       sequence(wait(2.05), grow("body", 1, 0.02)),  // behind its grains, as they close
-      sequence(camera([STEM.x + 1.3, STEM.top + 0.98, front + 4.6], [STEM.x + 0.3, STEM.top + 0.98, front - 0.6], 3.2), camera([1.6, 5.2, 13], [-0.3, 7.2, -30], settled - 3.2, "in_out_cubic", 50), camera([1.7, 5.2, 13.5], [-0.3, 7.2, -30], seconds - settled, "out_sine")),
+      sequence(camera([STEM.x + 1.3, STEM.top + 0.98, front + 4.6], [STEM.x + 0.3, STEM.top + 0.98, front - 0.6], 3.2), camera([1.7, 5.2, 13.5], [0.45, 7.2, -30], settled - 3.2, "in_out_cubic", 48)),
       sequence(wait(settled - 0.4), parallel(...credits.map(({ id }) => ({ do: "fade_in", object: id, duration: 0.7 }) as const))),
     ], { light: FAINT }),
   objects: credits.map(({ id, text, y }) => ({ id, shape: { text: { text, size: 21 } }, fill: "#c9d3ff", at: [960, y] as [number, number] })),

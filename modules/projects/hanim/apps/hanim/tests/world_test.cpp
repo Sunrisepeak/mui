@@ -171,6 +171,20 @@ static UTest cases{"studio.world", [] {
         expect(hit->node == "ball" && std::ranges::contains(hit->channels, std::string("node.translation")) &&
                std::ranges::contains(hit->channels, std::string("material.base"))) << hit->node << " " << hit->channels.size();
         expect(!stage.object_at(x, y, 480).has_value()) << "no object of the plane there";
+        // Asked for that alone, nothing is lit, and every pixel is the same one's.
+        const auto owners = [&] {
+            std::vector<std::string> out;
+            for (int down = 0; down < 300; ++down)
+                for (int across = 0; across < 480; ++across) {
+                    const auto object = stage.object_at(across, down, 480);
+                    const auto world = stage.world_at(across, down);
+                    out.push_back(object ? std::format("{}", *object) : world ? world->node : std::string());
+                }
+            return out;
+        };
+        const auto lit = owners();
+        expect(fatal(stage.render(seconds(1.0), surface, {.scale = 1, .objects = true, .unlit = true}).has_value()));
+        expect(owners() == lit);
         const auto caption = stage.object_at(240, 282, 480);
         expect(caption.has_value() && eq(*caption, std::size_t{0})) << "the plane's caption over the world";
         // Through the designed subject: the node, then the step moving it at that moment.

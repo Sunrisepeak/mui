@@ -1194,7 +1194,7 @@ std::expected<std::vector<std::string>, std::string> Documents::at(std::string_v
     const Document& document = (*studio)->document();
     const int width = std::max(1, static_cast<int>(std::ceil(document.width))), height = std::max(1, static_cast<int>(std::ceil(document.height)));
     mrender::raster::Surface surface(width, height);
-    if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true}); !drawn) return std::unexpected(to_text(drawn.error()));
+    if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true, .unlit = true}); !drawn) return std::unexpected(to_text(drawn.error()));
     const auto object = (*studio)->object_at(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), width);
     if (!object) {
         // The world's node there, and the steps moving it then.
@@ -1243,7 +1243,7 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
     const Document& document = (*studio)->document();
     const int width = std::max(1, static_cast<int>(std::ceil(document.width))), height = std::max(1, static_cast<int>(std::ceil(document.height)));
     mrender::raster::Surface surface(width, height);
-    if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true}); !drawn) return std::unexpected(to_text(drawn.error()));
+    if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true, .unlit = true}); !drawn) return std::unexpected(to_text(drawn.error()));
     struct Extent {
         int left = std::numeric_limits<int>::max(), top = std::numeric_limits<int>::max(), right = -1, bottom = -1;
     };

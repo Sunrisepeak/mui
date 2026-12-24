@@ -620,7 +620,7 @@ struct Studio::Data {
     }
     // The world of a document with no look of its own at `time`, exposed on the film of `device` (none: the CPU's): where its
     // nodes stand then, seen from the camera.
-    std::expected<mrender::film::Film*, Problems> expose_world(seconds time, int width, int height, mlibs::rhi::Device* device) {
+    std::expected<mrender::film::Film*, Problems> expose_world(seconds time, int width, int height, mlibs::rhi::Device* device, bool unlit = false) {
         if (!stage) return std::unexpected(Problems{{"/world", "the document has no world: its plane is `display`'s"}});
         if (!world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
         const auto shot = stand(time);
@@ -629,7 +629,10 @@ struct Studio::Data {
         if (!on) return on;
         const auto exposed = (*on)->begin(width, height).and_then([&] {
             const auto view = seen_by(*shot, width, height);
-            return (*on)->expose({.options = drawn_with(point_of(linear_of(document.background))), .world = world_for(view, height)});
+            mrender::mesh::Options options = drawn_with(point_of(linear_of(document.background)));
+            // (Who drew a pixel is its middle's, whatever reaches it there.)
+            if (unlit) options.samples = 1, options.shadows = false, options.reflection_rays = 0;
+            return (*on)->expose({.options = options, .world = world_for(view, height)});
         });
         if (!exposed) return std::unexpected(Problems{{"/world", exposed.error()}});
         return on;
@@ -1983,7 +1986,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     }
     // The world at this moment, the plane's objects over it, both composed by the frame (a pixel says which drew it).
     const int width = surface.width(), height = surface.height();
-    const auto drawn = d.expose_world(time, width, height, nullptr);
+    const auto drawn = d.expose_world(time, width, height, nullptr, drawing.unlit);
     if (!drawn) return std::unexpected(drawn.error());
     if (auto shown = (*drawn)->develop().and_then([&] { return (*drawn)->copy(d.world_shown); }); !shown) return std::unexpected(Problems{{"/world", shown.error()}});
     mrender::mesh::objects(*(*drawn)->targets(), d.world_objects);

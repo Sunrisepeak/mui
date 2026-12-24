@@ -1,6 +1,6 @@
 // The light is failing, and with it the one it is lent to. It walks; it runs.
 import { animation, type Vec3 } from "hanim";
-import { BAR, BARS, colour, figure, grains, hand, sea, sequence, shot, spark, wait, water, word } from "../stage";
+import { BAR, BARS, colour, feet, figure, grains, hand, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const seconds = BARS.run * BAR, from: Vec3 = [-26, 0, -14], jogs = 0.7, sprints = 2.2;
 // Low beside them and close, a little behind what they do; the light is in their hand.
@@ -14,9 +14,10 @@ export const run = animation(
         plays: [{ clip: "Idle_Loop" }, { clip: "Idle_Lantern_Loop", on: "spine_01", mix: 0.55 }],
         goes: [{ to: [40, from[2]], start: 0, gait: "Walk_Loop" }, { to: [40, from[2]], start: jogs, gait: "Jog_Fwd_Loop" }, { to: [40, from[2]], start: sprints, gait: "Sprint_Loop" }],
       }),
-      grains(0.26), { ...spark([0, 0, 0], 6, 8, 0.06), at: { node: "one", joint: "hand_r", plus: [0, 0.08, 0], turned: true } }],
+      grains(0.26), { ...spark([0, 0, 0], 6, 8, 0.06), at: { node: "one", joint: "hand_r", plus: [0, 0.08, 0], turned: true } }, feet()],
     [
       { do: "camera_to", at: beside_them(0.2, 4.3, 0.18), duration: seconds, ease: "linear" },
       sequence(wait(sprints), hand(0.07, 3.2, 0.8)),
       ...flicker.map(([time, to]) => sequence(wait(time + 0.01), colour("dot", to, 0.12))),
+      sequence(wait(1.3), colour("feet", "#4a1a28", seconds - 1.5)),  // the water loses it too
     ]));

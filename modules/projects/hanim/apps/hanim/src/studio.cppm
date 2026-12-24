@@ -119,6 +119,9 @@ public:
     struct Drawing {
         float scale = 1;
         bool objects = false;
+        // Only which object drew each pixel is wanted (with `objects`): a world is drawn with nothing of its light worked
+        // out that no pixel's owner depends on; its colours are nobody's.
+        bool unlit = false;
         // A picture made while something is being changed: one look at the moment, at the middle of what the shutter
         // sees, in place of its many — no motion blur. Colours, light and places are the whole picture's.
         bool sharp = false;

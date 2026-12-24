@@ -231,6 +231,24 @@ static UTest cases{"mstudio.film", [] {
         expect(once.size() > 1000u && film() == once) << once.size();
     };
 
+    "a film of a project's own work: what came to the project since, a module its manifest names, is not in the way"_test = [] {
+        const Desk desk("since");
+        const auto put = [](const fs::path& file, std::string_view text) {
+            fs::create_directories(file.parent_path());
+            expect(fatal(mcpplibs::os::fs::write_atomic(file, text).has_value()));
+        };
+        put(desk.project / "mcpp.toml", "[package]\nname = \"since\"\nversion = \"0.1.0\"\n\n[package.metadata.openmui.entries]\nmaking = \"src/making.ts\"\n");
+        put(desk.project / "src" / "making.ts", R"(import { animation } from "hanim";
+export const title = animation({ size: [240, 160], objects: [{ id: "dot", shape: { circle: 9 }, at: [120, 80] }], program: { do: "wait", duration: 1 } });
+)");
+        const fs::path record = desk.project / "data" / "making" / "then.requests.jsonl";
+        put(record, std::format("{}\n{}\n", R"({"$format":"requests@1","work":{"began":"2026-12-24T03:10:57Z","files":{"document/bounce.animation.xdef.json":"sha256:cbb40d3b1b5fac33c848bf8abfbde85dd7892c0f28566ddcdcc2c818b23d4485"}}})",
+                                R"({"at":0.5,"as":"agent:ada","act":{"kind":"look","operation":"props","targets":[{"subject":"document","at":"bounce/objects/ball"}]}})"));
+        const Ran ran = desk.run("still", record, {"--at", "0.6", "--size", "640x400", "--device", "cpu", "--out", mcpplibs::os::fs::utf8(desk.project / "out" / "still.png")});
+        expect(eq(ran.code, 0)) << ran.said;
+        expect(fs::exists(desk.project / "src" / "making.ts")) << "the project itself is as it was";
+    };
+
     "what changed nothing is shown and not done: a look, a question, its answer"_test = [] {
         const Desk desk("told");
         constexpr std::string_view list = R"(  { at: 0, as: "person:ana", request: { op: "select", subject: "document", at: "bounce/objects/ball" } },

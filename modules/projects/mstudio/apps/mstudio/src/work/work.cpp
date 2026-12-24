@@ -44,6 +44,9 @@ std::string named(const fs::path& path) { return os::fs::utf8(path); }
 
 std::expected<Work, std::string> read(const fs::path& file, fs::path project) {
     const std::string name = named(file);
+    // By its own name, however it was written (`.`, `film/`): its window is titled by it.
+    std::error_code unresolved;
+    if (fs::path resolved = fs::canonical(project, unresolved); !unresolved) project = std::move(resolved);
     Work work{.project = std::move(project), .record = {}, .texts = {}};
     std::string text;
     if (file.extension() == ".jsonl") {
@@ -157,6 +160,10 @@ public:
             if (!files) return std::unexpected(files.error());
             if (const auto back = put(**now, *files); !back) return std::unexpected(back.error());
             (*now)->save();  // opened again below, from its files
+            // One that came since and is still a source: a module the manifest names (a film of the work itself, say) is
+            // left where it is by its domain. Not in the copy.
+            for (const auto& [path, text] : (*now)->history().sources()->texts())
+                if (std::error_code gone; !work.record.files.contains(path)) fs::remove(stage->copy_ / os::fs::from_utf8(path.substr(path.find('/') + 1)), gone);
         }
         auto project = opened();
         if (!project) return std::unexpected(project.error());

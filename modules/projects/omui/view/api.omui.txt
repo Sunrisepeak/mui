@@ -214,10 +214,15 @@ namespace omui {
   };
   using PictureReader = std::function<std::optional<std::expected<Picture, std::string>>(std::string_view source)>;
   class Services;
+  struct DomainPlace {
+    std::string subject, address;
+    Rect box;
+  };
   struct StillPlace {
     NodeId node, parent;
     std::string path;
     Rect box, seen;
+    std::vector<DomainPlace> places;
   };
   struct ActionEntry {
     std::string path;
@@ -278,6 +283,10 @@ namespace omui {
     const Services& services;
     NodeId node;
   };
+  struct NodeIn {
+    const Services& services;
+    NodeId node;
+  };
   class Services {
     virtual ~Services() = default;
     [[nodiscard]] virtual NodeId parent(NodeId node) const = 0;
@@ -326,8 +335,10 @@ namespace omui {
     [[nodiscard]] virtual Rect bounds(NodeId node) const = 0;
     [[nodiscard]] virtual Rect drawn_bounds(NodeId node) const = 0;
     [[nodiscard]] virtual std::span<const StillPlace> still() const noexcept;
+    [[nodiscard]] virtual std::vector<DomainPlace> places(NodeId node) const;
     virtual void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {…});
     virtual void let_go();
+    virtual void view_still(const Affine& view);
     [[nodiscard]] virtual std::optional<Point> pointer() const;
     virtual void watch_pointer(NodeId);
     [[nodiscard]] virtual std::optional<std::pair<std::size_t, std::size_t>> text_selection(NodeId) const;
@@ -597,6 +608,8 @@ namespace omui {
     [[nodiscard]] std::vector<Element> made() const;
   };
   struct Showing;
+  struct DomainPlace;
+  struct NodeIn;
   struct Element {
     const ComponentType* type = nullptr;
     std::string id;
@@ -609,6 +622,7 @@ namespace omui {
     std::shared_ptr<Region> region;
     std::function<void(void* instance)> configure;
     std::function<std::optional<Rect>(const Showing&)> shows;
+    std::function<std::vector<DomainPlace>(const NodeIn&)> places;
     std::source_location where = std::source_location::current();
     std::string built_at;
     std::function<Element()> kept;
@@ -1326,7 +1340,9 @@ namespace omui {
     [[nodiscard]] const mrender::DisplayList& complete_list() const noexcept;
     void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {…}) override;
     void let_go() override;
+    void view_still(const Affine& view) override;
     [[nodiscard]] std::span<const StillPlace> still() const noexcept override;
+    [[nodiscard]] std::vector<DomainPlace> places(NodeId node) const override;
     void set_slot_presented(std::string_view slot, bool presented);
     [[nodiscard]] bool slot_presented(std::string_view slot) const;
     void set_record_level(RecordLevel level);

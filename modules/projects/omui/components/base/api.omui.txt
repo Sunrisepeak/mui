@@ -1589,6 +1589,7 @@ namespace omui {
   [[nodiscard]] Element review_layer(std::string id, Signal<bool> reviewing, ReviewTools tools);
   struct ReviewMark {
     std::uint64_t id = 0;
+    std::string subject;
     std::string at;
     std::vector<std::string> with;
     Rect node;

@@ -108,7 +108,8 @@ mcpplibs::cmdline::App window_command() {
     return cmd::App("states-window")
         .description("A widget's own window with a fixed document, served at its endpoint (what `check states` starts)")
         .arg(cmd::Arg("widget").required().help("curve, graph, dope_sheet, timeline, manipulator, point_brush or viewport"))
-        .option(cmd::Option("agent-dir").takes_value().value_name("DIR").help("where its endpoint is described"));
+        .option(cmd::Option("agent-dir").takes_value().value_name("DIR").help("where its endpoint is described"))
+        .option(cmd::Option("no-devices").help("take no input from the system's devices, as `mstudio open` has it"));
 }
 
 int window(const mcpplibs::cmdline::ParsedArgs& given) {
@@ -124,6 +125,7 @@ int window(const mcpplibs::cmdline::ParsedArgs& given) {
     spec.size = {960, 640};  // room for the tallest of them
     spec.view = [make = widget->make] { return omui::column({.id = "page", .padding = 16, .background = "background"}, {make()}); };
     omui::RunOptions options;
+    options.devices = !given.is_flag_set("no-devices");
     if (const auto directory = given.value("agent-dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
     return omui::run(std::move(spec), options);
 }

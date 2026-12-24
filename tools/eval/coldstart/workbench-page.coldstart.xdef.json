@@ -16,7 +16,7 @@
   "tasks": [
     {
       "id": "blue-ball",
-      "goal": "The project open in the editor holds one animation. Make its ball blue (#2266ff) and have it end at x 300 instead of where it ends now; leave the rest of the animation as it is. Open the history editor to the right of the preview. When everything you did is saved in the browser, end your last message with SAVED: yes.",
+      "goal": "The project open in the editor holds one animation. Make its ball blue (#2266ff) and have it end at x 300 instead of where it ends now; leave the rest of the animation as it is. Open the history editor to the right of the canvas. When everything you did is saved in the browser, end your last message with SAVED: yes.",
       "answer": "SAVED: yes",
       "checks": [
         {

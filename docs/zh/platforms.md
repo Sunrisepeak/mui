@@ -35,6 +35,7 @@
 | A connection between two machines: sockets, WebSocket, TLS, signed grants, an encrypted relay (mlibs.http, mlibs.crypto) | 预览 | 实机 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 |
 | `mstudio connect`: a client configured to work in an open project | 预览 | 实机 | 不支持 | 未验证 | 未验证 | 未验证 | 不支持 |
 | A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`) | 预览 | 实机 | 未验证 | 未验证 | 未验证 | 未验证 | 不支持 |
+| A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3) | 预览 | 软件 | 不支持 | 未验证 | 未验证 | 未验证 | 不支持 |
 
 ## 每格的依据
 
@@ -202,5 +203,11 @@
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Windows x64: 缺: the next round of the windows-2022 row with mstudio.cli's suites
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Linux arm64: 缺: the next round of the ubuntu-24.04-arm row with mstudio.cli's suites
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Android: no program: the workbench is a desktop's window and a page
+- **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Linux x64: framed_window_test under a nested X server (Xephyr) with mutter 46.2: move, resize at each edge and corner, maximize, tiling, the menu asked, focus, minimize, close, 200 %; ui.window and sdk.window_bar, 2026-12-24; not run on the real display, Wayland not run
+- **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Web (wasm32): a page is its own window: the bar is the first row of the content, without window buttons
+- **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, macOS arm64: 缺: a run on macOS: the title bar clear over the content, the three buttons hidden, full screen and tiling by the system
+- **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Windows x64: 缺: a run on Windows: resize, snap layouts at the maximize button, the system's shadow and corners
+- **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Linux arm64: 缺: the next round of the ubuntu-24.04-arm row with omui.ui.base's and omui.host.sdl3's suites
+- **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Android: no window frame: an application fills the screen
 
 由系统的工具（`platforms`）从 [release.platforms.xdef.json](../release.platforms.xdef.json) 生成，不要手改。

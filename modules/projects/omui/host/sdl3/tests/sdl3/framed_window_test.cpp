@@ -49,6 +49,7 @@ struct Server {
     unsigned long (*simple_window)(void*, unsigned long, int, int, unsigned, unsigned, unsigned, unsigned long, unsigned long) = nullptr;
     int (*map)(void*, unsigned long) = nullptr;
     int (*destroy)(void*, unsigned long) = nullptr;
+    int (*translate)(void*, unsigned long, unsigned long, int, int, int*, int*, unsigned long*) = nullptr;
     int (*fake_motion)(void*, int, int, int, unsigned long) = nullptr;
     int (*fake_button)(void*, unsigned, int, unsigned long) = nullptr;
 
@@ -75,6 +76,7 @@ struct Server {
         take(simple_window, x11, "XCreateSimpleWindow");
         take(map, x11, "XMapWindow");
         take(destroy, x11, "XDestroyWindow");
+        take(translate, x11, "XTranslateCoordinates");
         take(fake_motion, xtst, "XTestFakeMotionEvent");
         take(fake_button, xtst, "XTestFakeButtonEvent");
         display = open_display(nullptr);
@@ -133,6 +135,13 @@ struct Drive {
             std::this_thread::sleep_for(std::chrono::milliseconds(8));
         }
     }
+    // Steps until `done`, at most `ms`; whether it did. What the window manager says comes when it comes.
+    bool until(const std::function<bool()>& done, int ms = 4000) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        while (!done() && std::chrono::steady_clock::now() < end && desktop.is_open()) settle(50);
+        settle(300);
+        return done();
+    }
     std::array<int, 4> at() const {  // the window's place and size, screen pixels
         std::array<int, 4> r{};
         SDL_GetWindowPosition(window, &r[0], &r[1]);
@@ -157,7 +166,7 @@ struct Drive {
     void button(bool down, unsigned number = 1) {
         x.fake_button(x.display, number, down ? 1 : 0, 0);
         x.flush(x.display);
-        settle(40);
+        settle(90);
     }
     void click(std::array<int, 2> p, unsigned number = 1) {
         move(p);
@@ -202,9 +211,9 @@ struct Drive {
 
 Element bar(std::shared_ptr<int> pressed) {
     return row({.id = "tools", .gap = 8.0f, .align = "center"},
-               {box({.id = "keep_start", .width = derive([] { return window().room_start(); })}), text({.id = "name", .text = "Notes — the bar"}),
+               {box({.id = "keep_start", .width = derive([] { return window().room_start(); }), .shrink = 0.0f}), text({.id = "name", .text = "Notes — the bar"}),
                 box({.id = "gap", .grow = 1.0f}), button({.id = "save", .text = "Save", .on_activated = [pressed] { ++*pressed; }}),
-                box({.id = "keep_end", .width = derive([] { return window().room_end(); })})});
+                box({.id = "keep_end", .width = derive([] { return window().room_end(); }), .shrink = 0.0f})});
 }
 
 struct Setting {
@@ -263,6 +272,23 @@ int drive(const Setting& setting, bool full) {
     const auto reach = static_cast<unsigned long>(std::lround(16 * s));
     report.check(d.extents() == std::vector<unsigned long>{reach, reach, reach, reach}, std::format("the frame begins {} px in (_GTK_FRAME_EXTENTS)", reach));
     d.picture(setting.name + "-normal");
+    report.check(first[2] == static_cast<int>(std::lround((640 + 32) * s)) && first[3] == static_cast<int>(std::lround((400 + 32) * s)),
+                 "640 x 400 logical and the shadow's reach, at the display's scale");
+
+    // The host's own tools, at the end of the bar before the buttons.
+    if (full) {
+        auto told = std::make_shared<int>(0);
+        desktop.main().interface_window().set_tools(
+            [told] { return button({.id = "changes", .text = "+12 -3", .on_activated = [told] { ++*told; }}); });
+        d.settle(600);
+        report.check(rt.bounds(rt.find("main/tools")).x + rt.bounds(rt.find("main/tools")).width <= rt.bounds(rt.find("main/controls")).x + 0.5f,
+                     "the host's tools before the window's buttons");
+        d.click(d.screen(d.centre("main/tools/changes")));
+        report.check(*told == 1, "and operated");
+        d.picture(setting.name + "-tools");
+        desktop.main().interface_window().set_tools({});
+        d.settle(600);
+    }
 
     // Move: an empty part of the bar dragged.
     const Point gap = d.centre("main/bar/tools/gap");
@@ -283,8 +309,14 @@ int drive(const Setting& setting, bool full) {
     x.map(x.display, other);
     x.flush(x.display);
     d.settle(900);
-    d.click({1200, 100});
-    report.check(!own.active(), "focus lost: inactive");
+    int other_x = 0, other_y = 0;
+    unsigned long child_of = 0;
+    x.translate(x.display, other, x.root, 100, 60, &other_x, &other_y, &child_of);  // where the manager put it
+    d.click({other_x, other_y});
+    const auto active_window = x.property(x.root, "_NET_ACTIVE_WINDOW", 33);
+    report.check(d.until([&] { return !own.active(); }),
+                 std::format("focus lost: inactive (the other window {:#x} at {},{}; the manager's active one {:#x}, ours {:#x})", other,
+                             other_x, other_y, active_window.empty() ? 0ul : active_window.front(), d.xid()));
     d.picture(setting.name + "-inactive");
     d.click(d.screen(d.centre("main/body")));
     report.check(own.active(), "and back: active");
@@ -330,9 +362,10 @@ int drive(const Setting& setting, bool full) {
 
     // And by its button.
     d.click(d.screen(d.centre("main/controls/maximize")));
-    report.check(own.state() == WindowState::maximized, "the maximize button");
+    report.check(d.until([&] { return own.state() == WindowState::maximized; }),
+                 std::format("the maximize button (the window at {},{} {}x{})", d.at()[0], d.at()[1], d.at()[2], d.at()[3]));
     d.click(d.screen(d.centre("main/controls/maximize")));
-    report.check(own.state() == WindowState::normal && d.at() == normal, "and restore");
+    report.check(d.until([&] { return own.state() == WindowState::normal && d.at() == normal; }), "and restore");
 
     // The menu of the window, asked of the system.
     (void)x.heard();
@@ -342,6 +375,7 @@ int drive(const Setting& setting, bool full) {
     // Tiled by the window manager: the bar dragged to the left edge of the screen, then to the top.
     const auto grip = d.screen(d.centre("main/bar/tools/gap"));
     d.drag(grip, {0, grip[1] + 120});
+    (void)d.until([&] { return own.tiled(); });
     const auto tiled = d.at();
     report.check(own.tiled() && tiled[0] == 0 && tiled[2] <= 1600 / 2 + 2,
                  std::format("dragged to the left edge: tiled {},{} {}x{}", tiled[0], tiled[1], tiled[2], tiled[3]));
@@ -350,7 +384,7 @@ int drive(const Setting& setting, bool full) {
     d.picture(setting.name + "-tiled");
     const auto held = d.screen(d.centre("main/bar/tools/gap"));
     d.drag(held, {800, 0});
-    report.check(own.state() == WindowState::maximized, "dragged to the top edge: maximized");
+    report.check(d.until([&] { return own.state() == WindowState::maximized; }), "dragged to the top edge: maximized");
     const auto top = d.screen(d.centre("main/bar/tools/gap"));
     d.drag(top, {top[0], top[1] + 200});
     report.check(own.state() == WindowState::normal, "and dragged down from it: normal again");

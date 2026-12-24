@@ -389,6 +389,19 @@
         "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.cli's suites"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
+    },
+    {
+      "id": "own-frame",
+      "name": "A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "software", "evidence": "framed_window_test under a nested X server (Xephyr) with mutter 46.2: move, resize at each edge and corner, maximize, tiling, the menu asked, focus, minimize, close, 200 %; ui.window and sdk.window_bar, 2026-12-24; not run on the real display, Wayland not run"},
+        "web": {"status": "unsupported", "evidence": "a page is its own window: the bar is the first row of the content, without window buttons"},
+        "macos-arm64": {"status": "unverified", "needs": "a run on macOS: the title bar clear over the content, the three buttons hidden, full screen and tiling by the system"},
+        "windows-x64": {"status": "unverified", "needs": "a run on Windows: resize, snap layouts at the maximize button, the system's shadow and corners"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with omui.ui.base's and omui.host.sdl3's suites"},
+        "android": {"status": "unsupported", "evidence": "no window frame: an application fills the screen"}
+      }
     }
   ]
 }

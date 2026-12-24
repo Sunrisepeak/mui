@@ -178,6 +178,8 @@ struct X11 {
 void frame_extents(const X11& w, std::uint32_t reach);
 [[nodiscard]] bool tiled(const X11& w);
 [[nodiscard]] bool composited(const X11& w);
+// The move the window manager was asked for by the press just heard is called off (EWMH's _NET_WM_MOVERESIZE_CANCEL).
+void cancel_move(const X11& w);
 void maximize_button(void* hwnd, std::array<int, 4> at);  // left, top, right, bottom, client pixels; all 0: none
 void keep_shadow(void* hwnd);
 [[nodiscard]] bool arranged(void* hwnd);

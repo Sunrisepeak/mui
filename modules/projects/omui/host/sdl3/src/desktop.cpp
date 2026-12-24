@@ -1544,6 +1544,9 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     // A window under test takes nothing from the system's devices (D-419): only its size and its close come through.
     if (!d.options.devices)
         std::erase_if(polled.events, [](const InputEvent& event) { return !std::holds_alternative<ResizeEvent>(event) && !std::holds_alternative<CloseRequestEvent>(event); });
+    // Whether the person's keyboard is in this window: a frame the interface draws is muted without it.
+    for (const InputEvent& event : polled.events)
+        if (const auto* focus = std::get_if<FocusEvent>(&event)) d.ui_window->set_active(focus->gained);
     std::optional<agent::AgentInput> given;
     const auto agent_begin = polled.events.size();
     std::size_t served = 0;  // requests taken this turn: one may have changed what the window shows

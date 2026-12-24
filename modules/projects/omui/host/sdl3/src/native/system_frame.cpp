@@ -23,6 +23,8 @@ struct Xlib {
     unsigned long (*owner)(void*, unsigned long) = nullptr;  // XGetSelectionOwner
     int (*release)(void*) = nullptr;                         // XFree
     int (*flush)(void*) = nullptr;
+    unsigned long (*root)(void*) = nullptr;                             // XDefaultRootWindow
+    int (*send)(void*, unsigned long, int, long, void*) = nullptr;      // XSendEvent
 };
 
 const Xlib* xlib() {
@@ -36,9 +38,11 @@ const Xlib* xlib() {
         made.owner = reinterpret_cast<decltype(made.owner)>(x11->symbol("XGetSelectionOwner"));
         made.release = reinterpret_cast<decltype(made.release)>(x11->symbol("XFree"));
         made.flush = reinterpret_cast<decltype(made.flush)>(x11->symbol("XFlush"));
+        made.root = reinterpret_cast<decltype(made.root)>(x11->symbol("XDefaultRootWindow"));
+        made.send = reinterpret_cast<decltype(made.send)>(x11->symbol("XSendEvent"));
         return made;
     }();
-    return found.intern && found.change && found.get && found.owner && found.release && found.flush ? &found : nullptr;
+    return found.intern && found.change && found.get && found.owner && found.release && found.flush && found.root && found.send ? &found : nullptr;
 }
 
 constexpr unsigned long atom_type = 4;      // XA_ATOM
@@ -75,6 +79,30 @@ bool tiled(const X11& w) {
     const auto states = values(*x, w, "_NET_WM_STATE", atom_type);
     const auto has = [&](const char* name) { return std::ranges::contains(states, x->intern(w.display, name, 0)); };
     return has("_NET_WM_STATE_MAXIMIZED_VERT") != has("_NET_WM_STATE_MAXIMIZED_HORZ");
+}
+
+void cancel_move(const X11& w) {
+    const Xlib* x = xlib();
+    if (!x || !w.display || !w.window) return;
+    struct ClientMessage {  // XClientMessageEvent, in an XEvent's 24 longs
+        int                 type = 33;  // ClientMessage
+        unsigned long       serial = 0;
+        int                 send_event = 1;
+        void*               display = nullptr;
+        unsigned long       window = 0;
+        unsigned long       message_type = 0;
+        int                 format = 32;
+        std::array<long, 5> data{};
+    };
+    union {
+        ClientMessage        message;
+        std::array<long, 24> whole;
+    } event{.whole = {}};
+    event.message = ClientMessage{.display = w.display, .window = w.window, .message_type = x->intern(w.display, "_NET_WM_MOVERESIZE", 0)};
+    event.message.data = {0, 0, 11, 1, 1};  // _NET_WM_MOVERESIZE_CANCEL, the first button, from the application
+    constexpr long to_the_manager = (1L << 19) | (1L << 20);  // SubstructureNotify | SubstructureRedirect
+    x->send(w.display, x->root(w.display), 0, to_the_manager, &event);
+    x->flush(w.display);
 }
 
 bool composited(const X11& w) {

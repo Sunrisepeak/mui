@@ -59,7 +59,7 @@ in its title bar) and says what lies under a point (`window_area_at`); the syste
 |---|---|---|---|---|
 | window | borderless and transparent | the same | borderless; the system's shadow and corners kept (a one-pixel DWM frame) | the system's style, its title bar clear over the content, its three buttons hidden |
 | move, edge resize | the system's (`_NET_WM_MOVERESIZE`) | `xdg_toplevel` | the system's hit test | the system's |
-| double click on the bar | the host: two presses the window manager took, close and soon | the interface's own, where the press reaches it | the system's | the system's |
+| double click on the bar | the host: two presses the window manager took, close and soon; the move asked by the second is called off (`_NET_WM_MOVERESIZE_CANCEL`) | the interface's own, where the press reaches it | the system's | the system's |
 | right click on the bar | the window manager's menu (`_GTK_SHOW_WINDOW_MENU`) | `xdg_toplevel`'s menu | the system's | none |
 | maximize button | — | — | answered as `HTMAXBUTTON`: snap layouts | — |
 | shadow and snapping | `_GTK_FRAME_EXTENTS`: the frame is snapped, not the shadow; none when maximized or tiled; none without a compositor | the compositor's | the system's | the system's |

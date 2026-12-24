@@ -190,6 +190,7 @@ struct Window {
     WindowArea              pointed = WindowArea::client;  // what `hit` said last, and where (logical pixels)
     Point                   pointed_at{};
     std::uint64_t           pressed_ns = 0;    // the last press on a part that moves the window (X11), and where
+    std::uint64_t           heard_ns = 0;      // the last hit test SDL told
     Point                   pressed_at{};
     std::uint32_t           reach = 0;         // the shadow's reach told to the window manager, pixels
 
@@ -442,6 +443,12 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     w->window = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     if (!w->window) return std::unexpected(std::format("SDL_CreateWindow: {}", SDL_GetError()));
+    // The size asked for is logical (DesktopOptions::size). Where window coordinates are the screen's pixels (X11,
+    // Windows) a display scaled up takes as many more of them.
+    if (const float density = SDL_GetWindowPixelDensity(w->window); density > 0) {
+        if (const float per = SDL_GetWindowDisplayScale(w->window) / density; per > 1.001f)
+            SDL_SetWindowSize(w->window, static_cast<int>(std::lround(o.size.width * per)), static_cast<int>(std::lround(o.size.height * per)));
+    }
     // A child, and modal: the system keeps it with its parent (SDL's window parents), and the parent takes no input.
     if (o.parent && o.parent->window) {
         if (!SDL_SetWindowParent(w->window, o.parent->window)) mlibs::log::warn("the window's parent: {}", SDL_GetError());
@@ -738,6 +745,10 @@ void translate(Window& w, Polled& out, const SDL_Event& e) {
         // so two of them close together and soon are the interface's double click (Windows and macOS do it themselves).
         case SDL_EVENT_WINDOW_HIT_TEST: {
             if (video_driver() != "x11" || w.pointed != WindowArea::drag) break;
+            // SDL tells one press twice where XInput2 reports it for the mouse and for its device (SDL 3.4.18): two
+            // hit tests closer than a finger can press twice are one press.
+            const std::uint64_t since = e.window.timestamp - std::exchange(w.heard_ns, e.window.timestamp);
+            if (since < 20'000'000) break;
             const char* hint = SDL_GetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_TIME);
             std::uint64_t within = 500;
             if (hint) (void)std::from_chars(hint, hint + std::string_view(hint).size(), within);
@@ -746,6 +757,9 @@ void translate(Window& w, Polled& out, const SDL_Event& e) {
             w.pressed_ns = again ? 0 : e.window.timestamp;
             w.pressed_at = w.pointed_at;
             if (!again) break;
+            // SDL asked for a move by this press too. The manager holding it while the window changes size keeps the
+            // pointer past the release and takes the next press (mutter): the move is called off first.
+            system::cancel_move(x11_of(w.window));
             PointerEvent p;
             p.kind = PointerKind::down;
             p.position = w.pointed_at;

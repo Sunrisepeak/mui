@@ -31,7 +31,8 @@ std::string project_json(const Workbench& workbench) {
 }
 
 struct Activity {
-    std::string who, kind, subject, at, words;
+    std::string who, kind, subject, at, property, words;
+    bool own = false;  // the words are someone's, not an operation's name
     double since = 0;
     bool under_way = false;
 };
@@ -47,21 +48,23 @@ std::optional<Activity> activity_of(const Governance& rule, const std::vector<Wi
         for (const meng::agent::Act& act : rule.acts->read(last > looked_through ? last - looked_through : 0)) {
             if (act.kind == look || act.kind == point || act.kind == select || act.kind == hold) continue;
             const meng::agent::Target target = act.targets.empty() ? meng::agent::Target{} : act.targets.front();
-            out = Activity{.who = act.actor, .kind = std::string(meng::agent::act_kind_name(act.kind)), .subject = target.subject, .at = target.at,
-                           .words = !act.intent.empty() ? act.intent : act.text.empty() || act.kind == ask || act.kind == refuse ? act.operation : act.text,  // (what was said to its asker is theirs)
+            const bool answered = act.kind == ask || act.kind == refuse;
+            out = Activity{.who = act.actor, .kind = std::string(meng::agent::act_kind_name(act.kind)), .subject = target.subject, .at = target.at, .property = act.property,
+                           .words = !act.intent.empty() ? act.intent : act.text.empty() || answered ? act.operation : act.text,  // (what was said to its asker is theirs)
+                           .own = !act.intent.empty() || (!act.text.empty() && !answered),
                            .since = act.at, .under_way = act.ended < 0};
         }
     }
     for (const WindowStatus::Doing& one : doing)
         if (!out || (one.under_way && !out->under_way) || (one.under_way == out->under_way && one.since >= out->since))
-            out = Activity{.who = one.participant, .kind = "say", .subject = {}, .at = one.at, .words = one.words, .since = one.since, .under_way = one.under_way};
+            out = Activity{.who = one.participant, .kind = "say", .subject = {}, .at = one.at, .property = {}, .words = one.words, .own = true, .since = one.since, .under_way = one.under_way};
     return out;
 }
 
 std::string activity_json(const std::optional<Activity>& now, std::size_t number) {
     if (!now) return "null";
-    return std::format(R"({{"who":{},"name":{},"number":{},"kind":{},"subject":{},"at":{},"words":{},"since":{:.2f},"under_way":{}}})", json_text(now->who), json_text(name_in(now->who)), number, json_text(now->kind),
-                       json_text(now->subject), json_text(now->at), json_text(now->words), now->since, now->under_way);
+    return std::format(R"({{"who":{},"name":{},"number":{},"kind":{},"subject":{},"at":{},"property":{},"words":{},"own":{},"since":{:.2f},"under_way":{}}})", json_text(now->who), json_text(name_in(now->who)), number, json_text(now->kind),
+                       json_text(now->subject), json_text(now->at), json_text(now->property), json_text(now->words), now->own, now->since, now->under_way);
 }
 
 std::string people_json(const Governance& rule, std::string_view self, std::size_t& waiting) {

@@ -66,7 +66,7 @@ struct ParagraphStyle {
     TextDirection direction = TextDirection::automatic;
     bool          wrap = true;
     int           max_lines = 0;       // 0: unlimited
-    bool          ellipsis = true;     // with max_lines: end the last line with "…"
+    bool          ellipsis = true;     // with max_lines: end the last line with "…", and any line that does not wrap where it passes the width
     // Every line as tall as the tallest line the paragraph's faces make (each run's face, a fallback's too, with
     // its style's line height), whatever words a line holds and at any width: a block of one line height, as a
     // page sets one. Off: each line as tall as the faces on it.

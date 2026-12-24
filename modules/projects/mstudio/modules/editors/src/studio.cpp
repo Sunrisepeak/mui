@@ -528,6 +528,13 @@ std::map<std::string, std::string> Studio::sources(std::string_view of) {
     return kept ? kept->texts() : std::map<std::string, std::string>{};
 }
 
+std::string Studio::keeper_of(std::string_view source) {
+    if (source.empty()) return {};
+    for (meng::agent::Subject* const each : subjects())
+        if (meng::agent::Sources* const kept = each->design() ? each->design()->sources() : nullptr; kept && kept->texts().contains(std::string(source))) return std::string(each->name());
+    return {};
+}
+
 std::string Studio::written_in(std::string_view of) {
     meng::agent::Subject* subject = impl_->designed(of);
     if (!subject || subject->design()->sources()) return std::string(of);

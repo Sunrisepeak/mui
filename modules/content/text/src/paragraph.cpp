@@ -101,7 +101,8 @@ void Paragraph::layout(float width) {
     if (!shaped_) return;
     const Shaped& s = *shaped_;
     const std::size_t n = s.graphemes.size();
-    const bool wrap = s.paragraph.wrap && width < std::numeric_limits<float>::infinity();
+    const bool bounded = width < std::numeric_limits<float>::infinity();
+    const bool wrap = s.paragraph.wrap && bounded;
     const bool rtl = s.base_level == 1;
 
     // ── choose line ranges (grapheme indices) ──
@@ -180,8 +181,14 @@ void Paragraph::layout(float width) {
         while (vis_end > r.begin && s.graphemes[vis_end - 1].newline) --vis_end;
         std::size_t content_end = vis_end;
         while (content_end > r.begin && s.graphemes[content_end - 1].space) --content_end;
+        // One that does not wrap is cut at its width where its lines are counted; else it runs on past it.
+        if (!ellipsize && bounded && !wrap && s.paragraph.max_lines > 0 && s.paragraph.ellipsis && content_end > r.begin) {
+            float whole = -s.graphemes[content_end - 1].gap_after;
+            for (std::size_t g = r.begin; g < content_end; ++g) whole += s.graphemes[g].advance;
+            if (whole > width + 0.001f) ellipsize = truncated_ = true;
+        }
         if (ellipsize) {
-            float budget = (wrap ? width : std::numeric_limits<float>::infinity()) - s.ellipsis_width;
+            float budget = width - s.ellipsis_width;
             float acc = 0;
             std::size_t fit = r.begin;
             for (; fit < content_end && acc + s.graphemes[fit].advance <= budget; ++fit) acc += s.graphemes[fit].advance;
@@ -278,7 +285,7 @@ void Paragraph::layout(float width) {
         if (line.ellipsized) content += s.ellipsis_width;
 
         // Alignment.
-        float avail = wrap ? width : content;
+        float avail = bounded ? width : content;
         TextAlign align = s.paragraph.align;
         if (align == TextAlign::start) align = rtl ? TextAlign::right : TextAlign::left;
         if (align == TextAlign::end) align = rtl ? TextAlign::left : TextAlign::right;
@@ -287,7 +294,7 @@ void Paragraph::layout(float width) {
         float offset = 0;  // the left edge of the visible content
         if (align == TextAlign::center) offset = (avail - content) / 2;
         else if (align == TextAlign::right) offset = avail - content;
-        if (!wrap) offset = 0;
+        if (!wrap) offset = std::max(0.0f, offset);  // (it begins where its box does, however far it runs on)
         line.left = offset;
         // Hanging spaces of an RTL line sit at its visual left, before the content.
         float hanging = full - (content - (line.ellipsized ? s.ellipsis_width : 0));

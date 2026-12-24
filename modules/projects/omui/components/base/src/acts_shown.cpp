@@ -49,7 +49,13 @@ Vec2 grip_in(const Rect& box, Vec2 from) {
 
 // A value as a few characters say it.
 std::string briefly(const Value& value) {
-    std::string out = value.type() == Value::Type::text ? std::string(value.as_string()) : value.is_number() ? std::format("{:.5g}", value.as_double()) : value.json();
+    const auto plain = [](const Value& one) { return one.type() == Value::Type::text ? std::string(one.as_string()) : one.is_number() ? std::format("{:.5g}", one.as_double()) : one.json(); };
+    std::string out;
+    // Of a map, what it says without its names, the plain ones alone: a stroke is a colour and a width.
+    if (const auto* const members = value.map())
+        for (const auto& [name, member] : *members)
+            if (!member.map() && !member.list() && !member.is_null()) out += std::format("{}{}", out.empty() ? "" : " ", plain(member));
+    if (out.empty()) out = plain(value);
     constexpr std::size_t most = 28;
     if (out.size() <= most) return out;
     std::size_t end = most;

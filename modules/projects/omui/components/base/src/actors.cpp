@@ -1292,7 +1292,11 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
             } else if (const std::pair still{seen.since, rested}; shown.still != still) {
                 // Where it went along with the pointer, unless that covers more than another side; rested, beside the whole thing.
                 const Rect along = within(ctx, at.x + static_cast<float>(beside_it.x), at.y + static_cast<float>(beside_it.y), size);
-                const Rect pill = beside(ctx, rested ? corners_of(pointed->box) : figure, size, &taken, page.words(), rested ? nullptr : &along);
+                // What it is at lower than a few names are tall — a bar, a row — would go under one: the name keeps off it.
+                const std::span<const Rect> words = page.words();
+                std::vector<Rect> avoid(words.begin(), words.end());
+                if (whole && pointed->box.height < 3 * size.height) avoid.push_back(pointed->box);
+                const Rect pill = beside(ctx, rested ? corners_of(pointed->box) : figure, size, &taken, avoid, rested ? nullptr : &along);
                 shown.still = still, shown.stands = {pill.x - at.x, pill.y - at.y};
             }
             const hanim::Vec2 stands = shown.stands;

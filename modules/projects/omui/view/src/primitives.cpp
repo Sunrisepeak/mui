@@ -264,6 +264,8 @@ struct TextNode {
         return *paragraph;
     }
     void lay(mlibs::text::Paragraph& p, float width) const {
+        // On one line, at its start and with room for all of it (or none asked for): as it is made.
+        if (!wrap && (align.empty() || align == "start") && (max_lines == 0 || p.max_intrinsic_width() <= width)) width = std::numeric_limits<float>::infinity();
         if (width != laid) {
             mlibs::trace::Span span("text.layout", "view");
             p.layout(width);
@@ -296,7 +298,7 @@ struct TextNode {
     }
     void paint(PaintContext& ctx) const {
         mlibs::text::Paragraph& p = shaped(ctx.services);
-        lay(p, (wrap ? ctx.content.width : std::numeric_limits<float>::infinity()) + width_slack);
+        lay(p, ctx.content.width + width_slack);
         drawn_at = ctx.content.origin();
         drawn_laid = laid;
         // The part of it selected, under its glyphs.

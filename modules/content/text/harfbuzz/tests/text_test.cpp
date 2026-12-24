@@ -291,6 +291,23 @@ UTest cases{"text", [] {
         expect(e.lines().size() == 2 && e.truncated());
         expect(e.lines()[1].ellipsized);
         expect(e.lines()[1].width <= 100.5f);
+        // One line that does not wrap: cut where its width ends, whole where it has room, placed in it by its alignment;
+        // without a count of lines it runs on.
+        st.wrap = false;
+        st.max_lines = 1;
+        text::Paragraph one(fonts(), "one two three four five six", st);
+        one.layout(100);
+        expect(one.lines().size() == 1 && one.lines()[0].ellipsized && one.lines()[0].width <= 100.5f && one.truncated()) << one.lines()[0].width;
+        one.layout(1000);
+        expect(!one.lines()[0].ellipsized && !one.truncated() && one.lines()[0].left == 0);
+        st.align = text::TextAlign::end;
+        text::Paragraph last(fonts(), "120", st);
+        last.layout(100);
+        expect(near(last.lines()[0].left, 100 - last.lines()[0].width, 0.01)) << last.lines()[0].left;
+        st.max_lines = 0;
+        text::Paragraph on(fonts(), "one two three four five six", st);
+        on.layout(100);
+        expect(!on.lines()[0].ellipsized && on.lines()[0].width > 100 && on.lines()[0].left == 0);
     };
 
     "carets, hit testing, selections"_test = [] {

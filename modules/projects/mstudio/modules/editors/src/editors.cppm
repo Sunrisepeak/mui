@@ -139,6 +139,8 @@ public:
     // A designed subject's sources, by name, as their texts are now (none: it keeps none). `subject`: which, here and
     // below ("" the window's, `domain()`).
     [[nodiscard]] std::map<std::string, std::string> sources(std::string_view subject = {});
+    // The subject that keeps a source, by the source's name (none: empty).
+    [[nodiscard]] std::string keeper_of(std::string_view source);
     // The subject whose sources a subject's design is written in: its own, or — of one that keeps none, as a project's
     // films, which are written in its modules — the one that keeps them.
     [[nodiscard]] std::string written_in(std::string_view subject);

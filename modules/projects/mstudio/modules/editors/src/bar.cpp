@@ -181,13 +181,27 @@ Element step_of(Studio& studio, std::string_view name, std::string_view keys, st
 
 // ── What goes on ──
 
+// What was done, in words, where who did it gave none: what of it changed, or what became of it.
+std::string done_said(const Value& now) {
+    const std::string kind = text_at(now, {"kind"}), operation = text_at(now, {"words"}), property = text_at(now, {"property"});
+    if (operation.starts_with("workbench.")) return words("bar.act_window");
+    if (kind == "undo") return words("bar.act_undo");
+    const std::string whole = text_at(now, {"at"});
+    const std::string at = whole.substr(whole.find_last_of("/#") + 1);  // (npos + 1: all of it)
+    const Value names = Value{}.set("at", at).set("what", property);
+    if (at.empty()) return operation;
+    if (kind == "set" || kind == "type") return words(property.empty() ? "bar.act_changed" : "bar.act_set", names);
+    if (kind == "insert" || kind == "remove" || kind == "move") return words("bar.act_" + kind, names);
+    return operation;
+}
+
 // Who is at what now, and for how long (0: it is done): the one whose act it is and the words for it; nobody's, where
 // nothing is news. `mine`: the person's own.
 Value doing_now(Studio& studio) {
     const Value now = at(studio.status.get(), {"activity"});
     if (studio.quiet.get() || text_at(now, {"who"}).empty()) return Value{}.set("who", "").set("name", "").set("number", std::int64_t{0}).set("words", "").set("mine", false).set("seconds", std::int64_t{0});
     const std::string kind = text_at(now, {"kind"}), said = text_at(now, {"words"});
-    const std::string line = kind == "ask" ? words("bar.asks") : kind == "refuse" ? words("bar.refused", Value{}.set("what", said)) : said;
+    const std::string line = kind == "ask" ? words("bar.asks") : kind == "refuse" ? words("bar.refused", Value{}.set("what", said)) : at(now, {"own"}).as_bool() ? said : done_said(now);
     return Value{}.set("who", text_at(now, {"who"})).set("name", text_at(now, {"name"})).set("number", static_cast<std::int64_t>(count_at(now, {"number"}))).set("words", line)
         .set("mine", text_at(now, {"who"}) == studio.person()).set("seconds", studio.at_it_for.get());
 }

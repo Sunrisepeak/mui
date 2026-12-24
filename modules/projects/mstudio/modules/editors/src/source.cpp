@@ -114,7 +114,10 @@ omui::Element source(Studio& studio, const Area& area) {
         return out;
     });
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("source.label")}, {omui::column({.gap = 6}, {omui::dynamic([&studio, area, of, base, shown, unmarked, typing] {
-        const std::string domain = studio.reads(area);
+        // Asked for by a file's name alone: the domain that keeps it.
+        Area read = area;
+        if (read.subject.empty()) read.subject = studio.keeper_of(of);
+        const std::string domain = studio.reads(read);
         (void)unmarked.get();
         const std::map<std::string, std::string> refusals = typing.get();
         const std::vector<std::string> selection = studio.chosen(domain);

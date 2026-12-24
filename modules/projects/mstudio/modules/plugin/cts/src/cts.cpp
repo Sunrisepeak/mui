@@ -358,14 +358,19 @@ void bare_words(const mlibs::json::Node& at, std::vector<std::string>& out) {
     }
     for (const auto& item : at.items()) bare_words(item, out);
 }
-// The messages a view names: `{"tr": "<key>"}`, and `tr('<key>'` in an expression.
+// The messages a view names: `{"tr": "<key>"}`, and `tr('<key>'` in an expression; `tr('job_' + …` names those that
+// begin so, `job_*` here.
 void named_words(const mlibs::json::Node& at, std::set<std::string>& out) {
     for (const auto& [name, value] : at.members()) {
         const auto text = value.text();
         if (name == "tr" && text) out.emplace(*text);
         if (name == "expr" && text)
             for (std::size_t from = text->find("tr('"); from != std::string_view::npos; from = text->find("tr('", from + 4))
-                if (const std::size_t end = text->find('\'', from + 4); end != std::string_view::npos && (from == 0 || (*text)[from - 1] != 'e')) out.emplace(text->substr(from + 4, end - from - 4));
+                if (const std::size_t end = text->find('\'', from + 4); end != std::string_view::npos && (from == 0 || (*text)[from - 1] != 'e')) {
+                    const std::size_t after = text->find_first_not_of(' ', end + 1);
+                    const bool begins = after != std::string_view::npos && (*text)[after] == '+';
+                    out.emplace(std::string(text->substr(from + 4, end - from - 4)) + (begins ? "*" : ""));
+                }
         named_words(value, out);
     }
     for (const auto& item : at.items()) named_words(item, out);
@@ -598,7 +603,12 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                          named_words(parsed->root(), keys);
                          const std::string own = read->name + ".";
                          for (const std::string& key : keys)
-                             if (key.starts_with(own)) ++named, check.that(english.contains(key.substr(own.size())), std::format("`{}` names `{}`, which the plugin's words have", view, key));
+                             if (key.starts_with(own)) {
+                                 const std::string_view name = std::string_view(key).substr(own.size());
+                                 const bool there = name.ends_with('*') ? std::ranges::any_of(english, [&](const auto& each) { return each.first.starts_with(name.substr(0, name.size() - 1)); })
+                                                                        : english.contains(std::string(name));
+                                 ++named, check.that(there, std::format("`{}` names `{}`, which the plugin's words have", view, key));
+                             }
                      }
                      check.evidence("messages", std::to_string(english.size()));
                      check.evidence("languages", std::to_string(read->messages.size()));

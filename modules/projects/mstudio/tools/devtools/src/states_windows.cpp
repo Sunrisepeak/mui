@@ -126,6 +126,7 @@ int window(const mcpplibs::cmdline::ParsedArgs& given) {
     spec.view = [make = widget->make] { return omui::column({.id = "page", .padding = 16, .background = "background"}, {make()}); };
     omui::RunOptions options;
     options.devices = !given.is_flag_set("no-devices");
+    options.agent_mode = omui::AgentMode::development;  // it takes the check's input as a person's, however it was built
     if (const auto directory = given.value("agent-dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
     return omui::run(std::move(spec), options);
 }

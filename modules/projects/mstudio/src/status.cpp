@@ -95,13 +95,13 @@ std::string review_json(const Governance& rule, std::string_view self) {
     for (const meng::agent::Review& review : rule.annotations->reviews() | std::views::reverse) {
         if (!theirs(review) || review.state == meng::agent::ReviewState::left) continue;
         using enum meng::agent::MarkState;
-        std::size_t marks = 0, finished = 0, asks = 0, open = 0;
+        std::size_t marks = 0, finished = 0, asks = 0, left_open = 0;
         for (const meng::agent::Annotation& one : all) {
             if (!one.mark || one.mark->review != review.id) continue;
-            ++marks, finished += one.mark->state == done || one.mark->state == closed, asks += one.mark->state == asked, open += one.mark->state != closed;
+            ++marks, finished += one.mark->state == done || one.mark->state == closed, asks += one.mark->state == asked, left_open += one.mark->state != closed;
         }
         const bool making = review.state == meng::agent::ReviewState::making;
-        if (!making && open == 0) continue;
+        if (!making && left_open == 0) continue;
         return std::format(R"({{"making":{},"marks":{},"done":{},"asked":{}}})", making, marks, finished, asks);
     }
     return "null";

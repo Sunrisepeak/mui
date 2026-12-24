@@ -353,6 +353,7 @@ private:
     };
     struct Rays {
         Looked                       pipeline;
+        mlibs::rhi::GraphicsPipeline ahead;  // depth alone, before it, at one look: what is hidden is not shaded
         mlibs::rhi::GraphicsPipeline through;
         bool                         unable = false;
         std::vector<Cast>            meshes;

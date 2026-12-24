@@ -427,10 +427,11 @@ void Pass::release() noexcept {
     if (share_between_) device_->destroy(share_between_);
     destroy(*device_, about_sky_);
     destroy(*device_, rays_.pipeline);
+    if (rays_.ahead) device_->destroy(rays_.ahead);
     if (rays_.through) device_->destroy(rays_.through);
     for (const rhi::Buffer made : {rays_.nodes, rays_.triangles, rays_.corners, rays_.things})
         if (made) device_->destroy(made);
-    rays_.pipeline = {}, rays_.through = {}, rays_.nodes = {}, rays_.triangles = {}, rays_.corners = {}, rays_.things = {};
+    rays_.pipeline = {}, rays_.ahead = {}, rays_.through = {}, rays_.nodes = {}, rays_.triangles = {}, rays_.corners = {}, rays_.things = {};
     rays_.node_room = rays_.triangle_room = rays_.thing_room = 0, rays_.unable = false, rays_.meshes.clear();
     for (rhi::Sampler& one : edged_) {
         if (one) device_->destroy(one);
@@ -857,6 +858,19 @@ rhi::Result<void> Pass::cast(std::uint32_t which, const mlibs::geom::Bvh& tree, 
             rays_.unable = true;
         } else {
             rays_.pipeline = *made;
+            // Writes no colour: what is there stays.
+            const rhi::Blend keep{.enabled = true, .src_color = rhi::BlendFactor::zero, .dst_color = rhi::BlendFactor::one, .color_op = rhi::BlendOp::add,
+                                  .src_alpha = rhi::BlendFactor::zero, .dst_alpha = rhi::BlendFactor::one, .alpha_op = rhi::BlendOp::add};
+            const auto ahead = device_->create(rhi::GraphicsPipelineDesc{.vertex = &shaders::mesh::mesh_vs,
+                                                                         .fragment = &shaders::mesh::mesh_ahead_fs,
+                                                                         .vertex_buffers = layout,
+                                                                         .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
+                                                                         .blend = keep,
+                                                                         .depth_target = rhi::Format::d32_float,
+                                                                         .depth = nearest_wins,
+                                                                         .label = "mrender.mesh.ahead"});
+            if (!ahead) return std::unexpected(ahead.error());
+            rays_.ahead = *ahead;
         }
     }
     if (which >= rays_.meshes.size()) rays_.meshes.resize(which + 1);
@@ -1543,18 +1557,22 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         const std::array<rhi::Buffer, 4> read{rays_.nodes, rays_.triangles, rays_.corners, rays_.things};
         for (std::uint32_t slot = 0; slot < read.size(); ++slot) list.bind_storage(rhi::Stage::fragment, slot, read[slot]);
     };
-    list.set_pipeline((traced ? rays_.pipeline : pictured ? about_.pipeline : pipeline_)[many ? 1 : 0]);
-    bind_about();
-    list.bind_texture(rhi::Stage::fragment, 10, shares_, share_between_);
-    list.bind_texture(rhi::Stage::fragment, 14, more_.sheet ? more_.sheet : no_shadow_, more_.sheet ? share_between_ : nearest_);
-    list.bind_texture(rhi::Stage::fragment, 0, map, nearest_);
-    list.bind_texture(rhi::Stage::fragment, 1, lamp_map, nearest_);
     const bool opened = shadows && shadows->open && width > 0 && height > 0;
-    list.bind_texture(rhi::Stage::fragment, 3, opened ? shadows->open : no_shadow_, nearest_);
+    // The frame's pass, and what every draw of it reads.
+    const auto bind_pass = [&] {
+        list.set_pipeline((traced ? rays_.pipeline : pictured ? about_.pipeline : pipeline_)[many ? 1 : 0]);
+        bind_about();
+        list.bind_texture(rhi::Stage::fragment, 10, shares_, share_between_);
+        list.bind_texture(rhi::Stage::fragment, 14, more_.sheet ? more_.sheet : no_shadow_, more_.sheet ? share_between_ : nearest_);
+        list.bind_texture(rhi::Stage::fragment, 0, map, nearest_);
+        list.bind_texture(rhi::Stage::fragment, 1, lamp_map, nearest_);
+        list.bind_texture(rhi::Stage::fragment, 3, opened ? shadows->open : no_shadow_, nearest_);
+        list.bind_texture(rhi::Stage::fragment, 8, no_shadow_, nearest_);
+        list.bind_texture(rhi::Stage::fragment, 9, no_shadow_, nearest_);
+        list.bind_texture(rhi::Stage::fragment, 11, no_shadow_, nearest_);
+    };
+    bind_pass();
     if (opened) surface.open = {1, 0, 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)};
-    list.bind_texture(rhi::Stage::fragment, 8, no_shadow_, nearest_);
-    list.bind_texture(rhi::Stage::fragment, 9, no_shadow_, nearest_);
-    list.bind_texture(rhi::Stage::fragment, 11, no_shadow_, nearest_);
     surface.background = of(options.background);
     for (int row = 0; row < 4; ++row) surface.to_screen[row] = row_of(clip, row);
     // What the frame's view holds, aside by its jitter as the corners are drawn.
@@ -1564,13 +1582,17 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     const bool layered = layers && light_ && layers->count > 0 && layers->behind && layers->deep[0] && layers->deep[1] && layers->depth && layers->layer && layers->gathered &&
                          std::ranges::any_of(extracted.draws, [&](const scene::Draw& draw) { return there(draw) && materials[draw.material].see_through; }) && layers_made(traced, pictured);
     // One draw: its uniforms, its pictures, its clusters that may show. `counted`: into the frame's numbers.
-    const auto put = [&](const scene::Draw& draw, bool counted) {
+    // `farther`: its depth that much farther than it lies.
+    const auto put = [&](const scene::Draw& draw, bool counted, float farther = 0) {
         const scene::Instance& instance = instances[draw.instance];
         const Mat4 to_clip = aside_of(options.jitter, width, height) * cut.further * clip * instance.world;
         const std::optional<Mat4> back = math::inverse(instance.world);
         const Mat4 for_normals = back ? math::transposed(*back) : instance.world;
         DrawUniforms uniforms{};
         for (int row = 0; row < 4; ++row) uniforms.to_clip[row] = row_of(to_clip, row);
+        const Row& w = uniforms.to_clip[3];
+        Row&       z = uniforms.to_clip[2];
+        if (farther != 0) z = {z.x + farther * w.x, z.y + farther * w.y, z.z + farther * w.z, z.w + farther * w.w};
         for (int row = 0; row < 3; ++row) uniforms.to_world[row] = row_of(instance.world, row), uniforms.normals[row] = row_of(for_normals, row);
         const Material& material = materials[draw.material];
         surface.base = of(material.base), surface.emissive = of(material.emissive);
@@ -1647,6 +1669,17 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
             for (const Run& run : runs_) last_.triangles += run.count / 3;
         }
     };
+    // By rays a pixel is dear: depth alone first, so that what another surface hides is not shaded — a closed thing's
+    // far side, what stands behind. The picture is the same to the byte: that depth lies a hair farther than the
+    // surfaces do (`mesh_ahead_fs`). Only where a pixel is looked at once: with four looks the software device's
+    // picture is not the same after it.
+    if (traced && !many) {
+        list.set_pipeline(rays_.ahead);
+        for (const scene::Draw& draw : extracted.draws)
+            if (there(draw) && !materials[draw.material].see_through && !lets_through(draw) && !(materials[draw.material].cutout > 0))
+                put(draw, false, reversed_ ? -4e-6f : 4e-6f);
+        bind_pass();
+    }
     for (const scene::Draw& draw : extracted.draws) {
         if (!there(draw)) {
             ++last_.missing;

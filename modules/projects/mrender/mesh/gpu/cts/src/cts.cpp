@@ -1564,6 +1564,59 @@ Cases suite_of() {
         expect(lt(static_cast<double>(all.off), 0.005 * static_cast<double>(all.compared)));
         expect(lt(static_cast<double>(blocks.off), 0.005 * static_cast<double>(blocks.compared)));
     });
+    // by rays depth is laid before the pass, so that what is hidden is not shaded: the picture is the one the pass makes
+    // alone — of two surfaces in one place the one drawn first, and nothing hidden by a surface the pass leaves out
+    add(suite, "mesh.rays.hidden", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        const std::array<geom::ClusteredMesh, 2> made{*geom::clustered(geom::sheet(6, 4, 4, 4)), *geom::clustered(geom::sheet(1.4f, 1.4f, 2, 2))};
+        const std::array<const geom::ClusteredMesh*, 2> meshes{&made[0], &made[1]};
+        const std::array<geom::Bvh, 2> grown{geom::bvh_of(made[0].mesh), geom::bvh_of(made[1].mesh)};
+        const std::array<const geom::Bvh*, 2> trees{&grown[0], &grown[1]};
+        const std::array<mesh::Material, 5> materials{{{.base = {0.8f, 0.05f, 0.05f}, .unlit = true},
+                                                       {.base = {0.05f, 0.8f, 0.05f}, .unlit = true},
+                                                       {.base = {0.05f, 0.05f, 0.8f}, .unlit = true},
+                                                       {.base = {0.8f, 0.8f, 0.05f}, .opacity = 0.3f, .cutout = 0.5f, .unlit = true},
+                                                       {.base = {0.5f, 0.5f, 0.5f}, .roughness = 0.2f}}};
+        scene::Scene world;
+        const auto put = [&](scene::Id id, std::uint32_t which, std::uint32_t material, const math::Mat4& where) {
+            expect(world.add({.id = id, .mesh = which, .material = material, .world = where, .bounds = geom::bounds(made[which].mesh)}).has_value());
+        };
+        put(1, 0, 0, math::Mat4{});  // the floor, red
+        put(2, 0, 1, math::Mat4{});  // green in the same place
+        put(3, 1, 2, math::translation({-1.8f, 1, 0}) * math::rotation(math::Quat::about({1, 0, 0}, 3.14159265f)));  // turned away
+        put(4, 1, 3, math::translation({1.8f, 1, 0}));  // cut out, all of it
+        put(5, 1, 4, math::translation({0, 0.8f, 0}) * math::rotation(math::Quat::about({1, 0, 0}, 0.6f)));  // a tilted pane, lit
+        expect(world.add(scene::Light{.id = 1, .intensity = 1, .toward = {-0.3f, -1, -0.4f}}).has_value());
+        const scene::View view{.view = math::look_at({0, 5, 0.001f}, {0, 0, 0}, {0, 0, -1}), .projection = math::perspective(0.8f, static_cast<float>(width) / height, 0.5f, 100.0f)};
+        scene::Extracted seen;
+        scene::extract(world, view, seen);
+        for (const std::uint32_t samples : {1u, 4u}) {
+            const mesh::Options options{.shadows = true, .samples = samples};
+            mesh::Targets reference;
+            reference.resize(static_cast<int>(width), static_cast<int>(height));
+            mesh::Pass on_cpu;
+            on_cpu.draw(world, seen, view, {meshes, materials, trees}, reference, as_device(options));
+            auto pass = mesh::gpu::Pass::make(*device, false, false, samples);
+            if (!(expect(pass.has_value() && pass->load(meshes).has_value()) << "a pass, its meshes loaded")) return;
+            for (std::uint32_t which = 0; which < meshes.size(); ++which) expect(pass->cast(which, grown[which], *meshes[which]).has_value());
+            rhi::CommandList list;
+            const auto pixels = finished(*device, *pass, list, world, seen, view, materials, options);
+            if (!pixels) return;
+            if (pass->last().untraced) {
+                std::println("the device's shaders walk no trees: nothing is laid before the pass");
+                return;
+            }
+            keep(*pixels, samples > 1 ? "rays-hidden-looks" : "rays-hidden");
+            const Apart all = apart(reference, *pixels, false, 6);
+            std::println("hidden surfaces by rays, {} looks a pixel: {} of {} pixels further than 6 levels, worst {}", samples, all.off, all.compared, all.worst);
+            expect(lt(static_cast<double>(all.off), 0.002 * static_cast<double>(all.compared)));
+            // The floor red where nothing is over it, and where what is over it is not drawn.
+            for (const auto [x, y] : {std::pair{240u, 250u}, std::pair{96u, 135u}, std::pair{384u, 135u}}) {
+                const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
+                expect(std::to_integer<int>((*pixels)[at]) > 150 && std::to_integer<int>((*pixels)[at + 1]) < 100) << "red at " << x << ", " << y;
+            }
+        }
+    });
     // a shutter's instants share a ball's places and the reflections' rays between them: eight of a room that stands still,
     // added, are what one picture of it is; and the device draws an instant of eight as the reference does
     add(suite, "mesh.instants", [](Rig& rig) {

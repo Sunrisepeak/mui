@@ -124,7 +124,7 @@ A drag that changed a value and is taken away (`cancel`: a scroll taking a touch
 
 ## What a design changed
 
-`omui.ui.base:changes` (D-469) is a model of a design's steps since its files were last written (`DesignChanges`: who, in what words, which file and line, lines in and out, the runs of lines) and three elements over it, so that none of it lies over the design. Whoever keeps the steps sets the signal (`omui dev`'s designer, Meng Studio).
+`omui.ui.base:changes` (D-469) is a model of a design's steps since its files were last written (`DesignChanges`: who, in what words, which file and line, lines in and out, the runs of lines) and three elements over it, so that none of it lies over the design. Whoever keeps the steps sets the signal (`omui dev`'s designer, Meng Studio); `DesignSteps` keeps them: each change of a source recorded with its lines, named by its commit, taken back alone, dropped when its file is written.
 
 | Element | Shows |
 |---|---|

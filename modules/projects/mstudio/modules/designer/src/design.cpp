@@ -21,7 +21,6 @@ import meng.agent;
 import mrender.raster;
 import hanim.core;
 import hanim.timeline;
-import :steps;
 import :texts;
 import :views;
 
@@ -108,7 +107,7 @@ private:
     HistoryVerbs  held{rt, history, *this};  // the history's verbs, over the player's sources (DesignSources below)
     std::string   intent;  // what the design session is doing (design.begin): each step's commit says it
     Texts         known;   // the texts each participant had, and who changed each source since
-    Steps         steps;   // each step since the files were last written
+    DesignSteps   steps;   // each step since the files were last written
     Signal<DesignChanges> changes;  // what the mark, the card and the window show: the steps, and the net lines
 
     // The window of changes (LD4): beside the application's on a host with more windows than one. Its buttons act as

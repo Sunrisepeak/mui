@@ -350,6 +350,15 @@ namespace omui {
     std::string who;
     friend bool operator==(const ChangesShown& one, const ChangesShown& other) noexcept;
   };
+  class DesignSteps {
+    void record(std::string who, std::string say, std::string path, std::string before, std::string after, std::string node, double at);
+    void named(const std::string& commit, const std::string& say);
+    void clear();
+    void drop(std::string_view path);
+    [[nodiscard]] std::expected<std::string, std::string> without(std::uint64_t id, std::string_view current) const;
+    [[nodiscard]] const DesignStep* find(std::uint64_t id) const;
+    [[nodiscard]] const std::vector<DesignStep>& all() const noexcept;
+  };
   [[nodiscard]] std::string changes_said(std::size_t added, std::size_t removed);
   [[nodiscard]] std::string changes_window_title(std::string_view application);
   [[nodiscard]] std::string participant_said(std::string_view who);

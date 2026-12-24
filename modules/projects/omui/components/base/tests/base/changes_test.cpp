@@ -276,4 +276,30 @@ static UTest cases{
                 expect(h.save_png(dir / "view-900-zh.png").has_value());
                 languages().request(before);
             };
+        "the steps of a design: each change a step with its lines, named by its commit, taken back alone, dropped with its file"_test =
+            [] {
+                omui::DesignSteps steps;
+                const std::string was = "one\nmid\ntwo\n", then = "ONE\nmid\ntwo\n",
+                                  now = "ONE\nmid\nTWO\n";
+                steps.record("agent:ada", "the title", "a.ts", was, then, "main/title", 1);
+                steps.record("agent:ben", "the end", "a.ts", then, now, "", 2);
+                steps.record("agent:ben", "nothing", "a.ts", now, now, "", 3);
+                expect(fatal(steps.all().size() == 2));
+                steps.named("c2", "");
+                expect(eq(steps.all()[0].commit, std::string("c2")));
+                expect(eq(steps.all()[1].say, std::string("the end")));
+                const std::uint64_t first = steps.all()[0].id;
+                const auto without = steps.without(first, now);
+                expect(fatal(without.has_value()));
+                expect(eq(*without, std::string("one\nmid\nTWO\n")));
+                expect(!steps.without(first, "1\nmid\nTWO\n").has_value())
+                    << "later changes in the same lines";
+                expect(!steps.without(99, now).has_value());
+                expect(steps.find(first) != nullptr && steps.find(99) == nullptr);
+                steps.drop("a.ts");
+                expect(steps.all().empty() && steps.find(first) == nullptr);
+                steps.record("person", "again", "a.ts", was, then, "", 4);
+                steps.clear();
+                expect(steps.all().empty());
+            };
     }};

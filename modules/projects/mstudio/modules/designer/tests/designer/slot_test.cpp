@@ -15,6 +15,7 @@ import omui.host.headless;
 import omui.lang.js;
 import omui.entry.player;
 import omui.ui.base;
+import omui.agent;
 import mstudio.designer;
 
 using namespace mcpplibs::mtest;
@@ -280,5 +281,54 @@ mount("main", column({ gap: 8 }, [
         measured("merged", 2);
         (void)as("ben", "design.expect", omui::Value{}.set("say", "the last line stays").set("query", omui::Value{}.set("id", std::format("main/all/t{}", items - 1))));
         measured("merged, stand-in", 2);
+    };
+
+    "the least checks in the thinking time (LD9, D-486): what a change brings wrong comes with its maker's next answer, once; what is right costs nothing"_test = [] {
+        const auto dir = mlibs::testing::scratch_dir("designer-checks");
+        std::ofstream(dir / "app.ts", std::ios::binary) << R"ts(import { column, text, mount } from "openmui";
+mount("main", column({ gap: 8, align: "start" }, [
+  text({ id: "title", text: "Settings" }),
+  text({ id: "note", text: "Changes apply at once" }),
+]));
+)ts";
+        TypeScriptApp app(dir);
+        app.settle();
+        omui::Headless& host = app.host();
+        omui::agent::Protocol protocol(host.runtime());
+        const auto invoke = [&](std::string_view verb, omui::Value args) {
+            omui::Invocation call;
+            call.args = std::move(args);
+            call.actor = {"agent", "designer", {}};
+            const omui::Envelope answer = host.runtime().verbs().invoke(verb, call);
+            app.settle();
+            return std::pair{answer.exit_code().value_or(-1), answer.data_value() ? *answer.data_value() : omui::Value{}};
+        };
+        const auto edit = [&](std::string find, std::string put) {
+            (void)invoke("design.sources", omui::Value(omui::Value::Map{}));
+            const auto [exit, answer] = invoke("design.edit", omui::Value{}.set("path", "app.ts").set("find", std::move(find)).set("put", std::move(put)));
+            expect(eq(exit, 0)) << answer.json();
+        };
+        // What the next answer to it would carry, once the checks have had their time: none of the frames' is theirs.
+        const auto told = [&] {
+            for (int frame = 0; frame < 240; ++frame) app.frame();
+            const omui::Value beside = protocol.told("agent:designer");
+            std::string out;
+            if (const omui::Value* lines = beside.get("checks"); lines && lines->list())
+                for (const omui::Value& line : *lines->list()) out += std::string(line.as_string()) + "\n";
+            return out;
+        };
+
+        edit(R"(text: "Settings")", R"(text: "All settings")");
+        expect(eq(told(), std::string())) << "nothing wrong: nothing said";
+        edit(R"(text: "All settings")", R"(text: "All settings", color: "#eeeeee")");
+        const std::string lines = told();
+        expect(lines.contains("title") && lines.contains("contrast")) << lines;
+        expect(std::ranges::count(lines, '\n') <= 3 && lines.size() <= 403) << lines;
+
+        edit(R"(text: "Changes apply at once")", R"(text: "Changes apply at once.")");
+        expect(eq(told(), std::string())) << "said once";
+
+        edit(R"(, color: "#eeeeee")", "");
+        expect(eq(told(), std::string())) << "mended: nothing said";
     };
 }};

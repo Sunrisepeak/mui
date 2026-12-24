@@ -1047,6 +1047,13 @@ namespace omui {
     std::vector<PersonDeed> done, unanswered;
     [[nodiscard]] bool empty() const noexcept;
   };
+  struct LookProblem {
+    std::string node;
+    std::string kind;
+    std::string fact;
+    double by = 0;
+    friend bool operator==(const LookProblem&, const LookProblem&) = default;
+  };
   struct InputNotice {
     Actor participant;
     std::string node;
@@ -1331,6 +1338,9 @@ namespace omui {
     [[nodiscard]] bool taken_over() const override;
     void note(AgentNote note);
     [[nodiscard]] std::span<const AgentNote> agent_notes() const noexcept override;
+    [[nodiscard]] std::vector<LookProblem> look_problems() const;
+    void keep_checks(std::string_view participant, std::vector<std::string> lines);
+    [[nodiscard]] std::vector<std::string> take_checks(std::string_view participant);
     std::expected<meng::agent::Claim, meng::agent::Claim> claim(const meng::agent::ClaimRequest& request, const Actor& by);
     bool release_claim(std::string_view node, std::string_view property, const Actor& by);
     [[nodiscard]] std::vector<meng::agent::Claim> claims() const override;

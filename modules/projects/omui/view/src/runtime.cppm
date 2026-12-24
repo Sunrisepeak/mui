@@ -177,6 +177,16 @@ struct PersonDid {
     [[nodiscard]] bool empty() const noexcept { return done.empty() && unanswered.empty(); }
 };
 
+// Something a person would see wrong, read from the layout and the values drawn, never pixels (Runtime::look_problems,
+// D-486).
+struct LookProblem {
+    std::string node;        // its address ("": the root)
+    std::string kind;        // "cut", "outside", "covered", "contrast" or "small"
+    std::string fact;        // what, and by how much
+    double      by = 0;      // how far it is from right: pixels, bytes or contrast
+    friend bool operator==(const LookProblem&, const LookProblem&) = default;
+};
+
 // What the runtime refused a participant's input, or took from it (D-419: one control, one participant at a time): who
 // holds the control, what they do with it and how long to wait; or that the person took over what it was doing.
 struct InputNotice {
@@ -697,6 +707,13 @@ public:
     // an actor has is replaced (empty text: withdrawn); its presence shows it.
     void note(AgentNote note);
     [[nodiscard]] std::span<const AgentNote> agent_notes() const noexcept override;
+    // What a person would see wrong as of the last frame (D-486): a text cut short or a word broken, a node past its
+    // parent or over its sibling, a text hard to read on what is under it (under 4.5:1; 3:1 from 24 px), a press
+    // target under 24 x 24 px beside another.
+    [[nodiscard]] std::vector<LookProblem> look_problems() const;
+    // Lines kept for `participant`'s next answer, and those kept, taken: what the checks of a design found.
+    void keep_checks(std::string_view participant, std::vector<std::string> lines);
+    [[nodiscard]] std::vector<std::string> take_checks(std::string_view participant);
     // Claims (D-160): an actor holding a part of the interface while it designs it — a node by its
     // path ("main/settings/notifications"), one of its properties, or the node and everything
     // inside it — so another agent's change there is refused (`conflict`: who holds it, what for,

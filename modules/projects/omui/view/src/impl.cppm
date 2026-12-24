@@ -735,6 +735,7 @@ struct Runtime::Impl {
     std::uint64_t                           presence_drawn = 0;  // the book's revision they were last drawn for
     std::string                             pointed_out;       // Services::point_out
     NodeId                                  pointed_by;
+    std::map<std::string, std::vector<std::string>, std::less<>> checks_kept;  // Runtime::keep_checks
 
     std::uint64_t        semantic_revision = 1;
     std::uint64_t        semantic_content_revision = 1;  // the same, not for where nodes are (Runtime::semantic_content_revision)

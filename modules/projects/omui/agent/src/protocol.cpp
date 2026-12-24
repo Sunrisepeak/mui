@@ -443,6 +443,12 @@ Value Protocol::told(std::string_view actor) {
     if (const auto books = runtime_.kernel_books(); books.annotations && books.changes && !actor.starts_with("person:"))
         if (const auto news = books.annotations->news(actor, *books.changes))
             if (auto value = parse_json(*news)) out.set("review", std::move(*value));
+    // What the checks of a design found in what this participant changed (D-486).
+    if (const std::vector<std::string> found = runtime_.take_checks(meng::agent::participant_of(actor)); !found.empty()) {
+        Value::List lines;
+        for (const std::string& line : found) lines.push_back(Value(line));
+        out.set("checks", Value(std::move(lines)));
+    }
     if (!may_read_person()) return out;
     const PersonDid did = runtime_.person_did(meng::agent::participant_of(actor));
     const auto list = [&](std::string_view name, const std::vector<PersonDeed>& deeds) {

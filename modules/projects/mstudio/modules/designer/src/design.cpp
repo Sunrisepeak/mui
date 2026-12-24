@@ -22,6 +22,7 @@ import meng.agent;
 import mrender.raster;
 import hanim.core;
 import hanim.timeline;
+import :checks;
 import :texts;
 import :views;
 
@@ -89,6 +90,7 @@ public:
     // A source read again from its file (the player's): a change no participant made here.
     void reloaded(std::string_view path) override {
         known.saved(path);
+        checks.moved(design_texts());
         steps.drop(path);  // its file was written: nothing of it differs from what is on disk
         publish();
     }
@@ -119,6 +121,12 @@ private:
     std::map<std::string, Value::List> told;
     Texts         known;   // the texts each participant had, and who changed each source since
     DesignSteps   steps;   // each step since the files were last written
+    // What an agent's change brought wrong, looked for while it thinks (D-486).
+    Checks        checks{rt, [this]() -> std::expected<std::unique_ptr<Twin>, std::string> {
+                             auto made = twin(false);
+                             if (!made) return std::unexpected(made.error().text());
+                             return std::move(*made);
+                         }};
     Signal<DesignChanges> changes;  // what the mark, the card and the window show: the steps, and the net lines
 
     // The window of changes (LD4): beside the application's on a host with more windows than one. Its buttons act as
@@ -252,6 +260,15 @@ private:
         const Value* node = done->get("node");
         steps.record(who, said, path, before, after, node ? std::string(node->as_string()) : std::string(), rt.now().count());
         wrote(path, before, after, said);
+        if (player.options().twin) {
+            if (by && !by_person(who)) {
+                auto from = design_texts();
+                from[path] = before;
+                checks.changed(who, std::move(from), design_texts());
+            } else {
+                checks.moved(design_texts());
+            }
+        }
         return done;
     }
 
@@ -1784,6 +1801,7 @@ private:
                 };
             fn = [this, inner = std::move(fn)](const Value& args) -> VerbResult {
                 const std::string who = participant();
+                checks.asked();
                 auto done = inner(args);
                 // What its asker is told with this answer.
                 if (const auto news = told.find(who); done && news != told.end() && done->map()) {

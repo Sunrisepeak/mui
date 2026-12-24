@@ -1542,6 +1542,19 @@ void Runtime::point_out(NodeId by, std::string_view path) {
 
 const std::string& Runtime::pointed_out() const noexcept { return impl_->pointed_out; }
 
+void Runtime::keep_checks(std::string_view participant, std::vector<std::string> lines) {
+    impl_->checks_kept.insert_or_assign(std::string(participant), std::move(lines));
+}
+
+std::vector<std::string> Runtime::take_checks(std::string_view participant) {
+    const auto found = impl_->checks_kept.find(participant);
+    if (found == impl_->checks_kept.end()) return {};
+    std::vector<std::string> lines = std::move(found->second);
+    impl_->checks_kept.erase(found);
+    return lines;
+}
+
+
 std::string_view Runtime::cursor() const {
     const Impl& d = *impl_;
     for (NodeId id : d.system_input.hover_chain) {

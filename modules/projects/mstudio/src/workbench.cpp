@@ -365,8 +365,13 @@ void stand(Layout& out, const Layout& from, Area area, const Ids& areas) {
                 for (std::size_t child = 0; child < node->children.size(); ++child)
                     if (std::ranges::any_of(ids_under(node->children[child]), [&](const std::string& each) { return before.contains(each); })) at = child + 1;
                 const double there = std::accumulate(node->sizes.begin(), node->sizes.end(), 0.0);
+                // From the neighbour its room went to when it left (arrange::take: the larger); from all where that has too little.
+                const std::size_t gave = at == 0 ? 0 : at == node->sizes.size() || node->sizes[at - 1] >= node->sizes[at] ? at - 1 : at;
+                const double part = there * its / whole;
+                double share = there * its / (whole - its);
+                if (node->sizes[gave] > part) node->sizes[gave] -= part, share = part;
                 node->children.insert(node->children.begin() + static_cast<std::ptrdiff_t>(at), arrange::area_node(std::move(area)));
-                node->sizes.insert(node->sizes.begin() + static_cast<std::ptrdiff_t>(at), there * its / (whole - its));
+                node->sizes.insert(node->sizes.begin() + static_cast<std::ptrdiff_t>(at), share);
                 return;
             }
             LayoutNode wrapped;

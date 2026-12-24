@@ -347,6 +347,33 @@ UTest cases{"ui.canvas", [] {
         expect(renamed && renamed->name == "Renamed") << "the touched node composed again";
     };
 
+    "a live node whose content changes while the camera moves, in one frame: both stand where the camera is"_test = [] {
+        auto& sc = world::scene("changed-moving");
+        sc.clear();
+        sc.kind("live", world::Kind{.tiers = {{0, world::Tier::Draw::promote}}, .promote = [](const world::Scene&, world::NodeRef) -> Element { return box({.id = "body", .background = Color::hex(0x334455)}); }});
+        const world::NodeRef changes = sc.add({.kind = "live", .x = 0, .y = 0, .width = 200, .height = 100, .key = "changes"});
+        sc.add({.kind = "live", .x = 300, .y = 200, .width = 200, .height = 100, .key = "stays"});
+        Headless h{HeadlessOptions{.size = {800, 600}}};
+        h.mount("main", canvas({.id = "c", .promotion = "always", .scene = "changed-moving", .x = 250, .y = 150, .width = 800, .height = 600}));
+        h.settle();
+        const NodeId view = h.runtime().find("main/c");
+        double zoom = 1, x = 250, y = 150;
+        for (int frame = 0; frame < 6; ++frame) {
+            if (frame % 2 == 0) sc.touch(changes);
+            // The camera's three, one after another, as a program that has its own camera gives them.
+            zoom *= 0.95, x += 7, y += 11;
+            h.runtime().set(view, "zoom", Value(zoom));
+            h.runtime().set(view, "x", Value(x));
+            h.runtime().set(view, "y", Value(y));
+            h.step();
+            for (const auto& [key, left, top] : {std::tuple{"main/c/changes", 0.0, 0.0}, std::tuple{"main/c/stays", 300.0, 200.0}}) {
+                const Rect at = h.runtime().screen_bounds(h.runtime().find(key));
+                expect(std::abs(at.x - ((left - x) * zoom + 400)) < 0.1 && std::abs(at.y - ((top - y) * zoom + 300)) < 0.1)
+                    << std::format("{}, frame {}: at {}, {}; by the camera {}, {}", key, frame, at.x, at.y, (left - x) * zoom + 400, (top - y) * zoom + 300);
+            }
+        }
+    };
+
     "a wheel and a drag over a live node are the node's; with `live_input: shared`, what it leaves alone moves the camera"_test = [] {
         auto& sc = world::scene("live-input");
         sc.clear();

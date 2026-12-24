@@ -493,6 +493,7 @@ std::vector<Element> Canvas::compose() {
         out.push_back(std::move(same));
     }
     composed_ = std::move(made);
+    composed_anew_ = !out.empty();
     return out;
 }
 
@@ -514,7 +515,11 @@ void Canvas::laid_out() {
         } else {
             place();
         }
+    } else if (composed_anew_) {
+        // What was composed is in the tree now: the camera may have moved since, with what it replaced.
+        follow(vp);
     }
+    composed_anew_ = false;
     if (started_ || props.start.empty()) return;
     if (!s || s->size() == 0 || vp.width <= 0 || vp.height <= 0) return;
     if (props.start == "fit" || props.start.starts_with("fit:")) {

@@ -389,7 +389,7 @@ bool Headless::click(std::string_view id) {
         return true;
     }
     const Rect box = bounds(id);
-    if (box.empty() || !Rect{0, 0, impl_->options.size.width, impl_->options.size.height}.contains(box.center())) return false;
+    if (box.empty() || !Rect{0, 0, runtime.size().width, runtime.size().height}.contains(box.center())) return false;
     if (!runtime.valid(node)) node = item_of(*this, runtime, id)->holder;
     // A hand presses what it sees there: the node, what it holds or what holds it — nothing laid over it.
     const auto within = [&](NodeId inner, NodeId outer) {

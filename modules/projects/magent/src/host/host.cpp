@@ -685,7 +685,8 @@ int command_line(Session& session, std::span<const std::string_view> arguments, 
         std::print(out, "{}", *text);
         return 0;
     }
-    // An operation named by its parts as words (`site build`, `tools install`), or a group's help (`tools`).
+    // An operation named by its parts as words (`site build`, `tools install`), or a group's help (`site`; of a group that is
+    // an operation too, `tools`, only where it is asked for).
     std::string joined;
     if (!given.empty() && !given.front().starts_with("-") && !given.front().contains('.') && !std::ranges::contains(own_words, given.front())) {
         const Known known = known_of(session);
@@ -693,8 +694,10 @@ int command_line(Session& session, std::span<const std::string_view> arguments, 
             joined = named->first;
             given.erase(given.begin() + 1, given.begin() + static_cast<std::ptrdiff_t>(named->second));
             given.front() = joined;
+        } else if (const bool asked = given.back() == "--help" || given.back() == "-h"; !asked && operation_named(known, given, how)) {
+            // It is run, below.
         } else if (const std::string group = group_named(known, given, how);
-                   !group.empty() && std::ranges::count(group, '.') + 1 == static_cast<std::ptrdiff_t>(given.size() - (given.back() == "--help" || given.back() == "-h"))) {
+                   !group.empty() && std::ranges::count(group, '.') + 1 == static_cast<std::ptrdiff_t>(given.size() - asked)) {
             if (const auto help = tree_of(known, how).help_text_at(group)) {
                 std::print(out, "{}", *help);
                 return 0;

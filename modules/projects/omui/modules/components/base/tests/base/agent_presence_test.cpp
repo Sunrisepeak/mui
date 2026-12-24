@@ -371,7 +371,8 @@ static UTest cases{"ui.base.agent_presence", [] {
             };
             const auto alone = pressed(false), marked = pressed(true);
             std::size_t over = 0;
-            for (int y = 0; y < 100; ++y)
+            (void)marked->save_png(scratch_dir("agent-presence-written") / (written ? "written.png" : "plain.png"));
+            for (int y = 0; y < 90; ++y)  // (the ring of a press reaches ten points over the button)
                 for (int x = 0; x < 360; ++x) over += std::memcmp(&alone->pixels().row(y)[x], &marked->pixels().row(y)[x], sizeof(alone->pixels().row(y)[x])) != 0;
             return over;
         };

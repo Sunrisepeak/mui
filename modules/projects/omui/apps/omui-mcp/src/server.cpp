@@ -520,13 +520,14 @@ struct Server::Impl {
         return tool_result(std::move(out));
     }
 
-    // The subjects an application has beyond its interface (`ui`, which the ui_* tools are).
+    // An application's own subjects: not the interface's, which the ui_* tools are, nor `frame`, what a frame drew, which
+    // every application on the framework has and none is about.
     std::vector<std::string> subjects_of(const std::string& app) {
         std::vector<std::string> out;
         const Answer listed = call(app, Value{}.set("op", "subjects").set("actor", actor), options.timeout);
         if (const Value* subjects = listed.exit == 0 ? listed.data.get("subjects") : nullptr; subjects && subjects->list())
             for (const Value& subject : *subjects->list())
-                if (const std::string_view name = str(subject, "name"); !name.empty() && name != "ui") out.emplace_back(name);
+                if (const std::string_view name = str(subject, "name"); !name.empty() && name != "ui" && name != "frame") out.emplace_back(name);
         return out;
     }
     bool any_subjects() {

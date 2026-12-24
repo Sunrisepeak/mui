@@ -297,9 +297,12 @@ private:
         const bool gone = change.edit == omui::lang::ts::PlaceEdit::removed;
         const auto node = node_of(path, after, change.place.component, gone ? change.was.begin : change.is.begin);
         if (!node) return std::nullopt;
+        // (What is inside a property's value — the code a press runs, one item of a list — has the property's name, not its value.)
+        const std::string& named = change.place.property;
+        const bool whole = change.place.key.ends_with(std::format("/{}", named.substr(named.rfind('.') + 1)));
         const auto was = plain_value(change.before), is = plain_value(change.after);
-        if (!was || !is) return Runtime::OnePlace{rt.path(*node), std::string(words), {}, {}};
-        return Runtime::OnePlace{rt.path(*node), change.place.property, *was, *is};
+        if (!whole || !was || !is) return Runtime::OnePlace{rt.path(*node), std::string(words), {}, {}};
+        return Runtime::OnePlace{rt.path(*node), named, *was, *is};
     }
     // The value a property's text gives (`width: 280`), as JSON: a number, a word or a text; "null" where there is none.
     // None: it is worked out by code.

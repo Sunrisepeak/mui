@@ -498,8 +498,9 @@ void register_components();
 // moves; paused, the moment it stopped at becomes the area's (one request). `Studio::running` tells the moment meanwhile.
 class Playing : public std::enable_shared_from_this<Playing> {
 public:
-    // `subject`: whose document it is; what says how long it is, is the area's.
-    Playing(Studio& studio, const Area& area, std::string subject);
+    // `subject`: whose document it is; what says how long it is, is the area's. `on_canvas`: until someone goes to a
+    // moment of it, it is seen well into it.
+    Playing(Studio& studio, const Area& area, std::string subject, bool on_canvas = false);
     Playing(const Playing&) = delete;
     Playing& operator=(const Playing&) = delete;
     ~Playing();
@@ -514,6 +515,7 @@ public:
     void seek(double time);
     // The moment shown, and whether it goes on; the document's frames a second (0: as many as the window shows).
     [[nodiscard]] double moment() const;
+    [[nodiscard]] double stands() const;  // where it stands while it does not play
     [[nodiscard]] bool on() const noexcept { return on_; }
     [[nodiscard]] double rate() const noexcept { return rate_; }
     // To its start, play or pause, to its end, the moment and the moment in words, in a row; `more` after them.
@@ -521,12 +523,14 @@ public:
 
 private:
     [[nodiscard]] double stated() const;  // the area's own moment
+    [[nodiscard]] bool untouched() const;
     [[nodiscard]] double now() const;     // what is shown, followed
     void tick();
 
     Studio& studio_;
     Area area_;
     std::string subject_;
+    bool on_canvas_;
     omui::Computed<double> length_;
     omui::Signal<double> clock_ = omui::signal<double>(0.0);
     omui::Signal<bool> playing_ = omui::signal<bool>(false);

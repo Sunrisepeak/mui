@@ -617,13 +617,13 @@ struct Workbench::Impl {
     // brings, and each an editor type added later opens.
     void open_kinds() {
         const std::vector<EditorType> types = editors();
-        const auto open = [&](std::string_view editor) {
-            for (const EditorType& type : types)
-                if (type.id == editor)
-                    for (const std::string& kind : type.opens) (void)plugins->opened(kind);
-        };
-        for (const Area* area : areas_of(layout)) open(area->editor);
-        for (const Card& card : layout.canvas.cards) open(card.editor);
+        for (const Area* area : areas_of(layout)) open_kinds(area->editor, types);
+        for (const Card& card : layout.canvas.cards) open_kinds(card.editor, types);
+    }
+    void open_kinds(std::string_view editor, const std::vector<EditorType>& types) {
+        for (const EditorType& type : types)
+            if (type.id == editor)
+                for (const std::string& kind : type.opens) (void)plugins->opened(kind);
     }
     [[nodiscard]] std::vector<EditorType> editors() const {
         std::vector<EditorType> out = builtin;
@@ -715,6 +715,7 @@ std::expected<Workbench::Designer, std::string> Workbench::designer_of(std::stri
     }
     return out;
 }
+void Workbench::shows_editor(std::string_view editor) { impl_->open_kinds(editor, impl_->editors()); }
 bool Workbench::in_designer() const {
     if (impl_->layout.windows.empty()) return false;
     LayoutNode root = impl_->layout.windows.front().root;

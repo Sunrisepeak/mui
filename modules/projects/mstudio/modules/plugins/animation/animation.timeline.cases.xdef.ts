@@ -16,7 +16,6 @@ export default defineCases({
       steps: [
         { ask: { op: "animation.timeline.keyed", of: "promo" }, gives: { rows: [] } },
         { ask: { op: "animation.timeline.curves", of: "promo" }, gives: { rows: [] } },
-        { ask: { op: "animation.timeline.properties", of: "promo" }, gives: { rows: [] } },
         { ask: { op: "animation.timeline.view", of: "promo" }, gives: { rows: [] } },
       ],
     },

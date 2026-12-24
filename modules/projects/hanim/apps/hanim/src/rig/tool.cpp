@@ -806,11 +806,12 @@ struct Drawn {
 
 // The picture of `of` at `time` and `scale_asked`, each picture item a node the renderer is told of (`objects`: the
 // pixels' nodes kept).
-std::expected<Drawn, std::string> draw(const std::filesystem::path& directory, std::string_view of, double time, double scale_asked, bool objects) {
+std::expected<Drawn, std::string> draw(const documents::Files& rigs, std::string_view of, double time, double scale_asked, bool objects) {
     if (of.empty()) return std::unexpected(std::string("a directory draws a rig at a time: `at` names a rig or one of its clips (ask `tree`)"));
     if (!(scale_asked > 0) || scale_asked > 16) return std::unexpected(std::string("`scale` is pixels a unit, more than 0 and at most 16"));
     const documents::Address drawn_node = documents::split(of);
-    auto opened = open(directory / os::fs::from_utf8(drawn_node.stem + std::string(suffix)));
+    const std::filesystem::path file = rigs.path(drawn_node.stem + std::string(suffix));
+    auto opened = open(file);
     if (!opened) return std::unexpected(opened.error());
     std::optional<std::string_view> clip;
     if (drawn_node.inside.size() >= 2 && drawn_node.inside[0] == "clips") clip = drawn_node.inside[1];
@@ -843,7 +844,7 @@ std::expected<Drawn, std::string> draw(const std::filesystem::path& directory, s
         if (path.empty()) return std::nullopt;
         if (const auto found = loaded.find(path); found != loaded.end()) return found->second;
         std::optional<mrender::ImageRef> out;
-        if (auto bytes = os::fs::read(directory / os::fs::from_utf8(path))) {
+        if (auto bytes = os::fs::read(file.parent_path() / os::fs::from_utf8(path))) {
             const auto* data = reinterpret_cast<const std::uint8_t*>(bytes->data());
             if (auto image = mlibs::image::decode_png({data, bytes->size()})) {
                 std::vector<mrender::raster::Rgba8> pixels(static_cast<std::size_t>(image->width) * image->height);
@@ -919,7 +920,7 @@ std::expected<Drawn, std::string> draw(const std::filesystem::path& directory, s
 
 std::expected<agent::Picture, std::string> Rigs::preview(const agent::PreviewAsk& ask) {
     if (!ask.asset.empty()) return std::unexpected(std::format("the rigs draw a rig, not the asset `{}` (its picture is the subject `asset`'s)", ask.asset));
-    auto drawn = draw(files_.directory, ask.at, ask.time, ask.scale, false);
+    auto drawn = draw(files_, ask.at, ask.time, ask.scale, false);
     if (!drawn) return std::unexpected(drawn.error());
     const auto& surface = drawn->surface;
     agent::Picture picture{.format = std::string(agent::rgba8), .width = static_cast<std::uint32_t>(surface.width()), .height = static_cast<std::uint32_t>(surface.height()), .bytes = {}};
@@ -929,7 +930,7 @@ std::expected<agent::Picture, std::string> Rigs::preview(const agent::PreviewAsk
 }
 
 std::expected<std::vector<std::string>, std::string> Rigs::at(std::string_view of, double x, double y, double time) {
-    auto drawn = draw(files_.directory, of, time, 1, true);
+    auto drawn = draw(files_, of, time, 1, true);
     if (!drawn) return std::unexpected(drawn.error());
     const int width = drawn->surface.width(), height = drawn->surface.height();
     const auto pixel_x = static_cast<int>(std::floor(x)), pixel_y = static_cast<int>(std::floor(y));

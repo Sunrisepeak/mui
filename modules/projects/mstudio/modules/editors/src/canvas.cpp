@@ -146,7 +146,11 @@ void Held::lay() {
     const double row = std::max(least_row, 1.7 * std::sqrt(area));
     const auto under = [](double height) { return height + std::max(apart, name_room * height); };
     const auto beyond = [&](double height) { return std::max(under(height), height + groups_apart); };
-    // Those laid before stay; what is new goes on after them, a row of its subject at a time.
+    // Those laid before stay; what is new goes on after them, a subject at a time: beside the one before it where the
+    // whole of it has room there, else in rows of its own.
+    std::map<std::string, double, std::less<>> long_of;
+    for (const Lying& one : all)
+        if (!places.contains(key_of(one))) long_of[one.subject] += one.at.width + apart;
     double x = 0, y = 0, tall = 0;
     for (const auto& [key, place] : places)
         if (const auto was = lying.find(key); was != lying.end()) y = std::max(y, place[1] + beyond(was->second.at.height));
@@ -155,7 +159,10 @@ void Held::lay() {
         const std::string key = key_of(one);
         auto place = places.find(key);
         if (place == places.end()) {
-            if (!group.empty() && one.subject != group) x = 0, y += beyond(tall), tall = 0;
+            if (!group.empty() && one.subject != group) {
+                if (x + groups_apart - apart + long_of[one.subject] - apart <= row) x += groups_apart - apart;
+                else x = 0, y += beyond(tall), tall = 0;
+            }
             else if (x > 0 && x + one.at.width > row) x = 0, y += under(tall), tall = 0;
             group = one.subject;
             place = places.emplace(key, std::array{x, y}).first;
@@ -427,6 +434,7 @@ omui::Element panel(Studio& studio, const Lying& one) {
 omui::Element designed_view(Studio& studio, const Area& area) {
     const auto choose = [&studio, area] { (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(area.subject), json(area.of))); };
     const auto enter = [&studio, area] { (void)studio.ask(std::format(R"({{"op":"workbench.designer.enter","subject":{},"of":{}}})", json(area.subject), json(area.of))); };
+    studio.workbench().shows_editor(area.editor);
     omui::Element shown = omui::column({.min_width = 0, .min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)});
     shown.prop("pointer_events", omui::Source(omui::Value(std::string("none"))));
     omui::Element out = omui::column({.id = id_of(area.id) + ".designed", .min_width = 0, .min_height = 0, .grow = 1, .background = "background", .border_color = "border", .border_width = 1, .clip = true,

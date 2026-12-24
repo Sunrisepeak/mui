@@ -25,8 +25,6 @@ export default definePlugin({
     messages: {
       en: {
         editor: { "part-designer": "Part designer" },
-        title: "{$part} · {$thickness} mm thick",
-        title_face: "{$part} · {$thickness} mm thick · {$face}",
         part: "The part {$of}",
         face: { radius: "{$face} · radius {$size} mm", area: "{$face} · area {$size} mm²", length: "{$face} · length {$size} mm" },
         relation: { distance: "distance", radius: "radius", angle: "angle" },
@@ -38,8 +36,6 @@ export default definePlugin({
       },
       "zh-Hans": {
         editor: { "part-designer": "零件设计器" },
-        title: "{$part} · 厚 {$thickness} mm",
-        title_face: "{$part} · 厚 {$thickness} mm · {$face}",
         part: "零件 {$of}",
         face: { radius: "{$face} · 半径 {$size} mm", area: "{$face} · 面积 {$size} mm²", length: "{$face} · 长 {$size} mm" },
         relation: { distance: "距离", radius: "半径", angle: "角度" },

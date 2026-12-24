@@ -273,11 +273,14 @@ operation("skeleton.designer.tracks", (asked_: { of?: string }) => {
   };
 });
 
-operation("skeleton.designer.choose", (asked_: { bone?: string; mesh?: string; clip?: string; erase?: boolean; tool?: string }) => {
+operation("skeleton.designer.choose", (asked_: { of?: string; bone?: string; mesh?: string; clip?: string; erase?: boolean; tool?: string }) => {
   if (asked_.tool !== undefined && asked_.tool !== "rotate" && asked_.tool !== "translate") throw new Error("`tool` is what the handles do: `rotate` turns a joint, `translate` places it");
   const before = { ...chosen };
   for (const what of ["bone", "mesh", "clip", "tool"] as const) if (asked_[what] !== undefined) chosen[what] = text(asked_[what]);
   if (typeof asked_.erase === "boolean") chosen.erase = asked_.erase;
+  // A rig's bone is a node of its own: chosen there too, so that its properties show and others see it.
+  const of = text(asked_.of);
+  if (of !== "" && chosen.bone !== "" && asked_.bone !== undefined && !solid(of)) asked({ op: "select", subject: "rig", at: [`${of}/bones/${chosen.bone}`] });
   return { ...chosen, changed: [{ at: "chosen", property: "view", value: { ...chosen } }], undo: { op: "skeleton.designer.choose", ...before } };
 });
 

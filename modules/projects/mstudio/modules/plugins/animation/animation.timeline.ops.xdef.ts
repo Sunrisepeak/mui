@@ -4,6 +4,8 @@ import { defineOps } from "mlibs/define";
 
 const of = { name: "of", type: "string", doc: "the timeline (its name, as the `timeline` subject's tree has it)", optional: true } as const;
 
+const nodes = { name: "nodes", type: "list", doc: "the addresses chosen: the clip among them is the one shown (not given: the one `animation.timeline.choose` named)", optional: true } as const;
+
 export default defineOps({
   product: "animation.timeline",
   module: "animation.timeline",
@@ -14,7 +16,7 @@ export default defineOps({
       name: "animation.timeline.clips",
       effect: "read",
       summary: "A timeline's clips as the designer draws them: each with its track, where it starts and how long it is (seconds), whether it plays at the moment, whether it is the chosen one, and the step a drag takes",
-      params: [of, { name: "time", type: "number", doc: "the moment the area shows (seconds)", optional: true }],
+      params: [of, { name: "time", type: "number", doc: "the moment the area shows (seconds)", optional: true }, nodes],
       result: "json",
       examples: [{ op: "animation.timeline.clips", of: "promo", time: 1 }],
     },
@@ -30,23 +32,15 @@ export default defineOps({
       name: "animation.timeline.curves",
       effect: "read",
       summary: "The chosen clip's keyed properties as curves of value over the timeline's time: the curve editor's rows",
-      params: [of],
+      params: [of, nodes],
       result: "json",
       examples: [{ op: "animation.timeline.curves", of: "promo" }],
-    },
-    {
-      name: "animation.timeline.properties",
-      effect: "read",
-      summary: "The chosen clip's other properties: each name and value, and whether it is a number written by its request",
-      params: [of],
-      result: "json",
-      examples: [{ op: "animation.timeline.properties", of: "promo" }],
     },
     {
       name: "animation.timeline.view",
       effect: "read",
       summary: "What the views are fitted to: the timeline's end and frames a second, the chosen clip's start and end, the range of its values",
-      params: [of],
+      params: [of, nodes],
       result: "json",
       examples: [{ op: "animation.timeline.view", of: "promo" }],
     },

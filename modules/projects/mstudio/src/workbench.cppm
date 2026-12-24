@@ -122,6 +122,9 @@ public:
     [[nodiscard]] std::expected<Designer, std::string> designer_of(std::string_view subject, std::string_view of) const;
     // The main window shows a designer's own interface in the canvas's place (`workbench.designer.enter`).
     [[nodiscard]] bool in_designer() const;
+    // An editor shown where the layout has none of it (a document on the canvas, as its designer shows it): what waits
+    // for the kinds it opens activates, as for an area of it.
+    void shows_editor(std::string_view editor);
     // The addresses a participant holds selected (an actor as openas writes it), as the presence book has them
     // (`select`).
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;

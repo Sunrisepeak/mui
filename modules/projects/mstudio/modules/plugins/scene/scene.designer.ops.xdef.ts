@@ -7,8 +7,8 @@ const where = [
   { name: "subject", type: "string", doc: "the designed subject the world is in (none: document, hanim's)", optional: true },
   { name: "of", type: "string", doc: "the world's address, as an area of the view names it (hanim: `<doc>/world`)" },
 ];
-// A view asks before an area names a world: its rows are then none.
-const shown = [where[0], { ...where[1], optional: true }];
+// A view asks before an area names a world: its rows are then none. What the person has chosen it hands on.
+const shown = [where[0], { ...where[1], optional: true }, { name: "nodes", type: "list", doc: "the addresses chosen", optional: true }];
 
 export default defineOps({
   product: "scene.designer",
@@ -17,7 +17,7 @@ export default defineOps({
   doc: "The 3D designer: `scene.designer.world` reads a world as a viewport's scene (each node the world places, at its place, turn and size), `scene.designer.nodes` its nodes a row each with their material; `scene.designer.edited` writes what a viewport's edit changed (the kernel's `place`), `scene.designer.add` adds a node of a shape by the world's own kind, `scene.designer.paint` sets a node's colour, roughness or metalness, `scene.designer.look` aims the world's camera at a node. Each change answers the requests that take it back (`undo`).",
   operations: [
     { name: "scene.designer.world", effect: "read", summary: "A world as a viewport's scene, as one row: its objects (each node's shape, place, turn, size and colour)", params: [...shown, { name: "time", type: "number", doc: "the moment (none: 0)", optional: true }], result: "json", examples: [{ op: "scene.designer.world", of: "yard/world" }] },
-    { name: "scene.designer.nodes", effect: "read", summary: "A world's nodes, a row each: its address, name, shape, colour, roughness and metalness", params: [...shown, { name: "time", type: "number", doc: "the moment (none: 0)", optional: true }], result: "json", examples: [{ op: "scene.designer.nodes", of: "yard/world" }] },
+    { name: "scene.designer.nodes", effect: "read", summary: "A world's nodes, a row each: its address, name, shape, colour, roughness and metalness; where `nodes` is given, those of them alone", params: [...shown, { name: "time", type: "number", doc: "the moment (none: 0)", optional: true }], result: "json", examples: [{ op: "scene.designer.nodes", of: "yard/world" }] },
     {
       name: "scene.designer.edited",
       effect: "reversible",
@@ -35,6 +35,14 @@ export default defineOps({
       result: "json",
       undo: "the node's kind's remove (the answer's `undo`)",
       examples: [{ op: "scene.designer.add", of: "yard/world", shape: "sphere", at: [0, 1, 0] }],
+    },
+    {
+      name: "scene.designer.choose",
+      effect: "read",
+      summary: "The node an object of the viewport stands for chosen (`select`): its properties show, and others see it",
+      params: [...where, { name: "item", type: "string", doc: "`object.<id>`, as the viewport's `picked` names it; empty: nothing", optional: true }],
+      result: "json",
+      examples: [{ op: "scene.designer.choose", of: "yard/world", item: "object.yard_world_crate" }],
     },
     {
       name: "scene.designer.paint",

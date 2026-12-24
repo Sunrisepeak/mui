@@ -33,108 +33,120 @@ export default defineView({
           in: "machine",
           body: [
             {
-              type: "graph_editor",
-              id: "states",
-              props: { graph: { expr: "shown.graph" }, flow: "right", label: { expr: "tr('machine.designer.states', {'of': of})" }, radius: 0, position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
-              on: {
-                edited: [{ verb: "machine.designer.edited", args: { of: "of", what: "event.what", item: "event.item", graph: "event.graph" } }],
-                chosen: [{ verb: "machine.designer.choose", args: { of: "of", item: "event.item" } }],
-                opened: [{ verb: "machine.designer.scope", args: { state: "event.item" } }],
-              },
+              type: "stack",
+              props: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
+              children: [
+                {
+                  type: "graph_editor",
+                  id: "states",
+                  props: { graph: { expr: "shown.graph" }, flow: "right", label: { expr: "tr('machine.designer.states', {'of': of})" }, radius: 0, grow: 1 },
+                  on: {
+                    edited: [{ verb: "machine.designer.edited", args: { of: "of", what: "event.what", item: "event.item", graph: "event.graph" } }],
+                    chosen: [{ verb: "machine.designer.choose", args: { of: "of", item: "event.item" } }],
+                    opened: [{ verb: "machine.designer.scope", args: { state: "event.item" } }],
+                  },
+                },
+              ],
             },
           ],
         },
         {
-          for: "shown",
-          in: "machine",
-          body: [
+          if: "entered",
+          then: [
             {
-              if: "entered",
-              then: [
+              type: "column",
+              id: "panels",
+              props: { position: "absolute", left: 12, top: 12, width: 240, pointer_events: "children" },
+              children: [
                 {
-                  type: "column",
-                  id: "panels",
-                  props: { position: "absolute", left: 12, top: 12, width: 240, gap: 8, pointer_events: "children" },
-                  children: [
+                  for: "shown",
+                  in: "machine",
+                  body: [
                     {
-                      if: "shown.scope != ''",
-                      then: [
+                      type: "column",
+                      props: { gap: 8, pointer_events: "children" },
+                      children: [
                         {
-                          type: "row",
-                          id: "way",
-                          props: { gap: 4, align: "center" },
-                          children: [
-                            { type: "button", id: "top", props: { text: { tr: "machine.designer.top" }, icon: "chevron_left" }, on: { activated: [{ verb: "machine.designer.scope", args: { state: "''" } }] } },
-                            { type: "text", id: "scope", props: { text: { expr: "shown.scope" }, style: "label", ...line } },
+                          if: "shown.scope != ''",
+                          then: [
+                            {
+                              type: "row",
+                              id: "way",
+                              props: { gap: 4, align: "center" },
+                              children: [
+                                { type: "button", id: "top", props: { text: { tr: "machine.designer.top" }, icon: "chevron_left" }, on: { activated: [{ verb: "machine.designer.scope", args: { state: "''" } }] } },
+                                { type: "text", id: "scope", props: { text: { expr: "shown.scope" }, style: "label", ...line } },
+                              ],
+                            },
                           ],
                         },
-                      ],
-                    },
-                    {
-                      if: "shown.inputs > 0",
-                      then: [
                         {
-                          type: "card",
-                          id: "inputs.card",
-                          props: { padding: 12, gap: 8 },
-                          children: [
-                            { type: "text", id: "inputs.title", props: { text: { expr: "tr(shown.machine ? 'machine.designer.inputs' : 'machine.designer.variables')" }, ...quiet } },
+                          if: "shown.inputs > 0",
+                          then: [
                             {
-                              for: "input",
-                              in: "inputs",
-                              body: [
+                              type: "card",
+                              id: "inputs.card",
+                              props: { padding: 12, gap: 8 },
+                              children: [
+                                { type: "text", id: "inputs.title", props: { text: { expr: "tr(shown.machine ? 'machine.designer.inputs' : 'machine.designer.variables')" }, ...quiet } },
                                 {
-                                  type: "row",
-                                  props: { gap: 8, height: 28, align: "center" },
-                                  children: [
-                                    { if: "input.write != 'turn'", then: [{ type: "text", id: "name", props: { text: { expr: "input.name" }, grow: 1, min_width: 0, ...line } }] },
+                                  for: "input",
+                                  in: "inputs",
+                                  body: [
                                     {
-                                      if: "input.write == 'turn'",
-                                      then: [{ type: "toggle", id: "write", props: { checked: { expr: "input.value != 0" }, label: { expr: "input.name" } }, on: { changed: tries({}) } }],
-                                    },
-                                    {
-                                      if: "input.write == 'fire'",
-                                      then: [
+                                      type: "row",
+                                      props: { gap: 8, height: 28, align: "center" },
+                                      children: [
+                                        { if: "input.write != 'turn'", then: [{ type: "text", id: "name", props: { text: { expr: "input.name" }, grow: 1, min_width: 0, ...line } }] },
                                         {
-                                          type: "button",
-                                          id: "write",
-                                          props: { text: { expr: "tr(input.fired ? 'machine.designer.fired' : 'machine.designer.fire')" }, variant: { expr: "input.fired ? 'primary' : 'secondary'" } },
-                                          on: { activated: tries({}) },
+                                          if: "input.write == 'turn'",
+                                          then: [{ type: "toggle", id: "turn", props: { checked: { expr: "input.value != 0" }, label: { expr: "input.name" } }, on: { changed: tries({}) } }],
                                         },
+                                        {
+                                          if: "input.write == 'fire'",
+                                          then: [
+                                            {
+                                              type: "button",
+                                              id: "write",
+                                              props: { text: { expr: "tr(input.fired ? 'machine.designer.fired' : 'machine.designer.fire')" }, variant: { expr: "input.fired ? 'primary' : 'secondary'" } },
+                                              on: { activated: tries({}) },
+                                            },
+                                          ],
+                                        },
+                                        {
+                                          if: "input.write == 'set'",
+                                          then: [{ type: "number_input", id: "set", props: { value: { expr: "input.value" }, digits: 2, zeros: false, step: 0.1, buttons: false, width: 88, label: { expr: "input.name" } }, on: { committed: tries({ value: "event.value" }) } }],
+                                        },
+                                        { if: "input.write == ''", then: [{ type: "text", id: "value", props: { text: { expr: "input.shown" }, ...quiet } }] },
                                       ],
                                     },
-                                    {
-                                      if: "input.write == 'set'",
-                                      then: [{ type: "number_input", id: "write", props: { value: { expr: "input.value" }, digits: 2, zeros: false, step: 0.1, buttons: false, width: 88, label: { expr: "input.name" } }, on: { committed: tries({ value: "event.value" }) } }],
-                                    },
-                                    { if: "input.write == ''", then: [{ type: "text", id: "value", props: { text: { expr: "input.shown" }, ...quiet } }] },
                                   ],
                                 },
                               ],
                             },
                           ],
                         },
-                      ],
-                    },
-                    {
-                      if: "shown.plays > 0",
-                      then: [
                         {
-                          type: "card",
-                          id: "sources.card",
-                          props: { padding: 12, gap: 8 },
-                          children: [
-                            { type: "text", id: "sources.title", props: { text: { expr: "tr(shown.machine ? 'machine.designer.sources' : 'machine.designer.stays')" }, ...quiet } },
+                          if: "shown.plays > 0",
+                          then: [
                             {
-                              for: "source",
-                              in: "sources",
-                              body: [
+                              type: "card",
+                              id: "sources.card",
+                              props: { padding: 12, gap: 8 },
+                              children: [
+                                { type: "text", id: "sources.title", props: { text: { expr: "tr(shown.machine ? 'machine.designer.sources' : 'machine.designer.stays')" }, ...quiet } },
                                 {
-                                  type: "column",
-                                  props: { gap: 4 },
-                                  children: [
-                                    { type: "text", id: "playing", props: { text: { expr: "source.source == '' ? source.shown : source.source" } } },
-                                    { if: "source.source != ''", then: [{ type: "progress", id: "weight", props: { value: { expr: "source.weight" }, label: { expr: "source.source" } } }] },
+                                  for: "source",
+                                  in: "sources",
+                                  body: [
+                                    {
+                                      type: "column",
+                                      props: { gap: 4 },
+                                      children: [
+                                        { type: "text", id: "playing", props: { text: { expr: "source.source == '' ? source.shown : format('{} · {}', source.source, source.state)" } } },
+                                        { if: "source.source != ''", then: [{ type: "progress", id: "weight", props: { value: { expr: "source.weight" }, label: { expr: "source.source" } } }] },
+                                      ],
+                                    },
                                   ],
                                 },
                               ],

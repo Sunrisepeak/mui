@@ -23,7 +23,14 @@ export default definePlugin({
           sizes: [3, 2],
           children: [
             { area: "preview", editor: "preview", of: "@" },
-            { area: "animation-timeline", editor: "animation-timeline", of: "@" },
+            {
+              split: "row",
+              sizes: [1, 1],
+              children: [
+                { area: "clips", editor: "timeline", of: "@" },
+                { area: "animation-timeline", editor: "animation-timeline", of: "@" },
+              ],
+            },
           ],
         },
       },
@@ -31,10 +38,6 @@ export default definePlugin({
     messages: {
       en: {
         editor: { "animation-timeline": "Animation designer" },
-        title: "{$of} at {$moment} s",
-        start: "start",
-        length: "length",
-        playing: "playing",
         keys: "the keys of every clip",
         curves: "{$clip}: its values over time",
         choose: "Choose a clip: its keyed values show here as curves.",
@@ -42,10 +45,6 @@ export default definePlugin({
       },
       "zh-Hans": {
         editor: { "animation-timeline": "动画设计器" },
-        title: "{$of} · 第 {$moment} 秒",
-        start: "开始",
-        length: "时长",
-        playing: "播放中",
         keys: "每个片段的关键帧",
         curves: "{$clip}：数值随时间的变化",
         choose: "选一个片段，它的关键帧数值会在这里显示为曲线。",

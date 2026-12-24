@@ -18,6 +18,14 @@ type Property = { name: string; type: string; value: unknown; unit?: string; wri
 type Key = [number, number] | [number, number, string];
 type Time = { spans: Span[]; duration: number; rate: number };
 
+// The clip worked on: the one the person has chosen, which a view hands on (`nodes`: it, or something inside it); where
+// none is handed on, the one `animation.timeline.choose` named.
+function worked_on(asked: { nodes?: string[] }, spans: Span[]): string {
+  if (!Array.isArray(asked.nodes)) return clip;
+  const found = spans.find((span) => asked.nodes!.some((one) => one === span.address || one.startsWith(`${span.address}/`)));
+  return found ? found.address : "";
+}
+
 // The timeline's time, or why there is none.
 function time_of(of: string): { time?: Time; note?: string } {
   if (of === "") return { note: "name a timeline: the area's `of`" };
@@ -51,7 +59,7 @@ function keyed_rows(span: Span): object[] {
   return rows;
 }
 
-operation("animation.timeline.clips", (asked: { of?: string; time?: number }) => {
+operation("animation.timeline.clips", (asked: { of?: string; time?: number; nodes?: string[] }) => {
   const of = typeof asked.of === "string" ? asked.of : "";
   const time = typeof asked.time === "number" ? asked.time : 0;
   const read = time_of(of);
@@ -64,7 +72,7 @@ operation("animation.timeline.clips", (asked: { of?: string; time?: number }) =>
     at: span.start,
     length: span.end - span.start,
     playing: span.start <= time && time < span.end,
-    chosen: span.address === clip,
+    chosen: span.address === worked_on(asked, read.time!.spans),
     step: snap / rate,
   }));
   return { rows, duration: read.time.duration, rate };
@@ -78,34 +86,17 @@ operation("animation.timeline.keyed", (asked: { of?: string }) => {
 });
 
 // The chosen clip's keyed properties: what the curve editor draws, value over time.
-operation("animation.timeline.curves", (asked: { of?: string }) => {
+operation("animation.timeline.curves", (asked: { of?: string; nodes?: string[] }) => {
   const read = time_of(typeof asked.of === "string" ? asked.of : "");
-  const span = read.time ? read.time.spans.find((one) => one.address === clip) : undefined;
+  const span = read.time ? read.time.spans.find((one) => one.address === worked_on(asked, read.time!.spans)) : undefined;
   return { rows: span ? keyed_rows(span) : [] };
 });
 
-// The chosen clip's other properties: name and value, and whether a number is written by its request.
-operation("animation.timeline.properties", (asked: { of?: string }) => {
-  if (clip === "" || typeof asked.of !== "string" || !clip.startsWith(`${asked.of}/`)) return { rows: [] };
-  return {
-    rows: properties_of(clip)
-      .filter((property) => property.type !== "keys")
-      .map((property) => ({
-        key: property.name,
-        name: property.name,
-        value: property.value,
-        text: typeof property.value === "string" ? property.value : JSON.stringify(property.value),
-        number: typeof property.value === "number" && property.write !== undefined && property.write !== null,
-        unit: property.unit ?? "",
-      })),
-  };
-});
-
 // What the views are fitted to: the timeline's end and frames, the chosen clip's start and end, its values' range.
-operation("animation.timeline.view", (asked: { of?: string }) => {
+operation("animation.timeline.view", (asked: { of?: string; nodes?: string[] }) => {
   const read = time_of(typeof asked.of === "string" ? asked.of : "");
   if (!read.time) return { rows: [] };
-  const span = read.time.spans.find((one) => one.address === clip);
+  const span = read.time.spans.find((one) => one.address === worked_on(asked, read.time!.spans));
   let low = 0;
   let high = 1;
   for (const row of span ? keyed_rows(span) : [])

@@ -1,15 +1,26 @@
-// The 3D designer's view: the world an area opens (`of`, hanim: `<doc>/world`) in omui.ui.viewport's `scene_viewport`,
-// a handle's edit written by the plugin (the kernel's `place`, one transaction); buttons that add a box, a sphere or a
-// cylinder; the nodes a row each, with swatches that paint a node, a rougher or smoother finish and the camera aimed at
-// it. Every node has an explicit id; each edit is the plugin's request, sent as the person's, which writes the domain's
-// own properties and is taken back by the session's undo.
+// The 3D designer's view: the world an area opens (`of`, hanim: `<doc>/world`) over the whole of it in omui.ui.viewport's
+// `scene_viewport`, a handle's edit written by the plugin (the kernel's `place`, one transaction). Over it while it is
+// worked on (`entered`): what a handle does, the forms that can be put in; and of the node chosen, quickly, its colour,
+// how rough it is and the camera aimed at it — all its properties show beside it. Every node has an explicit id; each
+// edit is the plugin's request, sent as the person's, and is taken back by the session's undo.
 import { defineView } from "openmui/define";
 
-const swatch = (id: string, says: string, colour: string) => ({
-  type: "button",
-  id,
-  props: { text: { tr: says }, variant: "ghost" },
+const bar = { padding: 4, gap: 4 };
+const line = { wrap: false, max_lines: 1 };
+const icon = (id: string, name: string) => ({ type: "icon", id: `${id}.icon`, props: { name, size: 16, color: "text" } });
+const adds = (shape: string) => ({
+  type: "tool_button",
+  id: `add.${shape}`,
+  props: { label: { tr: `scene.designer.${shape}` } },
+  on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: `'${shape}'` } }] },
+  children: [icon(`add.${shape}`, shape)],
+});
+const swatch = (name: string, colour: string) => ({
+  type: "tool_button",
+  id: `paint.${name}`,
+  props: { label: { tr: `scene.designer.${name}` }, selected: { expr: `node.colour == '${colour}'` } },
   on: { activated: [{ verb: "scene.designer.paint", args: { at: "node.address", colour: `'${colour}'` } }] },
+  children: [{ type: "box", id: `paint.${name}.colour`, props: { width: 16, height: 16, radius: 8, background: colour, border_color: "border_strong", border_width: 1 } }],
 });
 
 export default defineView({
@@ -19,72 +30,123 @@ export default defineView({
     signals: {
       of: { type: "string", provided: true },
       moment: { type: "double", provided: true },
+      selection: { type: "list", provided: true },
+      entered: { type: "bool", provided: true },
+      tool: { type: "string", value: "translate" },
     },
     models: { world: "world", nodes: "node" },
     root: {
-      type: "column",
+      type: "stack",
       id: "scene",
-      props: { gap: 6, padding: 12, grow: 1 },
+      props: { grow: 1, min_width: 0, min_height: 0 },
       children: [
-        {
-          type: "row",
-          id: "header",
-          props: { gap: 8 },
-          children: [
-            { type: "text", id: "title", props: { text: { expr: "tr('scene.designer.title', {'of': of, 'moment': moment})" }, style: "label" } },
-            { type: "button", id: "add.box", props: { text: { tr: "scene.designer.box" }, variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'box'" } }] } },
-            { type: "button", id: "add.sphere", props: { text: { tr: "scene.designer.sphere" }, variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'sphere'" } }] } },
-            { type: "button", id: "add.cylinder", props: { text: { tr: "scene.designer.cylinder" }, variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'cylinder'" } }] } },
-          ],
-        },
         {
           for: "shown",
           in: "world",
           body: [
             {
-              type: "column",
-              props: { gap: 6 },
+              type: "stack",
+              props: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
               children: [
                 {
                   type: "scene_viewport",
                   id: "view",
-                  props: { scene: { expr: "shown.scene" }, label: { expr: "tr('scene.designer.world', {'of': of})" }, height: 280 },
-                  on: { edited: [{ verb: "scene.designer.edited", args: { of: "of", item: "event.item", scene: "event.scene" } }] },
+                  props: {
+                    scene: { expr: "shown.scene" },
+                    selected: { expr: "shown.selected" },
+                    tool: { expr: "tool" },
+                    x: { expr: "shown.x" },
+                    y: { expr: "shown.y" },
+                    z: { expr: "shown.z" },
+                    distance: { expr: "shown.distance" },
+                    radius: 0,
+                    grow: 1,
+                    label: { expr: "tr('scene.designer.world', {'of': of})" },
+                  },
+                  on: {
+                    edited: [{ verb: "scene.designer.edited", args: { of: "of", item: "event.item", scene: "event.scene" } }],
+                    picked: [{ verb: "scene.designer.choose", args: { of: "of", item: "event.item" } }],
+                  },
                 },
               ],
             },
           ],
         },
-        { type: "text", id: "nodes.title", props: { text: { tr: "scene.designer.nodes" }, style: "label" } },
         {
-          for: "node",
-          in: "nodes",
-          body: [
+          if: "entered",
+          then: [
             {
-              type: "row",
-              props: { gap: 8 },
+              type: "column",
+              id: "panels",
+              props: { position: "absolute", left: 12, top: 12, gap: 8, align: "start", pointer_events: "children" },
               children: [
-                { type: "text", id: "name", props: { text: { expr: "node.shown" }, style: "caption" } },
-                swatch("paint.warm", "scene.designer.warm", "#ff6a3d"),
-                swatch("paint.cool", "scene.designer.cool", "#3db8ff"),
-                swatch("paint.light", "scene.designer.light", "#f2f2f2"),
                 {
-                  type: "button",
-                  id: "rougher",
-                  props: { text: { tr: "scene.designer.rougher" }, variant: "ghost" },
-                  on: { activated: [{ verb: "scene.designer.paint", args: { at: "node.address", roughness: "0.9" } }] },
+                  type: "card",
+                  id: "tools",
+                  props: bar,
+                  children: [
+                    {
+                      type: "row",
+                      id: "tools.row",
+                      props: { gap: 4, align: "center" },
+                      children: [
+                        {
+                          type: "segmented",
+                          id: "handles",
+                          props: {
+                            value: { bind: "tool" },
+                            options: ["translate", "rotate", "scale"],
+                            labels: { expr: "[tr('scene.designer.translate'), tr('scene.designer.rotate'), tr('scene.designer.scale')]" },
+                            label: { tr: "scene.designer.handles" },
+                          },
+                        },
+                        { type: "box", id: "tools.line", props: { width: 1, height: 20, background: "border" } },
+                        adds("box"),
+                        adds("sphere"),
+                        adds("cylinder"),
+                      ],
+                    },
+                  ],
                 },
                 {
-                  type: "button",
-                  id: "smoother",
-                  props: { text: { tr: "scene.designer.smoother" }, variant: "ghost" },
-                  on: { activated: [{ verb: "scene.designer.paint", args: { at: "node.address", roughness: "0.15" } }] },
-                },
-                {
-                  type: "button",
-                  id: "look",
-                  props: { text: { tr: "scene.designer.look" }, variant: "ghost" },
-                  on: { activated: [{ verb: "scene.designer.look", args: { of: "of", at: "node.address" } }] },
+                  for: "node",
+                  in: "nodes",
+                  body: [
+                    {
+                      type: "card",
+                      props: bar,
+                      children: [
+                        {
+                          type: "row",
+                          id: "chosen.row",
+                          props: { gap: 4, height: 28, padding_x: 6, align: "center" },
+                          children: [
+                            { type: "text", id: "name", props: { text: { expr: "node.name" }, style: "label", max_width: 140, ...line } },
+                            { type: "box", id: "chosen.room", props: { width: 8 } },
+                            { if: "node.painted", then: [swatch("warm", "#ff6a3d"), swatch("cool", "#3db8ff"), swatch("light", "#f2f2f2"), swatch("dark", "#2a2d34")] },
+                            {
+                              if: "node.roughness != null",
+                              then: [
+                                {
+                                  type: "slider",
+                                  id: "roughness",
+                                  props: { value: { expr: "node.roughness" }, min: 0, max: 1, step: 0.05, width: 96, label: { tr: "scene.designer.roughness" } },
+                                  on: { changed: [{ verb: "scene.designer.paint", args: { at: "node.address", roughness: "event.value" } }] },
+                                },
+                              ],
+                            },
+                            {
+                              type: "tool_button",
+                              id: "look",
+                              props: { label: { tr: "scene.designer.look" } },
+                              on: { activated: [{ verb: "scene.designer.look", args: { of: "of", at: "node.address" } }] },
+                              children: [icon("look", "camera")],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
                 },
               ],
             },

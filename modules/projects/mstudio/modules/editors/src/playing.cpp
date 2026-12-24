@@ -9,6 +9,10 @@ import omui.ui.base;
 
 namespace mstudio::editors {
 
+namespace {
+constexpr double well_into = 0.4;  // of its length
+}
+
 mlibs::json::Document read_state(std::string_view state) {
     auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state");
     return parsed ? std::move(*parsed) : *mlibs::json::Document::parse("{}", "state");
@@ -33,8 +37,8 @@ void keep_state(Studio& studio, std::string_view area_id, std::string_view membe
     studio.states.set(std::move(all));
 }
 
-Playing::Playing(Studio& studio, const Area& area, std::string subject)
-    : studio_(studio), area_(area), subject_(std::move(subject)), length_([this] {
+Playing::Playing(Studio& studio, const Area& area, std::string subject, bool on_canvas)
+    : studio_(studio), area_(area), subject_(std::move(subject)), on_canvas_(on_canvas), length_([this] {
           const auto timed = mlibs::json::Document::parse(
               studio_.ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", mlibs::quote::json(studio_.reads(area_)), mlibs::quote::json(area_.of))).data, "time");
           return timed ? timed->root()["duration"].number().value_or(0) : 0.0;
@@ -45,12 +49,18 @@ Playing::~Playing() {
 }
 
 double Playing::stated() const { return time_in(held_state(studio_, area_.id)); }
-double Playing::moment() const { return on_ ? clock_.peek() : studio_.missed_moment(area_.id).value_or(stated()); }
+
+// Nobody has been to a moment of it: on a canvas what it is is seen better well into it than at its first frame, which
+// is often still empty.
+bool Playing::untouched() const { return on_canvas_ && !read_state(held_state(studio_, area_.id)).root()["time"].number(); }
+double Playing::stands() const { return untouched() ? length_.peek() * well_into : stated(); }
+
+double Playing::moment() const { return on_ ? clock_.peek() : studio_.missed_moment(area_.id).value_or(stands()); }
 
 double Playing::now() const {
     (void)studio_.states.get();
     (void)studio_.missed.get(), (void)studio_.missed_step.get();  // the film caught up on moves it
-    return playing_.get() ? clock_.get() : studio_.missed_moment(area_.id).value_or(stated());
+    return playing_.get() ? clock_.get() : studio_.missed_moment(area_.id).value_or(stands());
 }
 
 void Playing::tick() {
@@ -96,7 +106,7 @@ void Playing::stop() {
     studio_.running.set(std::nullopt);
 }
 
-void Playing::toggle() { on_ ? stop() : start(stated()); }
+void Playing::toggle() { on_ ? stop() : start(stated()); }  // (one never looked at: from its start)
 
 void Playing::seek(double time) {
     if (on_) return start(time);

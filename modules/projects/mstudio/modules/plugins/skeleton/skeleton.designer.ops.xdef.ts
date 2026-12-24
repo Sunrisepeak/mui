@@ -38,6 +38,7 @@ export default defineOps({
       effect: "reversible",
       summary: "What the view works on: a bone by its name, a mesh and a clip by their addresses, and whether the brush takes weight; what is not given stays",
       params: [
+        { ...rig, optional: true, doc: "the rig the bone is of: the bone is then the person's selection too" },
         { ...bone, optional: true },
         { name: "mesh", type: "string", optional: true },
         { name: "clip", type: "string", optional: true },

@@ -1,8 +1,7 @@
-// The animation designer's view: the clips of the timeline the area names, each with where it starts and how long it
-// is — drag across a number to scrub it (one edit when the hand lets go) or type one — and what plays at the area's
-// moment; every clip's keys on a dope sheet (a box chooses keys across clips, a drag moves them together, Alt scales
-// their times); the chosen clip's keyed properties as curves of value over time and its other properties. Every node
-// has an explicit id; each edit is sent as the person's request, held from agents while the hand is down.
+// The animation designer's view, beside the timeline's clips: every clip's keys on a dope sheet (a box chooses keys across
+// clips, a drag moves them together, Alt scales their times), and the chosen clip's keyed properties as curves of value
+// over time. The clip is the one the person has chosen, on the timeline or anywhere else. Every node has an explicit id;
+// each edit is sent as the person's request, held from agents while the hand is down.
 import { defineView } from "openmui/define";
 
 const hold = (places: string) => [{ verb: "studio.hold", args: { subject: "'timeline'", places } }];
@@ -16,55 +15,30 @@ export default defineView({
     signals: {
       of: { type: "string", provided: true },
       moment: { type: "double", provided: true },
+      selection: { type: "list", provided: true },
     },
-    models: { clips: "clip", keyed: "row", curves: "row", properties: "property", view: "fit" },
+    models: { keyed: "row", curves: "row", view: "fit" },
     root: {
       type: "column",
       id: "timeline",
-      props: { gap: 6, padding: 12 },
+      props: { grow: 1, min_width: 0, min_height: 0 },
       children: [
-        { type: "text", id: "timeline.title", props: { text: { expr: "tr('animation.timeline.title', {'of': of, 'moment': moment})" }, style: "label" } },
-        {
-          for: "clip",
-          in: "clips",
-          body: [
-            {
-              type: "row",
-              props: { gap: 8 },
-              children: [
-                {
-                  type: "button",
-                  id: "label",
-                  props: { text: { expr: "clip.label" }, variant: { expr: "clip.chosen ? 'primary' : 'secondary'" } },
-                  on: { activated: [{ verb: "animation.timeline.choose", args: { clip: "clip.address" } }] },
-                },
-                {
-                  type: "number_input",
-                  id: "at",
-                  props: { value: { expr: "clip.at" }, min: 0, step: { expr: "clip.step" }, digits: 2, suffix: "s", label: { tr: "animation.timeline.start" } },
-                  on: { committed: [{ verb: "studio.write", args: { subject: "'timeline'", at: "clip.address", property: "'at'", value: "event.value" } }] },
-                },
-                {
-                  type: "number_input",
-                  id: "length",
-                  props: { value: { expr: "clip.length" }, min: 0, step: { expr: "clip.step" }, digits: 2, suffix: "s", label: { tr: "animation.timeline.length" } },
-                  on: { committed: [{ verb: "studio.write", args: { subject: "'timeline'", at: "clip.address", property: "'length'", value: "event.value" } }] },
-                },
-                { type: "text", id: "playing", props: { text: { expr: "clip.playing ? tr('animation.timeline.playing') : ''" }, style: "caption" } },
-              ],
-            },
-          ],
-        },
         {
           type: "dope_sheet",
           id: "keys",
-          props: { rows: { expr: "keyed" }, end: fitted("end", 4), rate: fitted("rate", 30), label: { tr: "animation.timeline.keys" }, height: 120 },
+          props: { rows: { expr: "keyed" }, end: fitted("end", 4), rate: fitted("rate", 30), label: { tr: "animation.timeline.keys" }, grow: 1, basis: 0, min_height: 72 },
           on: { changing: hold("keyed"), edited: write("event.rows", "keyed") },
         },
         {
           type: "text",
           id: "curves.title",
-          props: { text: { expr: "size(curves) > 0 ? tr('animation.timeline.curves', {'clip': lookup(lookup(view, 0), 'clip', '')}) : tr('animation.timeline.choose')" }, style: "caption" },
+          props: {
+            text: { expr: "size(curves) > 0 ? tr('animation.timeline.curves', {'clip': lookup(lookup(view, 0), 'clip', '')}) : tr('animation.timeline.choose')" },
+            style: "caption",
+            color: "text_muted",
+            padding_x: 12,
+            padding_y: 6,
+          },
         },
         {
           type: "curve_editor",
@@ -77,23 +51,11 @@ export default defineView({
             y_max: fitted("high", 1),
             snap_x: { expr: "1 / lookup(lookup(view, 0), 'rate', 30)" },
             label: { tr: "animation.timeline.values" },
-            height: 180,
+            grow: 1,
+            basis: 0,
+            min_height: 96,
           },
           on: { changing: hold("curves"), edited: write("event.curves", "curves") },
-        },
-        {
-          for: "property",
-          in: "properties",
-          body: [
-            {
-              type: "row",
-              props: { gap: 8 },
-              children: [
-                { type: "text", id: "name", props: { text: { expr: "property.name" }, style: "caption", width: 120 } },
-                { type: "text", id: "value", props: { text: { expr: "format('{} {}', property.text, property.unit)" } } },
-              ],
-            },
-          ],
         },
       ],
     },

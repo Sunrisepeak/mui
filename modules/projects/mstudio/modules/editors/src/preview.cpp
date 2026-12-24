@@ -116,7 +116,7 @@ std::expected<std::vector<std::string>, std::string> box_writes(Studio& studio, 
 // person's gesture — snapped to each other's edges and centres and to the picture's — each node's move and resize
 // written by the properties its box names, together in one transaction; the moved properties held from agents while
 // the hand is down. A box pressed selects its node, as a pixel pressed did. None where the domain has no `space`.
-omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::optional<Camera>> view, float round, bool on_canvas) {
+omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::optional<Camera>> view, float round, bool on_canvas, std::shared_ptr<const Playing> playing) {
     auto chosen = omui::signal<std::vector<std::string>>({});
     // The boxes drawn, and the person's selection as those of them it is, whoever changed it: it is another choice of the
     // same boxes, and none of them is made again (a hand may be down on one).
@@ -135,12 +135,12 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
         const std::vector<std::string> selected = studio.chosen(studio.domain(area));
         omui::untracked([&] { drawn->choose(chosen, selected); });
     });
-    return omui::dynamic([&studio, area, area_id = area.id, of = area.of, view, chosen, drawn, round, on_canvas]() mutable {
+    return omui::dynamic([&studio, area, area_id = area.id, of = area.of, view, chosen, drawn, round, on_canvas, playing = std::move(playing)]() mutable {
         const std::string domain = studio.reads(area);
         (void)studio.states.get();
         std::vector<omui::Element> out;
         const std::string state = held_state(studio, area_id);
-        const double time = time_in(state);
+        const double time = playing->stands();
         const auto whole = domain.empty() ? std::nullopt : studio.extent(of, time, domain);
         if (!whole) return out;
         // Each box by an id of its own (an address has `/`, which names a box's item), and its place.
@@ -306,6 +306,11 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
         std::optional<mlibs::rhi::Texture> colour;
         std::uint32_t width = 0, height = 0;
         std::uint64_t picture = 0;
+        // Why there is no picture of it; empty: there is, or it is on its way.
+        omui::Signal<std::string> why = omui::signal(std::string());
+        void told(omui::Services& on, std::string text) {
+            if (why.peek() != text) (void)on.ambient_after(omui::seconds(0), [why = why, text = std::move(text)]() mutable { why.set(text); });
+        }
         Placed() = default;
         Placed(const Placed&) = delete;
         Placed& operator=(const Placed&) = delete;
@@ -330,7 +335,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
     };
     auto placed = std::make_shared<Placed>();
     placed->round = round;
-    auto playing = std::make_shared<Playing>(studio, area, domain);
+    auto playing = std::make_shared<Playing>(studio, area, domain, near != nullptr);
     // Where it looks: the area's, but while a hand moves it — then one request, once the hand rests.
     struct Look {
         bool moving = false, panning = false;
@@ -383,6 +388,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  if (box.width <= 0 || box.height <= 0) return;
                  const double time = playing->moment();
                  placed->time = time;
+                 placed->told(context.services, {});
                  // The domain's vectors, where it gives them: drawn by the window's renderer, at any size, on its device. A
                  // world under them takes a frame's time and more: it is the picture drawn apart; where nothing is, it is drawn
                  // on the window's device too, at the size shown; with no device, the picture.
@@ -425,6 +431,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  std::expected<Studio::Shown, std::string> shown;
                  if (!natural) {
                      shown = studio.shown(area_id, of, time, 1, domain);
+                     if (!shown) placed->told(context.services, shown.error());
                      if (!shown || !shown->surface) return;
                  }
                  const double wide = natural ? natural->width : shown->surface->width(), high = natural ? natural->height : shown->surface->height();
@@ -434,6 +441,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                      const double scale = std::clamp(std::round(placed->scale * nearness() * context.services.pixel_scale() * 8) / 8, 0.125, std::max(0.125, largest / std::max(wide, high)));
                      shown = studio.shown(area_id, of, time, scale, domain, playing->on() || look->moving, playing->on() ? playing->rate() : 0);
                  }
+                 if (!shown) placed->told(context.services, shown.error());
                  if (!shown || !shown->surface) return;
                  const auto& surface = shown->surface;
                  context.list.push_clip(box);
@@ -511,7 +519,11 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                                                     (x->as_double() - placed->dest.x) / placed->scale, (y->as_double() - placed->dest.y) / placed->scale));
                                                    }},
                                                   {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
-                                          {std::move(picture), manipulation(studio, area, view, round, near != nullptr)});
+                                          {std::move(picture), manipulation(studio, area, view, round, near != nullptr, playing),
+                                           // Where it cannot be drawn, why not, in the place it would have.
+                                           omui::when([why = placed->why] { return !why.get().empty(); }, [why = placed->why, area_id] {
+                                               return omui::text({.id = "preview." + id_of(area_id) + ".why", .text = omui::derive([why] { return why.get(); }), .style = "body", .color = "danger", .padding = omui::Edges(12)});
+                                           })});
         // The document as a place: named itself, by its file, or by what is in it and has no box of its own here.
         alone.shows = [domain, whole = of.substr(0, of.rfind('@'))](const omui::Showing& asked) -> std::optional<omui::Rect> {
             const std::string_view at = asked.target.at;
@@ -576,7 +588,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                                   (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(drawn)));
                                               }},
                                              {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}}},
-                                     {std::move(picture), manipulation(studio, area, view, round, near != nullptr)}),
+                                     {std::move(picture), manipulation(studio, area, view, round, near != nullptr, playing)}),
                          controls()});
 }
 

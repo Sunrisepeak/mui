@@ -2,7 +2,8 @@
 // `world`, asked as `space` with `dimensions: 3`) — hanim's documents, meng's worlds, any subject that answers it. The designer shows it as a viewport's scene, writes a viewport's edit by
 // the kernel's `place` (the requests the node's placement names, in one transaction), adds a node by the world's own
 // kind's insert (from `tree` with its kinds), and paints a node or aims the camera by the properties' own writes. Each
-// answer's `undo` is the requests that take the change back. It keeps no state.
+// answer's `undo` is the requests that take the change back. It keeps where each world was seen whole from, so that the view
+// stays as things in it move.
 import { operation, request } from "mstudio/plugin";
 
 type Asked = Record<string, unknown>;
@@ -73,39 +74,72 @@ const drawn = (placed: { shape: string; size: number[] }) => {
 const differ = (one: number[], other: number[]) => one.some((value, index) => Math.abs(value - other[index]) > 1e-6 * Math.max(1, Math.abs(value)));
 const numbers = (value: unknown, count: number) => (Array.isArray(value) && value.length === count && value.every((one) => typeof one === "number") ? (value as number[]) : undefined);
 
-operation("scene.designer.world", (asked_: { subject?: string; of?: string; time?: number }) => {
+// Where a world is seen whole from, found the first time it is shown: its middle, and how far.
+type Seen = { x: number; y: number; z: number; distance: number };
+const seen = new Map<string, Seen>();
+function seen_whole(key: string, placed: Placement[]): Seen {
+  const kept = seen.get(key);
+  if (kept || placed.length === 0) return kept ?? { x: 0, y: 0, z: 0, distance: 9 };
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (const one of placed)
+    for (let axis = 0; axis < 3; ++axis) {
+      const half = Math.max(...one.size) / 2;
+      low[axis] = Math.min(low[axis], one.position[axis] - (one.shape === "plane" ? one.size[axis] / 2 : half));
+      high[axis] = Math.max(high[axis], one.position[axis] + (one.shape === "plane" ? one.size[axis] / 2 : half));
+    }
+  const [x, y, z] = [0, 1, 2].map((axis) => (low[axis] + high[axis]) / 2);
+  const out = { x, y, z, distance: Math.max(1, Math.hypot(...[0, 1, 2].map((axis) => high[axis] - low[axis])) * 1.15) };
+  seen.set(key, out);
+  return out;
+}
+const chosen_in = (nodes: unknown) => (Array.isArray(nodes) ? nodes.filter((one): one is string => typeof one === "string") : []);
+
+operation("scene.designer.world", (asked_: { subject?: string; of?: string; time?: number; nodes?: string[] }) => {
   const { subject, of } = where(asked_);
   if (of === "") return { rows: [], note: "name a world: the area's `of`" };
-  const objects = placements(subject, of, asked_.time ?? 0).map((placed) => ({
-    id: object_id(placed.address),
-    name: placed.label,
-    ...drawn(placed),
-    position: placed.position,
-    rotation: placed.rotation,
-    ...(placed.colour ? { colour: placed.colour } : {}),
-    ...(placed.moves || placed.turns || placed.sizes ? {} : { locked: true }),
+  const placed = placements(subject, of, asked_.time ?? 0);
+  const objects = placed.map((one) => ({
+    id: object_id(one.address),
+    name: one.label,
+    ...drawn(one),
+    position: one.position,
+    rotation: one.rotation,
+    ...(one.colour ? { colour: one.colour } : {}),
+    ...(one.moves || one.turns || one.sizes ? {} : { locked: true }),
   }));
-  return { rows: [{ key: "shown", of, count: objects.length, scene: { objects } }] };
+  const chosen = placed.find((one) => chosen_in(asked_.nodes).includes(one.address));
+  return { rows: [{ key: "shown", of, count: objects.length, scene: { objects }, selected: chosen ? `object.${object_id(chosen.address)}` : "", ...seen_whole(`${subject}:${of}`, placed) }] };
 });
 
-operation("scene.designer.nodes", (asked_: { subject?: string; of?: string; time?: number }) => {
+operation("scene.designer.nodes", (asked_: { subject?: string; of?: string; time?: number; nodes?: string[] }) => {
   const { subject, of } = where(asked_);
   if (of === "") return { rows: [] };
-  const rows = placements(subject, of, asked_.time ?? 0).map((placed) => {
+  const only = asked_.nodes === undefined ? undefined : chosen_in(asked_.nodes);
+  const rows = placements(subject, of, asked_.time ?? 0).filter((one) => !only || only.includes(one.address)).map((placed) => {
     const properties = (asked({ op: "props", subject, at: placed.address }).properties as Property[]) ?? [];
-    const value = (name: string) => properties.find((one) => one.name === name)?.value;
+    const property = (name: string) => properties.find((one) => one.name === name);
+    const value = (name: string) => property(name)?.value;
     return {
       key: object_id(placed.address),
       address: placed.address,
       name: placed.label,
       shape: placed.shape,
       colour: text(value("color")) || hex(placed.colour),
+      painted: Boolean(property("color")?.write),
       roughness: typeof value("roughness") === "number" ? value("roughness") : null,
       metallic: typeof value("metallic") === "number" ? value("metallic") : null,
       shown: `${placed.label} · ${placed.shape} · ${text(value("color")) || hex(placed.colour)}`,
     };
   });
   return { rows };
+});
+
+operation("scene.designer.choose", (asked_: { subject?: string; of?: string; item?: string }) => {
+  const { subject, of } = where(asked_);
+  const id = text(asked_.item).replace(/^object\./, "").split("/")[0];
+  const found = id === "" ? undefined : placements(subject, of).find((one) => object_id(one.address) === id);
+  asked({ op: "select", subject, at: found ? [found.address] : [] });
+  return { chosen: found ? found.address : "" };
 });
 
 operation("scene.designer.edited", (asked_: { subject?: string; of?: string; item: string; scene: { objects?: Asked[] } }) => {

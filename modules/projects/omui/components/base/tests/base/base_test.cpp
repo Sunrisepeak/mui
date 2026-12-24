@@ -781,7 +781,7 @@ static UTest cases{"ui.base", [] {
         for (int y = 0; y < px.height(); ++y) hash.bytes(std::as_bytes(std::span(px.row(y), static_cast<std::size_t>(px.width()))));
         std::println("ui.base overlays {:016x}", hash.value());
         expect(h.save_png(scratch_dir("ui-base-overlays") / "overlays@2x.png").has_value());
-        expect(hash.value() == 0xf735a220f8651df1ULL) << std::format("overlays {:016x}", hash.value());
+        expect(hash.value() == 0x72c22151093a094cULL) << std::format("overlays {:016x}", hash.value());
     };
 
     "list: a thousand rows, the visible ones materialised, all of them queryable (S-7)"_test = [] {

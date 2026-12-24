@@ -607,6 +607,12 @@ static UTest cases{"mstudio.acceptance", [] {
             const omui::Value value = runtime.valid(found) ? runtime.get(found, "text") : omui::Value{};
             return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string();
         };
+        // What a button that shows a figure alone is called.
+        const auto called = [&](std::string_view id) {
+            const omui::NodeId found = desk.node(id);
+            const omui::Value value = runtime.valid(found) ? runtime.get(found, "label") : omui::Value{};
+            return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string();
+        };
         // Every node a reader can act on has a name, in each language.
         const auto unnamed = [&] {
             omui::accessibility::Mirror mirror(runtime);
@@ -633,17 +639,17 @@ static UTest cases{"mstudio.acceptance", [] {
         for (const std::string& one : english) listed += one + "; ";
         expect(english.empty()) << "unnamed: " << listed;
         expect(eq(text("properties.props.empty"), std::string("Select a node (in the outline, or a pixel of the preview): its properties show here.")));
-        expect(eq(text("workbench.stop"), std::string("Stop agents")));
+        expect(eq(called("workbench.stop"), std::string("Stop agents")));
         // Chinese, chosen while the window is open: the editors speak it at the next settle.
         omui::languages().request({*mlibs::i18n::Locale::parse("zh-Hans")});
         desk.headless.settle();
         expect(eq(text("properties.props.empty"), std::string("选择一个节点（在大纲中，或预览中的一个像素）：它的属性显示在这里。")));
-        expect(eq(text("workbench.stop"), std::string("停止 Agent")));
+        expect(eq(called("workbench.stop"), std::string("停止 Agent")));
         expect(eq(text("keys.keys.empty"), std::string("选择节点（在大纲、时间线或预览中）：它们带关键帧的属性显示在这里，每个一行。")));
         const auto chinese = unnamed();
         expect(chinese.empty()) << "unnamed: " << (chinese.empty() ? std::string() : chinese.front());
         omui::languages().request({*mlibs::i18n::Locale::parse("en")});
         desk.headless.settle();
-        expect(eq(text("workbench.stop"), std::string("Stop agents"))) << "and back";
+        expect(eq(called("workbench.stop"), std::string("Stop agents"))) << "and back";
     };
 }};

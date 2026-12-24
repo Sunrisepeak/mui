@@ -46,7 +46,9 @@ std::string frames_json(const omui::Runtime& runtime) {
         if (index > 0) intervals.push_back((frame.at - shown[index - 1].at).count() * 1000);
         if (frame.cost_ms >= 0) costs.push_back(frame.cost_ms);
     }
-    if (second < moving_from || shown.empty() || now - shown.back().at.count() > still_after) return R"({"moving":false})";
+    // (A run on a clock of its own — a film, a still, a test — measures nothing of this machine: its frames would put
+    // another number into the picture each time.)
+    if (runtime.deterministic() || second < moving_from || shown.empty() || now - shown.back().at.count() > still_after) return R"({"moving":false})";
     const omui::FramePacing pacing = runtime.frame_pacing();
     const double refresh = pacing.steady.refresh > 0 ? pacing.steady.refresh : 60;
     std::ranges::sort(costs);

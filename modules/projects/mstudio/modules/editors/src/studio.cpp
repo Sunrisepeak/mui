@@ -1323,6 +1323,8 @@ std::pair<bool, bool> Studio::Impl::take_pictures() {
         if (one.surface && !one.pending && !one.asked.boxes) {
             // Nothing left out of a quick one: a whole one takes as long, by its scale.
             if (!one.asked.quick || !one.sharp) view.whole = {one.drawn_at, one.seconds};
+            // A whole one drawn while its document was changed is without its blur: what is asked has not stood yet.
+            if (!one.asked.quick && one.sharp) view.since = services->now().count();
             // The next quick one smaller where this took too long, larger where it took no time.
             if (one.asked.quick) view.share = std::clamp(view.share * (one.seconds > moving_within ? std::max(0.5, std::sqrt(moving_within / one.seconds)) : one.seconds < moving_within * 0.7 ? 1.5 : 1.0), least_share, 1.0);
         }
@@ -1371,7 +1373,7 @@ std::pair<bool, double> Studio::pictured() const {
     std::pair<bool, double> out{true, 0};
     for (const auto& [view, held] : impl_->viewed) {
         if (!held.last || held.last->asked.boxes) continue;
-        out.first = out.first && !held.last->pending && !held.last->asked.quick && !held.asked;
+        out.first = out.first && !held.last->pending && !held.last->asked.quick && !held.last->sharp && !held.asked;
         out.second = std::max(out.second, held.last->seconds);
     }
     return out;
@@ -1393,12 +1395,13 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
     // What was drawn last is of what is asked, or not; whole, or not.
     const DrawnPicture* const last = held.last ? &*held.last : nullptr;
     const bool same = last && last->asked.saved && last->asked.state == held.state && last->asked.time == time;
-    const bool whole = same && !last->pending && (!last->surface || (last->drawn_at == scale && !(last->asked.quick && last->sharp)));
+    const bool whole = same && !last->pending && (!last->surface || (last->drawn_at == scale && !last->sharp));
     const auto answer = [&]() -> std::expected<Shown, std::string> {
         if (last && !last->surface) return std::unexpected(last->why);
         return Shown{.surface = last ? last->surface : nullptr, .whole = whole};
     };
     if (whole) return answer();
+    if (same && last->sharp && !last->asked.quick && !impl_->stood(held, view, settled)) return answer();  // asked again once it has stood
     // Whether a whole one is there in a moment: as the last did at the scale asked (at most by as many pixels more).
     const bool light = held.whole && held.whole->second * std::max(1.0, std::pow(scale / held.whole->first, 2)) <= (moving ? moving_within : whole_within);
     PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state, .rate = moving ? rate : 0};

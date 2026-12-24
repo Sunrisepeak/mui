@@ -310,7 +310,8 @@ bool ReviewLayer::on_event(EventContext& ctx, const InputEvent& e) {
     if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
         const bool chord = key->mods.has(Modifier::ctrl) || key->mods.has(Modifier::meta);
         if (key->key == Key::enter && chord) return hand_over(), true;
-        if (key->key == Key::escape) return chosen_ ? choose(std::nullopt) : leave(), true;
+        // (A mark put down gives the keys back to the layer: the box that had them is gone.)
+        if (key->key == Key::escape) return chosen_ ? (choose(std::nullopt), services_->focus(node_)) : leave(), true;
         if (ctx.services.state(node_).focused) {
             if (key->key == Key::up || key->key == Key::down || key->key == Key::left || key->key == Key::right) return walk(key->key), true;
             if (key->key == Key::enter) return press(hovered_, key->mods.has(Modifier::shift)), true;

@@ -14,7 +14,7 @@ namespace meng::agent {
 namespace {
 
 // What only asks who is here or what happened: no act.
-constexpr std::array<std::string_view, 12> asking{"subjects", "help", "describe", "find", "log", "changes", "presence", "acts", "role", "chain", "seats", "approvals"};
+constexpr std::array<std::string_view, 13> asking{"subjects", "help", "describe", "find", "log", "changes", "presence", "acts", "role", "chain", "seats", "approvals", "reviews"};
 
 // The session's own requests that do something, and the kind of act each is. (`begin`, `release` and `leave` too: a
 // record plays again only with them.)
@@ -106,6 +106,12 @@ void SubjectSession::Doing::end(std::string_view code, std::string_view text) {
 
 std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& request, std::string_view line) const {
     if (!options_.acts->followed() || std::ranges::contains(asking, request.op)) return nullptr;
+    // What is written of a review not handed over is its reviewer's: no act tells it.
+    if (request.op == "annotate" && options_.annotations->making(openas::format(options_.actor))) {
+        const auto id = request["id"].integer();
+        const auto one = id && *id > 0 ? options_.annotations->find(static_cast<std::uint64_t>(*id)) : std::nullopt;
+        if (!id || (one && one->mark && one->mark->state == MarkState::draft)) return nullptr;
+    }
     auto doing = std::make_shared<Doing>();
     doing->book = options_.acts;
     doing->presence = options_.presence;

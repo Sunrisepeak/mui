@@ -32,7 +32,9 @@ struct Reach {
 // world (an entity, a player's slot) that one participant at a time plays from (the play mode). A seat is the whole
 // part, meets only another seat on it, and is kept as long as it is renewed: a player is not made to stand up
 // because another waits. Edits and seats never meet: a seat does not hold the design, an edit does not hold play.
-enum class ClaimKind : std::uint8_t { edit, seat };
+// A review's hold (D-482; meng.agent:annotations) is what a mark keeps others off: the part and all inside it, for
+// whom the mark's state says, until it says otherwise — it neither ends nor is renewed — and an edit meets it.
+enum class ClaimKind : std::uint8_t { edit, seat, review };
 
 struct Claim {
     std::string part;             // the part's path
@@ -44,6 +46,7 @@ struct Claim {
     double      first = 0;             // when it was first taken: renewals keep it
     Reach       reach;                 // a stretch of its time or an area alone; none: all of it
     ClaimKind   kind = ClaimKind::edit;
+    std::uint64_t mark = 0;            // a review's hold: the mark (its annotation's id)
 };
 
 // What a claim asks for: the part, what for, and how long (renewed by asking again).
@@ -85,12 +88,18 @@ public:
     // So many seconds went by that the owner's clock did not show — work played again with a wait pressed; less than 0:
     // the clock showed more —: every lease and every wait has as much less left.
     void passed(double seconds) noexcept;
-    // Every claim let go: a person took over.
-    void clear() noexcept { held_.clear(); }
+    // Every claim let go: a person took over. A review's holds stand: they are the person's own.
+    void clear() noexcept {
+        std::erase_if(held_, [](const Claim& held) { return held.kind != ClaimKind::review; });
+    }
+    // The holds of reviews: exactly these, in place of those before (meng.agent:annotations says them).
+    void hold_reviews(std::vector<Claim> holds);
+    // The review hold over a part — on it, or a subtree around it — by another participant than `actor`, if one.
+    [[nodiscard]] std::optional<Claim> reviewed(std::string_view part, std::string_view actor) const;
     // The claims that hold at `now`, oldest first.
     [[nodiscard]] std::vector<Claim> held(double now) const;
-    // The edit claim another than `actor` holds over a part at `now` — on the part itself or a property of it, or a
-    // subtree around it — where it overlaps `reach`, if one.
+    // The edit claim, or review's hold, another than `actor` holds over a part at `now` — on the part itself or a
+    // property of it, or a subtree around it — where it overlaps `reach`, if one.
     [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {}) const;
     // Who sits in the seat at `part` at `now`, if anyone.
     [[nodiscard]] std::optional<Claim> seated(std::string_view part, double now) const;

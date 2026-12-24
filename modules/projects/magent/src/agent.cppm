@@ -6,6 +6,7 @@
 export module meng.agent;
 
 export import :annotations;
+export import :catalog;  // the catalog of the review requests (review.ops.xdef.ts)
 export import :approvals;
 export import :changes;
 export import :claims;

@@ -125,6 +125,8 @@ public:
     // What to send next when it is done: given with a result that is a success (a JSON array of {why, request},
     // the same `next` an error's ways out are).
     void next(std::string follows) { next_ = std::move(follows); }
+    // What its result also carries, asked as it is written: members (`"review":{…}`), "" none.
+    void also(std::function<std::string()> more) { also_ = std::move(more); }
     // The fact this request is on record as (meng.agent:facts): given with its result, `"fact":N`. 0: none.
     void fact(std::uint64_t number) { fact_ = number; }
     // Told once, when the answer ends — now, or at the later safe point a subject ends it at: the error's code
@@ -178,6 +180,7 @@ private:
     std::string next_;
     std::string code_, text_;
     std::function<void(std::string_view, std::string_view)> ended_, closed_;
+    std::function<std::string()> also_;
     std::uint64_t fact_ = 0;
     std::shared_ptr<Noted> noted_ = std::make_shared<Noted>();
     bool        finished_ = false;

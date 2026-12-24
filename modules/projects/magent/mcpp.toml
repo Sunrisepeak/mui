@@ -25,7 +25,7 @@ kind = "module"
 kind = "lib"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp"]
+sources = ["src/*.cppm", "src/*.cpp", "src/review/*.cppm"]  # review/: the catalog of the review requests (ops-gen)
 
 # Recorded sessions (src/session/, module meng.agent.session; D-57): a header and timestamped entries as NDJSON
 # (`<name>.session.xdef.jsonl`), sought, sliced, merged, read back byte-identical — what drove a subject, in time.

@@ -87,7 +87,7 @@ struct Scratch {
 // What of a project its work is not done on: what was made from it, its repository and the designer's history; and of
 // .mstudio, what one person arranged and did in the workbench there.
 constexpr std::array<std::string_view, 6> left{"out", "target", "build", "boards", ".git", ".omui"};
-constexpr std::array<std::string_view, 6> own{"workbench.json", "facts.jsonl", "history", "trust.json", "following.json", "work"};
+constexpr std::array<std::string_view, 7> own{"workbench.json", "facts.jsonl", "history", "trust.json", "following.json", "work", "reviews"};
 
 // What is in `from` copied to `to`: a link into the project as what it leads to, one that leads out of it left behind,
 // so that nothing done on the copy reaches past it (D-455).

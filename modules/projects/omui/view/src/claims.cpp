@@ -55,7 +55,18 @@ std::optional<meng::agent::Claim> Runtime::claim_over(NodeId node, std::string_v
 }
 
 std::optional<Envelope> Runtime::Impl::held_by_claim(const Invocation& call, Effect effect, std::string_view path, std::string_view what) const {
-    if (effect == Effect::read || replaying != 0 || person(call.actor) || held_claims.empty()) return std::nullopt;
+    if (effect == Effect::read || replaying != 0 || person(call.actor)) return std::nullopt;
+    // A review's mark holds its node: one to be kept, or one another took (D-483).
+    if (kernel_books.claims && kernel_books.annotations) {
+        const std::array<std::string, 1> parts{std::format("ui/{}", path)};
+        if (const auto refused = meng::agent::held_for_review(*kernel_books.claims, *kernel_books.annotations, call.actor.text(), parts)) {
+            Envelope env;
+            env.error(spec::error_code::conflict, std::format("{}: {} waits", refused->text, what), Value{}.set("mark", static_cast<std::int64_t>(refused->mark)))
+                .result(spec::exit_code::failure);
+            return env;
+        }
+    }
+    if (held_claims.empty()) return std::nullopt;
     const auto held = held_claims.over(path, call.actor.text(), now().count());
     if (!held) return std::nullopt;
     const double left = std::max(0.0, held->until - now().count());

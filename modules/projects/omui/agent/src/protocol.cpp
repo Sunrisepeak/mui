@@ -437,9 +437,14 @@ bool Protocol::may_read_person() const {
 
 Value Protocol::told(std::string_view actor) {
     ensure_session();
-    if (!options_.remote || !may_read_person()) return {};
-    const PersonDid did = runtime_.person_did(meng::agent::participant_of(actor));
+    if (!options_.remote) return {};
     Value out;
+    // A review is said to agents, whatever they read of the person: its marks are addressed to them (D-482).
+    if (const auto books = runtime_.kernel_books(); books.annotations && books.changes && !actor.starts_with("person:"))
+        if (const auto news = books.annotations->news(actor, *books.changes))
+            if (auto value = parse_json(*news)) out.set("review", std::move(*value));
+    if (!may_read_person()) return out;
+    const PersonDid did = runtime_.person_did(meng::agent::participant_of(actor));
     const auto list = [&](std::string_view name, const std::vector<PersonDeed>& deeds) {
         if (deeds.empty()) return;
         Value::List items;
@@ -509,6 +514,17 @@ std::optional<Envelope> Protocol::denied(const Invocation& given, Effect effect)
     if (clearance(call.operation, effect, false, call) == openas::Decision::refuse)
         return above_cap(std::format("Agent operation `{}`", call.operation), call);
     return std::nullopt;
+}
+
+Value Protocol::waited(bool asked_by, bool holds, bool marked, std::string_view who) {
+    Value data = Value{}.set("satisfied", true).set("revision", static_cast<std::int64_t>(tree_.revision()));
+    if (asked_by) data.set("by", holds ? "q" : marked ? "review" : "person");
+    if (const auto books = runtime_.kernel_books(); marked && books.changes) {
+        // Said whole here: not again beside the answer.
+        (void)books.annotations->news(who, *books.changes);
+        if (auto reviews = parse_json(books.annotations->work(who, *books.changes))) data.set("reviews", std::move(*reviews));
+    }
+    return data;
 }
 
 void Protocol::send(const Reply& reply, const Envelope& envelope, const Value& re, std::string_view who) {
@@ -852,13 +868,15 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
     }
     if (op == "wait") {
         // The condition's fields sit in the request itself: q, absent, settled; `person`: or until the person has
-        // done something this participant was not told of (D-472), whichever comes first.
+        // done something this participant was not told of (D-472), `review`: or until a review's marks wait for them
+        // (D-483), whichever comes first.
         const bool person = req.get("person") && req.get("person")->as_bool();
+        const bool review = req.get("review") && req.get("review")->as_bool();
         Value fields = Value(Value::Map{});
         for (std::string_view k : {"q", "absent", "settled"})
             if (const Value* v = req.get(k)) fields.set(k, *v);
         std::optional<semantic::Condition> condition;
-        if (!person || !fields.map()->empty()) {
+        if ((!person && !review) || !fields.map()->empty()) {
             auto parsed = semantic::Condition::parse(fields);
             if (!parsed) return invalid(parsed.error().message, R"({"op":"wait","q":{"id":"main/toast"},"settled":true,"timeout":5})");
             condition = std::move(*parsed);
@@ -874,15 +892,15 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         }
         const double timeout = req.get("timeout") ? req.get("timeout")->as_double(options_.default_timeout) : options_.default_timeout;
         const bool holds = condition && tree_.check(*condition).satisfied;
-        if (holds || (person && runtime_.person_has_done(meng::agent::participant_of(current->actor.text())))) {
-            Value data = Value{}.set("satisfied", true).set("revision", static_cast<std::int64_t>(tree_.revision()));
-            if (person) data.set("by", holds ? "q" : "person");
-            return e.data(std::move(data)).result(spec::exit_code::success);
-        }
+        const std::string who = current->actor.text();
+        const auto books = runtime_.kernel_books();
+        const bool marked = review && books.annotations && books.annotations->awaits(who);
+        if (holds || marked || (person && runtime_.person_has_done(meng::agent::participant_of(who))))
+            return e.data(waited(person || review, holds, marked, who)).result(spec::exit_code::success);
         deferred = true;
         const auto deadline = std::chrono::steady_clock::now() +
                               std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(std::max(0.0, timeout)));
-        waits_.push_back({std::move(condition), person, re, deadline, reply, *current});
+        waits_.push_back({std::move(condition), person, review, re, deadline, reply, *current});
         runtime_.request_frame();
         return e;
     }
@@ -1580,12 +1598,14 @@ void Protocol::poll() {
         }
         const semantic::WaitState s = w.condition ? tree_.check(*w.condition) : semantic::WaitState{};
         const bool holds = w.condition && s.satisfied;
-        if (holds || (w.person && runtime_.person_has_done(meng::agent::participant_of(who)))) {
-            Value data = Value{}.set("satisfied", true).set("revision", static_cast<std::int64_t>(tree_.revision()));
-            if (w.person) data.set("by", holds ? "q" : "person");
-            e.data(std::move(data)).result(spec::exit_code::success);
+        const auto books = runtime_.kernel_books();
+        const bool marked = w.review && books.annotations && books.annotations->awaits(who);
+        if (holds || marked || (w.person && runtime_.person_has_done(meng::agent::participant_of(who)))) {
+            e.data(waited(w.person || w.review, holds, marked, who)).result(spec::exit_code::success);
         } else if (now >= w.deadline) {
-            e.error(spec::error_code::timeout, w.condition ? std::format("the condition did not hold in time: {}", s.why) : std::string("the person did nothing in time"))
+            e.error(spec::error_code::timeout, w.condition ? std::format("the condition did not hold in time: {}", s.why)
+                                               : w.review  ? std::string("no review was handed over in time")
+                                                           : std::string("the person did nothing in time"))
                 .result(spec::exit_code::not_ready);
         } else {
             still.push_back(std::move(w));

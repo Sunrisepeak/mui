@@ -1,5 +1,6 @@
 == meng.agent
 export import :annotations;
+export import :catalog;
 export import :approvals;
 export import :changes;
 export import :claims;
@@ -250,6 +251,7 @@ namespace meng::agent::documents {
     [[nodiscard]] bool has(std::string_view name) const;
     T& keep(std::string_view name, std::string_view text, T value);
     void drop(std::string_view name);
+    void each(const std::function<void(T&)>& with);
   };
   class FileHashes {
     [[nodiscard]] std::optional<std::string> of(const std::filesystem::path& file);
@@ -533,6 +535,36 @@ namespace meng::agent {
     std::string text;
     double at = 0;
   };
+  enum class Asks : std::uint8_t { change, question, keep };
+  enum class MarkState : std::uint8_t { draft, open, taken, asked, done, closed };
+  [[nodiscard]] std::string_view name(Asks asks) noexcept;
+  [[nodiscard]] std::optional<Asks> asks_named(std::string_view word) noexcept;
+  [[nodiscard]] std::string_view name(MarkState state) noexcept;
+  struct Seen {
+    std::string version;
+    std::optional<double> time;
+    std::optional<std::array<double, 2>> size;
+    double scale = 0;
+    std::string source;
+    std::string values;
+    std::string picture;
+  };
+  struct Mark {
+    std::uint64_t review = 0;
+    std::uint32_t number = 0;
+    Asks asks = Asks::change;
+    MarkState state = MarkState::draft;
+    std::optional<std::array<double, 4>> box;
+    std::vector<std::vector<double>> ink;
+    std::vector<std::string> pictures;
+    std::vector<std::string> with;
+    std::string marked;
+    Seen seen;
+    std::string taker;
+    std::string suggested;
+    std::vector<std::uint64_t> batches;
+    bool answered = false;
+  };
   struct Annotation {
     std::uint64_t id = 0;
     std::string subject, address, property;
@@ -541,7 +573,27 @@ namespace meng::agent {
     std::string resolved_by;
     double resolved_at = 0;
     bool detached = false;
+    std::optional<Mark> mark;
   };
+  enum class ReviewState : std::uint8_t { making, submitted, left };
+  [[nodiscard]] std::string_view name(ReviewState state) noexcept;
+  struct Review {
+    std::uint64_t id = 0;
+    std::string by;
+    double from = 0, submitted = 0;
+    std::uint64_t cursor = 0;
+    std::string version;
+    std::optional<double> time;
+    ReviewState state = ReviewState::making;
+    std::string words;
+  };
+  struct PlaceSince {
+    std::string at;
+    bool gone = false;
+    bool lost = false;
+    std::vector<Delta> changes;
+  };
+  [[nodiscard]] PlaceSince place_since(const Changes& changes, std::uint64_t cursor, std::string_view subject, std::string_view address);
   [[nodiscard]] std::string json_of(const Annotation& annotation);
   class Annotations {
     std::uint64_t add(std::string subject, std::string address, std::string property, Remark first);
@@ -556,7 +608,35 @@ namespace meng::agent {
     [[nodiscard]] std::optional<Annotation> find(std::uint64_t id) const;
     void follow(std::span<const Delta> batch);
     [[nodiscard]] std::uint64_t revision() const noexcept;
+    std::uint64_t begin(std::string_view by, std::uint64_t cursor, std::string version, std::optional<double> time, double now);
+    [[nodiscard]] const Review* making(std::string_view by) const noexcept;
+    [[nodiscard]] const Review* review(std::uint64_t id) const noexcept;
+    [[nodiscard]] std::span<const Review> reviews() const noexcept;
+    std::uint64_t put(std::uint64_t review, std::string subject, std::string address, std::string property, Remark first, Mark mark, const Changes& changes);
+    std::expected<void, std::string> edit(std::uint64_t id, std::string_view by, std::string text, double at, const std::function<void(Mark&)>& say);
+    std::expected<void, std::string> withdraw(std::uint64_t id, std::string_view by);
+    std::expected<std::size_t, std::string> submit(std::string_view by, std::string words, double now, const Changes& changes);
+    std::expected<void, std::string> leave(std::string_view by);
+    std::expected<void, std::string> take(std::uint64_t id, std::string_view by);
+    std::expected<void, std::string> done(std::uint64_t id, std::string_view by, std::string text, double now);
+    std::expected<void, std::string> ask(std::uint64_t id, std::string_view by, std::string text, double now);
+    void made(std::uint64_t id, std::uint64_t batch);
+    void hold(Claims& claims) const;
+    [[nodiscard]] std::optional<std::string> news(std::string_view participant, const Changes& changes);
+    [[nodiscard]] bool awaits(std::string_view participant) const;
+    [[nodiscard]] std::string work(std::string_view participant, const Changes& changes);
+    [[nodiscard]] std::string whole(std::uint64_t id, const Changes& changes) const;
+    [[nodiscard]] std::string list(std::string_view participant, bool open, const Changes& changes) const;
+    void set_pictures(std::filesystem::path directory);
+    [[nodiscard]] const std::filesystem::path& pictures() const noexcept;
   };
+  struct ReviewRefusal {
+    std::string text;
+    std::string data;
+    std::string next;
+    std::uint64_t mark = 0;
+  };
+  [[nodiscard]] std::optional<ReviewRefusal> held_for_review(const Claims& claims, const Annotations& book, std::string_view actor, std::span<const std::string> parts);
 }
 == meng.agent:approvals
 namespace meng::agent {
@@ -585,6 +665,26 @@ namespace meng::agent {
     void stop(std::string_view by);
   };
 }
+== meng.agent:catalog
+namespace meng::agent::review::catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_review_begin{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_review_submit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_review_take{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_review_done{…};
+  inline constexpr std::array<std::string_view, 1> examples_review_begin{…};
+  inline constexpr std::array<std::string_view, 1> examples_review_submit{…};
+  inline constexpr std::array<std::string_view, 1> examples_review_leave{…};
+  inline constexpr std::array<std::string_view, 1> examples_review_take{…};
+  inline constexpr std::array<std::string_view, 1> examples_review_done{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 5> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_mark_and_hand_over{…};
+  inline constexpr std::array<std::string_view, 2> steps_do_a_mark{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::agent::review::catalog {
+  inline constexpr std::string_view listing{…};
+}
 == meng.agent:changes
 namespace meng::agent {
   struct Delta {
@@ -607,6 +707,7 @@ namespace meng::agent {
     std::vector<Delta> deltas;
     std::vector<std::string> undos;
     std::uint64_t since = 0;
+    std::vector<std::uint64_t> marks;
     std::string taken_by;
     std::vector<std::string> answered;
     bool closed = false;
@@ -655,7 +756,7 @@ namespace meng::agent {
   [[nodiscard]] bool overlap(const Reach& one, const Reach& other) noexcept;
   [[nodiscard]] std::expected<Reach, std::string> read_reach(std::optional<std::vector<double>> span, std::optional<std::vector<double>> region);
   [[nodiscard]] std::string reach_members(const Reach& reach);
-  enum class ClaimKind : std::uint8_t { edit, seat };
+  enum class ClaimKind : std::uint8_t { edit, seat, review };
   struct Claim {
     std::string part;
     std::string property;
@@ -666,6 +767,7 @@ namespace meng::agent {
     double first = 0;
     Reach reach;
     ClaimKind kind = ClaimKind::edit;
+    std::uint64_t mark = 0;
   };
   struct ClaimRequest {
     std::string part;
@@ -685,6 +787,8 @@ namespace meng::agent {
     bool leave(std::string_view part, std::string_view actor, bool anyones = false);
     void passed(double seconds) noexcept;
     void clear() noexcept;
+    void hold_reviews(std::vector<Claim> holds);
+    [[nodiscard]] std::optional<Claim> reviewed(std::string_view part, std::string_view actor) const;
     [[nodiscard]] std::vector<Claim> held(double now) const;
     [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {…}) const;
     [[nodiscard]] std::optional<Claim> seated(std::string_view part, double now) const;
@@ -783,6 +887,8 @@ namespace meng::agent {
     double time = 0;
     std::string format;
     double scale = 1;
+    bool moving = false;
+    std::stop_token let_go;
   };
   struct Picture {
     std::string format;
@@ -839,6 +945,10 @@ namespace meng::agent {
     [[nodiscard]] virtual std::expected<DesignTime, std::string> time(std::string_view at);
     [[nodiscard]] virtual std::vector<std::string> formats() const;
     [[nodiscard]] virtual std::expected<Picture, std::string> preview(const PreviewAsk& ask);
+    struct Extent {
+      double width = 0, height = 0;
+    };
+    [[nodiscard]] virtual std::optional<Extent> extent(std::string_view of);
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time);
@@ -949,6 +1059,7 @@ namespace meng::agent {
     template <mlibs::error::Code C, class Where> void fail(const mlibs::error::Error<C, Where>& failure, int exit_code = openas::exit_code::failed, std::string_view next = {…});
     void otherwise(std::string next);
     void next(std::string follows);
+    void also(std::function<std::string()> more);
     void fact(std::uint64_t number);
     void ended(std::function<void(std::string_view code, std::string_view text)> told);
     void closed(std::function<void(std::string_view code, std::string_view text)> told);

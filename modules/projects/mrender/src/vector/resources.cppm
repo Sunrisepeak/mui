@@ -27,8 +27,6 @@ public:
     // another thread.
     void put(ImageRef image, std::shared_ptr<const mrender::raster::Surface> surface, std::uint64_t revision = 0);
     [[nodiscard]] std::size_t size() const noexcept { return images_.size(); }
-    // No longer drawn by anyone: its pixels go with the last who holds them, and its number is not given again.
-    void remove(ImageRef image) { images_.erase(image.id), updates_.erase(image.id); }
 
     // An image that changes in place (a simulated field, a video frame,
     // D-132): new pixels of the same size under the same id, with the

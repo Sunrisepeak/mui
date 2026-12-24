@@ -92,6 +92,7 @@ namespace omui::world {
     [[nodiscard]] virtual Size viewport() const = 0;
     virtual void set_camera(const Camera& c) = 0;
     virtual void animate_to(const Camera& c) = 0;
+    [[nodiscard]] virtual Camera whole(const WorldRect& r, float around = 24) const = 0;
     [[nodiscard]] virtual Services& services() = 0;
     [[nodiscard]] virtual NodeId node() const;
     virtual void redraw() = 0;
@@ -132,7 +133,7 @@ namespace omui::world {
     void zoom_at(Point screen, double factor, Size viewport, double min, double max) noexcept;
     void pan(Point delta) noexcept;
     void wheel(const WheelEvent& turned, Point at, Size viewport, double min, double max) noexcept;
-    [[nodiscard]] static Camera fit(const WorldRect& r, Size viewport, float margin, double min, double max) noexcept;
+    [[nodiscard]] static Camera fit(const WorldRect& r, Size viewport, const Insets& margin, double min, double max) noexcept;
     friend constexpr bool operator==(const Camera& a, const Camera& b) noexcept;
   };
   class CameraMotion {

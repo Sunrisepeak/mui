@@ -164,11 +164,11 @@ UTest cases{"ui.canvas", [] {
         };
         h.move({300, 300});
         expect(std::abs(width(500) - 500) < 0.5 && std::abs(width(700) - 700) < 0.5) << "a pointer over it moves nothing: " << zoom;
-        expect(eq(act(h, "main/board", "zoom_to", Value{}.set("zoom", 0.7)), std::int64_t{0}));
+        expect(eq(act(h, "main", "zoom_to", Value{}.set("zoom", 0.7)), std::int64_t{0}));
         h.settle();
         const double nearer = zoom;
         expect(std::abs(width(500) - (nearer * 1100 + 48)) < 0.5) << "moved, it stays where it is";
-        expect(eq(act(h, "main/board", "fit", Value{}.set("target", "all")), std::int64_t{0}));
+        expect(eq(act(h, "main", "fit", Value{}.set("target", "all")), std::int64_t{0}));
         h.settle();
         expect(std::abs(width(640) - 640) < 0.5) << "back at the whole: " << zoom;
     };
@@ -324,16 +324,13 @@ UTest cases{"ui.canvas", [] {
         sc.add({.kind = "live", .x = 0, .y = 0, .width = 400, .height = 300, .key = "one"});
         for (const std::string policy : {"kept", "shared"}) {
             Headless h{HeadlessOptions{.size = {800, 600}}};
-            h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .live_input = policy, .promotion = "always", .scene = "live-input", .x = 200, .y = 150, .width = 800, .height = 600})}));
+            double zoom = 1;
+            h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .live_input = policy, .promotion = "always", .scene = "live-input", .x = 200, .y = 150, .width = 800, .height = 600,
+                                                                           .on_camera_changed = [&](double, double, double to) { zoom = to; }})}));
             h.settle();
-            const auto where = [&] {
-                const auto one = h.tree().node("main/c/one");
-                return one && one->bounds ? Rect{one->bounds->x, one->bounds->y, one->bounds->width, one->bounds->height} : Rect{};
-            };
-            const Rect was = where();
-            expect(fatal(was.width > 0));
+            expect(fatal(h.tree().node("main/c/one/body").has_value()));
             h.scroll({400, 300}, {0, -120});
-            expect(eq(where().width > was.width, policy == "shared")) << policy << where().width;
+            expect(eq(zoom > 1, policy == "shared")) << policy << zoom;
         }
     };
 

@@ -181,6 +181,8 @@ public:
             runtime.set_theme(std::move(theme));
         }
         stage->show(look.shown);
+        // The window as it was laid out when the work began; one that cannot be put is as the project opens.
+        if (!work.record.window.empty()) (void)stage->project_->studio().ask(std::format(R"({{"op":"workbench.layout.set","layout":{}}})", work.record.window));
         // What is asked at the start sets the window up: the film begins once it is at rest.
         if (const auto set_up = stage->ask_until(0); !set_up) return std::unexpected(set_up.error());
         (void)stage->window.settle();

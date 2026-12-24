@@ -7,7 +7,7 @@
 // kept. Played again on a copy, the same requests leave the same hashes, or the step and the file where they differ are
 // named (D-439).
 //
-//   {"$format":"requests@1","work":{"began":"2026-12-23T06:05:00Z","files":{"src/walk.ts":"sha256:9f2c…"}}}
+//   {"$format":"requests@1","work":{"began":"2026-12-23T06:05:00Z","window":{…},"files":{"src/walk.ts":"sha256:9f2c…"}}}
 //   {"at":12.345,"as":"agent:ada","request":{"op":"document.set",…},"fact":88,"files":{"src/walk.ts":"sha256:41ab…"}}
 //   {"at":12.6,"as":"agent:ada","act":{"kind":"look","operation":"props","targets":[{"subject":"document","at":"walk/leg"}]}}
 //   {"at":13.02,"files":{"src/walk.ts":"sha256:77d0…"}}
@@ -52,6 +52,7 @@ struct Requested {
 struct Requests {
     bool                   recorded = false;  // read from a record: it says each file's hashes (a list written by hand does not)
     std::string            began;             // when the session began
+    std::string            window;            // how its window was laid out then, as its host writes that (JSON; "": not said)
     FileStates             files;  // each file's hash then
     std::vector<Requested> requests;
 };
@@ -66,6 +67,7 @@ struct RecordOptions {
     std::function<std::map<std::string, std::string>()> texts;
     std::string name;   // the record's file name, without its ending ("2026-12-23T06-05-00Z")
     std::string began;  // when, as RFC 3339
+    std::string window;  // how the window is laid out now, as its host writes that (JSON; "": there is none)
     // Where a person's own pointer went is theirs: recorded once they turn it on (D-148).
     bool persons_pointer = false;
     // The host calls `look` when another program changes a file (its watch says so). Else each act that may write

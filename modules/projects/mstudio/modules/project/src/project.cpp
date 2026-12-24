@@ -245,10 +245,14 @@ struct Project::Impl {
         std::string name = std::format("{:%Y-%m-%dT%H-%M-%SZ}", when);
         std::error_code ignored;
         for (int again = 2; std::filesystem::exists(kept / (name + ".requests.jsonl"), ignored); ++again) name = std::format("{:%Y-%m-%dT%H-%M-%SZ}-{}", when, again);
+        // (On one line: a record is lines.)
+        std::string laid_out = write_layout(workbench->layout());
+        std::erase(laid_out, '\n');
         auto started = meng::agent::Recorder::start(workbench->governance().acts, {.directory = kept,
                                                                                   .texts = [this] { return history->sources()->texts(); },
                                                                                   .name = std::move(name),
                                                                                   .began = std::format("{:%Y-%m-%dT%H:%M:%SZ}", when),
+                                                                                  .window = std::move(laid_out),
                                                                                   .persons_pointer = record_pointer,
                                                                                   .watched = true,
                                                                                   .view = [this](const meng::agent::Act& act) {

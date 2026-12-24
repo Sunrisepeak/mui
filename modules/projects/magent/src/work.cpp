@@ -171,6 +171,7 @@ std::expected<Requests, std::string> read_requests(std::string_view text, std::s
         if (!headed) {
             if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "requests", 1)) return std::unexpected(std::format("{}: {}", name, *wrong));
             out.began = root["work"]["began"].text().value_or("");
+            if (const auto window = root["work"]["window"]; window.is_object()) out.window = window.dump();
             auto files = read_states(root["work"]["files"]);
             if (!files) return std::unexpected(std::format("{}: line {}: {}", name, number, files.error()));
             out.files = std::move(*files);
@@ -311,7 +312,8 @@ std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::share
     if (!state->out) return std::unexpected(std::format("`{}` cannot be written", os::fs::utf8(state->file)));
     state->texts = options.texts();
     for (const auto& [path, content] : state->texts) state->of_start.insert(path);
-    state->line(std::format(R"({{"$format":"requests@1","work":{{"began":{},"files":{}}}}})", mlibs::quote::json(options.began), states_json(states_of(state->texts))));
+    state->line(std::format(R"({{"$format":"requests@1","work":{{"began":{}{},"files":{}}}}})", mlibs::quote::json(options.began), options.window.empty() ? std::string() : std::format(",\"window\":{}", options.window),
+                            states_json(states_of(state->texts))));
     state->options = std::move(options);
     state->acts = std::move(acts);
     State* const raw = state.get();

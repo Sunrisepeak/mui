@@ -38,6 +38,9 @@ struct Desk {
         fs::remove_all(project, error);
         fs::create_directories(project / "boards");
         expect(fatal(mcpplibs::os::fs::write_atomic(project / "bounce.animation.xdef.json", bounce).has_value()));
+        // In panes: these works open editors beside the preview.
+        expect(fatal(mcpplibs::os::fs::write_atomic(project / "studio.workbench.xdef.json",
+                                                    mstudio::write_layout(mstudio::editors::first_layout({.document = "bounce", .subject = "document", .title = "film", .timeline = true, .properties = true}))).has_value()));
     }
     Ran film(std::string_view list, std::vector<std::string> drawn = {"--size", "640x400", "--fps", "5"}) const {
         const fs::path file = project / "boards" / "shown.requests.xdef.ts";

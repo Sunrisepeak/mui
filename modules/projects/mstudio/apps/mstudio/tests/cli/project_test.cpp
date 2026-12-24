@@ -73,7 +73,7 @@ static UTest cases{"mstudio.project_commands", [] {
         std::filesystem::create_directories(scratch.dir / "hello" / "data");
         expect(os::fs::write_atomic(scratch.at("hello/data/shown.requests.xdef.ts"), R"(import { defineRequests } from "mstudio/define";
 export default defineRequests([
-  { at: 0.2, as: "person:ana", request: { op: "workbench.area.open", editor: "source", beside: "preview", side: "right" } },
+  { at: 0.2, as: "person:ana", request: { op: "workbench.area.open", editor: "source", beside: "canvas", side: "right" } },
 ]);
 )")
                    .has_value());

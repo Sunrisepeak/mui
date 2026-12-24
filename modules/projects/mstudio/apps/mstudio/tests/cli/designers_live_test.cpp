@@ -63,6 +63,8 @@ static UTest cases{"mstudio.designers", [] {
         fs::create_directories(root / "project");
         fs::copy(designers, root / "plugins", fs::copy_options::recursive);
         expect(fatal(mcpplibs::os::fs::write_atomic(root / "project" / "bounce.animation.xdef.json", bounce).has_value()));
+        // In panes, so that one area shows each designer in turn.
+        expect(fatal(mcpplibs::os::fs::write_atomic(root / "project" / "studio.workbench.xdef.json", mstudio::write_layout(editors::first_layout({.document = "bounce", .subject = "document"}))).has_value()));
         std::string told;
         auto opened = mstudio::Project::open({.directory = root / "project",
                                               .domains = {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations(), mstudio::parts()},

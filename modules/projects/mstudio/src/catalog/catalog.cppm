@@ -300,7 +300,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 48> catalog{{
     {{"workbench.canvas.place", openas::Effect::reversible, false}, "Place a card on the canvas: an editor of a type showing something, where and how large", parameters_workbench_canvas_place, "json", meng::agent::control::Cost::frame, "workbench.canvas.remove of the answer's `card`", false, false, false, examples_workbench_canvas_place},
     {{"workbench.canvas.move", openas::Effect::reversible, false}, "Move or resize a card", parameters_workbench_canvas_move, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_canvas_move},
     {{"workbench.canvas.remove", openas::Effect::reversible, false}, "Take a card off the canvas", parameters_workbench_canvas_remove, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_canvas_remove},
-    {{"workbench.canvas.view", openas::Effect::reversible, false}, "Where the canvas looks and how near: its top left point and zoom", parameters_workbench_canvas_view, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_canvas_view},
+    {{"workbench.canvas.view", openas::Effect::reversible, false}, "Where the canvas looks and how near: its top left point and zoom (x 0, y 0 and zoom 1: the whole of what lies on it, whatever that is then)", parameters_workbench_canvas_view, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_canvas_view},
     {{"workbench.canvas.expand", openas::Effect::reversible, false}, "A card becomes an area — the same editor and its state, placed in the window — and leaves the canvas", parameters_workbench_canvas_expand, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_canvas_expand},
     {{"workbench.canvas.collapse", openas::Effect::reversible, false}, "An area becomes a card on the canvas — the same editor and its state — and leaves the window", parameters_workbench_canvas_collapse, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_canvas_collapse},
     {{"workbench.designer.enter", openas::Effect::reversible, false}, "The window becomes the interface of the designer that opens a node (a state machine, a timeline, a rig …) — the nearest to it on the way from the top that one opens — in the canvas's place; leave takes it back", parameters_workbench_designer_enter, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_designer_enter},
@@ -348,7 +348,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "30919\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "30994\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -401,7 +401,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "30919\0" "" R"li
     {"name": "workbench.canvas.remove", "description": "Take a card off the canvas", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.canvas.remove","card":"bounce-card"}],
      "inputSchema": {"type": "object", "properties": {"card": {"type": "string"}}, "required": ["card"]}},
-    {"name": "workbench.canvas.view", "description": "Where the canvas looks and how near: its top left point and zoom", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "workbench.canvas.view", "description": "Where the canvas looks and how near: its top left point and zoom (x 0, y 0 and zoom 1: the whole of what lies on it, whatever that is then)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.canvas.view","zoom":2}],
      "inputSchema": {"type": "object", "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "zoom": {"type": "number"}}, "required": []}},
     {"name": "workbench.canvas.expand", "description": "A card becomes an area — the same editor and its state, placed in the window — and leaves the canvas", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
@@ -503,5 +503,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "30919\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 30919};
+inline constexpr std::string_view listing{carried::listing + 23, 30994};
 }  // namespace mstudio::catalog

@@ -155,7 +155,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         person = openas::Actor{openas::Kind::person, "owner", {}};
     }
     const auto pictured = std::make_shared<PictureDevice>();
-    Opening opening{.directory = dir, .domains = domains({}, served(program)), .plugins = {}, .installed = installed_plugins(dir), .agreements = user_agreements(), .carried = {}, .document = arguments.value("document").value_or(""),
+    Opening opening{.directory = dir, .domains = domains({}, served(program)), .plugins = {}, .installed = installed_plugins(dir), .agreements = user_agreements(), .carried = {}, .document = arguments.value("document").value_or(""), .panes = arguments.flag("panes"),
                     .follows = std::move(follows), .person = person, .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what); },
                     .record = !arguments.value("png"),  // (a picture of it is no work)
                     .pictures = [program, pictured] { return domains([pictured] { return pictured->here(); }, served(program)); }};

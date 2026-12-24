@@ -48,7 +48,8 @@ std::optional<Activity> activity_of(const Governance& rule, const std::vector<Wi
         for (const meng::agent::Act& act : rule.acts->read(last > looked_through ? last - looked_through : 0)) {
             if (act.kind == look || act.kind == point || act.kind == select || act.kind == hold) continue;
             // Where somebody looks, in the canvas or in an area, is no more news than that.
-            if (act.operation == "workbench.canvas.view" || act.operation == "workbench.area.state") continue;
+            // (Said why, it is what they say.)
+            if (act.intent.empty() && (act.operation == "workbench.canvas.view" || act.operation == "workbench.area.state")) continue;
             const meng::agent::Target target = act.targets.empty() ? meng::agent::Target{} : act.targets.front();
             const bool answered = act.kind == ask || act.kind == refuse;
             out = Activity{.who = act.actor, .kind = std::string(meng::agent::act_kind_name(act.kind)), .subject = target.subject, .at = target.at, .property = act.property,

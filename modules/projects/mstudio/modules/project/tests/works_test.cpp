@@ -524,6 +524,7 @@ UTest cases{"mstudio.project.works", [] {
         auto opened = mstudio::Project::open(
             {.directory = work.directory,
              .domains = {mstudio::animation({}, [stand](const fs::path& project) -> mstudio::TimelinePictures { return mstudio::work::pictures(project, stand_ins(stand)); }), mstudio::works(stand_ins(stand))},
+             .panes = true,
              .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         mstudio::Project& project = **opened;

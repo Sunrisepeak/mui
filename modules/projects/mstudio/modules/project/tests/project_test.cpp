@@ -70,7 +70,7 @@ UTest cases{"mstudio.project", [] {
         write("src/film.ts", "import { film } from \"meng/video\";\nimport { calm } from \"./shots.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: calm }] });\n");
         write("src/shots.ts", "import { animation } from \"hanim\";\nconst shot = (at: number) => animation({ size: [64, 32], objects: [{ id: \"dot\", shape: { circle: 8 }, at: [at, 16] }], program: { do: \"wait\", duration: 1 } });\n"
                               "export const calm = shot(16);\nexport const wave = shot(48);\n");
-        const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .panes = true, .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         std::string shown;
         for (const mstudio::Area* each : mstudio::areas_of((*opened)->workbench().layout()))
@@ -95,7 +95,7 @@ UTest cases{"mstudio.project", [] {
         // Run from there, as a person does: no workspace around it, and none around the program.
         const auto from = std::filesystem::current_path();
         std::filesystem::current_path(directory);
-        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .panes = true, .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         editors::Studio& studio = (*opened)->studio();
         const auto listed = studio.ask(R"({"op":"tree","subject":"document"})");
@@ -393,7 +393,7 @@ UTest cases{"mstudio.project", [] {
         const auto directory = made();
         const auto file = directory / ".mstudio" / "workbench.json";
         const auto open = [&](std::string document = {}) {
-            auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .document = std::move(document)});
+            auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .document = std::move(document), .panes = true});
             expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
             return std::move(*opened);
         };
@@ -518,7 +518,7 @@ operation("reach.one", () => 1);
         const auto directory = made();
         const auto plugin = directory / "plugins" / "tally";
         std::filesystem::create_directories(plugin);
-        expect(fatal(mcpplibs::os::fs::write_atomic(plugin / "tally.plugin.xdef.json", R"({"$format":"plugin@1","plugin":{"name":"tally","version":"0.1.0","role":"view","tier":"script","contributes":{"messages":{"en":{"count":"So many"}}}}})").has_value()));
+        expect(fatal(mcpplibs::os::fs::write_atomic(plugin / "tally.plugin.xdef.json", R"({"$format":"plugin@1","plugin":{"name":"tally","version":"0.1.0","role":"view","tier":"script","contributes":{"cards":[{"id":"tally","view":"tally.view.xdef.ts"}],"messages":{"en":{"count":"So many"}}}}})").has_value()));
         std::vector<std::string> told;
         const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .told = [&](std::string_view what) { told.emplace_back(what); }});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());

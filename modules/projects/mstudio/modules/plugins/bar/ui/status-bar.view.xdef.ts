@@ -154,7 +154,7 @@ export default defineView({
             // The last frames as a line, level at rest: as wide as while something moves.
             button("frames", { expr: `${frames}.moving ? tr('status.bar.rate', {'rate': ${frames}.rate}) : tr('status.bar.still')` }, { set: "frames_open", expr: "!frames_open" }, [
               { type: "path", id: at("frames.trace"), props: { d: { expr: `${frames}.moving ? ${frames}.line : 'M0 20L100 20'` }, stroke: { expr: `${frames}.moving ? 'accent' : 'text_disabled'` }, stroke_width: 4, view_box: "0 0 100 40", width: 34, height: 14 } },
-              number("frames.rate", { expr: `format('{}', ${frames}.moving ? ${frames}.rate : 0)` }, 3, { color: { expr: `${frames}.moving ? 'text_muted' : 'text_disabled'` }, priority: 1 }),
+              number("frames.rate", { expr: `${frames}.moving ? format('{}', ${frames}.rate) : '–'` }, 3, { color: { expr: `${frames}.moving ? 'text_muted' : 'text_disabled'` }, priority: 1 }),
             ], { priority: 5, selected: { expr: "frames_open" } }),
             card("frames", "frames_open", say("runs"), { expr: `${frames}.moving ? tr('status.bar.rate', {'rate': ${frames}.rate}) : tr('status.bar.still')` }, [
               {

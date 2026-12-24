@@ -45,7 +45,7 @@ struct Opened {
               options.size = size;
               return options;
           }()) {
-        auto opened = mstudio::Project::open({.directory = directory, .name = "hello", .domains = {mstudio::animation()}, .record = false});
+        auto opened = mstudio::Project::open({.directory = directory, .name = "hello", .domains = {mstudio::animation()}, .panes = true, .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         project = std::move(*opened);
         project->attach(window.runtime());

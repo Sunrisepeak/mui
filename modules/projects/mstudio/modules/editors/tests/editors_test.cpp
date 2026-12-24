@@ -1733,7 +1733,9 @@ static UTest cases{"mstudio.editors", [] {
         const omui::Rect whole = desk.bounds("canvas.preview");
         // The poster, whole, as the canvas opens; what is pressed in it is chosen, and its properties are over the canvas.
         const std::string poster = "preview.canvas.poster";
-        omui::Rect drawn = desk.bounds(poster);
+        // (Where a live document is on the screen: laid out at its own size, seen from as far as the canvas looks.)
+        const auto seen = [&](std::string_view id) { return desk.headless.runtime().screen_bounds(desk.node(id)); };
+        omui::Rect drawn = seen(poster);
         expect(fatal(drawn.width > 0)) << "the document is there, running";
         expect(drawn.x >= whole.x && drawn.right() <= whole.right() + 1 && drawn.y >= whole.y && drawn.bottom() <= whole.bottom() + 1) << "all of it is seen";
         expect(!(desk.bounds("canvas.preview.about").width > 0));
@@ -1751,26 +1753,26 @@ static UTest cases{"mstudio.editors", [] {
             desk.headless.step({omui::PointerEvent{.kind = end, .position = {from.x + x, from.y + y}, .button = omui::MouseButton::left}});
             desk.headless.settle();
         };
-        const auto name_of = [&] { return omui::Point{desk.bounds(poster).x + 10, desk.bounds(poster).y - 11}; };
-        const double zoom = drawn.width / 160;
+        const auto name_of = [&] { return omui::Point{seen(poster).x + 10, seen(poster).y - 11}; };
+        const double zoom = drawn.width / desk.bounds(poster).width;
         drag(name_of(), 40, 20);
         expect(fatal(canvas().cards.size() == 1u && card_of("poster") != nullptr));
         expect(near(card_of("poster")->x, 40 / zoom) && near(card_of("poster")->y, 20 / zoom)) << card_of("poster")->x << card_of("poster")->y;
-        expect(near(desk.bounds(poster).x, drawn.x + 40) && near(desk.bounds(poster).y, drawn.y + 20));
+        expect(near(seen(poster).x, drawn.x + 40) && near(seen(poster).y, drawn.y + 20));
         const std::string before = mstudio::write_layout(desk.workbench.layout());
         drag(name_of(), 30, 0, omui::PointerKind::cancel);
-        expect(mstudio::write_layout(desk.workbench.layout()) == before && near(desk.bounds(poster).x, drawn.x + 40)) << "a drag taken away moves nothing";
+        expect(mstudio::write_layout(desk.workbench.layout()) == before && near(seen(poster).x, drawn.x + 40)) << "a drag taken away moves nothing";
         // The ground dragged: the view goes with the hand, and is kept once it stands.
-        drawn = desk.bounds(poster);
+        drawn = seen(poster);
         drag({whole.x + 12, whole.bottom() - 12}, 50, -30);
         desk.headless.advance(omui::seconds(1.5)), desk.headless.settle();
-        expect(near(desk.bounds(poster).x, drawn.x + 50) && near(desk.bounds(poster).y, drawn.y - 30)) << desk.bounds(poster).x - drawn.x;
+        expect(near(seen(poster).x, drawn.x + 50) && near(seen(poster).y, drawn.y - 30)) << seen(poster).x - drawn.x;
         expect(near(canvas().zoom, zoom)) << canvas().zoom << zoom;
         // An editor put on it: at its place and size, in a frame, expanded into an area of the window.
-        expect(fatal(desk.studio->ask(R"({"op":"workbench.canvas.place","editor":"outline","x":20,"y":40,"w":240,"h":200,"id":"tree"})").done && desk.studio->ask(R"({"op":"workbench.canvas.view","x":0,"y":0,"zoom":1})").done));
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.canvas.place","editor":"outline","x":20,"y":40,"w":240,"h":200,"id":"tree"})").done && desk.studio->ask(R"({"op":"workbench.canvas.view","x":-10,"y":-10,"zoom":1})").done));
         desk.headless.settle();
-        const omui::Rect card = desk.bounds("card.tree");
-        expect(near(card.width, 240) && near(card.x, whole.x + 20) && near(card.y, whole.y + 40)) << std::format("{} {} {}", card.x - whole.x, card.y - whole.y, card.width);
+        const omui::Rect card = seen("card.tree");
+        expect(near(card.width, 240) && near(card.x, whole.x + 30) && near(card.y, whole.y + 50)) << std::format("{} {} {}", card.x - whole.x, card.y - whole.y, card.width);
         expect(desk.bounds("outline.tree/ground").width > 0) << "the card is its editor: the outline's rows";
         expect(fatal(desk.studio->ask(R"({"op":"workbench.canvas.place","editor":"canvas","x":400,"y":0,"w":200,"h":120,"id":"again"})").done));
         desk.headless.settle();

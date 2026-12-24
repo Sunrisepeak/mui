@@ -85,6 +85,9 @@ struct Opening {
     std::filesystem::path agreements;
     std::filesystem::path carried;                   // a directory of plugins that come with the program (`designers`), enabled; one of the same name found before is the person's, and kept
     std::string document;                            // what the preview opens on, `film` or in a subject of its name `timeline:film` (none: what it showed last, or the first there is)
+    // Opened in panes — the outline, the preview over its timeline, the properties — not on the canvas (D-491); a document
+    // asked for is always shown so. A layout the project keeps is as it is.
+    bool panes = false;
     // Another's project followed (`mstudio join --window`, a page's `join`): the directory is this participant's copy of it,
     // its person the one invited. None: a project of its own, which may be shared (`share`).
     std::optional<editors::Following::Options> follows;

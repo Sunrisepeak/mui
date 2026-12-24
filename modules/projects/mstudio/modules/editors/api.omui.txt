@@ -146,6 +146,7 @@ namespace mstudio::editors {
     omui::Signal<omui::Value> status = omui::signal<omui::Value>({…});
     void read_status(double now);
     omui::Signal<bool> quiet = omui::signal(true);
+    omui::Signal<bool> alone = omui::signal(false);
     omui::Signal<std::int64_t> at_it_for = omui::signal<std::int64_t>(0);
     omui::Signal<bool> reviewing = omui::signal(false);
     struct Bar {

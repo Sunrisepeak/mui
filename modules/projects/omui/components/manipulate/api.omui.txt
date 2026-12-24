@@ -171,6 +171,7 @@ namespace omui {
     ActResult next_item(ActContext& ctx);
     ActResult previous_item(ActContext& ctx);
     ActResult deselect(ActContext& ctx);
+    [[nodiscard]] bool takes_key(std::string_view action) const;
     ActResult transform(ActContext& ctx, const TransformArgs& args);
     ActResult move_by(ActContext& ctx, const MoveByArgs& args);
     ActResult set_bounds(ActContext& ctx, const SetBoundsArgs& args);

@@ -2320,6 +2320,7 @@ namespace omui::palette {
     Effect effect = Effect::read;
     bool person = false;
     [[nodiscard]] bool asks() const noexcept;
+    std::string about{…};
   };
   struct Call {
     std::string source, operation;

@@ -387,7 +387,7 @@ omui::Element panel(Studio& studio, const Lying& one) {
     const Area as_area{.id = one.card, .editor = one.editor, .of = one.of, .state = {}, .subject = one.subject};
     // A canvas on a card would hold the canvas again, without end: said instead.
     omui::Element body = one.editor == "canvas" ? omui::text({.id = "card." + id + ".self", .text = words("canvas.self"), .style = "caption", .color = "text_muted"}) : view_of(one.editor)(studio, as_area);
-    return omui::column({.id = "card." + id, .grow = 1, .background = "background", .border_color = "border", .border_width = 1, .radius = 6, .clip = true,
+    return omui::column({.id = "card." + id, .min_width = 0, .grow = 1, .background = "background", .border_color = "border", .border_width = 1, .radius = 6, .clip = true,
                          .label = words("canvas.card", omui::Value{}.set("card", one.card))},
                         {omui::row({.padding = omui::Edges(0, 4), .align = "center", .shrink = 0.0f, .background = "surface_variant"},
                                    {omui::spacer(), omui::button({.id = "card." + id + ".expand", .text = words("canvas.expand"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, card = one.card] {

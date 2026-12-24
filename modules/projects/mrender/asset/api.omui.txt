@@ -77,6 +77,22 @@ namespace mrender::asset {
   };
   [[nodiscard]] std::expected<Imported, std::string> gltf(std::span<const std::uint8_t> bytes, const Options& options = {…});
   [[nodiscard]] std::expected<Imported, std::string> gltf_file(const std::filesystem::path& file, Options options = {…});
+  [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> read_beside(const std::filesystem::path& directory, std::string_view name);
+  struct Shared {
+    bool optimise = true;
+    std::optional<std::uint32_t> scene;
+    mesh::Blocks blocks = mesh::Blocks::none;
+  };
+  class Readings {
+    explicit Readings(std::size_t most = std::size_t{…} << 20);
+    ~Readings();
+    Readings(const Readings&) = delete;
+    Readings& operator=(const Readings&) = delete;
+    [[nodiscard]] std::expected<std::shared_ptr<const Imported>, std::string> gltf(const std::filesystem::path& file, const Shared& how = {…});
+    [[nodiscard]] std::uint64_t reads() const;
+    [[nodiscard]] std::size_t held() const;
+  };
+  [[nodiscard]] Readings& readings();
   [[nodiscard]] mesh::Texture::Packed packed_ktx2(std::span<const std::uint8_t> bytes, mesh::Blocks kind, mesh::Coding coding = mesh::Coding::colour);
   struct Taken {
     std::filesystem::path file;

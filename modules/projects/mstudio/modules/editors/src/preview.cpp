@@ -613,7 +613,8 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
             (void)near.get();
             if (run->services && run->node) run->services->invalidate_paint(run->node);
         });
-        omui::Element alone = omui::stack({.min_height = 0,
+        omui::Element alone = omui::stack({.min_width = 0,
+                                           .min_height = 0,
                                            .grow = 1,
                                            .on = {{"pointer_move",
                                                    [&studio, domain, of, placed, sharper](const omui::Value& args) {

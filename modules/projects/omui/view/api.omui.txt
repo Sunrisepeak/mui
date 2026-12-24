@@ -350,6 +350,7 @@ namespace omui {
     virtual void scroll_into_view(NodeId node, const Rect& part);
     virtual void scroll_to_start(NodeId node);
     virtual void focus(NodeId node) = 0;
+    [[nodiscard]] virtual bool holds_focus(NodeId node) const;
     virtual void capture_pointer(NodeId node) = 0;
     virtual void release_pointer() = 0;
     virtual bool lock_pointer(NodeId node);
@@ -500,6 +501,7 @@ namespace omui {
     std::vector<TextLineBox> (*text_lines)(const void*) = nullptr;
     void (*restyle)(void*) = nullptr;
     Placement (*placement)(const void*) = nullptr;
+    bool (*takes_key)(const void*, std::string_view action) = nullptr;
     std::vector<Element> (*compose)(void*) = nullptr;
     std::vector<spec::SemanticNode> (*virtual_items)(const void*, std::string_view path) = nullptr;
     std::uint64_t (*items_revision)(const void*) = nullptr;
@@ -1505,6 +1507,7 @@ namespace omui {
     void scroll_into_view(NodeId node, const Rect& part) override;
     void scroll_to_start(NodeId node) override;
     void focus(NodeId node) override;
+    [[nodiscard]] bool holds_focus(NodeId node) const override;
     void focus_visibly(NodeId node);
     void capture_pointer(NodeId node) override;
     void release_pointer() override;

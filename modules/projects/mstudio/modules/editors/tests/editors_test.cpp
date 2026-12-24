@@ -1768,7 +1768,7 @@ static UTest cases{"mstudio.editors", [] {
             desk.headless.settle();
         };
         const auto name_of = [&] { return omui::Point{seen(poster).x + 10, seen(poster).y - 11}; };
-        const double zoom = drawn.width / desk.bounds(poster).width;
+        const double zoom = drawn.width / desk.headless.runtime().bounds(desk.node(poster)).width;
         drag(name_of(), 40, 20);
         expect(fatal(canvas().cards.size() == 1u && card_of("poster") != nullptr));
         expect(near(card_of("poster")->x, 40 / zoom) && near(card_of("poster")->y, 20 / zoom)) << card_of("poster")->x << card_of("poster")->y;

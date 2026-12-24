@@ -179,6 +179,7 @@ namespace omui {
     ActResult select_box(ActContext& ctx, const SelectBoxArgs& args);
     ActResult select_all(ActContext& ctx);
     ActResult deselect(ActContext& ctx);
+    [[nodiscard]] bool takes_key(std::string_view action) const;
     ActResult move_keys(ActContext& ctx, const Value& by);
     ActResult scale_keys(ActContext& ctx, const ScaleKeysArgs& args);
     ActResult nudge(ActContext& ctx, const Value& frames);

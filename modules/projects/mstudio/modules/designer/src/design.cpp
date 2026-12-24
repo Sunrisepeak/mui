@@ -15,6 +15,7 @@ import omui.agent;
 import omui.player;
 import omui.ui.base;
 import omui.film;
+import omui.lang.ts;
 import mlibs.error;
 import mlibs.image;
 import meng.agent;
@@ -106,6 +107,16 @@ private:
     meng::agent::History history;
     HistoryVerbs  held{rt, history, *this};  // the history's verbs, over the player's sources (DesignSources below)
     std::string   intent;  // what the design session is doing (design.begin): each step's commit says it
+    // Where each participant worked in the last half minute: what tells it a definition used there changed (D-488).
+    struct Working {
+        std::string who, path, key, said;
+        double      at = 0;
+    };
+    std::vector<Working> working;
+    bool writing_whole = false;  // the edit under way is a whole text its writer then has
+    static constexpr double working_for = 30;
+    // What a participant is told with its next answer: a place another put in over its own, a definition changed.
+    std::map<std::string, Value::List> told;
     Texts         known;   // the texts each participant had, and who changed each source since
     DesignSteps   steps;   // each step since the files were last written
     Signal<DesignChanges> changes;  // what the mark, the card and the window show: the steps, and the net lines
@@ -237,11 +248,195 @@ private:
             rt.name_unshown(places, said, step_of.value_or(0));
         }
         const std::string after = player.text(path).value_or(std::string()), who = participant();
-        known.changed(who, path, before, after, said);
+        known.changed(who, path, before, after, places_between(before, after), said, rt.now().count(), writing_whole);
         const Value* node = done->get("node");
         steps.record(who, said, path, before, after, node ? std::string(node->as_string()) : std::string(), rt.now().count());
+        wrote(path, before, after, said);
         return done;
     }
+
+    // ── several at once (D-488): a place is a definition, an item of a list, a property of a component ──
+
+    // What `after` differs from `before` in, by places (none where one does not read): compared once a write.
+    std::span<const omui::lang::ts::PlaceChange> places_between(std::string_view before, std::string_view after) {
+        if (compared_before != before || compared_after != after) {
+            compared_before = std::string(before);
+            compared_after = std::string(after);
+            auto made = omui::lang::ts::place_changes(before, after);
+            compared_places = made ? std::move(*made) : std::vector<omui::lang::ts::PlaceChange>();
+        }
+        return compared_places;
+    }
+    std::string                                compared_before, compared_after;
+    std::vector<omui::lang::ts::PlaceChange> compared_places;
+
+    static bool by_person(std::string_view who) { return who.starts_with("person"); }
+    static bool truthy(const Value* given) { return given && given->type() == Value::Type::boolean && given->as_bool(); }
+    static Failure stale(const Texts::Refusal& refusal) { return Failure{mlibs::error::Kind::stale, refusal.why, refusal.way}; }
+
+    // The node that draws the component `id` written around byte `offset` of `text`, as the source `path` runs now.
+    std::optional<NodeId> node_of(std::string_view path, std::string_view text, std::string_view id, std::size_t offset) const {
+        if (id.empty()) return std::nullopt;
+        const std::string file = generic_utf8(player.source_file(path)), tail = std::format("/{}", id);
+        auto line = 1 + static_cast<std::uint32_t>(std::ranges::count(text.substr(0, std::min(offset, text.size())), '\n'));
+        for (; line >= 1; --line)
+            for (const NodeId node : rt.built_on(file, line))
+                if (const std::string at = rt.path(node); at == id || at.ends_with(tail)) return node;
+        return std::nullopt;
+    }
+
+    // What a change made: each place it changed is its maker's to see for half a minute (ui.claims lists it, refusing
+    // no one), and those who work at a place that uses a definition it changed are told.
+    void wrote(std::string_view path, std::string_view before, std::string_view after, std::string_view say) {
+        const auto by = rt.current_invocation();
+        const std::string who = participant();
+        const double now = rt.now().count();
+        std::erase_if(working, [&](const Working& at) { return now - at.at > working_for; });
+        for (const omui::lang::ts::PlaceChange& change : places_between(before, after)) {
+            if (change.edit == omui::lang::ts::PlaceEdit::removed) continue;
+            if (change.place.component.empty() && !change.place.definition.empty())
+                tell_users(who, path, after, change);
+            if (by_person(who) || !by) continue;
+            std::erase_if(working, [&](const Working& at) { return at.who == who && at.path == path && at.key == change.place.key; });
+            working.push_back({who, std::string(path), change.place.key, change.place.said(), now});
+            std::string part;
+            if (const auto node = node_of(path, after, change.place.component, change.is.begin))
+                part = rt.path(*node);
+            else if (!change.place.definition.empty())
+                part = std::format("{}#{}", path, change.place.definition);
+            if (!part.empty())
+                (void)rt.claim({.part = std::move(part), .property = change.place.property, .intent = std::string(say),
+                                .seconds = working_for, .kind = meng::agent::ClaimKind::work},
+                               by->actor);
+        }
+    }
+
+    // Whether `text` names `name`: the word, not a part of one.
+    static bool names(std::string_view text, std::string_view name) {
+        const auto letter = [](char at) {
+            return std::isalnum(static_cast<unsigned char>(at)) || at == '_' || at == '$' || (static_cast<unsigned char>(at) & 0x80);
+        };
+        for (std::size_t at = text.find(name); at != std::string_view::npos; at = text.find(name, at + 1))
+            if ((at == 0 || !letter(text[at - 1])) && (at + name.size() >= text.size() || !letter(text[at + name.size()])))
+                return true;
+        return false;
+    }
+
+    void tell_users(const std::string& who, std::string_view path, std::string_view after,
+                    const omui::lang::ts::PlaceChange& change) {
+        std::map<std::string, Value::List> users;  // who → the places it works at that use it
+        for (const Working& at : working) {
+            if (at.who == who || at.path != path) continue;
+            // The whole component it works at uses what its text names, not only the property it set.
+            std::string_view key = at.key;
+            if (const auto id = key.rfind("/#"); id != std::string_view::npos)
+                key = key.substr(0, key.find('/', id + 1));
+            const auto text = omui::lang::ts::place_text(after, key);
+            if (text && key != change.place.key && names(*text, change.place.definition))
+                users[at.who].push_back(Value(at.said));
+        }
+        for (auto& [user, places] : users)
+            told[user].push_back(Value{}
+                                     .set("definition", change.place.definition)
+                                     .set("path", std::string(path))
+                                     .set("by", who)
+                                     .set("was", change.before)
+                                     .set("now", change.after)
+                                     .set("used_at", Value(std::move(places))));
+    }
+
+    // Places another had changed and this one put in over: the other is told, the writer too.
+    void insisted(Value& answer, std::string_view path, std::string_view after, std::span<const Texts::Clash> clashes) {
+        if (clashes.empty()) return;
+        Value::List over;
+        for (const Texts::Clash& clash : clashes) {
+            over.push_back(Value(clash.said));
+            const auto now = omui::lang::ts::place_text(after, clash.key);
+            told[clash.who].push_back(Value{}
+                                          .set("place", clash.said)
+                                          .set("path", std::string(path))
+                                          .set("by", participant())
+                                          .set("yours", clash.to)
+                                          .set("now", now ? *now : std::string()));
+        }
+        answer.set("over", Value(std::move(over)));
+    }
+
+    // An agent's change waits for a claim another holds on what it changes (ui.claim; a review's mark): the text is
+    // held as the node is. A person is never held.
+    std::optional<Failure> claimed(std::string_view path, std::string_view running,
+                                   std::span<const omui::lang::ts::PlaceChange> changes) {
+        std::vector<meng::agent::Claim> holds = rt.claims();
+        if (const auto& book = rt.kernel_books().claims)
+            for (meng::agent::Claim& held : book->held(rt.now().count()))
+                if (held.kind == meng::agent::ClaimKind::review) holds.push_back(std::move(held));
+        const std::string who = participant();
+        for (const meng::agent::Claim& held : holds) {
+            if (held.kind != meng::agent::ClaimKind::edit && held.kind != meng::agent::ClaimKind::review) continue;
+            if (meng::agent::participant_of(held.actor) == who) continue;
+            std::string_view part = held.part;
+            if (part.starts_with("ui/")) part.remove_prefix(3);
+            const auto place = place_of(part);
+            if (!place || place->path != path) continue;
+            const auto call = omui::lang::ts::builder_call_at(running, place->line, place->column);
+            if (!call) continue;
+            for (const omui::lang::ts::PlaceChange& change : changes) {
+                if (change.was.begin >= call->end || change.was.end <= call->start) continue;
+                const bool inside = change.edit == omui::lang::ts::PlaceEdit::changed;
+                if (inside && !held.subtree && call->children && change.was.begin >= call->children->first &&
+                    change.was.begin < call->children->second)
+                    continue;
+                if (inside && !held.property.empty() && change.place.property != held.property &&
+                    !change.place.property.starts_with(held.property + "."))
+                    continue;
+                const double left = std::max(0.0, held.until - rt.now().count());
+                return Failure{mlibs::error::Kind::refused,
+                               std::format("{} holds `{}`{}: {} waits (it said: {}){}; nothing is changed", held.actor, part,
+                                           held.property.empty() ? "" : std::format(" ({})", held.property), change.place.said(),
+                                           held.intent.empty() ? "nothing" : held.intent,
+                                           held.kind == meng::agent::ClaimKind::review ? std::string() : std::format(", {:.0f} s more", left)),
+                               "work at another place, or make this change after the claim ends"};
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Whether this change may be made: nothing it changes is claimed by another, and no place of it has gone back and
+    // forth so often that it is the person's to say (the question is put to them, on the node).
+    std::expected<void, Failure> may_write(const std::string& path, std::string_view running, std::string_view after) {
+        const std::string who = participant();
+        if (by_person(who)) return {};
+        const auto changes = places_between(running, after);
+        if (auto held = claimed(path, running, changes)) return std::unexpected(std::move(*held));
+        const auto& annotations = rt.kernel_books().annotations;
+        while (const auto turn = known.third_round(who, path, changes)) {
+            std::uint64_t question = turn->asked;
+            if (question != 0 && annotations)
+                if (const auto asked = annotations->find(question); asked && asked->resolved) {
+                    known.settled(path, turn->key);
+                    continue;
+                }
+            if (question == 0 && annotations) {
+                std::string address = path;
+                for (const omui::lang::ts::PlaceChange& change : changes)
+                    if (change.place.key == turn->key)
+                        if (const auto node = node_of(path, running, change.place.component, change.was.begin)) address = rt.path(*node);
+                question = annotations->add(
+                    "ui", std::move(address), "",
+                    meng::agent::Remark{.by = who,
+                                        .text = std::format("{} and {} have put {} back and forth: which is it to be?", who, turn->other, turn->said),
+                                        .at = rt.now().count()});
+                known.asked(path, turn->key, question);
+            }
+            return std::unexpected(Failure{
+                mlibs::error::Kind::refused,
+                std::format("{}: {} and {} have put it back and forth, so it is the person's to say (annotation {}); nothing is changed",
+                            turn->said, who, turn->other, question),
+                "go on at another place: the person's answer, or their own change there, ends it"});
+        }
+        return {};
+    }
+
     // What the person expects of the design, in their words and as a query
     // that holds or does not (design.expect); design.check reads them against
     // the tree as it is — facts, not an account of them.
@@ -289,6 +484,7 @@ private:
         semantic::Query       query;
         bool                  absent = false;
         std::optional<Motion> motion;
+        std::string           by;  // who expects it
     };
     static Value expectation_value(const Expectation& expected) {
         Value value = Value{}.set("say", expected.say);
@@ -313,6 +509,55 @@ private:
         if (expected.say.empty()) expected.say = query->json();
         return expected;
     }
+    static bool expected_holds(const Expectation& expected, Runtime& on) {
+        semantic::Tree tree(on);
+        return expected.absent == tree.find(expected.query).empty();
+    }
+
+    // A text two made together is tried in a stand-in before it runs here, where something is expected of it
+    // (design.expect; a motion is not measured here): that it runs, and that what either expects still holds. With
+    // nothing expected no stand-in is made: the edit itself refuses a text that does not run.
+    std::expected<void, Failure> merged_holds(const std::string& path, const std::string& sent, const std::string& merged) {
+        const bool expected_here = std::ranges::any_of(expectations, [](const Expectation& expected) { return !expected.motion; });
+        if (!player.options().twin || !expected_here) return {};
+        const std::string who = participant();
+        const auto other = known.another(who, path);
+        const std::string with = other ? other->who : std::string("another");
+        const auto refuse = [&](std::string why) {
+            return std::unexpected(Failure{mlibs::error::Kind::stale,
+                                           std::format("`{}`: merged with {}'s change {}; nothing is changed", path, with, why),
+                                           "read design.sources and make your change on the text as it runs"});
+        };
+        const auto run = [&](const std::string& text) -> std::expected<std::unique_ptr<Twin>, std::string> {
+            auto made = twin(false);
+            if (!made) return std::unexpected(made.error().text());
+            auto texts = design_texts();
+            texts[path] = text;
+            if (auto ran = (*made)->player().show(texts); !ran) return std::unexpected(std::format("{}", ran.error()));
+            (*made)->settle();
+            return std::move(*made);
+        };
+        auto together = run(merged);
+        if (!together) return refuse(std::format("it does not run ({})", together.error()));
+        std::unique_ptr<Twin> alone;  // the writer's change without the other's
+        for (const Expectation& expected : expectations) {
+            if (expected.motion || expected_holds(expected, (*together)->runtime())) continue;
+            if (expected.by != who) {
+                if (expected_holds(expected, rt))
+                    return refuse(std::format("it no longer holds what {} expects of it (\"{}\")", expected.by, expected.say));
+                continue;
+            }
+            if (!alone) {
+                auto made = run(sent);
+                if (!made) continue;
+                alone = std::move(*made);
+            }
+            if (expected_holds(expected, alone->runtime()))
+                return refuse(std::format("it no longer holds what you expect of it (\"{}\"), which your text alone does", expected.say));
+        }
+        return {};
+    }
+
     std::vector<Expectation> expectations;
     // Where the person took the floor (design.handover): what they do after
     // it, done, is a scenario's steps (design.save_scenario).
@@ -480,6 +725,7 @@ private:
     // stand-in shows, above the application in slots of their own, until the
     // person (or the agent) takes one or lets it go.
     std::optional<std::map<std::string, std::string>> previewing;  // the texts a preview shows
+    std::map<std::string, std::string>                  previewed;   // … and those they were made on
     std::map<std::string, std::string>                  variants;    // a variant on the board → its branch
 
     // The texts as they would be after these edits: `edits` [{path, text}], or one `path` and `text`.
@@ -533,6 +779,23 @@ private:
     VerbResult accept_preview() {
         if (!previewing) return std::unexpected(std::string("no preview is shown (design.preview shows one)"));
         auto texts = std::move(*previewing);
+        // What changed since the preview was made is kept: its own changes are put into the texts as they run.
+        const auto running = design_texts();
+        for (auto& [path, text] : texts) {
+            const auto was = previewed.find(path);
+            const auto now = running.find(path);
+            if (was == previewed.end() || now == running.end() || now->second == was->second) continue;
+            if (text == was->second) {
+                text = now->second;
+                continue;
+            }
+            const auto merged = omui::lang::ts::merge_places(was->second, text, now->second);
+            if (!merged || !merged->conflicts.empty())
+                return std::unexpected(Failure{mlibs::error::Kind::stale,
+                                               std::format("`{}` has changed since the preview was made, at the places it changes; nothing is changed", path),
+                                               "design.preview.reject, and make it again on the texts as they run"});
+            text = merged->text;
+        }
         previewing.reset();
         rt.unmount("design-preview");
         return step(apply_texts(texts), "the preview, accepted");
@@ -1313,80 +1576,191 @@ private:
         if (!changed) return std::unexpected(Failure{changed.error().kind, std::format("{}:{}: {}", place->path, place->line, changed.error().message)});
         return std::pair{place->path, std::move(*changed)};
     }
-    // A structured operation: run as design.edit runs it, and answered with the lines it changed.
+    // A structured operation: placed (D-488), run as design.edit runs it, and answered with the lines it changed.
     VerbResult structured(std::string_view node, const Rewrite& change) {
         auto made = rewritten(node, change, rt, player);
         if (!made) return std::unexpected(made.error());
-        const std::string before = player.text(made->first).value_or(std::string());
-        auto done = edit_source(made->first, made->second, std::format("changed {}", node));
+        const auto& [path, changed] = *made;
+        const std::string text = player.text(path).value_or(std::string());
+        const auto by = rt.current_invocation();
+        const std::string who = participant();
+        const auto placed = known.upon(who, path, text, places_between(text, changed), by_person(who) || (by && truthy(by->args.get("over"))),
+                                       rt.now().count());
+        if (!placed) return std::unexpected(stale(placed.error()));
+        if (auto allowed = may_write(path, text, changed); !allowed) return std::unexpected(allowed.error());
+        auto done = edit_source(path, changed, std::format("changed {}", node));
         if (!done) return std::unexpected(done.error());
-        done->set("path", made->first).set("source", changed_lines(before, made->second));
+        done->set("path", path).set("source", changed_lines(text, changed));
+        insisted(*done, path, changed, *placed);
         return done;
     }
 
-    // One step of design.steps as a source's new text, against the application `at` as it is now.
-    std::expected<std::pair<std::string, std::string>, Failure> composed(const Value& one, Runtime& at, Player& in) {
-        const auto word = [](const Value* from, std::string_view key) {
-            const Value* v = from ? from->get(key) : nullptr;
-            return v && v->type() == Value::Type::text ? std::string(v->as_string()) : std::string();
-        };
-        if (const Value* edit = one.get("edit")) {
-            const std::string path = word(edit, "path");
-            const auto there = in.text(path);
-            if (const Value* text = edit->get("text"); text && text->type() == Value::Type::text)
-                return std::pair{path, std::string(text->as_string())};
-            const Value *find = edit->get("find"), *put = edit->get("put");
-            if (!there || !find || !put) return std::unexpected(std::string("an edit is {path, text}, or {path, find, put} of a script there is"));
-            auto made = meng::agent::with_stretch(*there, find->as_string(), put->as_string());
+    // design.edit, and a batch's edit step: the text placed among what others changed (D-488), tried where two made it,
+    // and run.
+    VerbResult edit_text(const Value& args, const std::string& what) {
+        const std::string path(args.get("path") ? args.get("path")->as_string() : "");
+        const std::optional<std::string> there = player.text(path);
+        const std::string before = there.value_or(std::string());
+        // The whole new text, or one stretch of the script there is.
+        const Value *text = args.get("text"), *find = args.get("find"), *put = args.get("put");
+        std::string after;
+        std::optional<std::string> sent;  // a whole text, as it was sent
+        bool merged = false;
+        std::vector<Texts::Clash> over_others;
+        if (find || put) {
+            const auto words = [](const Value* value) { return value && value->type() == Value::Type::text; };
+            if (!words(find) || !words(put) || !there) return std::unexpected(std::string("`find` and `put`, both strings, change one stretch of the script at `path`, which is there"));
+            auto made = meng::agent::with_stretch(before, find->as_string(), put->as_string());
             if (!made) return std::unexpected(std::format("`{}`: {}", path, made.error()));
-            return std::pair{path, std::move(*made)};
+            after = std::move(*made);
+        } else if (text && text->type() == Value::Type::text) {
+            after = text->as_string();
+            // Made from a text that is another by now: merged by lines, or refused; nothing of another's written over.
+            if (there) {
+                const Value* from = args.get("from");
+                const std::string who = participant();
+                auto over = known.over(who, path, after,
+                                       from && from->type() == Value::Type::text && !from->as_string().empty() ? std::optional(from->as_string()) : std::nullopt, before,
+                                       by_person(who) || truthy(args.get("over")), rt.now().count());
+                if (!over) return std::unexpected(stale(over.error()));
+                sent = std::move(after);
+                after = std::move(over->text);
+                merged = over->merged;
+                over_others = std::move(over->insisted);
+            }
+        } else {
+            return std::unexpected(std::string("the new text is `text`, a string — or one stretch of it, `find` and `put`"));
         }
+        if (there) {
+            if (auto allowed = may_write(path, before, after); !allowed) return std::unexpected(allowed.error());
+        }
+        if (merged) {
+            if (auto tried = merged_holds(path, *sent, after); !tried) return std::unexpected(tried.error());
+        }
+        writing_whole = sent.has_value();
+        auto done = step(edit_source(path, after, std::format("edited {}", path)), what.empty() ? std::format("edit {}", path) : what);
+        writing_whole = false;
+        if (!done && merged) {
+            const auto other = known.another(participant(), path);
+            done.error().message = std::format("`{}`: merged with {}'s change: {}", path, other ? other->who : std::string("another"), done.error().message);
+        }
+        if (!done) return done;
+        insisted(*done, path, after, over_others);
+        // What the asker has now: what it sent (merged, the running text is another, which it has not read).
+        if (sent) known.had(participant(), path, *sent);
+        done->set("source", changed_lines(before, after));
+        done->set("hash", meng::agent::source_hash(player.text(path).value_or(std::string())));
+        if (merged) done->set("merged", true);
+        return done;
+    }
+
+    static std::string word_of(const Value* from, std::string_view key) {
+        const Value* v = from ? from->get(key) : nullptr;
+        return v && v->type() == Value::Type::text ? std::string(v->as_string()) : std::string();
+    }
+    // What a step that is a structured operation changes, and how; none: it is not one.
+    static std::optional<std::expected<std::pair<std::string, Rewrite>, Failure>> rewrite_of(const Value& one) {
         if (const Value* set = one.get("set")) {
             const Value* props = set->get("props");
-            if (!props || !props->map() || props->map()->empty()) return std::unexpected(std::string("a set is {node, props}"));
-            return rewritten(word(set, "node"), setting(*props), at, in);
+            if (!props || !props->map() || props->map()->empty()) return std::unexpected(Failure{std::string("a set is {node, props}")});
+            return std::pair{word_of(set, "node"), setting(*props)};
         }
         if (const Value* insert = one.get("insert")) {
             std::optional<std::size_t> index;
             if (const Value* i = insert->get("index"); i && i->is_number() && i->as_double() >= 0) index = static_cast<std::size_t>(i->as_double());
-            return rewritten(word(insert, "parent"), inserting(word(insert, "code"), index), at, in);
+            return std::pair{word_of(insert, "parent"), inserting(word_of(insert, "code"), index)};
         }
-        if (const Value* remove = one.get("remove")) return rewritten(word(remove, "node"), removing(), at, in);
-        return std::unexpected(std::string("a step is one of edit, set, insert or remove"));
+        if (const Value* remove = one.get("remove")) return std::pair{word_of(remove, "node"), removing()};
+        return std::nullopt;
+    }
+    // One step of design.steps as a source's new text, against the application `in` as it is now; `whole`: an edit that
+    // sends a text whole, which is merged as design.edit merges it.
+    std::expected<std::pair<std::string, std::string>, Failure> composed(const Value& one, bool insist, bool& whole, Runtime& at, Player& in) {
+        whole = false;
+        if (const Value* edit = one.get("edit")) {
+            const std::string path = word_of(edit, "path");
+            const auto there = in.text(path);
+            if (const Value* text = edit->get("text"); text && text->type() == Value::Type::text) {
+                whole = true;
+                const std::string sent(text->as_string());
+                if (!there) return std::pair{path, sent};
+                const std::string from = word_of(edit, "from");
+                auto over = known.over(participant(), path, sent, from.empty() ? std::nullopt : std::optional<std::string_view>(from), *there,
+                                       insist || truthy(edit->get("over")), rt.now().count());
+                if (!over) return std::unexpected(stale(over.error()));
+                if (over->merged)
+                    if (auto tried = merged_holds(path, sent, over->text); !tried) return std::unexpected(tried.error());
+                return std::pair{path, std::move(over->text)};
+            }
+            const Value *find = edit->get("find"), *put = edit->get("put");
+            if (!there || !find || !put) return std::unexpected(Failure{std::string("an edit is {path, text}, or {path, find, put} of a script there is")});
+            auto made = meng::agent::with_stretch(*there, find->as_string(), put->as_string());
+            if (!made) return std::unexpected(Failure{std::format("`{}`: {}", path, made.error())});
+            return std::pair{path, std::move(*made)};
+        }
+        if (auto operation = rewrite_of(one)) {
+            if (!*operation) return std::unexpected(operation->error());
+            return rewritten((*operation)->first, (*operation)->second, at, in);
+        }
+        return std::unexpected(Failure{std::string("a step is one of edit, set, insert or remove")});
     }
 
-    // design.steps (LD3, D-471): all tried in a twin first — one that does not hold refuses all, nothing changed — then
-    // all in effect at once, a commit each, shown step by step.
+    // design.steps (LD3, D-471): all tried in a twin and placed first — one that does not hold refuses all, nothing
+    // changed — then all in effect at once, each the write its own verb makes and a commit each, shown step by step.
     VerbResult steps_made(const Value& args) {
         const Value* given = args.get("steps");
         if (!given || !given->list() || given->list()->empty())
             return std::unexpected(std::string("design.steps takes `steps`: a list of {say?, edit | set | insert | remove}"));
+        const std::string who = participant();
+        const bool insist = by_person(who) || truthy(args.get("over"));
         auto made = twin(true);
         if (!made) return std::unexpected(made.error());
         Twin& tried = **made;
         for (const Player::Source& source : player.sources())
             if (const auto now = player.text(source.path); now && tried.player().text(source.path) != now)
                 if (auto done = tried.player().edit(source.path, *now); !done) return std::unexpected(done.error());
-        std::vector<std::pair<std::string, std::string>> texts;
-        for (std::size_t k = 0; k < given->list()->size(); ++k) {
-            auto next = composed((*given->list())[k], tried.runtime(), tried.player());
-            if (!next) return std::unexpected(Failure{next.error().kind, std::format("step {}: {}", k + 1, next.error().message), "nothing was changed"});
-            if (auto done = tried.player().edit(next->first, next->second); !done)
-                return std::unexpected(Failure{done.error().kind, std::format("step {}: {}", k + 1, done.error().message), "nothing was changed"});
-            texts.push_back(std::move(*next));
+        const auto refused = [](std::size_t step, const Failure& why) {
+            return std::unexpected(Failure{why.kind, std::format("step {}: {}", step, why.message), "nothing was changed"});
+        };
+        std::map<std::string, bool> changed;  // path → a step sends it whole, its placing already asked
+        const std::size_t count = given->list()->size();
+        for (std::size_t k = 0; k < count; ++k) {
+            bool whole = false;
+            auto next = composed((*given->list())[k], insist, whole, tried.runtime(), tried.player());
+            if (!next) return refused(k + 1, next.error());
+            if (auto done = tried.player().edit(next->first, next->second); !done) return refused(k + 1, done.error());
+            changed[next->first] |= whole;
+        }
+        // What the batch as a whole writes, over what runs: no place another changed or holds.
+        for (const auto& [path, whole] : changed) {
+            const auto now = player.text(path), after = tried.player().text(path);
+            if (!now || !after || *now == *after) continue;
+            if (!whole)
+                if (auto placed = known.upon(who, path, *now, places_between(*now, *after), insist, rt.now().count()); !placed)
+                    return std::unexpected(stale(placed.error()));
+            if (auto allowed = may_write(path, *now, *after); !allowed) return std::unexpected(allowed.error());
         }
         ++changes_made;
         Value::List out;
-        for (std::size_t k = 0; k < texts.size(); ++k) {
+        for (std::size_t k = 0; k < count; ++k) {
             const Value& one = (*given->list())[k];
             const Value* say = one.get("say");
             saying = say ? *say : Value(std::string());
             step_of = static_cast<std::uint32_t>(k + 1);
-            const std::string what = std::format("step {} of {}", k + 1, texts.size());
-            auto done = step(edit_source(texts[k].first, texts[k].second, what), what);
+            const std::string what = std::format("step {} of {}", k + 1, count);
+            VerbResult done = std::unexpected(std::string());
+            if (const Value* edit = one.get("edit")) {
+                Value with = *edit;
+                if (insist) with.set("over", true);
+                done = edit_text(with, what);
+            } else if (auto operation = rewrite_of(one); operation && *operation) {
+                done = step(structured((*operation)->first, (*operation)->second), what);
+            }
             step_of.reset();
             saying.reset();
-            if (!done) return std::unexpected(done.error());
+            if (!done)
+                return std::unexpected(Failure{done.error().kind, std::format("step {}: {}", k + 1, done.error().message),
+                                               k == 0 ? std::string("nothing was changed") : std::format("the {} steps before it are in effect", k)});
             out.push_back(std::move(*done));
         }
         return Value{}.set("steps", Value(std::move(out))).set("unshown", static_cast<double>(rt.unshown().places));
@@ -1408,6 +1782,16 @@ private:
                     refresh_timeline();
                     return done;
                 };
+            fn = [this, inner = std::move(fn)](const Value& args) -> VerbResult {
+                const std::string who = participant();
+                auto done = inner(args);
+                // What its asker is told with this answer.
+                if (const auto news = told.find(who); done && news != told.end() && done->map()) {
+                    done->set("told", Value(std::move(news->second)));
+                    told.erase(news);
+                }
+                return done;
+            };
             if (auto r = rt.verbs().add(agent::verb_of(*entry), std::move(fn)); !r) log.warn("design: {}", r.error());
             else added.emplace_back(name);
         };
@@ -1464,45 +1848,7 @@ private:
             for (const NodeId id : built) nodes.push_back(Value{}.set("node", rt.path(id)).set("built_at", std::string(rt.built_at(id))));
             return Value{}.set("path", path).set("line", static_cast<double>(wanted)).set("nodes", Value(std::move(nodes)));
         });
-        add("design.edit", [this](const Value& args) -> VerbResult {
-            const std::string path(args.get("path") ? args.get("path")->as_string() : "");
-            const std::optional<std::string> there = player.text(path);
-            const std::string before = there.value_or(std::string());
-            // The whole new text, or one stretch of the script there is.
-            const Value *text = args.get("text"), *find = args.get("find"), *put = args.get("put");
-            std::string after;
-            std::optional<std::string> sent;  // a whole text, as it was sent
-            bool merged = false;
-            if (find || put) {
-                const auto words = [](const Value* value) { return value && value->type() == Value::Type::text; };
-                if (!words(find) || !words(put) || !there) return std::unexpected(std::string("`find` and `put`, both strings, change one stretch of the script at `path`, which is there"));
-                auto made = meng::agent::with_stretch(before, find->as_string(), put->as_string());
-                if (!made) return std::unexpected(std::format("`{}`: {}", path, made.error()));
-                after = std::move(*made);
-            } else if (text && text->type() == Value::Type::text) {
-                after = text->as_string();
-                // Made from a text that is another by now: merged by lines, or refused; nothing of another's written over.
-                if (there) {
-                    const Value* from = args.get("from");
-                    auto over = known.over(participant(), path, after,
-                                           from && from->type() == Value::Type::text && !from->as_string().empty() ? std::optional(from->as_string()) : std::nullopt, before);
-                    if (!over) return std::unexpected(Failure{mlibs::error::Kind::stale, over.error().why, over.error().way});
-                    sent = std::move(after);
-                    after = std::move(over->text);
-                    merged = over->merged;
-                }
-            } else {
-                return std::unexpected(std::string("the new text is `text`, a string — or one stretch of it, `find` and `put`"));
-            }
-            auto done = step(edit_source(path, after, std::format("edited {}", path)), std::format("edit {}", path));
-            if (!done) return done;
-            // What the asker has now: what it sent (merged, the running text is another, which it has not read).
-            if (sent) known.had(participant(), path, *sent);
-            done->set("source", changed_lines(before, after));
-            done->set("hash", meng::agent::source_hash(player.text(path).value_or(std::string())));
-            if (merged) done->set("merged", true);
-            return done;
-        });
+        add("design.edit", [this](const Value& args) -> VerbResult { return edit_text(args, {}); });
         add("design.set", [this](const Value& args) -> VerbResult {
             const Value* properties = args.get("props");
             if (!properties || !properties->map() || properties->map()->empty())
@@ -1612,6 +1958,7 @@ private:
                 now = current->picture;
             }
             previewing = std::move(*texts);
+            previewed = design_texts();
             show_preview(shown->picture, now);
             Value answer = Value{}.set("picture", generic_utf8(shown->picture)).set("changes", shown->changes);
             if (!now.empty()) answer.set("now", generic_utf8(now));
@@ -1669,10 +2016,11 @@ private:
             if (args.get("query") || args.get("motion")) {
                 auto expected = expectation_of(args);
                 if (!expected) return std::unexpected(expected.error());
+                expected->by = participant();
                 expectations.push_back(std::move(*expected));
             }
             Value::List list;
-            for (const auto& x : expectations) list.push_back(expectation_value(x));
+            for (const auto& x : expectations) list.push_back(expectation_value(x).set("by", x.by));
             return Value{}.set("expected", Value(std::move(list)));
         });
         add("design.check",
@@ -1732,7 +2080,8 @@ private:
             if (const Value* list = dropped.get("discarded"); list && list->list())
                 for (const Value& one : *list->list()) {
                     const std::string path(one.get("path")->as_string());
-                    known.changed(participant(), path, one.get("text")->as_string(), player.text(path).value_or(std::string()), "discarded the edits");
+                    const std::string dropped_text(one.get("text")->as_string()), now = player.text(path).value_or(std::string());
+                    known.changed(participant(), path, dropped_text, now, places_between(dropped_text, now), "discarded the edits", rt.now().count());
                 }
             steps.clear();
             publish();

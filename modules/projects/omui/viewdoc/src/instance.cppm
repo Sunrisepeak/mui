@@ -34,6 +34,12 @@ struct LoadOptions {
     // The services' model each of the document's models is (none: the model of its own name) — one document shown
     // twice, each with rows of its own.
     std::function<std::string(std::string_view name)> model;
+    // Where it is designed (omui.viewdoc.design's subject), and what it is called there: each element shows its node of
+    // that design, so who works on it is marked at it in the window it runs in. None: it is not.
+    struct Designed {
+        std::string subject, document;
+    };
+    std::optional<Designed> designed;
 };
 
 class View {
@@ -73,6 +79,25 @@ public:
 private:
     std::shared_ptr<State> state_;
 };
+
+// A view document among other elements, read with the services of the window it stands in: what an application carries
+// and fills may be placed before there is a window.
+struct PlacedOptions {
+    LoadOptions load;
+    // What code puts into its slots, by name.
+    std::vector<std::pair<std::string, Element>> slots;
+    // The slots a text must have to be taken: what the program will not have left out of it.
+    std::vector<std::string> needs;
+    // The models there are for its loops, by name; none said: any it names, empty until something is put in it.
+    std::optional<std::vector<std::string>> models;
+    // Told of a text that was not taken (none: the log). What stood before it stays.
+    std::function<void(const std::vector<Diagnostic>&)> refused;
+};
+// `document`: its text — a signal's: each new one is put in place, what it keeps keeping its state.
+[[nodiscard]] Element placed(Prop<std::string> document, PlacedOptions options = {});
+// What keeps a text from being taken there: it does not read, a slot it needs is not in it, a signal or a model it asks
+// for is not given. Empty: nothing does.
+[[nodiscard]] std::vector<Diagnostic> not_placeable(std::string_view document, const PlacedOptions& options, const Verbs* verbs = nullptr);
 
 // Defines (or, again, redefines) the component of a document with an
 // interface. A redefinition rebuilds every instance in place.

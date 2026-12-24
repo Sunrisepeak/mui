@@ -3,7 +3,8 @@
 // that writes and says how it is taken back, one that reads, its state kept), a view (`ui/<id>.view.xdef.ts`: an
 // editor type's, every node with an explicit id) for a plugin with a face, a domain's design (its notes as nodes with
 // a written property), and its cases (`<name>.cases.xdef.ts`: requests and what each gives, which
-// `mstudio plugin check` runs beside the suite). As generated, it passes `mstudio.plugin.cts`.
+// `mstudio plugin check` runs beside the suite). A bar for the window (`Face::bar`) is a manifest and a view alone: what
+// it shows it is given, what it does are the window's verbs. As generated, it passes `mstudio.plugin.cts`.
 //
 // A plugin's cases are the kind `cases@1` (this package's): the steps an agent would send, through the same session.
 //
@@ -25,9 +26,12 @@ import :plugin;
 
 export namespace mstudio {
 
+enum class Face : std::uint8_t { editor, bar };  // what a view plugin puts in the window: an editor of its own; the bar over it
+
 struct PluginTemplate {
     std::string name;  // the plugin's name: words of lowercase letters and digits, '.' between
     Role role = Role::view;
+    Face face = Face::editor;
     Tier tier = Tier::script;
     std::string author;  // who writes it, as openas writes an actor; empty: not said
 };

@@ -46,6 +46,8 @@ public:
     // The domains served now, by name: what its sources' paths begin with.
     [[nodiscard]] std::set<std::string, std::less<>> domains() const;
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    // The branch it is on ("main" before the first commit).
+    [[nodiscard]] std::string branch() const;
 
     struct Impl;
 

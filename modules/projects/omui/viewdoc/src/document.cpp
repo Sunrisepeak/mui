@@ -846,6 +846,35 @@ Value Diagnostic::to_value(std::string_view file) const {
     return v;
 }
 
+std::vector<std::string> place_words(std::span<const std::string> ids, bool first) {
+    static constexpr std::array<std::string_view, 3> sections{"signals", "models", "props"};
+    std::vector<std::string> out;
+    out.reserve(ids.size());
+    for (std::size_t index = 0; index < ids.size(); ++index) {
+        std::string word = std::to_string(index);
+        if (std::ranges::contains(ids, word)) word.insert(0, "~");
+        const std::string& id = ids[index];
+        out.push_back(id.empty() || (first && std::ranges::contains(sections, id)) ? std::move(word) : id);
+    }
+    return out;
+}
+
+void give_places(Document& document, std::string_view name) {
+    const auto give = [](this const auto& self, std::span<Node> nodes, const std::string& inside, bool first) -> void {
+        std::vector<std::string> ids;
+        for (const Node& one : nodes) ids.push_back(one.id);
+        const std::vector<std::string> words = place_words(ids, first);
+        for (std::size_t index = 0; index < nodes.size(); ++index) {
+            Node& one = nodes[index];
+            one.place = std::format("{}/{}", inside, words[index]);
+            const bool branches = one.kind == Node::Kind::when;
+            self(one.children, branches ? one.place + "/then" : one.place, false);
+            self(one.otherwise, one.place + "/else", false);
+        }
+    };
+    give(std::span(&document.root, 1), std::string(name), true);
+}
+
 const InterfaceProp* Interface::prop(std::string_view name) const noexcept {
     auto it = std::ranges::find(props, name, &InterfaceProp::name);
     return it == props.end() ? nullptr : &*it;

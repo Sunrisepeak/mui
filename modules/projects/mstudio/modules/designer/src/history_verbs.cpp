@@ -5,6 +5,7 @@ module mstudio.designer;
 import std;
 import omui.core;
 import omui.view;
+import omui.lang.ts;
 import meng.agent;
 import mlibs.json;
 
@@ -51,6 +52,40 @@ std::expected<std::string, std::string> HistoryVerbs::Bridge::apply(const std::m
     auto applied = sources.apply(texts, reason == Reason::switch_to ? Kind::switch_to : reason == Reason::undo ? Kind::undo : Kind::edit);
     if (!applied) return std::unexpected(applied.error());
     return applied->json();
+}
+
+std::optional<std::expected<meng::agent::Merged, std::string>> HistoryVerbs::Bridge::merge(
+    const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours,
+    const std::map<std::string, std::string>& theirs) {
+    meng::agent::Merged out = meng::agent::merge_lines(base, ours, theirs);
+    bool by_lines = false;
+    const auto value = [](const std::string& text) {
+        return text.empty() ? std::string("null") : meng::agent::source_json(text);
+    };
+    for (const auto& [path, mine] : ours) {
+        const auto was = base.find(path), their = theirs.find(path);
+        if (was == base.end() || their == theirs.end() || mine == was->second ||
+            their->second == was->second || mine == their->second)
+            continue;
+        // What theirs changed, put into ours: ours is kept where both changed one place.
+        const auto places = omui::lang::ts::merge_places(was->second, their->second, mine);
+        if (!places) {
+            by_lines = true;
+            continue;
+        }
+        out.texts[path] = places->text;
+        std::erase_if(out.conflicts,
+                      [&](const meng::agent::MergeConflict& one) { return one.address == path; });
+        for (const omui::lang::ts::PlaceConflict& one : places->conflicts)
+            out.conflicts.push_back({.address = path,
+                                     .property = one.place.said(),
+                                     .base = value(one.base),
+                                     .ours = value(one.theirs),
+                                     .theirs = value(one.mine),
+                                     .take_theirs = {}});
+    }
+    out.by_lines = by_lines;
+    return out;
 }
 
 std::string HistoryVerbs::actor() const {

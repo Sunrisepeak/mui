@@ -240,6 +240,7 @@ static UTest cases{"ui.window", [] {
             window().set_transparent(false);
             h.settle();
             expect(h.runtime().bounds(h.runtime().find("main")).x == 0) << "nothing behind the window: no shadow either";
+            expect(WindowFrame::square()) << "and no rounded corner, which would show nothing";
             window().set_transparent(true);
             // Switched to the system's frame at run time: the application fills the window.
             window().attach(nullptr, h.runtime().verbs());

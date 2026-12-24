@@ -496,6 +496,70 @@ UTest cases{"viewdoc", [] {
                   "provided by the host");
     };
 
+    "a document placed among other elements, before there is a window: its slots filled, a new text put in place, one without a slot the program needs not taken"_test = [] {
+        const auto of = [](std::string_view children) { return view_of(std::format(R"j({{"type": "row", "id": "bar", "children": [{}]}})j", children)); };
+        Signal<std::string> text = signal(of(R"j({"type": "text", "id": "name", "props": {"text": "Notes"}}, {"slot": "people"})j"));
+        std::vector<std::string> refused;
+        Element placed = vd::placed(text, {.load = {.file = "bar.view.xdef.ts"},
+                                           .slots = {{"people", button({.id = "people", .text = "Two"})}},
+                                           .needs = {"people"},
+                                           .refused = [&](const std::vector<vd::Diagnostic>& wrong) { refused.push_back(wrong.at(0).text()); }});
+        Host h(options());
+        h.runtime().mount("main", column({.id = "page"}, {std::move(placed), box({.id = "rest"})}));
+        h.step();
+        const auto there = [&](std::string_view id) { return h.runtime().valid(h.runtime().find(std::format("main/page/{}", id))); };
+        expect(there("bar") && there("bar/people") && there("rest"));
+        const NodeId people = h.runtime().find("main/page/bar/people");
+        text.set(of(R"j({"slot": "people"}, {"type": "text", "id": "branch", "props": {"text": "main"}})j"));
+        h.settle();
+        expect(there("bar/branch") && !there("bar/name") && h.runtime().find("main/page/bar/people") == people) << "in place: what stays is the same node";
+        text.set(of(R"j({"type": "text", "id": "alone", "props": {"text": "No one"}})j"));
+        h.settle();
+        expect(there("bar/branch") && there("bar/people") && !there("bar/alone") && refused.size() == 1u && refused.front().contains("people")) << (refused.empty() ? std::string() : refused.front());
+        text.set("{");
+        h.settle();
+        expect(there("bar/people") && refused.size() == 2u) << "a text that does not read changes nothing";
+    };
+
+    "an element of a document that is designed shows its node of that design: who works on it is found at it where it runs, after a new text too"_test = [] {
+        const auto of = [](std::string_view children) { return view_of(std::format(R"j({{"type": "row", "id": "bar", "children": [{}]}})j", children)); };
+        Signal<std::string> text = signal(of(R"j({"type": "text", "id": "name", "props": {"text": "Notes"}}, {"if": "true", "then": [{"type": "text", "props": {"text": "here"}}]})j"));
+        Host h(options());
+        h.runtime().mount("main", column({.id = "page"}, {vd::placed(text, {.load = {.file = "notes-bar.view.xdef.ts", .designed = vd::LoadOptions::Designed{"view", "notes-bar"}}})}));
+        h.step();
+        const auto shown = [&](std::string at) {
+            const meng::agent::Target target{"view", std::move(at)};
+            const auto found = h.runtime().shown(target, nullptr);
+            return found.empty() ? NodeId{} : found.front().first;
+        };
+        expect(shown("notes-bar/bar") == h.runtime().find("main/page/bar") && shown("notes-bar/bar/name") == h.runtime().find("main/page/bar/name"));
+        expect(shown("notes-bar/bar/1/then/0") != NodeId{} && shown("notes-bar/bar/nobody") == NodeId{}) << "one without an id by its place";
+        text.set(of(R"j({"type": "row", "id": "start", "children": [{"type": "text", "id": "name", "props": {"text": "Notes"}}]})j"));
+        h.settle();
+        expect(shown("notes-bar/bar/start/name") != NodeId{} && shown("notes-bar/bar/name") == NodeId{});
+    };
+
+    "what keeps a text from being placed is known before it is: it does not read, a slot is missing, it asks for what nobody gives"_test = [] {
+        vd::PlacedOptions window;
+        window.load.file = "bar.view.xdef.ts";
+        window.load.provide = [](std::string_view name) { return name == "room" ? std::optional(signal<Value>({})) : std::nullopt; };
+        window.needs = {"people"};
+        const auto of = [](std::string_view signals, std::string_view children) {
+            return std::format(R"j({{"omui": "0.1", "view": {{"name": "bar", "signals": {{{}}}, "root": {{"type": "row", "id": "bar", "children": [{}]}}}}}})j", signals, children);
+        };
+        const auto wrong = [&](std::string_view text) { return vd::not_placeable(text, window); };
+        expect(wrong(of(R"("room": {"type": "map", "provided": true})", R"({"slot": "people"})")).empty());
+        const auto both = wrong(of(R"("weather": {"type": "map", "provided": true})", R"({"type": "box"})"));
+        expect(both.size() == 2u && both.at(0).text().contains("weather") && both.at(1).text().contains("people")) << both.size();
+        expect(wrong("{").size() == 1u);
+        const auto lists = [&](std::string_view model) {
+            return wrong(std::format(R"j({{"omui": "0.1", "view": {{"name": "bar", "models": {{"{}": "row"}}, "root": {{"type": "row", "id": "bar", "children": [{{"slot": "people"}}]}}}}}})j", model));
+        };
+        expect(lists("jobs").empty()) << "any, where none is said";
+        window.models.emplace(std::vector<std::string>{"plugins"});
+        expect(lists("plugins").empty() && lists("jobs").size() == 1u && lists("jobs").at(0).text().contains("`plugins`"));
+    };
+
     "slots are filled by code, before or after mounting"_test = [] {
         Host h(options());
         auto view = load(h, view_of(R"j({"type": "column", "children": [{"slot": "toolbar"}, {"type": "text", "id": "body", "props": {"text": "Body"}}]})j"));

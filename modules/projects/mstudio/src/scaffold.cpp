@@ -57,6 +57,104 @@ constexpr std::string_view contributes_text = R"ts(
     },
   },)ts";
 
+// A bar for the window: its manifest, and the view it is.
+constexpr std::string_view bar_manifest_text = R"ts(// {{name}}: a bar for Meng Studio's window, as `mstudio plugin new --face bar` wrote it — what it shows it is given, what its
+// items do are the window's verbs, so it has no code of its own. A press on "Use its bar" in Plugins (or on Mui) puts it
+// over the window; Mui herself, at its start, is the program's. `mstudio plugin check` runs it through the suite.
+import { definePlugin } from "mstudio/define";
+
+export default definePlugin({
+  name: "{{name}}",
+  summary: "A bar for the window",
+  version: "0.1.0",
+  role: "view",
+  tier: "script",
+  base: "workbench@1",
+  contributes: {
+    bar: "{{view}}",
+    messages: {
+      en: { find: "Find a command", more: "What was left out", undo: "Undo {$what}", undo_none: "Nothing of yours to undo" },
+      "zh-Hans": { find: "查找命令", more: "收起的各项", undo: "撤销 {$what}", undo_none: "没有可以撤销的更改" },
+    },
+  },
+  effects: ["read"],{{author}}
+});
+)ts";
+
+constexpr std::string_view bar_view_text = R"ts(// The bar over the window: a view document (openmui's), forty points tall. It is given what there is to show (signals the
+// window provides) and has the window's own items to place (slots); the room at its ends is the window's buttons' and Mui's.
+// A row that folds shows what has room for it, whole: the lowest `priority` leaves first, 0 never; `more` lists what left.
+import { defineView } from "openmui/define";
+
+const room = (end: "start" | "end") => ({ type: "box", props: { width: { expr: `room.${end}` }, shrink: 0 } });
+const side = { height: "100%", grow: 1, basis: 0, min_width: 0, align: "center", gap: 2, overflow: "fold" };
+const place = (slot: string, priority = 0) => ({ type: "row", id: `{{id}}.${slot}`, props: { align: "center", shrink: 0, overflow: "fold", priority }, children: [{ slot }] });
+
+export default defineView({
+  omui: "0.1",
+  view: {
+    name: "{{name}}",
+    signals: {
+      room: { type: "map", provided: true },
+      project: { type: "map", provided: true },
+      now: { type: "map", provided: true },
+      steps: { type: "map", provided: true },
+      keys: { type: "map", provided: true },
+    },
+    root: {
+      type: "row",
+      id: "{{id}}",
+      props: { height: 40, grow: 1, align: "center" },
+      children: [
+        // What this is: the project, and the person's last step.
+        {
+          type: "row",
+          id: "{{id}}.start",
+          props: side,
+          children: [
+            room("start"),
+            {
+              type: "tool_button",
+              id: "{{id}}.project",
+              props: { label: { expr: "project.kept == '' ? project.title : project.title + ' · ' + project.kept" }, shrink: 1, min_width: 48 },
+              on: { activated: [{ verb: "studio.save" }] },
+              children: [{ type: "text", props: { text: { expr: "project.title" }, style: "label", wrap: false, max_lines: 1, min_width: 0 } }],
+            },
+            {
+              type: "tool_button",
+              id: "{{id}}.undo",
+              props: { priority: 5, label: { expr: "steps.back == '' ? tr('{{name}}.undo_none') : tr('{{name}}.undo', {'what': steps.back})" }, disabled: { expr: "steps.back == ''" } },
+              on: { activated: [{ verb: "studio.undo" }] },
+              children: [{ type: "icon", props: { name: "undo" } }],
+            },
+            { type: "more", id: "{{id}}.start.more", props: { label: { tr: "{{name}}.more" } } },
+          ],
+        },
+        // What goes on, and the way to everything.
+        {
+          type: "tool_button",
+          id: "{{id}}.now",
+          props: { width: "28%", min_width: 160, max_width: 420, shrink: 0, label: { tr: "{{name}}.find" } },
+          on: { activated: [{ verb: "studio.find" }] },
+          children: [
+            { type: "icon", props: { name: "search", size: 14 } },
+            { type: "text", props: { text: { expr: "now.who == '' ? tr('{{name}}.find') : now.words" }, style: "caption", wrap: false, max_lines: 1, grow: 1, min_width: 0 } },
+            { type: "text", props: { text: { expr: "keys.find" }, style: "caption", color: "text_disabled", wrap: false, priority: 1 } },
+          ],
+        },
+        // Who is here and what they may: the window's own items.
+        {
+          type: "row",
+          id: "{{id}}.end",
+          props: { ...side, justify: "end" },
+          children: [place("people"), place("waiting"), place("level", 21), place("review", 20), place("stop"), { type: "more", id: "{{id}}.end.more", props: { label: { tr: "{{name}}.more" } } }, room("end")],
+        },
+      ],
+    },
+  },
+});
+)ts";
+
 constexpr std::string_view catalog_text = R"ts(// {{name}}'s operations: what it serves, each with its effect, and how a change is taken back.
 import { defineOps } from "mlibs/define";
 
@@ -242,6 +340,11 @@ std::expected<std::vector<TemplateFile>, std::string> plugin_template(const Plug
         {"listed", domain ? std::string("{ key: \"first\", text: \"Hello\" }, { key: \"welcome\", text: \"Welcome\" }") : std::string("{ key: \"first\", text: \"Hello\" }")},
         {"first_listed", domain ? std::string("{ key: \"welcome\", text: \"Welcome\" }") : std::string()},
     };
+    if (ask.face == Face::bar) {
+        if (ask.role != Role::view) return std::unexpected(std::format("a bar is a view, not a {}: --role view", role_name(ask.role)));
+        return std::vector<TemplateFile>{{.path = std::format("{}.plugin.xdef.ts", ask.name), .text = filled(bar_manifest_text, values)},
+                                         {.path = mcpplibs::os::fs::from_utf8(view), .text = filled(bar_view_text, values)}};
+    }
     std::vector<TemplateFile> out{
         {.path = std::format("{}.plugin.xdef.ts", ask.name), .text = filled(manifest_text, values)},
         {.path = std::format("{}.ops.xdef.ts", ask.name), .text = filled(catalog_text, values)},

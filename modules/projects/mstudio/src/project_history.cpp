@@ -135,6 +135,7 @@ ProjectHistory::ProjectHistory(std::function<std::vector<meng::agent::Subject*>(
 ProjectHistory::~ProjectHistory() = default;
 
 const std::filesystem::path& ProjectHistory::directory() const noexcept { return impl_->directory; }
+std::string ProjectHistory::branch() const { return impl_->history->head_branch(); }
 std::span<const meng::agent::control::CatalogEntry> ProjectHistory::operations() const noexcept { return project_catalog::catalog; }
 meng::agent::control::Guide ProjectHistory::guide() const noexcept { return project_catalog::guide; }
 std::string_view ProjectHistory::listing() const noexcept { return project_catalog::listing; }

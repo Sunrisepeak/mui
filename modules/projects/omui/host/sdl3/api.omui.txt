@@ -42,6 +42,7 @@ namespace omui {
     Runtime* runtime = nullptr;
     enum class Frame : std::uint8_t { native, framework };
     Frame frame = Frame::native;
+    bool transparent_frame = false;
     double close_dissolve = 0.24;
     std::filesystem::path launch_picture;
   };

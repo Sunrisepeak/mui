@@ -30,7 +30,8 @@ std::expected<meng::agent::Claim, meng::agent::Claim> Runtime::claim(const meng:
         return made;
     }
     // Made anew: on record. A renewal changes its time, and its intent when one is said.
-    if (made->since == now)
+    // Where one only works (D-488) is shown, not put on record: it is no request.
+    if (made->since == now && made->kind != meng::agent::ClaimKind::work)
         d.record(RecordLevel::interactions, "claim", find(request.part),
                  std::format("{} holds {}{}{} for {:.0f} s: {}", holder, request.part, request.property.empty() ? "" : "." + request.property,
                              request.subtree ? " and inside it" : "", made->until - now, request.intent));

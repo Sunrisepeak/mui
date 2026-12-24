@@ -12,7 +12,7 @@ struct Known {
     std::string_view name, path;
     bool             filled;
 };
-constexpr std::array<Known, 74> known{{
+constexpr auto known = std::to_array<Known>({
     {"alert", "M12 4.5L20.5 19H3.5ZM12 10V13.5M12 16.4V16.5", false},
     {"animation", "M15 7A5 5 0 1 0 15 17A5 5 0 1 0 15 7ZM7.5 8C6.5 9.1 6 10.5 6 12C6 13.5 6.5 14.9 7.5 16M4 9.3C3.6 10.1 3.4 11 3.4 12C3.4 13 3.6 13.9 4 14.7", false},
     {"box", "M12 3.8L19.5 7.9V16.1L12 20.2L4.5 16.1V7.9ZM4.5 7.9L12 12L19.5 7.9M12 12V20.2", false},
@@ -56,6 +56,7 @@ constexpr std::array<Known, 74> known{{
     {"more", "M6 10.4A1.6 1.6 0 1 0 6 13.6A1.6 1.6 0 1 0 6 10.4ZM12 10.4A1.6 1.6 0 1 0 12 13.6A1.6 1.6 0 1 0 12 10.4ZM18 10.4A1.6 1.6 0 1 0 18 13.6A1.6 1.6 0 1 0 18 10.4Z", true},
     {"parallel", "M5 6.5H15M5 12H19M5 17.5H12", false},
     {"pause", "M7.5 5H9.5A1 1 0 0 1 10.5 6V18A1 1 0 0 1 9.5 19H7.5A1 1 0 0 1 6.5 18V6A1 1 0 0 1 7.5 5ZM14.5 5H16.5A1 1 0 0 1 17.5 6V18A1 1 0 0 1 16.5 19H14.5A1 1 0 0 1 13.5 18V6A1 1 0 0 1 14.5 5Z", true},
+    {"pen", "M5.2 18.8L6.3 14.9L15.6 5.6A1.6 1.6 0 0 1 17.9 5.6L18.4 6.1A1.6 1.6 0 0 1 18.4 8.4L9.1 17.7ZM13.6 7.6L16.4 10.4", false},
     {"people", "M9 5.5A3 3 0 1 0 9 11.5A3 3 0 1 0 9 5.5ZM3.5 19C3.8 16.2 6 14.5 9 14.5C12 14.5 14.2 16.2 14.5 19M15.5 5.9A3 3 0 0 1 15.5 11.1M17 14.7C19 15.2 20.2 16.7 20.5 19", false},
     {"person", "M12 4A2.8 2.8 0 1 0 12 9.6A2.8 2.8 0 1 0 12 4ZM6 20C6 15.6 8.4 13 12 13C15.6 13 18 15.6 18 20", false},
     {"picture", "M6 5H18A1.5 1.5 0 0 1 19.5 6.5V17.5A1.5 1.5 0 0 1 18 19H6A1.5 1.5 0 0 1 4.5 17.5V6.5A1.5 1.5 0 0 1 6 5ZM4.5 16L9 11.5L13 15.5L15 13.5L19.5 18M15.5 8.4V8.5", false},
@@ -87,7 +88,7 @@ constexpr std::array<Known, 74> known{{
     {"timeline", "M4.5 7H12M8 12H17M11 17H19.5", false},
     {"undo", "M5 9H14.5A4.75 4.75 0 0 1 14.5 18.5H9M9 5L5 9L9 13", false},
     {"unlock", "M7 11H17A1.5 1.5 0 0 1 18.5 12.5V18A1.5 1.5 0 0 1 17 19.5H7A1.5 1.5 0 0 1 5.5 18V12.5A1.5 1.5 0 0 1 7 11ZM8.5 11V8A3.5 3.5 0 0 1 15.2 6.8", false},
-}};
+});
 static_assert(std::ranges::is_sorted(known, {}, &Known::name));
 
 constexpr std::array<std::string_view, known.size()> names = [] {

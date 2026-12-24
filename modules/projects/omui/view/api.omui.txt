@@ -505,6 +505,7 @@ namespace omui {
     std::optional<spec::SemanticNode> (*virtual_item)(const void*, std::string_view path, std::string_view key) = nullptr;
     ActResult (*act_item)(void*, ActContext&, std::string_view key, std::string_view action) = nullptr;
     void (*laid_out)(void*) = nullptr;
+    void (*pointer_moved)(void*) = nullptr;
     void (*retimed)(void*, hanim::seconds) = nullptr;
     void (*device_leaves)(void*) = nullptr;
     void (*set_item)(void*, std::function<Element(const Row&, std::size_t)>) = nullptr;

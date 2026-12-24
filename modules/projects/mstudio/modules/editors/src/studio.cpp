@@ -27,7 +27,20 @@ namespace mstudio::editors {
 // Of a view's quick pictures: how large the first is, how small they get, and how long one may take (a film's frame).
 constexpr double first_share = 0.25, least_share = 0.125, moving_within = 1.0 / 24;
 
+// The window's interface as places alone: agents work with it at the window's endpoint (`ui.*`), where the same addresses
+// are its nodes'.
+struct InterfacePlaces final : meng::agent::Subject {
+    [[nodiscard]] std::string_view name() const noexcept override { return "ui"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return "openmui.tree@0.1"; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+    void operate(std::string_view operation, const meng::agent::Request&, meng::agent::Answer& answer) override {
+        answer.fail("not-found", std::format("`{}` is asked at the window's endpoint", operation), openas::exit_code::failed);
+    }
+};
+
 struct Studio::Impl {
+    InterfacePlaces interface;
     Workbench* workbench = nullptr;
     std::string commands = [] {
         static int count = 0;
@@ -166,6 +179,7 @@ struct Studio::Impl {
     // Reads a plugin view's models again when what they were read for changed (or always, `again`).
     void fill(std::string_view area, PluginShown& shown, Studio& studio, bool again);
     std::map<std::string, PluginShown, std::less<>> plugin_views;
+    std::uint64_t bar_code = 0;  // the code the bar's plugin had when its document was read (Studio::take_bar)
     // What areas' views keep (`Studio::kept`), by "<area>/<editor>".
     std::map<std::string, std::shared_ptr<void>, std::less<>> kept;
     // Lets go of what is kept for areas the layout no longer has, in a window or as a card on the canvas.
@@ -254,11 +268,14 @@ struct Studio::Impl {
         std::ranges::copy(beside, std::back_inserter(subjects));
         return subjects;
     }
-    // The person's; the others' are made again with it, when first asked of.
+    // The person's; the others' are made again with it, when first asked of. The window's own interface is among its
+    // subjects, so that a mark of a review can stand at a node of it.
     void make_session() {
         for (auto& [actor, held] : theirs) retired.push_back(std::move(held));
         theirs.clear();
-        session = std::make_unique<meng::agent::SubjectSession>(session_subjects(), options_for(person));
+        std::vector<meng::agent::Subject*> subjects = session_subjects();
+        if (std::ranges::none_of(subjects, [](const meng::agent::Subject* each) { return each->name() == "ui"; })) subjects.push_back(&interface);
+        session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), options_for(person));
         stale = false;
     }
     // Another participant's: its own level and role, and no name but its own.
@@ -597,7 +614,7 @@ void Studio::unserve() {
         if (impl_->again_timer) impl_->services->cancel(std::exchange(impl_->again_timer, 0));
         for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
         // What was registered on that runtime answers through this studio: taken back with it.
-        for (const char* name : {"studio.write", "studio.keys", "studio.hold", "studio.sit", "studio.leave"}) (void)impl_->services->verbs().remove(name);
+        for (const char* name : {"studio.write", "studio.keys", "studio.hold", "studio.sit", "studio.leave", "studio.find", "studio.save", "studio.open", "studio.undo", "studio.redo"}) (void)impl_->services->verbs().remove(name);
         for (const std::string& name : impl_->verbs) (void)impl_->services->verbs().remove(name);
     }
     impl_->served.clear();
@@ -699,6 +716,27 @@ void Studio::serve(omui::Services& services) {
                                        if (const omui::Value* places = args.get("places")) hold_keys(text_arg(args, "subject"), *places);
                                        return omui::Value{};
                                    });
+    // What a bar's items do (`contributes.bar`): the palette opened, what is not saved written, an editor opened, the
+    // person's own last change taken back or done again.
+    const auto pressed = [&services](std::string name, std::string summary, std::vector<std::pair<std::string, std::string>> args, std::function<Reply(const omui::Value&)> run) {
+        if (services.verbs().find(name)) return;
+        (void)services.verbs().add({.name = std::move(name), .summary = std::move(summary), .effect = omui::Effect::reversible, .answer = {}, .args = std::move(args), .person = true, .undoable = false},
+                                   [run = std::move(run)](const omui::Value& given) -> omui::VerbResult {
+                                       const Reply done = run(given);
+                                       if (!done.done && !done.later) return std::unexpected(omui::Failure(done.text.empty() ? done.code : done.text));
+                                       return omui::Value{};
+                                   });
+    };
+    pressed("studio.find", "Open the palette that finds everything that can be done here", {}, [this](const omui::Value&) {
+        finding.set(true);
+        return Reply{.done = true};
+    });
+    pressed("studio.save", "Write what is not saved yet", {}, [this](const omui::Value&) { return editors::save(*this); });
+    pressed("studio.open", "Open an editor at the window's right", {{"editor", "string"}}, [this, text_arg](const omui::Value& args) {
+        return ask(std::format(R"({{"op":"workbench.area.open","editor":{},"side":"right"}})", mlibs::quote::json(text_arg(args, "editor"))));
+    });
+    pressed("studio.undo", "Take the person's last change back", {}, [this](const omui::Value&) { return ask(R"({"op":"undo"})"); });
+    pressed("studio.redo", "Do again what the person took back last", {}, [this](const omui::Value&) { return ask(R"({"op":"redo"})"); });
     // `studio.sit` and `studio.leave`: the person takes a seat of a running subject, or stands up from it (the kernel's
     // `sit` and `leave`, through the person's own session): a plugin view's seats panel seats the person, not itself.
     for (const std::string_view verb : {std::string_view("sit"), std::string_view("leave")}) {
@@ -781,6 +819,37 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
                 refused = std::format("`{}.{}` gives rows this list cannot show: {}", shown.plugin, model, pushed.error().message);
     }
     shown.refused.set(refused);
+}
+
+void Studio::put_rows(const std::string& model, std::vector<omui::Row> rows) {
+    if (!impl_->services) return;
+    omui::Model& target = impl_->services->model(model);
+    if (std::ranges::equal(target.rows(), rows, [](const omui::Row& one, const omui::Row& other) { return one.key == other.key && one.fields == other.fields; })) return;
+    omui::batch([&] {
+        target.clear();
+        if (const auto pushed = target.push(std::move(rows)); !pushed) std::println(std::cerr, "mstudio.editors: {}: {}", model, pushed.error().message);
+    });
+}
+
+void Studio::take_bar() {
+    const auto chosen = omui::parse_json(impl_->workbench->setting("window.bar"));
+    const std::string name(chosen ? chosen->as_string() : std::string_view());
+    const PluginEntry* const its = name.empty() ? nullptr : impl_->workbench->plugins().find(name);
+    if (!its || its->manifest.bar.empty() || (its->state != PluginState::active && its->state != PluginState::enabled)) {
+        impl_->bar_code = 0;
+        bar_wrong.set({});
+        return bar_from.set({});
+    }
+    if (its->code == impl_->bar_code) return;
+    impl_->bar_code = its->code;
+    const std::string file = its->manifest.bar;
+    const auto document = view_json(its->directory / mcpplibs::os::fs::from_utf8(file));
+    const std::string wrong = document ? bar_fault(*document, file) : document.error();
+    if (wrong.empty()) bar_from.set({.plugin = name, .file = file, .document = *document});
+    else if (wrong != bar_wrong.peek()) say(words("bar.not_taken", omui::Value{}.set("name", name).set("why", wrong)));
+    // Another plugin's stood there: not this one's, the program's own.
+    if (!wrong.empty() && bar_from.peek().plugin != name) bar_from.set({});
+    bar_wrong.set(wrong);
 }
 
 omui::Element Studio::plugin_view(const Area& area) {
@@ -930,6 +999,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         for (const PluginEntry* entry : impl_->workbench->plugins().plugins()) all += std::format("{}:{}:{:016x}:{};", entry->manifest.name, state_name(entry->state), entry->code, entry->service ? entry->service->ends : 0);
         plugins.set(mlibs::hash::fnv1a(all));
     }
+    take_bar();
     // A plugin reloaded: its view read again, in place (its signals keep their values); one that does not read stays
     // as it was, and says why.
     for (auto& [area, shown] : impl_->plugin_views) {

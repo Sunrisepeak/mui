@@ -7,6 +7,7 @@ import meng.agent;
 import meng.agent.control;
 import meng.agent.cts;
 import mlibs.json;
+import omui.view;
 import omui.viewdoc;
 import omui.ui.base;
 import omui.lang.ts;
@@ -254,6 +255,7 @@ std::vector<std::string> views_of(const Manifest& manifest) {
     for (const auto& panel : manifest.panels) out.push_back(panel.view);
     for (const auto& card : manifest.cards) out.push_back(card.view);
     for (const auto& widget : manifest.widgets) out.push_back(widget.view);
+    if (!manifest.bar.empty()) out.push_back(manifest.bar);
     return out;
 }
 
@@ -369,9 +371,8 @@ void named_words(const mlibs::json::Node& at, std::set<std::string>& out) {
     for (const auto& item : at.items()) named_words(item, out);
 }
 
-constexpr std::array<std::string_view, 13> ids{"plugin.manifest",      "plugin.activate",  "plugin.guide",  "plugin.operations.decided", "plugin.commands.headless",
-                                               "plugin.undo.restores", "plugin.views.ids", "plugin.words", "plugin.budget", "plugin.reload.state",       "plugin.service.protocol",
-                                               "plugin.author.excess", "plugin.cases"};
+constexpr auto ids = std::to_array<std::string_view>({"plugin.manifest", "plugin.activate", "plugin.guide", "plugin.operations.decided", "plugin.commands.headless", "plugin.undo.restores", "plugin.views.ids", "plugin.bar",
+                                                      "plugin.words", "plugin.budget", "plugin.reload.state", "plugin.service.protocol", "plugin.author.excess", "plugin.cases"});
 
 }  // namespace
 
@@ -383,9 +384,11 @@ std::vector<std::string> capabilities(const std::filesystem::path& directory, co
     if (!file) return out;
     const auto manifest = load_manifest(*file);
     if (!manifest) return out;
-    if (manifest->tier != Tier::builtin) out.emplace_back("code");
+    // (A bar, or views alone, are a manifest and their documents: nothing of theirs runs.)
+    if (manifest->tier == Tier::service || (manifest->tier == Tier::script && (!manifest->entry.empty() || !manifest->catalogs.empty()))) out.emplace_back("code");
     if (manifest->tier == Tier::service) out.emplace_back("service");
     if (manifest->has_face()) out.emplace_back("face");
+    if (!manifest->bar.empty()) out.emplace_back("bar");
     if (!manifest->messages.empty()) out.emplace_back("words");
     if (!manifest->author.empty()) out.emplace_back("author");
     if (manifest->role == Role::domain) out.emplace_back("domain");
@@ -553,6 +556,25 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                          }
                      }
                      check.evidence("nodes", std::to_string(nodes));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.bar", .contract = of, .level = Level::semantic, .needs = {"bar"}, .body = [directory](Check& check) {
+                     const auto found = manifest_in(directory);
+                     const auto read = found ? load_manifest(*found) : std::expected<Manifest, std::vector<mlibs::json::Problem>>(std::unexpected(std::vector<mlibs::json::Problem>{}));
+                     if (!check.that(read.has_value(), "the manifest reads")) return;
+                     registered();
+                     const auto json = view_json_of(directory, read->bar);
+                     if (!check.that(json.has_value(), json ? std::string() : json.error())) return;
+                     omui::viewdoc::PlacedOptions window;
+                     window.load.file = read->bar;
+                     window.models.emplace(bar_models.begin(), bar_models.end());
+                     window.load.provide = [](std::string_view name) { return std::ranges::contains(bar_given, name) ? std::optional(omui::signal<omui::Value>({})) : std::nullopt; };
+                     for (const omui::viewdoc::Diagnostic& wrong : omui::viewdoc::not_placeable(*json, window)) check.that(false, wrong.text(read->bar));
+                     // What it places of the window's own, each once; any other slot stays empty.
+                     std::size_t placed = 0;
+                     for (const std::string_view place : bar_places) placed += json->contains(std::format("\"slot\":\"{}\"", place));
+                     check.evidence("placed", std::to_string(placed));
                  }},
                 at);
             mlibs::cts::declare(

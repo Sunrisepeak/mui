@@ -114,7 +114,7 @@ struct Window {
         omui::Runtime& runtime = headless.runtime();
         agent::Acts& book = *runtime.kernel_books().acts;
         const double now = runtime.now().count();
-        const agent::Target target{"ui", runtime.path(headless.find("workbench.stop"))};  // a node the window has in every layout
+        const agent::Target target{"ui", runtime.path(headless.find("area.outline"))};  // a node the window has in every layout, under the bar
         agent::Act one{.number = 0, .actor = "agent:helper", .kind = agent::ActKind::set, .operation = "poster.set", .targets = {target}, .place = {}, .time = {}, .property = "value",
                        .before = "1", .after = "2", .intent = {}, .code = {}, .text = {}, .at = now};
         one.number = book.begin(one);

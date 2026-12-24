@@ -541,12 +541,13 @@ struct OwnSetting {
     std::span<const std::string_view> values;
     bool persons = true;  // how this person sees the work and its window: theirs to set (D-455)
 };
-constexpr std::array<OwnSetting, 4> own_settings{{
+constexpr std::array<OwnSetting, 5> own_settings{{
     {"participants.shown", "choice", R"("full")",
      "How much of what others do is shown: every act with its motion; the pointers going from place to place; where everyone is, nothing moving; nothing", shown_words},
     {"participants.pace", "number", "1", "How fast it is shown: 2 twice as fast, 0.5 half; what is done is done at once whatever this says", {}},
     {"participants.acts", "json", "{}", "How each kind of act is shown, over the theme's, the plugins' and the project's: a table of acts (`acts`), its `travel` with the trail", {}},
     {"window.appearance", "choice", R"("system")", "How the window looks: light, dark, or as the system is", appearance_words},
+    {"window.bar", "text", R"("")", "Which bar is over the window: the plugin whose it is (`contributes.bar`), by its name; none named, the program's own", {}},
 }};
 
 // What is a person's to decide (D-455): asked of them, taken from their own hand or from an approval.
@@ -599,6 +600,7 @@ struct Workbench::Impl {
     Governance governance;
     std::function<std::string()> sharing;                       // how the project is shared, once told
     std::function<WindowStatus()> window;                       // what the window that shows it knows, once told
+    std::map<std::string, std::function<std::string()>, std::less<>> status_told;
     std::optional<Keeping> keeping;                              // how the files are kept, once told
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
@@ -726,6 +728,15 @@ void Workbench::keep(Keeping keeping) { impl_->keeping = std::move(keeping); }
 void Workbench::reads_acts(std::function<std::vector<ActsFault>(std::string_view)> reads) { impl_->reads_acts = std::move(reads); }
 void Workbench::sharing(std::function<std::string()> told) { impl_->sharing = std::move(told); }
 void Workbench::window_tells(std::function<WindowStatus()> told) { impl_->window = std::move(told); }
+void Workbench::status_tells(std::string member, std::function<std::string()> json) {
+    if (json) impl_->status_told.insert_or_assign(std::move(member), std::move(json));
+    else impl_->status_told.erase(member);
+}
+std::vector<std::pair<std::string, std::string>> Workbench::status_told() const {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& [member, json] : impl_->status_told) out.emplace_back(member, json());
+    return out;
+}
 std::optional<WindowStatus> Workbench::window_status() const { return impl_->window ? std::optional(impl_->window()) : std::nullopt; }
 std::optional<Unsaved> Workbench::unsaved() const {
     if (!impl_->keeping) return std::nullopt;
@@ -1494,6 +1505,15 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             std::string words;
             for (const std::string_view word : setting->values) words += std::format("{}{}", words.empty() ? "" : ", ", word);
             return wrong(std::format("`{}` is one of {}: {} is none of them", name, words, value.dump()));
+        }
+        if (name == "window.bar" && !value.text().value_or("").empty()) {
+            const PluginEntry* const its = impl.plugins->find(*value.text());
+            if (!its || its->manifest.bar.empty()) {
+                std::string have;
+                for (const PluginEntry* each : impl.plugins->plugins())
+                    if (!each->manifest.bar.empty()) have += std::format("{}`{}`", have.empty() ? "" : ", ", each->manifest.name);
+                return wrong(std::format("`{}` names a plugin that has a bar ({}), or none (\"\": the program's own): {} is not one", name, have.empty() ? std::string_view("none here has") : std::string_view(have), value.dump()));
+            }
         }
         if (name == "participants.pace" && !(*value.number() > 0)) return wrong(std::format("`{}` is above 0 (1: as it is): {} is not", name, value.dump()));
         if (name == "participants.acts") {

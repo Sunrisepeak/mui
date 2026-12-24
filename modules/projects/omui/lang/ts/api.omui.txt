@@ -3,6 +3,7 @@ export import :error;
 export import :define;
 export import :declare;
 export import :edit;
+export import :places;
 == omui.lang.ts:declare
 namespace omui::lang::ts {
   struct PropShape {
@@ -86,4 +87,37 @@ namespace omui::lang::ts {
   enum class EditError : std::uint8_t { syntax, no_place, no_call, no_property, not_in_children };
   [[nodiscard]] constexpr mlibs::error::Description describe(EditError error) noexcept;
   using EditFailure = mlibs::error::Error<EditError>;
+}
+== omui.lang.ts:places
+namespace omui::lang::ts {
+  struct SourcePlace {
+    std::string key;
+    std::string component;
+    std::string inner;
+    std::string property;
+    std::string definition;
+    [[nodiscard]] std::string said() const;
+  };
+  struct Bytes {
+    std::size_t begin = 0, end = 0;
+  };
+  enum class PlaceEdit : std::uint8_t { changed, added, removed, moved };
+  struct PlaceChange {
+    SourcePlace place;
+    PlaceEdit edit = PlaceEdit::changed;
+    std::string before, after;
+    Bytes was, is;
+  };
+  [[nodiscard]] std::optional<std::vector<PlaceChange>> place_changes(std::string_view before, std::string_view after);
+  [[nodiscard]] std::optional<std::string> place_text(std::string_view source, std::string_view key);
+  struct PlaceConflict {
+    SourcePlace place;
+    std::string base, mine, theirs;
+    std::size_t line = 0;
+  };
+  struct PlaceMerge {
+    std::string text;
+    std::vector<PlaceConflict> conflicts;
+  };
+  [[nodiscard]] std::optional<PlaceMerge> merge_places(std::string_view base, std::string_view mine, std::string_view running, bool over = false);
 }

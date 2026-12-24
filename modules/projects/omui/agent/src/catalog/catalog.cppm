@@ -272,7 +272,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 32> catalog{{
     {{"ui.intend", openas::Effect::read, false}, "Say to the person what you are about to do (the steps, or a note) — or, handing the task back, what you did, what is left, what you were unsure of: shown by your presence until you say another; nothing in the application changes", parameters_ui_intend, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_intend, "tell say plan announce person hand over"},
     {{"ui.claim", openas::Effect::reversible, false}, "Hold a part of the interface while you design it (D-160), so another agent's change there is refused (conflict: who holds it, what for, retry_after) — a node itself, one of its properties, or the node and everything inside it; as small as the work. Shown with your presence; claiming it again renews it; the person is never held, and taking over releases every claim", parameters_ui_claim, "json", meng::agent::control::Cost::instant, "ui.release", false, false, false, examples_ui_claim},
     {{"ui.release", openas::Effect::reversible, false}, "Let go of a part you hold (ui.claim): another may claim and change it", parameters_ui_release, "json", meng::agent::control::Cost::instant, "ui.claim", false, false, false, examples_ui_release},
-    {{"ui.claims", openas::Effect::read, false}, "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
+    {{"ui.claims", openas::Effect::read, false}, "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long — and where each agent works now (`kind` \"working\", D-488: a place it changed or said it is about to, for 30 s; no one is refused for it)", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
     {{"ui.timeline", openas::Effect::read, false}, "What input did, oldest first: each input event's records — what it hit, what stopped it (disabled, outside, nothing to press, refused), what it activated, what a canvas behaviour did with it (`behavior`: its transitions and operations) — at the recorder's level; and what was done (`actions`): every action with who did it, whatever led to it — a press, or an agent's request — kept at every level. The person's own input and actions, outside development, once they say yes (answer); never with `agents.watch` off", parameters_ui_timeline, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_timeline, "history log events happened cause who"},
     {{"ui.explain", openas::Effect::read, false}, "Why a press did what it did, or nothing: from press to release, what it hit, what stopped it, the actions it led to, and a sentence saying what happened. A press of the person's, outside development, once they say yes (answer)", parameters_ui_explain, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_explain, "why cause reason happened pressed nothing"},
     {{"ui.drew", openas::Effect::read, false}, "What drew a pixel: the node its colour came from, the nodes it sits in, and where in the program each was built; where the node shows something drawn elsewhere (a world in a viewport), `shows`: its subject, the place in its picture and what is there", parameters_ui_drew, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_drew, "pixel drawn source which node code where"},
@@ -366,7 +366,7 @@ inline constexpr meng::agent::control::Guide guide{"Read, find, act on, wait for
 // The listing (omui.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36039\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36181\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui",
@@ -445,7 +445,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36039\0" "" R"li
     {"name": "ui.release", "description": "Let go of a part you hold (ui.claim): another may claim and change it", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "ui.claim", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"ui.release","node":"main/name"}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the node's path, as claimed"}, "property": {"type": "string", "description": "the property, as claimed"}}, "required": ["node"]}},
-    {"name": "ui.claims", "description": "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "ui.claims", "description": "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long — and where each agent works now (`kind` \"working\", D-488: a place it changed or said it is about to, for 30 s; no one is refused for it)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "ui.timeline", "description": "What input did, oldest first: each input event's records — what it hit, what stopped it (disabled, outside, nothing to press, refused), what it activated, what a canvas behaviour did with it (`behavior`: its transitions and operations) — at the recorder's level; and what was done (`actions`): every action with who did it, whatever led to it — a press, or an agent's request — kept at every level. The person's own input and actions, outside development, once they say yes (answer); never with `agents.watch` off", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"ui.timeline"}],
@@ -549,5 +549,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36039\0" "" R"li
 }  // namespace omui::agent::carried
 
 export namespace omui::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 36039};
+inline constexpr std::string_view listing{carried::listing + 23, 36181};
 }  // namespace omui::agent

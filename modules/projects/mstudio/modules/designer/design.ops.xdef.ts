@@ -108,6 +108,7 @@ export default defineOps({
         { name: "find", type: "string", doc: "in place of `text`: one stretch of it, there exactly once, put anew by `put` (its line breaks are kept)", optional: true },
         { name: "put", type: "string", doc: "what stands where `find` was", optional: true },
         { name: "from", type: "string", doc: "with `text`: the `hash` of the text it was made from (design.sources, or an answer); without it, the text the caller last had", optional: true },
+        { name: "over", type: "bool", doc: "put it in also where another changed the same place since you read it (they are told)", optional: true },
         { name: "say", type: "string", doc: "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", optional: true },
       ],
       result: "json",
@@ -121,6 +122,7 @@ export default defineOps({
       params: [
         { name: "node", type: "node", doc: "a node a script built" },
         { name: "props", type: "json", doc: "{name: value} as its contract names them (snapshot, design.api); null takes one out" },
+        { name: "over", type: "bool", doc: "put it in also where another changed the same place since you read it (they are told)", optional: true },
         { name: "say", type: "string", doc: "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", optional: true },
       ],
       result: "json",
@@ -135,6 +137,7 @@ export default defineOps({
         { name: "parent", type: "node", doc: "the node whose builder call gets the child" },
         { name: "code", type: "string", doc: "the element: text({ id: \"help\", text: \"Help\" })" },
         { name: "index", type: "integer", doc: "before the child at this index (last when absent)", optional: true },
+        { name: "over", type: "bool", doc: "put it in also where another changed the same place since you read it (they are told)", optional: true },
         { name: "say", type: "string", doc: "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", optional: true },
       ],
       result: "json",
@@ -147,6 +150,7 @@ export default defineOps({
       summary: "Takes a node's builder call out of the list of children it is in (with its comma, and its line when it had one); run as design.edit runs an edit. A node built outside a list (a function's result, a condition) is refused: edit the code around it",
       params: [
         { name: "node", type: "node", doc: "a node a script built" },
+        { name: "over", type: "bool", doc: "put it in also where another changed the same place since you read it (they are told)", optional: true },
         { name: "say", type: "string", doc: "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", optional: true },
       ],
       result: "json",
@@ -157,7 +161,10 @@ export default defineOps({
       name: "design.steps",
       effect: "reversible",
       summary: "Several changes of their own as one request: all tried first — one that does not hold refuses them all, nothing changed — then in effect at once, a commit each",
-      params: [{ name: "steps", type: "json", doc: "[{say?, edit: {path, text} | {path, find, put}, set: {node, props}, insert: {parent, code, index?}, remove: {node}}]: each step one of edit, set, insert or remove" }],
+      params: [
+        { name: "steps", type: "json", doc: "[{say?, edit: {path, text, from?} | {path, find, put}, set: {node, props}, insert: {parent, code, index?}, remove: {node}}]: each step one of edit, set, insert or remove, written as its own verb writes it" },
+        { name: "over", type: "bool", doc: "put them in also where another changed the same places since you read them (they are told)", optional: true },
+      ],
       result: "json",
       cost: "bounded",
       undo: "design.changes.revert its steps, or design.discard",
@@ -483,6 +490,15 @@ export default defineOps({
         { op: "design.set", node: "main/title", props: { text: "Your subscription" }, say: "the title, said to the person" },
         { op: "design.insert", parent: "main", code: "text({ id: \"help\", text: \"Help\" })", say: "a line of help" },
         { op: "design.remove", node: "main/help", say: "the help line, not wanted" },
+      ],
+    },
+    {
+      name: "design-beside-others",
+      summary: "Several design at once: each change is put in by its place, and nothing of another's is written over unsaid",
+      doc: "A change is put in by place — a property of a component, an item of a list, a definition — so what others changed elsewhere stays, in the same line or the same list. Where another changed the same place since you read it, nothing is written and the answer says who, from what to what, when and why: leave it, send the change again with `over: true` (they are told), or ask the person. `ui.claims` shows where each is working and `ui.claim` holds a part for a while; an answer's `told` says what was put over yours, or that a definition you use changed. A text two made together runs first in a stand-in: it must run and keep what each expects (`design.expect`).",
+      steps: [
+        { op: "design.sources" },
+        { op: "design.set", node: "main/title", props: { text: "Your plan" }, over: false },
       ],
     },
     {

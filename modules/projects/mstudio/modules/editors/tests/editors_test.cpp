@@ -1000,7 +1000,7 @@ static UTest cases{"mstudio.editors", [] {
         desk.govern(rule);
         desk.headless.settle();
         expect(desk.studio->policy.peek() == "Agents: edit") << desk.studio->policy.peek();
-        expect(desk.bounds("workbench.status.policy").width > 0 && desk.bounds("workbench.stop").width > 0);
+        expect(desk.bounds("workbench.level").width > 0 && desk.bounds("workbench.stop").width > 0);
         // An agent on the same books: a change (unreviewed) and a request that waits for the person.
         agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
                                                                        .changes = rule.changes, .claims = rule.claims, .approvals = rule.approvals, .levels = rule.levels});

@@ -44,6 +44,13 @@ omui::Element plugins(Studio& studio, const Area& area) {
                                                     asked->set(reply.done ? std::pair<std::string, std::string>{} : std::pair{name, reply.text});
                                                     studio.refresh();
                                                 }}));
+                // One with a bar: over the window in place of the program's own, and back.
+                if (on && !entry->manifest.bar.empty()) {
+                    const bool there = studio.bar_from.get().plugin == name;
+                    actions.push_back(omui::button({.id = id + ".bar", .text = words(there ? "plugins.own_bar" : "plugins.use_bar"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, name, there] {
+                                                        (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":"window.bar","value":{}}})", mlibs::quote::json(there ? std::string() : name)));
+                                                    }}));
+                }
                 if (on) actions.push_back(omui::button({.id = id + ".reload", .text = words("plugins.reload"), .variant = omui::ButtonVariant::ghost, .on_activated = [send, name] { (void)send("reload", name); }}));
             }
             std::vector<omui::Element> row{omui::text({.text = name, .style = "label"}),
@@ -60,6 +67,7 @@ omui::Element plugins(Studio& studio, const Area& area) {
             if (entry->service && entry->service->ends > 0)
                 about.push_back(omui::text({.id = id + ".ended", .text = words("plugins.ended", omui::Value{}.set("ends", static_cast<double>(entry->service->ends)).set("why", entry->service->last)), .style = "caption"}));
             if (!entry->why.empty()) about.push_back(omui::text({.id = id + ".why", .text = entry->why, .style = "caption"}));
+            if (const std::string wrong = entry->manifest.bar.empty() ? std::string() : studio.bar_wrong.get(); !wrong.empty()) about.push_back(omui::text({.id = id + ".bar.why", .text = wrong, .style = "caption", .color = "danger"}));
             if (waiting == name && !on) {
                 about.push_back(omui::text({.id = id + ".question", .text = question}));
                 about.push_back(omui::row({.gap = 8}, {omui::button({.id = id + ".agree", .text = words("plugins.agree"), .on_activated = [&studio, asked, send, name] {

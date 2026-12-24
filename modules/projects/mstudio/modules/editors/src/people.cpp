@@ -1,7 +1,6 @@
-// mstudio.editors: who else is here, at the window's top (editors.cppm) — each by their colour and initials, where they
-// are at said, and pressed, followed: the window shows what they work on as they go from one thing to the next, until
-// they are pressed again or the person takes the window elsewhere — and what waits for the person, answered where it is
-// told.
+// mstudio.editors: who else is here (editors.cppm) — each with where they are at; one followed: the window shows what
+// they work on as they go from one thing to the next, until the person takes the window elsewhere — and what waits for
+// the person, answered where it is told. The bar shows them (bar.cpp).
 module mstudio.editors;
 
 import std;
@@ -74,25 +73,6 @@ void Alongside::go(Studio& studio) {
     going_ = false;
 }
 
-omui::Element people_of(Studio& studio) {
-    return omui::dynamic([&studio] {
-        std::vector<omui::Element> out;
-        const std::string followed = studio.following.get();
-        for (const Studio::Person& one : studio.people.get()) {
-            const std::string id = "people." + id_of(one.actor);
-            const bool led = followed == one.actor;
-            const std::string said = one.at.empty() ? one.name : words("people.at", omui::Value{}.set("name", one.name).set("at", one.at));
-            const std::string label = std::format("{} · {}", said, words(led ? "people.leave" : "people.follow"));
-            // Followed: a ring in the accent; waiting for the person: a dot at them.
-            out.push_back(omui::row({.id = id, .padding = omui::Edges(2), .align = "center", .border_color = led ? "accent" : "surface_variant", .border_width = 2, .radius = 999, .label = label,
-                                     .on = {{"press", [&studio, actor = one.actor, led](const omui::Value&) { studio.follow(led ? std::string_view() : std::string_view(actor)); }}}},
-                                    {omui::avatar({.name = one.name, .participant = static_cast<std::int64_t>(one.hue), .size = 18.0, .status = one.waiting > 0 ? omui::AvatarStatus::away : omui::AvatarStatus::none})}));
-            out.push_back(omui::tooltip({.text = label}));
-        }
-        return out;
-    });
-}
-
 std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base) {
     std::vector<omui::Element> out;
     const auto reply = studio.ask(R"({"op":"approvals","waiting":true})");
@@ -116,27 +96,6 @@ std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base)
                                                                        omui::button({.id = id + ".no", .text = words("approvals.refuse"), .variant = omui::ButtonVariant::ghost, .on_activated = answer("no", "once")})})}));
     }
     return out;
-}
-
-omui::Element waiting_of(Studio& studio) {
-    const auto count = [&studio] {
-        std::size_t out = 0;
-        for (const Studio::Person& one : studio.people.get()) out += one.waiting;
-        return out;
-    };
-    auto open = omui::signal(false);
-    return omui::when([count] { return count() > 0; }, [&studio, count, open]() mutable {
-        return omui::row({.align = "center"},
-                         {low(omui::button({.id = "workbench.waiting", .icon = "chat",
-                                            .text = omui::derive([count] { return words("window.waiting", omui::Value{}.set("count", static_cast<double>(count()))); }), .variant = omui::ButtonVariant::ghost,
-                                            .on_activated = [open]() mutable { open.set(!open.peek()); }}),
-                              measures::tool, 1.5f * measures::gap),
-                          omui::popover({.id = "workbench.waiting.asked", .arrow = false, .label = words("window.waiting", omui::Value{}.set("count", static_cast<double>(count()))), .open = open, .side = omui::PopoverSide::above},
-                                        {omui::column({.max_width = 420, .gap = measures::gap}, {omui::dynamic([&studio] {
-                                             (void)studio.governed.get();
-                                             return waiting_rows(studio, "workbench.waiting");
-                                         })})})});
-    });
 }
 
 }  // namespace mstudio::editors

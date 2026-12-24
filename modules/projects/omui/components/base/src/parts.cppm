@@ -167,6 +167,9 @@ private:
     std::optional<Point>              painted_at_;  // in its node, where it was last painted
 };
 
+// An element's own words given to the languages the interface speaks, once: `messages` by a language's tag, each
+// `messages@1`; what does not read is logged. True: what a static at the first use keeps.
+bool give_words(std::string_view of, std::initializer_list<std::pair<std::string_view, std::string_view>> messages);
 // A line of caption words from `at` (what a command said, a surface's problem in its corner).
 void caption(PaintContext& ctx, const std::string& words, Point at, Color color);
 

@@ -636,10 +636,14 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
     dispatching->pointer = e.position;
     dispatching->pointer_inside = e.kind != PointerKind::leave;
     dispatching->mods = e.mods;
-    // Who follows the pointer is drawn again (gone ones forgotten).
+    // Who follows the pointer is told, or drawn again (gone ones forgotten).
     if (dispatching == &system_input) {
         std::erase_if(pointer_watchers, [&](NodeId watcher) { return !alive(watcher); });
-        for (const NodeId watcher : pointer_watchers) self.invalidate_paint(watcher);
+        for (std::size_t index = 0; index < pointer_watchers.size(); ++index) {
+            const NodeId watcher = pointer_watchers[index];
+            if (const auto moved = at(watcher).type->pointer_moved) moved(at(watcher).instance);
+            else self.invalidate_paint(watcher);
+        }
     }
     switch (e.kind) {
         case PointerKind::move: {

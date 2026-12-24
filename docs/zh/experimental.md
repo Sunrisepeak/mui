@@ -118,7 +118,7 @@
 
 - **目标**：the desktop workbench's acceptance cases, in Chromium, Firefox and WebKit.
 - **差距**：one program with every domain; Firefox and WebKit are looked at by hand, no test runs them.
-- **局限**：a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the status bar says what is not saved and why; one project a page; a page takes no connections, so it follows a project and never shares one; no plugin is installed in a page yet.
+- **局限**：a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the bar says what is not saved and why; one project a page; a page takes no connections, so it follows a project and never shares one; no plugin is installed in a page yet.
 - **毕业条件**：the page's test in the three engines, an agent without a skill doing a task through its endpoint, and the frame bound of the weaker machines (D-187) held in Chromium.
 
 ## 格斗游戏 — the fighting game

@@ -135,6 +135,11 @@ public:
     void sharing(std::function<std::string()> told);
     // What only the window that shows this workbench knows (mstudio:status answers it). Until told: none shows it.
     void window_tells(std::function<WindowStatus()> told);
+    // What else is told of the project at a glance (mstudio:status), by the program that opened it: a member of the
+    // status by its name — the branch it is on, what is under way in other processes — and what gives its JSON (none: it
+    // is told no more).
+    void status_tells(std::string member, std::function<std::string()> json);
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> status_told() const;
     [[nodiscard]] std::optional<WindowStatus> window_status() const;
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     // What was laid over the project here — its layout as arranged, the settings set — as it stands now; and put back,

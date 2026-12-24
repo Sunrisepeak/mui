@@ -1,7 +1,7 @@
-// What a window without the system's frame asks of the system beyond SDL (D-459, TB1): where the shadow the interface
-// draws ends, whether the window manager tiled the window, the system's own edge and maximize button where the system
-// keeps them. Each system through its own library, opened when needed (no system header is included here); the handles
-// are SDL's, taken in sdl.cpp.
+// What a window asks of the system beyond SDL (D-459, TB1, TB8): where the shadow the interface draws ends, whether the
+// window manager tiled the window, the system's own edge and maximize button where the system keeps them, and X11's
+// resize handshake and ground. Each system through its own library, opened when needed (no system header is included
+// here); the handles are SDL's, taken in sdl.cpp.
 module omui.host.sdl3;
 
 import std;
@@ -25,7 +25,30 @@ struct Xlib {
     int (*flush)(void*) = nullptr;
     unsigned long (*root)(void*) = nullptr;                             // XDefaultRootWindow
     int (*send)(void*, unsigned long, int, long, void*) = nullptr;      // XSendEvent
+    int (*attributes)(void*, unsigned long, unsigned long, void*) = nullptr;  // XChangeWindowAttributes
 };
+
+// XSetWindowAttributes, as far as this file sets them.
+struct WindowAttributes {
+    unsigned long background_pixmap;
+    unsigned long background_pixel;
+    unsigned long border_pixmap;
+    unsigned long border_pixel;
+    int           bit_gravity;
+    int           win_gravity;
+    int           backing_store;
+    unsigned long backing_planes;
+    unsigned long backing_pixel;
+    int           save_under;
+    long          event_mask;
+    long          do_not_propagate_mask;
+    int           override_redirect;
+    unsigned long colormap;
+    unsigned long cursor;
+};
+constexpr unsigned long cw_back_pixel = 1ul << 1;    // CWBackPixel
+constexpr unsigned long cw_bit_gravity = 1ul << 4;   // CWBitGravity
+constexpr int           north_west_gravity = 1;  // NorthWestGravity
 
 const Xlib* xlib() {
     static const auto x11 = library::open("libX11.so.6");
@@ -40,6 +63,7 @@ const Xlib* xlib() {
         made.flush = reinterpret_cast<decltype(made.flush)>(x11->symbol("XFlush"));
         made.root = reinterpret_cast<decltype(made.root)>(x11->symbol("XDefaultRootWindow"));
         made.send = reinterpret_cast<decltype(made.send)>(x11->symbol("XSendEvent"));
+        made.attributes = reinterpret_cast<decltype(made.attributes)>(x11->symbol("XChangeWindowAttributes"));
         return made;
     }();
     return found.intern && found.change && found.get && found.owner && found.release && found.flush && found.root && found.send ? &found : nullptr;
@@ -60,7 +84,154 @@ std::vector<unsigned long> values(const Xlib& x, const X11& w, const char* name,
     return out;
 }
 
+// XSync's counter values (XSyncValue).
+struct SyncValue {
+    int      hi = 0;
+    unsigned lo = 0;
+};
+
+constexpr SyncValue sync_value(std::int64_t v) noexcept {
+    return {static_cast<int>(v >> 32), static_cast<unsigned>(static_cast<std::uint64_t>(v) & 0xffffffffu)};
+}
+
+struct Xsync {
+    int (*query)(void*, int*, int*) = nullptr;                        // XSyncQueryExtension
+    int (*initialize)(void*, int*, int*) = nullptr;                   // XSyncInitialize
+    unsigned long (*create)(void*, SyncValue) = nullptr;              // XSyncCreateCounter
+    int (*set)(void*, unsigned long, SyncValue) = nullptr;            // XSyncSetCounter
+    int (*destroy)(void*, unsigned long) = nullptr;                   // XSyncDestroyCounter
+    int (*protocols)(void*, unsigned long, unsigned long**, int*) = nullptr;  // XGetWMProtocols (libX11)
+    int (*declare)(void*, unsigned long, unsigned long*, int) = nullptr;      // XSetWMProtocols (libX11)
+};
+
+const Xsync* xsync() {
+    static const auto xext = library::open("libXext.so.6");
+    static const auto x11 = library::open("libX11.so.6");
+    static const Xsync found = [] {
+        Xsync made;
+        if (!xext || !x11) return made;
+        made.query = reinterpret_cast<decltype(made.query)>(xext->symbol("XSyncQueryExtension"));
+        made.initialize = reinterpret_cast<decltype(made.initialize)>(xext->symbol("XSyncInitialize"));
+        made.create = reinterpret_cast<decltype(made.create)>(xext->symbol("XSyncCreateCounter"));
+        made.set = reinterpret_cast<decltype(made.set)>(xext->symbol("XSyncSetCounter"));
+        made.destroy = reinterpret_cast<decltype(made.destroy)>(xext->symbol("XSyncDestroyCounter"));
+        made.protocols = reinterpret_cast<decltype(made.protocols)>(x11->symbol("XGetWMProtocols"));
+        made.declare = reinterpret_cast<decltype(made.declare)>(x11->symbol("XSetWMProtocols"));
+        return made;
+    }();
+    return found.query && found.initialize && found.create && found.set && found.destroy && found.protocols && found.declare ? &found : nullptr;
+}
+
+// An X event as far as the handshake reads it (XClientMessageEvent, XConfigureEvent).
+struct ClientMessage {
+    int           type;
+    unsigned long serial;
+    int           send_event;
+    void*         display;
+    unsigned long window;
+    unsigned long message_type;
+    int           format;
+    long          data[5];
+};
+
+struct Configure {
+    int           type;
+    unsigned long serial;
+    int           send_event;
+    void*         display;
+    unsigned long event;
+    unsigned long window;
+};
+
+constexpr int client_message = 33;    // ClientMessage
+constexpr int configure_notify = 22;  // ConfigureNotify
+
 }  // namespace
+
+std::optional<unsigned long> alpha_visual() {
+    static const auto x11 = library::open("libX11.so.6");
+    if (!x11) return std::nullopt;
+    const auto open = reinterpret_cast<void* (*)(const char*)>(x11->symbol("XOpenDisplay"));
+    const auto screen = reinterpret_cast<int (*)(void*)>(x11->symbol("XDefaultScreen"));
+    const auto match = reinterpret_cast<int (*)(void*, int, int, int, void*)>(x11->symbol("XMatchVisualInfo"));
+    const auto close = reinterpret_cast<int (*)(void*)>(x11->symbol("XCloseDisplay"));
+    if (!open || !screen || !match || !close) return std::nullopt;
+    void* display = open(nullptr);
+    if (!display) return std::nullopt;
+    struct VisualInfo {  // XVisualInfo
+        void*         visual;
+        unsigned long id;
+        int           screen, depth, kind;
+        unsigned long red, green, blue;
+        int           colormap_size, bits_per_rgb;
+    } found{};
+    constexpr int true_colour = 4;  // TrueColor
+    const bool there = match(display, screen(display), 32, true_colour, &found) != 0;
+    close(display);
+    return there ? std::optional(found.id) : std::nullopt;
+}
+
+std::uint64_t resize_counter(const X11& w) {
+    const Xlib* x = xlib();
+    const Xsync* sync = xsync();
+    if (!x || !sync || !w.display || !w.window) return 0;
+    int event = 0, error = 0, major = 3, minor = 1;
+    if (!sync->query(w.display, &event, &error) || !sync->initialize(w.display, &major, &minor)) return 0;
+    const unsigned long counter = sync->create(w.display, sync_value(0));
+    if (!counter) return 0;
+    x->change(w.display, w.window, x->intern(w.display, "_NET_WM_SYNC_REQUEST_COUNTER", 0), cardinal_type, 32, 0,
+              reinterpret_cast<const unsigned char*>(&counter), 1);
+    // The protocol beside those SDL declared (WM_DELETE_WINDOW, _NET_WM_PING).
+    unsigned long* declared = nullptr;
+    int count = 0;
+    std::vector<unsigned long> protocols;
+    if (sync->protocols(w.display, w.window, &declared, &count) && declared) protocols.assign(declared, declared + count);
+    if (declared) x->release(declared);
+    protocols.push_back(x->intern(w.display, "_NET_WM_SYNC_REQUEST", 0));
+    sync->declare(w.display, w.window, protocols.data(), static_cast<int>(protocols.size()));
+    x->flush(w.display);
+    return counter;
+}
+
+void resize_answer(const X11& w, std::uint64_t counter, std::int64_t value) {
+    const Xlib* x = xlib();
+    const Xsync* sync = xsync();
+    if (!x || !sync || !w.display || !counter) return;
+    sync->set(w.display, static_cast<unsigned long>(counter), sync_value(value));
+    x->flush(w.display);
+}
+
+void resize_forget(const X11& w, std::uint64_t counter) {
+    const Xsync* sync = xsync();
+    if (sync && w.display && counter) sync->destroy(w.display, static_cast<unsigned long>(counter));
+}
+
+ResizeNews resize_news(const X11& w, const void* event) {
+    const Xlib* x = xlib();
+    if (!x || !event || !w.display) return {};
+    const int type = *static_cast<const int*>(event);
+    if (type == client_message) {
+        const auto& m = *static_cast<const ClientMessage*>(event);
+        if (m.window != w.window || m.format != 32 || m.message_type != x->intern(w.display, "WM_PROTOCOLS", 0) ||
+            static_cast<unsigned long>(m.data[0]) != x->intern(w.display, "_NET_WM_SYNC_REQUEST", 0))
+            return {};
+        const auto low = static_cast<std::uint64_t>(m.data[2]) & 0xffffffffu;
+        const auto high = static_cast<std::uint64_t>(m.data[3]) & 0xffffffffu;
+        return {static_cast<std::int64_t>((high << 32) | low), false};
+    }
+    if (type == configure_notify && static_cast<const Configure*>(event)->window == w.window) return {std::nullopt, true};
+    return {};
+}
+
+void ground(const X11& w, std::uint32_t argb) {
+    const Xlib* x = xlib();
+    if (!x || !x->attributes || !w.display || !w.window) return;
+    WindowAttributes attributes{};
+    attributes.background_pixel = argb;
+    attributes.bit_gravity = north_west_gravity;
+    x->attributes(w.display, w.window, cw_back_pixel | cw_bit_gravity, &attributes);
+    x->flush(w.display);
+}
 
 void frame_extents(const X11& w, std::uint32_t reach) {
     const Xlib* x = xlib();

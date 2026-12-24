@@ -6,8 +6,9 @@
 // bar. With an application's bar (`bar`) the bar is its first child, in flow
 // where the title bar is; the frame tells what room the buttons take
 // (window().bar_room). It follows the window's signals: a maximized, tiled or
-// fullscreen window has no shadow and no corners, an inactive one a muted
-// title, a native one no frame at all.
+// fullscreen window has no shadow and no corners, nor has one that shows
+// nothing behind it, an inactive one a muted title, a native one no frame at
+// all.
 export module omui.ui.window:frame;
 
 import std;
@@ -51,7 +52,8 @@ public:
     // draws its edge), and the title bar above. A frame with a bar in a native
     // window keeps the bar's row.
     [[nodiscard]] static Insets content_insets(const WindowFrameProps& props);
-    // Whether the frame's corners are square: the window fills its screen or a side of it, or the system draws them.
+    // Whether the frame's corners are square: the window fills its screen or a side of it, the system draws them, or the
+    // window shows nothing behind it.
     [[nodiscard]] static bool square();
 
 private:

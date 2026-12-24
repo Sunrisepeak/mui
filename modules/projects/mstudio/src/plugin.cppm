@@ -73,6 +73,20 @@ struct CardContribution {
 struct WidgetContribution {
     std::string type, view;  // a property type of meng.agent.design@1 it shows instead of the generic one
 };
+// A bar for the window in place of the program's own (`contributes.bar`, a view document; the person's setting `window.bar`
+// names the plugin whose bar it is). It is all the plugin's but the program's mark at its start, which stands over it, and
+// on whose card is what no bar takes away: who may do what here, how it is stopped, what waits for the person, the usual
+// bar again. These are the program's own items, a slot each, for a document that would rather place them than draw its own:
+inline constexpr std::array<std::string_view, 5> bar_places{"people", "waiting", "level", "stop", "review"};
+// What it is given to show, as `provided` signals: `room` {start, end} what is taken at its ends (the window's own buttons
+// and corners, the mark); `status` all that `workbench.status` answers; `project` {title, kept, tone, shared}; `now` {who,
+// name, number, words, mine, seconds}, `who` "" where nothing is news; `busy`; `steps` {back, again} what the person may
+// take back and do again; `reviewing`; `keys` {find, save, undo, redo} as this system writes them. What its items do are
+// verbs: `studio.find`, `studio.save`, `studio.undo`, `studio.redo`, `studio.open` {editor}.
+inline constexpr std::array<std::string_view, 8> bar_given{"room", "status", "project", "now", "busy", "steps", "reviewing", "keys"};
+// … and the lists of the status as models, a row each as it is there, for its loops.
+inline constexpr std::array<std::string_view, 3> bar_models{"people", "plugins", "jobs"};
+
 struct Setting {
     std::string name, type;  // a property type of meng.agent.design@1
     std::string value;       // its default, as JSON
@@ -93,6 +107,7 @@ struct Manifest {
     std::vector<PanelContribution> panels;
     std::vector<CardContribution> cards;
     std::vector<WidgetContribution> widgets;
+    std::string bar;                                // the bar over the window: its view document (none: it has none)
     std::vector<std::string> importers, exporters;  // formats: "image/png", "font/otf"
     std::vector<Setting> settings;
     // How its own operations are shown while it is active (`contributes.acts`, D-436): a table of acts as JSON, its keys
@@ -118,7 +133,7 @@ struct Manifest {
     std::chrono::milliseconds time_budget{0}, processor_budget{0};
     std::size_t memory_budget = 0;
 
-    [[nodiscard]] bool has_face() const noexcept { return !editors.empty() || !panels.empty() || !cards.empty() || !widgets.empty(); }
+    [[nodiscard]] bool has_face() const noexcept { return !editors.empty() || !panels.empty() || !cards.empty() || !widgets.empty() || !bar.empty(); }
 };
 
 // A manifest from its snapshot (`{"$format":"plugin@1","plugin":{…}}`); `file` names it in each problem.

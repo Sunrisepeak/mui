@@ -113,7 +113,8 @@ float WindowFrame::shadow_reach(const WindowFrameProps& p) {
 
 bool WindowFrame::square() {
     const WindowState state = window().state();
-    return state == WindowState::maximized || state == WindowState::fullscreen || window().tiled() || window().system_edge();
+    return state == WindowState::maximized || state == WindowState::fullscreen || window().tiled() || window().system_edge() ||
+           !window().transparent();  // an opaque window has nothing to show in a rounded corner
 }
 
 bool WindowFrame::buttons_at_start() const {
@@ -433,6 +434,7 @@ Element window_bar(View bar, double height, double radius) {
         (void)shown.state_name.get();
         (void)shown.is_framework.get();
         (void)shown.is_tiled.get();
+        (void)shown.is_transparent.get();
         if (!shown.framework_drawn() || WindowFrame::square()) return Value{};
         const double r = std::max(0.0, radius);
         return Value(Value::List{Value(r), Value(r), Value(0.0), Value(0.0)});

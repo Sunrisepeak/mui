@@ -402,6 +402,19 @@
         "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with omui.ui.base's and omui.host.sdl3's suites"},
         "android": {"status": "unsupported", "evidence": "no window frame: an application fills the screen"}
       }
+    },
+    {
+      "id": "resize-drawn",
+      "name": "A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "framed_window_test on X11, 2026-12-24: on an RTX 4080 under GNOME Shell 30, 60 and 120 steps a second, the device and the CPU; under Xephyr with mutter 46.2 edges of the interface's and the system's frame swept (software device); Wayland not run"},
+        "web": {"status": "unverified", "needs": "a browser run resizing the page's canvas while it is read"},
+        "macos-arm64": {"status": "unverified", "needs": "presentsWithTransaction while live-resizing is not written; a run on macOS"},
+        "windows-x64": {"status": "unverified", "needs": "drawing inside the modal size loop and the background brush are not written; a run on Windows"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with omui.host.sdl3.gpu's suites"},
+        "android": {"status": "unverified", "needs": "a run on Android across a surface change"}
+      }
     }
   ]
 }

@@ -333,6 +333,7 @@ bool container(std::string_view kind) { return kind == "sequence" || kind == "pa
 struct Documents::Held {
     std::filesystem::path directory;  // empty: not designed
     std::function<mlibs::rhi::Device*()> device;  // draw_on's (empty: the CPU)
+    mlibs::rhi::Drawers drawers;                  // render_on's
     // When a document last changed: a picture asked within a moment of it is a sharp one (Studio::Drawing).
     static double steady() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }  // seconds
     std::function<double()> now = steady;
@@ -580,6 +581,13 @@ void Documents::clock(std::function<double()> now) {
     held_->changed.reset(), held_->shown.clear(), held_->first_read.clear();  // another clock's moments
 }
 void Documents::draw_on(std::function<mlibs::rhi::Device*()> device) { held_->device = std::move(device); }
+void Documents::render_on(mlibs::rhi::Drawers drawers) { held_->drawers = std::move(drawers); }
+std::expected<mlibs::rhi::Drawer, std::string> Documents::drawer(std::string_view asked) const {
+    if (held_->drawers) return held_->drawers(asked);
+    mlibs::rhi::Device* const here = asked != "cpu" && held_->device ? held_->device() : nullptr;
+    if (!here || (asked != "auto" && asked != "gpu")) return mlibs::rhi::without_device(asked, "this program gives none");
+    return mlibs::rhi::Drawer{.device = std::make_unique<mlibs::rhi::SharedDevice>(*here), .name = here->caps().device, .why = {}};
+}
 
 void Documents::write_behind(bool on) {
     if (held_->directory.empty() || on == static_cast<bool>(held_->project->writes())) return;

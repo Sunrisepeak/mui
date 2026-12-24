@@ -12,9 +12,8 @@ Options environment_options(Options base) {
     return base;
 }
 
-std::expected<Drawer, std::string> drawer(std::string_view asked, ShaderFormats formats) {
-    if (asked == "cpu") return Drawer{.device = nullptr, .name = "cpu", .why = {}};
-    if (asked != "auto" && asked != "gpu") return std::unexpected(std::format("a picture is drawn by `auto`, `gpu` or `cpu`, not `{}`", asked));
+std::expected<mlibs::rhi::Drawer, std::string> drawer(std::string_view asked, ShaderFormats formats) {
+    if (asked != "auto" && asked != "gpu") return mlibs::rhi::without_device(asked, {});
     Options options;
     options.formats = formats, options.hardware_only = asked == "auto";
     // Off the screen where the system draws without one; Metal is made by the screen's own driver alone.
@@ -23,10 +22,9 @@ std::expected<Drawer, std::string> drawer(std::string_view asked, ShaderFormats 
     if (made && asked == "auto" && (*made)->caps().software) made = mlibs::rhi::fail(mlibs::rhi::Errc::unsupported, std::format("{} draws on the CPU itself", (*made)->caps().device));
     if (made) {
         std::string name = (*made)->caps().device;
-        return Drawer{.device = std::move(*made), .name = std::move(name), .why = {}};
+        return mlibs::rhi::Drawer{.device = std::move(*made), .name = std::move(name), .why = {}};
     }
-    if (asked == "gpu") return std::unexpected(std::format("no device draws here: {} (`cpu` draws on the CPU)", made.error().message));
-    return Drawer{.device = nullptr, .name = "cpu", .why = made.error().message};
+    return mlibs::rhi::without_device(asked, made.error().message);
 }
 
 bool device_required() { return mcpplibs::os::env::get("OMUI_REQUIRE_GPU") == "1"; }

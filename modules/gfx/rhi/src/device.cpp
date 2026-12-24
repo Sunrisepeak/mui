@@ -381,4 +381,11 @@ std::string validate(const CommandList& list, const Device& device) {
     return {};
 }
 
+std::expected<Drawer, std::string> without_device(std::string_view asked, std::string_view why) {
+    if (asked == "cpu") return Drawer{.device = nullptr, .name = "cpu", .why = {}};
+    if (asked == "auto") return Drawer{.device = nullptr, .name = "cpu", .why = std::string(why)};
+    if (asked == "gpu") return std::unexpected(mlibs::message::format("no device draws here: {} (`cpu` draws on the CPU)", why));
+    return std::unexpected(mlibs::message::format("a picture is drawn by `auto`, `gpu` or `cpu`, not `{}`", asked));
+}
+
 }  // namespace mlibs::rhi

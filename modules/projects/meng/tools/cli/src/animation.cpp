@@ -36,7 +36,7 @@ std::expected<hanim::document::Document, std::string> document_of(std::string_vi
 
 // What draws the animations of this program's films: chosen once, shared by every animation of a cut.
 struct Drawing {
-    std::optional<mrender::rhi::sdl::Drawer>  drawer;
+    std::optional<mlibs::rhi::Drawer>  drawer;
     std::optional<mlibs::rhi::SharedDevice>   device;
     std::atomic<bool>                         used = false;  // something was drawn on it
 };

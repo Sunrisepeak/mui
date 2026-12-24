@@ -298,6 +298,8 @@ public:
     // What the pictures `preview` gives of documents seen through their look are drawn on, asked for when the first one is
     // (it gives none: the CPU); it outlives the documents.
     void draw_on(std::function<mlibs::rhi::Device*()> device);
+    // What `document.render` draws such a document on, by the word its `device` gives; none: `draw_on`'s, or the CPU.
+    void render_on(mlibs::rhi::Drawers drawers);
     // How many edited files are not on disk yet, and why a write failed.
     [[nodiscard]] meng::agent::documents::Writes::Waiting waiting() const;
     // Until every edit is on disk.
@@ -310,6 +312,8 @@ private:
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> written_properties(std::string_view address);
     // Where a request's `file` is: given a directory, one of its documents by name; otherwise as written.
     [[nodiscard]] std::expected<std::filesystem::path, std::string> file_of(std::string_view file) const;
+    // What draws what `asked` names: "auto", "gpu" or "cpu" (render_on's, else draw_on's).
+    [[nodiscard]] std::expected<mlibs::rhi::Drawer, std::string> drawer(std::string_view asked) const;
     // The directory designed (empty: none, a request's files are paths as written).
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
     // `document.set`, `insert`, `remove`, `move`.

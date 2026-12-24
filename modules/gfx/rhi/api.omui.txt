@@ -185,6 +185,13 @@ namespace mlibs::rhi {
     [[nodiscard]] Result<bool> end_read(Reading r, std::span<std::byte> out);
     [[nodiscard]] Result<bool> present(Texture frame);
   };
+  struct Drawer {
+    std::unique_ptr<Device> device;
+    std::string name;
+    std::string why;
+  };
+  using Drawers = std::function<std::expected<Drawer, std::string>(std::string_view asked)>;
+  [[nodiscard]] std::expected<Drawer, std::string> without_device(std::string_view asked, std::string_view why);
   [[nodiscard]] std::string validate(const CommandList& list, const Device& device);
   class MadeOn {
     MadeOn() = default;

@@ -47,7 +47,7 @@ fs::path path_of(std::string_view text) { return os::fs::from_utf8(text); }
 // goes on.
 struct Drawing {
     std::string                              asked = "auto";
-    std::optional<mrender::rhi::sdl::Drawer> drawer;
+    std::optional<mlibs::rhi::Drawer> drawer;
     std::string                              wrong;  // why there is none, where one was asked for
     mlibs::rhi::Device* device() {
         if (!drawer && wrong.empty()) {

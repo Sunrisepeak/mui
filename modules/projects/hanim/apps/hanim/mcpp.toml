@@ -58,8 +58,6 @@ mrender.asset = { path = "../../../mrender/asset" }
 mrender.film  = { path = "../../../mrender/film" }  # a world, its points and the plane over them as light, exposed and developed
 mrender.frame = { path = "../../../mrender/frame" }
 mrender.particle = { path = "../../../mrender/particle" }  # a world's clouds: points of light over its meshes
-# What `document.render` draws a developed document on where the machine has it (`device`).
-mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.geom    = { path = "../../../../base/geom" }
 mlibs.math    = { path = "../../../../base/math" }  # the display's curve
@@ -80,6 +78,11 @@ mlibs.utils    = { path = "../../../../base/utils" }
 openlifa.openas = "0.2.8"
 mcpplibs.os    = "0.4.23"
 nlohmann.json  = "3.12.0"
+
+# What the command gives `document.render` to draw a developed document on (src/main.cpp; the library takes any
+# mlibs.rhi device). Not on the Web, where the package is the library alone and SDL's device reaches X11's wraps.
+[target.'cfg(not(os = "emscripten"))'.dependencies]
+mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
 
 [build-dependencies]
 mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree: the examples carried (document.example)

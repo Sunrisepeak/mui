@@ -17,7 +17,6 @@ import nlohmann.json;
 import mrender.film;
 import mrender.vector.svg;
 import mrender.asset;
-import mrender.rhi.sdl;
 import :examples;
 import :format;
 import mlibs.quote;
@@ -221,7 +220,7 @@ constexpr std::size_t frames_told = 24, most_frames = 7200, most_in_strip = 64;
 constexpr int         strip_width = 1920;  // the widest a strip of them is: a picture that can be looked at whole
 constexpr double      most_kept = 2e9;  // bytes of frames held at once
 void render(Answer& answer, const std::string& file, Studio opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps,
-            const std::vector<std::string>& formats) {
+            const std::vector<std::string>& formats, const mlibs::rhi::Drawers& on) {
     const std::string out = request["out"].text().value_or("");
     if (out.empty()) return wrong(answer, "document.render takes --out PREFIX");
     const bool svg = request["svg"].boolean().value_or(false);
@@ -250,8 +249,7 @@ void render(Answer& answer, const std::string& file, Studio opened, const Docume
     if (!formats.empty() && static_cast<double>(times.size()) * width * height * 4 > most_kept)
         return wrong(answer, std::format("{} frames of {} × {} are more than an animated picture holds: fewer (`fps`, `at`), smaller, or a film (`meng video render {} --out film.webm`)", times.size(), width, height, file));
     // Seen through its look, a document is drawn on a device where there is one; any other by the CPU, which is as fast.
-    const auto drawer = opened.developed() ? mrender::rhi::sdl::drawer(request["device"].text().value_or("auto"), mrender::film::Film::shader_formats())
-                                           : mrender::rhi::sdl::drawer("cpu", {});
+    const auto drawer = on(opened.developed() ? request["device"].text().value_or("auto") : "cpu");
     if (!drawer) return wrong(answer, drawer.error());
     std::optional<mlibs::rhi::SharedDevice> device;
     if (drawer->device) device.emplace(*drawer->device);
@@ -550,7 +548,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
         return answer.data(Json{{"ok", true}, {"plan", plan(*opened)}, {"samples", std::move(samples)}, {"operations", operations_of(*opened)}}.dump());
     }
     if (operation == "document.vary") return vary(answer, file, written->text, *document, request, *times, static_cast<int>(frames));
-    if (operation == "document.render") return render(answer, file, std::move(*opened), *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats);
+    if (operation == "document.render") return render(answer, file, std::move(*opened), *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats, [this](std::string_view asked) { return drawer(asked); });
     if (operation == "document.export") return export_lottie(answer, file, *opened, *document, request, written->text.size());
 }
 

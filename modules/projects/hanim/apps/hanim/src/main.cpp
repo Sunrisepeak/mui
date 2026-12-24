@@ -17,9 +17,12 @@ import hanim.studio;
 import hanim.timeline.tool;
 import hanim.machine.tool;
 import hanim.rig.tool;
+import mrender.film;
+import mrender.rhi.sdl;
 
 int main(int argc, char** argv) {
     hanim::studio::Documents documents;
+    documents.render_on([](std::string_view asked) { return mrender::rhi::sdl::drawer(asked, mrender::film::Film::shader_formats()); });
     hanim::timeline::tool::Timelines timelines;
     hanim::machine::tool::Machines machines;
     hanim::rig::tool::Rigs rigs;

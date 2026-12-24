@@ -94,6 +94,17 @@ protected:
     virtual Result<bool> show(Texture frame);
 };
 
+// What draws pictures no window shows: a device, or the CPU reference. A command that draws takes `--device auto`, `gpu`
+// or `cpu` and hands the word to its program's `Drawers`: a backend's (mrender.rhi.sdl's `drawer`), or none.
+struct Drawer {
+    std::unique_ptr<Device> device;  // none: the reference
+    std::string             name;    // what its backend calls the device ("NVIDIA GeForce RTX 4080"), or "cpu"
+    std::string             why;     // `auto` with no device to draw on: why
+};
+using Drawers = std::function<std::expected<Drawer, std::string>(std::string_view asked)>;
+// Where no device draws, and `why` not: the reference for `cpu` and `auto`, a refusal for `gpu` and any other word.
+[[nodiscard]] std::expected<Drawer, std::string> without_device(std::string_view asked, std::string_view why);
+
 // Every command of `list` against `device`'s resources: passes balanced and
 // not nested, each command in the kind of pass it belongs to, handles live,
 // usages declared, regions and ranges inside their resources, slots inside the

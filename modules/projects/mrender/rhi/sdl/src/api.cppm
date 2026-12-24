@@ -130,17 +130,10 @@ private:
 // machine allows takes it from here.
 [[nodiscard]] Options environment_options(Options base = {});
 
-// What draws pictures no window shows: a device, or the CPU reference. A command that draws takes `--device auto`, `gpu`
-// or `cpu` and hands the word here.
-struct Drawer {
-    std::unique_ptr<Device> device;  // none: the reference
-    std::string             name;    // what its backend calls the device ("NVIDIA GeForce RTX 4080"), or "cpu"
-    std::string             why;     // `auto` with no device to draw on: why
-};
-// `auto`: this machine's device, unless it has none or one that draws on the CPU itself (the reference is the better one
+// What draws pictures no window shows (mlibs.rhi's `Drawers`). `auto`: this machine's device, unless it has none or one that draws on the CPU itself (the reference is the better one
 // there); `gpu`: a device, whatever it is, or why there is none; `cpu`: the reference, the same bytes on every machine.
 // Off the screen: no window, no pointer, no focus. `formats`: the program's shaders'.
-[[nodiscard]] std::expected<Drawer, std::string> drawer(std::string_view asked, ShaderFormats formats);
+[[nodiscard]] std::expected<mlibs::rhi::Drawer, std::string> drawer(std::string_view asked, ShaderFormats formats);
 
 // Whether a missing device is a failure where this runs (OMUI_REQUIRE_GPU=1: CI's GPU rows) or only said.
 [[nodiscard]] bool device_required();

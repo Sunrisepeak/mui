@@ -23,6 +23,8 @@ import mlibs.project;
 import omui.cli;
 import hanim.studio;
 import hanim.timeline.tool;
+import mrender.film;
+import mrender.rhi.sdl;
 import mrender.tool;
 import meng.audition;
 
@@ -78,6 +80,7 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
     // Each toolkit's subject, as its own program makes it; fidelity.run runs model.look in this program, which has it.
     omui::cli::Project project;
     hanim::studio::Documents documents;
+    documents.render_on([](std::string_view asked) { return mrender::rhi::sdl::drawer(asked, mrender::film::Film::shader_formats()); });
     hanim::timeline::tool::Timelines timelines;
     mrender::tool::Renderer renderer(argv.empty() ? std::filesystem::path{} : mcpplibs::os::fs::from_utf8(argv.front()));
     // Films are meng.video's toolkit, with omui's sources (a view's frames, its data kinds), composed here (films.cpp).

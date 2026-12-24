@@ -625,7 +625,7 @@ void edit(Project& project, std::string_view prefix, std::string_view own, const
 std::expected<std::string, std::string> apply_modules(Project& project, const std::map<std::string, std::string>& texts) {
     const auto now = project.modules();
     std::map<fs::path, std::optional<std::string>> differ;
-    std::string changed;
+    std::string changed, removed;
     for (const auto& [path, text] : texts) {
         const auto file = project.module_file(path);
         if (!file) return std::unexpected(std::format("{} is no module of this project", path));
@@ -634,12 +634,18 @@ std::expected<std::string, std::string> apply_modules(Project& project, const st
         differ.emplace(*file, text);
         changed += std::format("{}{}", changed.empty() ? "" : ",", json_text(path));
     }
+    // One of the project's that is not among them was not there.
+    for (const auto& [path, text] : now)
+        if (const auto file = texts.contains(path) ? std::nullopt : project.module_file(path)) {
+            differ.emplace(*file, std::nullopt);
+            removed += std::format("{}{}", removed.empty() ? "" : ",", json_text(path));
+        }
     if (!differ.empty()) {
         auto contents = project.with(differ);
         if (!contents) return std::unexpected(contents.error());
         if (auto kept = project.keep(differ, std::move(*contents)); !kept) return std::unexpected(kept.error());
     }
-    return std::format(R"({{"changed":[{}],"removed":[]}})", changed);
+    return std::format(R"({{"changed":[{}],"removed":[{}]}})", changed, removed);
 }
 
 Code::Code(std::shared_ptr<Project> project, bool keeps) : Carded<DesignSubject>(card), project_(std::move(project)), keeps_(keeps) {}

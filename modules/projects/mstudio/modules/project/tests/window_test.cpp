@@ -233,7 +233,8 @@ UTest cases{"mstudio.project.window", [] {
         write("data/door.machine.xdef.json", R"({"$format": "machine@1", "machine": {"sources": ["shut", "open"], "inputs": [{"name": "near", "type": "boolean"}], "initial": "closed",
             "states": [{"name": "closed", "play": {"source": "shut"}}, {"name": "opened", "play": {"source": "open"}}],
             "transitions": [{"from": "closed", "to": "opened", "when": {"input": "near", "is": true}}, {"from": "opened", "to": "closed", "when": {"not": {"input": "near", "is": true}}}]}})");
-        write("data/torn.animation.xdef.json", R"({"$format": "animation@1", "animation": {"size": [200, 100]}, "world": {"nodes": [{"id": "figure", "mesh": {"gltf": "nowhere.glb"}}]}})");
+        write("data/torn.animation.xdef.json", R"({"version": 1, "size": [200, 100], "objects": [], "world": {"camera": {"at": [0, 0, 5], "look": [0, 0, 0]}, "nodes": [{"id": "figure", "mesh": {"gltf": "nowhere.glb"}}]},
+            "program": {"do": "wait", "duration": 1}})");
         auto opened = mstudio::Project::open({.directory = directory, .name = "hello", .domains = {mstudio::animation(), mstudio::behaviors()}, .carried = *carried, .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         mstudio::Project& project = **opened;
@@ -249,7 +250,9 @@ UTest cases{"mstudio.project.window", [] {
         expect(window.text("torn.why").contains("nowhere.glb")) << "why there is no picture of it: " << window.text("torn.why");
         // Pressed twice, it is entered; Escape goes back.
         const omui::Point at = window.bounds("states").center();
-        window.click(at), window.click(at);
+        for (const int clicks : {1, 2})
+            for (const omui::PointerKind kind : {omui::PointerKind::down, omui::PointerKind::up})
+                window.step({omui::PointerEvent{.kind = kind, .position = at, .button = omui::MouseButton::left, .buttons = kind == omui::PointerKind::up ? 0u : 1u, .clicks = clicks}});
         window.settle();
         expect(project.workbench().in_designer()) << "entered";
         expect(eq(window.text("workbench.title"), std::string("hello / door"))) << window.text("workbench.title");

@@ -152,7 +152,7 @@ struct Letter final : meng::agent::Subject {
     [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
     [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override {
         static const std::array<meng::agent::control::CatalogEntry, 1> listed{
-            {{{"letter.write", Effect::reversible, false}, "Write the letter", {}, "json", meng::agent::control::Cost::instant, "the text before", false, false, false}}};
+            {{{"letter.write", openas::Effect::reversible, false}, "Write the letter", {}, "json", meng::agent::control::Cost::instant, "the text before", false, false, false}}};
         return listed;
     }
     void operate(std::string_view, const meng::agent::Request& request, meng::agent::Answer& answer) override {

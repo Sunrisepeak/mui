@@ -1,5 +1,5 @@
 // The same work whole, eight minutes in eight seconds, the window seen from where it stands.
-import { defineTimeline } from "mstudio/define";
+import { defineTimeline } from "hanim/define";
 
 export default defineTimeline({
   name: "making-whole",

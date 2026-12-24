@@ -1,5 +1,5 @@
 // The making: how the film was finished, by three at one canvas, played again from the record of their work
-// (`data/making/`). `mstudio render making`.
+// (`data/making/`). `mstudio render src/making.ts`.
 import { film } from "meng/video";
 import { home } from "./shots/home";
 import { closes, landed, opens } from "./shots/making";

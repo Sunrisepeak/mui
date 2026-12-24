@@ -22,7 +22,6 @@ domains = ["hanim", "meng.video", "meng.audio"]
 [package.metadata.openmui.entries]
 film = "src/film.ts"
 teaser = "src/teaser.ts"  # fifteen seconds of it
-making = "src/making.ts"  # how it was finished, from the record of the work
 
 [package.metadata.openmui.directories]
 boards = { holds = "data", doc = "pictures of the stages it went through, oldest first" }

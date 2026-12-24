@@ -13,6 +13,7 @@ It is drawn on the graphics card where there is one, and on the CPU with `--devi
 |---|---|
 | [src/film.ts](src/film.ts) | The film: the shots in order, each sound at its moment, the parts of the music laid under them |
 | [src/teaser.ts](src/teaser.ts) | The film in fifteen seconds: `mstudio render teaser` |
+| [src/making.ts](src/making.ts) | How it was finished: three agents at one canvas, their work played again from its record ([data/making/](data/making), cut by [making](data/making.timeline.xdef.ts) and [making-whole](data/making-whole.timeline.xdef.ts)): `mstudio render making` |
 | [src/shots/](src/shots) | A module a shot, each saying only what happens in it |
 | [src/stage.ts](src/stage.ts) | What every shot shares: the word, the sea, the one who carries the light, a few words of camera language |
 | [src/sounds.ts](src/sounds.ts) | The sounds, made of waves and grains, in the music's key |

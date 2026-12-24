@@ -24,12 +24,12 @@ static UTest cases{"ui.base named", [] {
         expect(omui::left_out("button").empty() && omui::left_out("signal").empty() && omui::left_out("column").empty());
     };
 
-    "every base component has the name it is registered by, and they are 66"_test = [] {
+    "every base component has the name it is registered by, and they are 69"_test = [] {
         omui::register_base_components();
         expect(omui::find_type("timeline") != nullptr && omui::find_type("file_drop") != nullptr);
         expect(omui::left_out("slider").empty()) << "registered since: no longer left out";
         std::size_t count = 0;
         [&]<class... Component>(omui::ComponentList<Component...>) { count = sizeof...(Component); }(omui::BaseComponents{});
-        expect(eq(count, 66uz));
+        expect(eq(count, 69uz));
     };
 }};

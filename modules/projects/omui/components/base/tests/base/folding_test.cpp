@@ -107,7 +107,7 @@ UTest cases{"folding", [] {
 
     "More lists what is left out by its name; a choice is a press on the thing itself, and closes the list"_test = [] {
         Bar bar;
-        bar.wide(260);
+        bar.wide(170);
         expect(!bar.in("frames") && bar.in("more"));
         bar.headless.step();
         expect(eq(bar.act("more"), 0));
@@ -126,13 +126,13 @@ UTest cases{"folding", [] {
 
     "what a left-out thing opens stands at More; in again, at itself"_test = [] {
         Bar bar;
-        bar.wide(260);
+        bar.wide(170);
         bar.opened.set(true);
         bar.headless.step();
         bar.headless.step();
         const Rect more = bar.runtime().bounds(bar.at("more"));
         const Rect card = bar.runtime().bounds(bar.at("card"));
-        expect(card.y >= more.bottom() && std::abs(card.x - std::min(more.x, 260 - card.width)) < 1.5f)
+        expect(card.y >= more.bottom() && std::abs(card.x - std::min(more.x, 170 - card.width)) < 1.5f)
             << std::format("card {} {}, more {} {}", card.x, card.y, more.x, more.bottom());
         bar.wide(900);
         bar.headless.step();
@@ -143,7 +143,7 @@ UTest cases{"folding", [] {
 
     "the list open, and the window wide again: it closes with More"_test = [] {
         Bar bar;
-        bar.wide(260);
+        bar.wide(170);
         bar.headless.step();
         expect(eq(bar.act("more"), 0));
         bar.wide(900);

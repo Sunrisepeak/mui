@@ -800,7 +800,7 @@ public:
     // The same with a theme that follows the person's preference, as `set_theme_by_preference` for the whole window.
     void set_scope_by_preference(std::string_view name, std::function<Theme(bool dark)> chosen);
     void remove_scope(std::string_view name);
-    [[nodiscard]] const Theme* scope_theme(std::string_view name) const;
+    [[nodiscard]] const Theme* scope_theme(std::string_view name) const override;
     [[nodiscard]] const std::vector<EffectRule>* scope_rules(std::string_view name) const;
     // The theme the node is drawn in: its scope's, else the runtime's.
     [[nodiscard]] const Theme& theme_of(NodeId node) const;

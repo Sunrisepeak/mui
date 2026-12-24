@@ -201,13 +201,19 @@ void WindowFrame::paint(PaintContext& ctx) const {
         const Color shadow = t.color("#0f172a / 0.30");
         ctx.list.box_shadow(edge, radii, {0, i * 0.25f}, i * (0.6f + 0.4f * active), 0, Color{shadow.r, shadow.g, shadow.b, shadow.a * (0.55f + 0.45f * active)});
     }
-    ctx.list.fill_round_rect(edge, radii, solid(t.color("background", Color::white())));
+    // The bar in its own colours, where the application has given it some (the scope `bar`), and nothing of the window's
+    // under it: a round corner's half-covered pixels would show it.
     const Rect bar = title_bar();
+    const Theme* const own = props.bar ? services().scope_theme("bar") : nullptr;
+    const Theme& over = own ? *own : t;
+    CornerRadii top = radii, under = radii;
+    top.bottom_left = top.bottom_right = 0;
+    if (bar.height > 0) under.top_left = under.top_right = 0;
+    const Rect body{edge.x, edge.y + bar.height, edge.width, std::max(0.0f, edge.height - bar.height)};
+    ctx.list.fill_round_rect(body, under, solid(t.color("background", Color::white())));
     if (bar.height > 0) {
-        CornerRadii top = radii;
-        top.bottom_left = top.bottom_right = 0;
-        ctx.list.fill_round_rect(bar, top, solid(mix(t.color("surface_variant"), t.color("surface"), 1 - active)));
-        ctx.list.fill_rect({bar.x, bar.y + bar.height - 1, bar.width, 1}, t.color("border"), mrender::PixelAlign::device);
+        ctx.list.fill_round_rect(bar, top, solid(own ? over.color("surface_variant") : mix(t.color("surface_variant"), t.color("surface"), 1 - active)));
+        if (!own) ctx.list.fill_rect({bar.x, bar.y + bar.height - 1, bar.width, 1}, t.color("border"), mrender::PixelAlign::device);
         if (!props.bar && !props.title.empty()) {
             const Color text = mix(t.color("text_muted"), t.color("text"), active);
             const Size s = title_.measure(ctx.services, text);
@@ -219,8 +225,11 @@ void WindowFrame::paint(PaintContext& ctx) const {
             title_.paint(ctx, {std::max(bar.x + 8, x), bar.y + (bar.height - s.height) / 2}, text);
         }
     }
+    // The line round it: a bar of its own colours is its own edge.
+    if (own) ctx.list.push_clip(body);
     ctx.list.stroke_round_rect({edge.x + 0.5f, edge.y + 0.5f, edge.width - 1, edge.height - 1}, radii, 1,
                                solid(mix(t.color("border"), t.color("border_strong"), active * 0.5f)), mrender::PixelAlign::device);
+    if (own) ctx.list.pop_clip();
 }
 
 void WindowFrame::semantics(SemanticsContext&, spec::SemanticNode& node) const {

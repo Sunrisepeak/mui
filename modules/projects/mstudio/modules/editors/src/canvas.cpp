@@ -1,181 +1,382 @@
-// mstudio.editors: the canvas (editors.cppm) — the layout's cards, each an editor of a type placed in the canvas's
-// space, under the canvas's view: the point at its top left and its zoom (the design 2026-12-20 §8.1).
+// mstudio.editors: the canvas (editors.cppm, D-491) — the project on one infinite canvas (omui.ui.canvas): each document
+// that has a picture lies there running, at its own size, under its name; the layout's cards beside them, each an editor
+// in a frame. Where a document lies is laid out here, by its subject, until someone moves it: then it is a card of the
+// layout, at its place. The camera, its wheel and its flights, what is on screen and what is live are the canvas's own.
 module mstudio.editors;
 
 import std;
+import meng.agent;
 import mlibs.json;
-import omui.ui.base;
 import mlibs.quote;
+import mrender.vector;
+import omui.ui.base;
+import omui.ui.canvas;
 
 namespace mstudio::editors {
 
 namespace {
 
-// A drag under way: where it began (in the dragged thing's own units) and how far it has gone (canvas units).
-struct Drag {
-    bool on = false;
-    double from_x = 0, from_y = 0;
-    double moved_x = 0, moved_y = 0;
+namespace world = omui::world;
+using mlibs::quote::json;
+
+constexpr double apart = 72;           // between two in a row and between two rows, canvas units: a name has room there
+constexpr double groups_apart = 200;   // between what is of one subject and what is of the next
+constexpr double least_row = 2400;     // a row goes on to here at least
+constexpr float  name_tall = 22;       // over each, on screen, as tall however near it is seen
+constexpr double rests_after = 0.25;   // seconds: the camera stands, and where it looks is kept
+
+// What lies on the canvas: a document, or a card of the layout's.
+struct Lying {
+    std::string name, subject, of, editor, card;  // `card`: the layout's, where it has one
+    bool document = false;
+    world::WorldRect at;
 };
 
-double number(const omui::Value& args, std::string_view key) {
-    const omui::Value* given = args.get(key);
-    return given && given->is_number() ? given->as_double() : 0;
+struct Held;
+// The canvases there are, by their scene's name: a behaviour is made by its canvas from its name alone.
+std::map<std::string, std::weak_ptr<Held>, std::less<>>& canvases() {
+    static std::map<std::string, std::weak_ptr<Held>, std::less<>> all;
+    return all;
 }
 
-void absolute(omui::Element& element, double left, double top) {
-    element.prop("position", omui::Source{omui::Value(std::string("absolute")), {}, {}});
-    element.prop("left", omui::Source{omui::Value(left), {}, {}});
-    element.prop("top", omui::Source{omui::Value(top), {}, {}});
+// What a canvas keeps while its area is open.
+struct Held {
+    Studio* studio = nullptr;
+    std::string name;
+    world::Scene* scene = nullptr;
+    world::Labels labels;
+    std::map<std::string, Lying, std::less<>> lying;             // by key
+    std::map<std::string, std::array<double, 2>, std::less<>> places;  // where each document was laid first: it stays there
+    omui::Signal<double> near = omui::signal(1.0);               // the camera's zoom, once it stands: pictures are as sharp
+    omui::Signal<double> zoom = omui::signal(1.0);
+    omui::Signal<bool> empty = omui::signal(false);
+    world::Host* host = nullptr;                                 // the canvas it is shown in, from its first frame
+    std::array<double, 3> kept{0, 0, 1};                         // the layout's view as it was read last
+    std::uint64_t moves = 0;
+    omui::Watch follows;
+
+    Held() = default;
+    Held(const Held&) = delete;
+    Held& operator=(const Held&) = delete;
+    ~Held() {
+        follows = {};
+        canvases().erase(name);
+        if (scene) world::drop_scene(name);
+    }
+
+    void lay();
+    void look();
+    void moved(const world::Camera& camera);
+    void put(std::string_view key);
+};
+
+// The documents of the project that have a picture and say how large it is, by subject, in the outline's order.
+std::vector<Lying> documents(Studio& studio) {
+    std::vector<Lying> out;
+    for (const std::string& subject : studio.designs()) {
+        if (subject == "work") continue;  // records of what was done, not what is made
+        const auto answer = studio.ask(std::format(R"({{"op":"tree","subject":{},"depth":1,"limit":400}})", json(subject)));
+        const auto tree = mlibs::json::Document::parse(answer.data.empty() ? std::string_view("{}") : std::string_view(answer.data), "tree");
+        if (!answer.done || !tree) continue;
+        for (const auto& node : tree->root()["nodes"].items()) {
+            const std::string of = node["address"].text().value_or("");
+            const auto size = of.empty() ? std::nullopt : studio.extent(of, 0, subject);
+            if (!size || !(size->width > 0) || !(size->height > 0)) continue;
+            // Named by the last of its address: the project's directories say nothing beside the picture.
+            const std::string label = of.substr(of.find_last_of("/#") + 1);
+            out.push_back({.name = label, .subject = subject, .of = of, .editor = "preview", .card = {}, .document = true, .at = {0, 0, size->width, size->height}});
+        }
+    }
+    return out;
 }
 
-// One card: its editor laid out at the card's own size and drawn at the zoom (it does not reflow as the canvas zooms).
-// Its title moves it — the card follows the hand, and one workbench.canvas.move is sent when the hand lets go — and
-// expands it into an area of the window.
-omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, const omui::Signal<float>& pan_x, const omui::Signal<float>& pan_y) {
-    const std::string id = id_of(card.id);
-    const auto zoom = static_cast<float>(view.zoom);
-    auto drag = std::make_shared<Drag>();
-    auto shift_x = omui::signal(0.0f), shift_y = omui::signal(0.0f);
-    // The pointer's place in the title's units — the card's, which are the canvas's: the card is drawn at the zoom.
-    const auto follow = [drag, shift_x, shift_y, zoom](const omui::Value& args) {
-        // What the card has moved already is in the title's place: added back, the hand's whole way.
-        drag->moved_x = number(args, "x") - drag->from_x + drag->moved_x;
-        drag->moved_y = number(args, "y") - drag->from_y + drag->moved_y;
-        shift_x.set(static_cast<float>(drag->moved_x * zoom));
-        shift_y.set(static_cast<float>(drag->moved_y * zoom));
-    };
-    omui::Element title = omui::row(
-        {.id = "card." + id + ".title",
-         .padding = omui::Edges(4, 8),
-         .gap = 6,
-         .align = "center",
-         .background = "surface_variant",
-         .label = words("canvas.move", omui::Value{}.set("card", card.id)),
-         .on = {{"pointer_down",
-                 [drag](const omui::Value& args) {
-                     *drag = {.on = true, .from_x = number(args, "x"), .from_y = number(args, "y"), .moved_x = 0, .moved_y = 0};
-                 }},
-                {"pointer_move",
-                 [drag, follow](const omui::Value& args) {
-                     if (drag->on) follow(args);
-                 }},
-                {"pointer_up",
-                 [&studio, drag, follow, shift_x, shift_y, card = card](const omui::Value& args) {
-                     if (!drag->on) return;
-                     follow(args);
-                     drag->on = false;
-                     const double x = card.x + drag->moved_x, y = card.y + drag->moved_y;
-                     shift_x.set(0), shift_y.set(0);
-                     if (drag->moved_x != 0 || drag->moved_y != 0)
-                         (void)studio.ask(std::format(R"({{"op":"workbench.canvas.move","card":{},"x":{},"y":{}}})", mlibs::quote::json(card.id), x, y));
-                 }},
-                // The hand taken away (the window lost it): the card back where it was, nothing sent.
-                {"pointer_cancel", [drag, shift_x, shift_y](const omui::Value&) {
-                     drag->on = false;
-                     shift_x.set(0), shift_y.set(0);
-                 }}}},
-        {omui::text({.id = "card." + id + ".name", .text = card.of.empty() ? card.editor : std::format("{} · {}", card.editor, card.of), .style = "caption"}),
-         omui::spacer(),
-         omui::button({.id = "card." + id + ".expand", .text = words("canvas.expand"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, card_id = card.id] {
-                           (void)studio.ask(std::format(R"({{"op":"workbench.canvas.expand","card":{}}})", mlibs::quote::json(card_id)));
-                       }})});
-    const Area as_area{.id = card.id, .editor = card.editor, .of = card.of, .state = card.state, .subject = card.subject};
+std::string key_of(const Lying& one) { return one.document ? id_of(std::format("{}.{}", one.subject, one.of)) : id_of(one.card); }
+
+// What lies there now: the project's documents and the layout's cards, each where it is.
+void Held::lay() {
+    const Layout& layout = studio->workbench().layout();
+    std::map<std::string, Lying, std::less<>> now;
+    std::vector<Lying> all = documents(*studio);
+    double area = 0;
+    for (const Lying& one : all) area += (one.at.width + apart) * (one.at.height + apart);
+    const double row = std::max(least_row, 1.7 * std::sqrt(area));
+    // Those laid before stay; what is new goes on after them, a row of its subject at a time.
+    double x = 0, y = 0, tall = 0;
+    for (const auto& [key, place] : places)
+        if (const auto was = lying.find(key); was != lying.end()) y = std::max(y, place[1] + was->second.at.height + groups_apart);
+    std::string group;
+    for (Lying& one : all) {
+        const std::string key = key_of(one);
+        auto place = places.find(key);
+        if (place == places.end()) {
+            if (!group.empty() && one.subject != group) x = 0, y += tall + groups_apart, tall = 0;
+            else if (x > 0 && x + one.at.width > row) x = 0, y += tall + apart, tall = 0;
+            group = one.subject;
+            place = places.emplace(key, std::array{x, y}).first;
+            x += one.at.width + apart, tall = std::max(tall, one.at.height);
+        }
+        one.at.x = place->second[0], one.at.y = place->second[1];
+        now.emplace(key, std::move(one));
+    }
+    for (const Card& card : layout.canvas.cards) {
+        // A document someone moved is where they put it; any other card is an editor's.
+        if (card.editor == "preview") {
+            const auto of = std::ranges::find_if(now, [&](const auto& each) { return each.second.document && each.second.of == card.of && (card.subject.empty() || card.subject == each.second.subject); });
+            if (of != now.end()) {
+                of->second.card = card.id, of->second.at.x = card.x, of->second.at.y = card.y;
+                continue;
+            }
+        }
+        Lying one{.name = card.of.empty() ? card.editor : std::format("{} · {}", card.editor, card.of), .subject = card.subject, .of = card.of, .editor = card.editor, .card = card.id,
+                  .document = false, .at = {card.x, card.y, card.w, card.h}};
+        std::string key = key_of(one);
+        now.insert_or_assign(std::move(key), std::move(one));
+    }
+    for (const auto& [key, one] : lying)
+        if (!now.contains(key))
+            if (const auto node = scene->find(key)) scene->remove(*node);
+    lying = std::move(now);
+    for (const auto& [key, one] : lying) {
+        const auto width = static_cast<float>(one.at.width), height = static_cast<float>(one.at.height);
+        const auto node = scene->find(key);
+        if (!node) {
+            const world::NodeRef made = scene->add({.kind = one.document ? "document" : "card", .x = one.at.x, .y = one.at.y, .width = width, .height = height, .key = key, .fill = omui::Color::hex(0x8a8a94, 0.25f)});
+            scene->set(made, "title", one.name);
+            continue;
+        }
+        const world::WorldRect was = scene->rect(*node);
+        if (was.x != one.at.x || was.y != one.at.y) scene->move(*node, one.at.x, one.at.y);
+        if (static_cast<float>(was.width) != width || static_cast<float>(was.height) != height) scene->resize(*node, width, height);
+    }
+    empty.set(lying.empty());
+}
+
+// The layout's view, where it is another than what was read of it last: the camera there.
+void Held::look() {
+    const Canvas& view = studio->workbench().layout().canvas;
+    const std::array<double, 3> now{view.x, view.y, view.zoom};
+    if (!host || now == kept) return;
+    kept = now;
+    const omui::Size shown = host->viewport();
+    host->set_camera({.x = view.x + shown.width / 2 / view.zoom, .y = view.y + shown.height / 2 / view.zoom, .zoom = view.zoom});
+}
+
+// The camera moved: once it stands, pictures are drawn for where it is, and the layout keeps the view a person chose
+// (not the whole of the scene, which is where a canvas opens).
+void Held::moved(const world::Camera& camera) {
+    zoom.set(camera.zoom);
+    studio->after(rests_after, [weak = canvases()[name], mine = ++moves, camera] {
+        const auto held = weak.lock();
+        if (!held || held->moves != mine) return;
+        held->near.set(camera.zoom);
+        if (!held->host) return;
+        const omui::Size shown = held->host->viewport();
+        const world::Camera whole = world::Camera::fit(held->scene->bounds(), shown, 24, 0.01, 16);
+        if (std::abs(whole.zoom - camera.zoom) < 1e-6 && std::abs(whole.x - camera.x) < 0.01 && std::abs(whole.y - camera.y) < 0.01) return;
+        const std::array<double, 3> now{camera.x - shown.width / 2 / camera.zoom, camera.y - shown.height / 2 / camera.zoom, camera.zoom};
+        if (std::ranges::equal(now, held->kept, [](double one, double other) { return std::abs(one - other) < 1e-4; })) return;
+        held->kept = now;
+        (void)held->studio->ask(std::format(R"({{"op":"workbench.canvas.view","x":{:.3f},"y":{:.3f},"zoom":{:.5f}}})", now[0], now[1], now[2]));
+        const Canvas& view = held->studio->workbench().layout().canvas;
+        held->kept = {view.x, view.y, view.zoom};
+    });
+}
+
+// Let go where it was dragged to: one request. A document moved the first time becomes a card of the layout.
+void Held::put(std::string_view key) {
+    const auto node = scene->find(key);
+    const auto found = lying.find(key);
+    if (!node || found == lying.end()) return;
+    const world::WorldRect at = scene->rect(*node);
+    const Lying one = found->second;
+    if (at.x == one.at.x && at.y == one.at.y) return;
+    const auto reply = one.card.empty() ? studio->ask(std::format(R"({{"op":"workbench.canvas.place","editor":"preview","of":{},"subject":{},"id":{},"x":{:.2f},"y":{:.2f},"w":{},"h":{}}})", json(one.of),
+                                                                  json(one.subject), json(std::string(key)), at.x, at.y, at.width, at.height))
+                                        : studio->ask(std::format(R"({{"op":"workbench.canvas.move","card":{},"x":{:.2f},"y":{:.2f}}})", json(one.card), at.x, at.y));
+    if (!reply.done) scene->move(*node, one.at.x, one.at.y), studio->say(reply.text);
+}
+
+// The names over what lies there, as tall on screen however near it is; pressed and dragged, one moves what it names.
+class Names final : public world::Behavior {
+public:
+    explicit Names(std::weak_ptr<Held> held) : held_(std::move(held)) {}
+    std::string_view name() const override { return "names"; }
+    int priority() const override { return 100; }
+
+    world::Claim pointer(world::Host& host, const world::PointerInput& input) override {
+        const auto held = held_.lock();
+        if (!held) return world::Claim::pass;
+        if (input.kind == omui::PointerKind::down) {
+            if (input.button != omui::MouseButton::left) return world::Claim::pass;
+            const auto named = at(host, input.screen);
+            if (!named) return world::Claim::pass;
+            dragged_ = std::string(host.scene().key(*named));
+            from_ = input.world, was_ = host.scene().rect(*named);
+            if (input.clicks == 2) {  // twice: the whole of it
+                host.animate_to(world::Camera::fit(was_, host.viewport(), 48, 0.01, 16));
+                dragged_.clear();
+            }
+            return world::Claim::take;
+        }
+        const auto node = dragged_.empty() ? std::nullopt : host.scene().find(dragged_);
+        if (!node) return world::Claim::take;
+        if (input.kind == omui::PointerKind::cancel) host.scene().move(*node, was_.x, was_.y), dragged_.clear();
+        else host.scene().move(*node, was_.x + input.world[0] - from_[0], was_.y + input.world[1] - from_[1]);
+        if (input.kind == omui::PointerKind::up) held->put(std::exchange(dragged_, {}));
+        return world::Claim::take;
+    }
+
+    void paint_under(world::Host& host, mrender::DisplayList&) override {
+        if (const auto held = held_.lock()) held->host = &host;
+    }
+    void paint_over(world::Host& host, mrender::DisplayList& list) override {
+        const auto held = held_.lock();
+        if (!held) return;
+        omui::Services& services = host.services();
+        const omui::Theme& theme = services.theme();
+        const world::Camera camera = host.camera();
+        for (const world::NodeRef node : seen(host)) {
+            const omui::Rect screen = camera.to_screen(host.scene().rect(node), host.viewport());
+            if (screen.width < 28) continue;
+            const std::string key(host.scene().key(node));
+            const world::DrawContext context{.scene = host.scene(), .node = node, .list = list, .screen = screen, .zoom = camera.zoom, .tier = 0, .theme = theme, .fonts = &services.fonts()};
+            const bool moves = key == dragged_;
+            const auto& label = held->labels.get(context, moves ? key + "!" : key, std::string(host.scene().text(node, "title")), 12, 500, theme.color(moves ? "accent" : "text_muted"), "caption");
+            list.push_clip({screen.x, screen.y - name_tall, screen.width, name_tall});
+            world::Labels::paint(label, list, {screen.x + 1, screen.y - name_tall + 3});
+            list.pop_clip();
+        }
+    }
+    void unmounted(world::Host&) override {
+        if (const auto held = held_.lock()) held->host = nullptr;
+    }
+
+private:
+    // On screen, with the names of those that begin just under it.
+    static std::vector<world::NodeRef> seen(world::Host& host) {
+        const world::Camera camera = host.camera();
+        world::WorldRect shown = camera.visible(host.viewport());
+        shown.height += name_tall / camera.zoom;
+        std::vector<world::NodeRef> out;
+        host.scene().query(shown, out);
+        return out;
+    }
+    static std::optional<world::NodeRef> at(world::Host& host, omui::Point pressed) {
+        const std::vector<world::NodeRef> all = seen(host);
+        for (const world::NodeRef node : all | std::views::reverse) {
+            const omui::Rect screen = host.camera().to_screen(host.scene().rect(node), host.viewport());
+            if (omui::Rect{screen.x, screen.y - name_tall, screen.width, name_tall}.contains(pressed)) return node;
+        }
+        return std::nullopt;
+    }
+
+    std::weak_ptr<Held> held_;
+    std::string dragged_;
+    std::array<double, 2> from_{};
+    world::WorldRect was_;
+};
+
+// A card of the layout's: its editor in a frame, at the card's size; what makes it an area of the window at its corner.
+omui::Element panel(Studio& studio, const Lying& one) {
+    const std::string id = id_of(one.card);
+    const Area as_area{.id = one.card, .editor = one.editor, .of = one.of, .state = {}, .subject = one.subject};
     // A canvas on a card would hold the canvas again, without end: said instead.
-    omui::Element body = card.editor == "canvas"
-                             ? omui::text({.id = "card." + id + ".self", .text = words("canvas.self"), .style = "caption", .color = "text_muted"})
-                             : view_of(card.editor)(studio, as_area);
-    const auto plus = [](const omui::Signal<float>& one, const omui::Signal<float>& other) { return omui::derive([one, other] { return one.get() + other.get(); }); };
-    omui::Element made = omui::column({.id = "card." + id,
-                                       .width = static_cast<float>(card.w),
-                                       .height = static_cast<float>(card.h),
-                                       .background = "background",
-                                       .border_color = "border",
-                                       .border_width = 1,
-                                       .radius = 6,
-                                       .translate_x = plus(shift_x, pan_x),
-                                       .translate_y = plus(shift_y, pan_y),
-                                       .scale = zoom,
-                                       .clip = true,
-                                       .label = words("canvas.card", omui::Value{}.set("card", card.id))},
-                                      {std::move(title), omui::column({.min_height = 0, .grow = 1}, {std::move(body)})});
-    // Drawn at the zoom about its middle: placed so that its top left is the canvas point's place on screen.
-    const double left = (card.x - view.x) * view.zoom - card.w / 2 * (1 - view.zoom);
-    const double top = (card.y - view.y) * view.zoom - card.h / 2 * (1 - view.zoom);
-    absolute(made, left, top);
-    return made;
+    omui::Element body = one.editor == "canvas" ? omui::text({.id = "card." + id + ".self", .text = words("canvas.self"), .style = "caption", .color = "text_muted"}) : view_of(one.editor)(studio, as_area);
+    return omui::column({.id = "card." + id, .grow = 1, .background = "background", .border_color = "border", .border_width = 1, .radius = 6, .clip = true,
+                         .label = words("canvas.card", omui::Value{}.set("card", one.card))},
+                        {omui::row({.padding = omui::Edges(0, 4), .align = "center", .shrink = 0.0f, .background = "surface_variant"},
+                                   {omui::spacer(), omui::button({.id = "card." + id + ".expand", .text = words("canvas.expand"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, card = one.card] {
+                                                                      (void)studio.ask(std::format(R"({{"op":"workbench.canvas.expand","card":{}}})", json(card)));
+                                                                  }})}),
+                         omui::column({.min_height = 0, .grow = 1}, {std::move(body)})});
+}
+
+std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
+    auto held = studio.kept<Held>(area);
+    if (held->studio) return held;
+    held->studio = &studio;
+    held->name = std::format("mstudio.canvas.{:x}.{}", reinterpret_cast<std::uintptr_t>(&studio), area.id);
+    canvases()[held->name] = held;
+    held->scene = &world::scene(held->name);
+    Held* const own = held.get();
+    const auto of = [own](const world::Scene& scene, world::NodeRef node) -> const Lying* {
+        const auto found = own->lying.find(scene.key(node));
+        return found == own->lying.end() ? nullptr : &found->second;
+    };
+    using enum world::Tier::Draw;
+    held->scene->kind("document", {.tiers = {{0, box}, {12, promote}},
+                                   .draw = {},
+                                   .promote = [own, of](const world::Scene& scene, world::NodeRef node) {
+                                       const Lying* const one = of(scene, node);
+                                       if (!one) return omui::box({});
+                                       return document(*own->studio, {.id = "canvas." + std::string(scene.key(node)), .editor = "preview", .of = one->of, .state = {}, .subject = one->subject}, own->near);
+                                   },
+                                   .role = omui::Role::group});
+    held->scene->kind("card", {.tiers = {{0, box}, {12, promote}},
+                               .draw = {},
+                               .promote = [own, of](const world::Scene& scene, world::NodeRef node) {
+                                   const Lying* const one = of(scene, node);
+                                   return one ? panel(*own->studio, *one) : omui::box({});
+                               },
+                               .role = omui::Role::group});
+    held->follows = omui::Watch([own] {
+        (void)own->studio->layout.get();
+        (void)own->studio->domains.get();
+        omui::untracked([&] { own->lay(), own->look(); });
+    });
+    return held;
 }
 
 }  // namespace
 
 omui::Element canvas(Studio& studio, const Area& area) {
-    const std::string area_id = id_of(area.id);
-    // Panning: the cards follow the hand, and one workbench.canvas.view is sent when it lets go.
-    auto pan = std::make_shared<Drag>();
-    auto pan_x = omui::signal(0.0f), pan_y = omui::signal(0.0f);
-    const auto zoom_now = [&studio] { return studio.workbench().layout().canvas.zoom; };
-    const auto view_to = [&studio](double x, double y, double zoom) {
-        (void)studio.ask(std::format(R"({{"op":"workbench.canvas.view","x":{},"y":{},"zoom":{}}})", x, y, zoom));
+    static std::once_flag once;
+    std::call_once(once, [] {
+        world::register_behavior("mstudio.names", [](std::string_view name) -> std::unique_ptr<world::Behavior> {
+            const auto found = canvases().find(name);
+            return std::make_unique<Names>(found == canvases().end() ? std::weak_ptr<Held>() : found->second);
+        });
+    });
+    const std::shared_ptr<Held> held = held_for(studio, area);
+    const std::string id = "canvas." + id_of(area.id);
+    const Canvas& view = studio.workbench().layout().canvas;
+    const bool chosen = view.x != 0 || view.y != 0 || view.zoom != 1;  // else the whole of what is there
+    if (chosen) held->kept = {};
+    omui::Element ground = omui::canvas({.id = id + ".ground",
+                                         .background = omui::Prop<omui::Fill>("surface_variant"),
+                                         .behaviors = std::vector<std::string>{"mstudio.names:" + held->name},
+                                         .label = words("canvas.label"),
+                                         .promotion = "always",
+                                         .scene = held->name,
+                                         .start = chosen ? "" : "fit",
+                                         .on_camera_changed = [weak = std::weak_ptr(held)](double x, double y, double zoom) {
+                                             if (const auto held = weak.lock()) held->moved({.x = x, .y = y, .zoom = zoom});
+                                         }});
+    ground.prop("grow", omui::Source(omui::Value(1.0)));
+    const auto nearer = [weak = std::weak_ptr(held)](double factor) {
+        const auto held = weak.lock();
+        if (!held || !held->host) return;
+        world::Camera next = held->host->camera();
+        next.zoom_at({held->host->viewport().width / 2, held->host->viewport().height / 2}, factor, held->host->viewport(), 0.01, 16);
+        held->host->animate_to(next);
     };
-    omui::Element ground = omui::box(
-        {.id = "canvas." + area_id + ".ground",
-         .label = words("canvas.ground"),
-         .on = {{"pointer_down",
-                 [pan](const omui::Value& args) { *pan = {.on = true, .from_x = number(args, "x"), .from_y = number(args, "y"), .moved_x = 0, .moved_y = 0}; }},
-                {"pointer_move",
-                 [pan, pan_x, pan_y](const omui::Value& args) {
-                     if (!pan->on) return;
-                     pan->moved_x = number(args, "x") - pan->from_x, pan->moved_y = number(args, "y") - pan->from_y;
-                     pan_x.set(static_cast<float>(pan->moved_x)), pan_y.set(static_cast<float>(pan->moved_y));
-                 }},
-                {"pointer_up", [&studio, pan, pan_x, pan_y, view_to](const omui::Value& args) {
-                     if (!pan->on) return;
-                     pan->on = false;
-                     const double moved_x = number(args, "x") - pan->from_x, moved_y = number(args, "y") - pan->from_y;
-                     pan_x.set(0), pan_y.set(0);
-                     if (moved_x == 0 && moved_y == 0) return;
-                     const Canvas& now = studio.workbench().layout().canvas;
-                     view_to(now.x - moved_x / now.zoom, now.y - moved_y / now.zoom, now.zoom);
-                 }},
-                {"pointer_cancel", [pan, pan_x, pan_y](const omui::Value&) {
-                     pan->on = false;
-                     pan_x.set(0), pan_y.set(0);
-                 }}}});
-    absolute(ground, 0, 0);
-    ground.prop("right", omui::Source{omui::Value(0.0), {}, {}});
-    ground.prop("bottom", omui::Source{omui::Value(0.0), {}, {}});
-    // The zoom, about the view's top left: nearer, farther, as it is.
-    const auto zoom_by = [&studio, view_to](double factor) {
-        const Canvas& now = studio.workbench().layout().canvas;
-        view_to(now.x, now.y, std::clamp(now.zoom * factor, 0.125, 8.0));
-    };
-    omui::Element tools = omui::row({.id = "canvas." + area_id + ".tools", .padding = omui::Edges(4), .gap = 4, .align = "center", .background = "surface", .radius = 6},
-                                    {omui::button({.id = "canvas." + area_id + ".farther", .text = spoken("canvas.farther"), .variant = omui::ButtonVariant::ghost, .on_activated = [zoom_by] { zoom_by(0.8); }}),
-                                     omui::text({.id = "canvas." + area_id + ".zoom",
-                                                 .text = omui::derive([&studio, zoom_now] {
-                                                     (void)studio.layout.get();
-                                                     return std::format("{}%", static_cast<int>(std::lround(zoom_now() * 100)));
-                                                 }),
-                                                 .style = "caption"}),
-                                     omui::button({.id = "canvas." + area_id + ".nearer", .text = spoken("canvas.nearer"), .variant = omui::ButtonVariant::ghost, .on_activated = [zoom_by] { zoom_by(1.25); }})});
-    absolute(tools, 8, 8);
-    return omui::box({.id = "canvas." + area_id, .min_width = 0, .min_height = 0, .grow = 1, .background = "surface_variant", .clip = true, .label = words("canvas.label")},
-                     {std::move(ground), omui::dynamic([&studio, area_id, pan_x, pan_y] {
-                          (void)studio.layout.get();  // the cards and the view are the layout's
-                          const Canvas& view = studio.workbench().layout().canvas;
-                          std::vector<omui::Element> out;
-                          for (const Card& card : view.cards) out.push_back(card_view(studio, card, view, pan_x, pan_y));
-                          if (view.cards.empty()) {
-                              omui::Element none = omui::text({.id = "canvas." + area_id + ".none",
-                                                               .text = words("canvas.none"),
-                                                               .style = "caption",
-                                                               .color = "text_muted"});
-                              absolute(none, 12, 56);
-                              out.push_back(std::move(none));
-                          }
-                          return out;
-                      }),
-                      std::move(tools)});
+    omui::Element tools = omui::row({.id = id + ".tools", .padding = omui::Edges(2), .gap = 2, .align = "center", .background = "surface", .border_color = "border", .border_width = 1, .radius = 8},
+                                    {omui::button({.id = id + ".farther", .text = spoken("canvas.farther"), .variant = omui::ButtonVariant::ghost, .on_activated = [nearer] { nearer(0.8); }}),
+                                     // How near; pressed, the whole of what is there.
+                                     omui::button({.id = id + ".zoom", .text = omui::derive([zoom = held->zoom] { return std::format("{}%", static_cast<int>(std::lround(zoom.get() * 100))); }),
+                                                   .variant = omui::ButtonVariant::ghost,
+                                                   .on_activated = [weak = std::weak_ptr(held)] {
+                                                       if (const auto held = weak.lock(); held && held->host && held->scene->size() > 0)
+                                                           held->host->animate_to(world::Camera::fit(held->scene->bounds(), held->host->viewport(), 24, 0.01, 16));
+                                                   }}),
+                                     omui::button({.id = id + ".nearer", .text = spoken("canvas.nearer"), .variant = omui::ButtonVariant::ghost, .on_activated = [nearer] { nearer(1.25); }})});
+    tools.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
+    return omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
+                     {std::move(ground), std::move(tools), omui::when([empty = held->empty] { return empty.get(); }, [id] {
+                          omui::Element none = omui::text({.id = id + ".none", .text = words("canvas.none"), .style = "caption", .color = "text_muted"});
+                          none.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(16.0))).prop("top", omui::Source(omui::Value(16.0)));
+                          return none;
+                      })});
 }
 
 }  // namespace mstudio::editors

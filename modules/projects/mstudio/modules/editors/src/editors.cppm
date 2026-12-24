@@ -460,9 +460,13 @@ void register_components();
 
 // Each view by itself (what the window places in an area).
 [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
-// The layout's cards on the canvas under its view (canvas.cpp): each card its editor at the card's size, drawn at the
-// zoom; its title moves it (one workbench.canvas.move when let go) and expands it into an area; dragging the ground
-// pans (one workbench.canvas.view); the toolbar zooms.
+// A document by itself, from edge to edge, as it lies on a canvas (preview.cpp): `near`, the canvas's zoom, which its
+// picture is as sharp as.
+[[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near);
+// The project on one infinite canvas (canvas.cpp, D-491): each document that has a picture, running, at its own size and
+// under its name, laid out by what it is until someone moves it; and the layout's cards, each an editor. A name dragged
+// moves what it names (one workbench.canvas.move, or place), the ground dragged and the wheel move the view (one
+// workbench.canvas.view as it rests).
 [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);

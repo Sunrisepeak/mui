@@ -538,6 +538,9 @@ public:
     // The same, for something that goes on by itself while nothing happens (a caret's blink): hosts wake for it, but
     // it is no work a run waits for (a headless settle stops while only these are due).
     virtual std::uint64_t ambient_after(seconds delay, std::function<void()> fn) { return after(delay, std::move(fn)); }
+    // The theme of a scope by its name, where one is set (Runtime::set_scope): what a component draws round a part that is
+    // in it. None: the component's own.
+    [[nodiscard]] virtual const Theme* scope_theme(std::string_view name) const { (void)name; return nullptr; }
     // How long from this frame to the next of a motion that goes on at rest, `hz` a second: half a refresh of the
     // display less than its interval, so that it is due at the refresh nearest to it, not at the one after.
     [[nodiscard]] virtual seconds ambient_frame(double hz = 60) const { return seconds(1.0 / hz); }

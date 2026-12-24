@@ -117,8 +117,8 @@ UTest cases{"mstudio.page", [] {
     "the first picture is up and the program's second half is still on its way: what is pressed and asked waits, and nothing of it is lost"_test = [] {
         const auto directory = packed();
         if (!directory) return void(skip("MSTUDIO_PAGE names no packed page"));
-        // Each way a browser may draw it: a person's has a GPU, whose device is code of its own.
-        for (const auto& [renderer, texts] : {std::pair{"cpu", ""}, std::pair{"webgl", "essl"}, std::pair{"webgpu", "wgsl"}}) {
+        // Each way a browser may draw it: a person's has a GPU, whose device is code of its own; and as the page chooses.
+        for (const auto& [renderer, texts] : {std::pair{"", ""}, std::pair{"cpu", ""}, std::pair{"webgl", "essl"}, std::pair{"webgpu", "wgsl"}}) {
             Page page = opened(*directory);
             // The second half held back until the test lets it in.
             expect(fatal(page.browser->call("Page.addScriptToEvaluateOnNewDocument", {{"source", R"((() => {
@@ -126,7 +126,7 @@ UTest cases{"mstudio.page", [] {
                 const wait = new Promise((resolve) => { window.letIn = resolve; });
                 window.fetch = (url, ...rest) => String(url).includes('.deferred.wasm') ? wait.then(() => own(url, ...rest)) : own(url, ...rest);
             })())"}}).has_value()));
-            expect(fatal(page.browser->call("Page.navigate", {{"url", std::format("{}?renderer={}", page.server->url(), renderer)}}).has_value()));
+            expect(fatal(page.browser->call("Page.navigate", {{"url", page.server->url() + (*renderer ? std::format("?renderer={}", renderer) : "")}}).has_value()));
             const auto until = [&](std::string_view holds) {
                 for (int turn = 0; turn < 600; ++turn) {
                     if (const auto now = page.browser->value(holds); now && cdp::truthy(*now)) return true;

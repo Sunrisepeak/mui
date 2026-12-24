@@ -202,8 +202,10 @@ int split(const fs::path& root, const Split& asked) {
     write_file(work / "page/index.html", *edited);
     // The first screen at each route asked (a site's in each language it speaks: a Chinese home draws with its
     // own face, through code the English one never runs), drawn each way a browser may draw it — a person's has a GPU, and
-    // a first screen that ran another device's code would call for the second half before it is here —, merged.
-    constexpr std::array<std::string_view, 3> renderers{"cpu", "webgl", "webgpu"};
+    // a first screen that ran another device's code would call for the second half before it is here — or as the page
+    // chooses by itself, which tries one and falls back on the next: where there is no GPU, and where it refuses the one
+    // there is; merged.
+    constexpr std::array<std::string_view, 5> renderers{"cpu", "webgl", "webgpu", "none", "refused"};
     std::vector<std::string> merging{"--merge-profiles"};
     for (std::size_t index = 0; index < routes.size(); ++index)
         for (const std::string_view renderer : renderers) {
@@ -273,7 +275,7 @@ int profile(const Profile& asked) {
         return 1;
     }
     std::vector<std::string> flags{"--disable-gpu"};
-    if (asked.renderer != "cpu") flags = {"--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"};
+    if (asked.renderer != "cpu" && asked.renderer != "none") flags = {"--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"};
     auto launched = cdp::Browser::launch(*chrome, {.width = 1280, .height = 800, .flags = flags});
     if (!launched) {
         std::cerr << "page-profile: " << launched.error() << '\n';
@@ -304,7 +306,8 @@ int profile(const Profile& asked) {
         return fail("page-profile: the page did not answer");
     if (const auto navigated =
             page.call("Page.navigate",
-                      {{"url", (*server)->url() + "index.html?renderer=" + asked.renderer +
+                      {{"url", (*server)->url() + "index.html" +
+                                   (asked.renderer == "none" || asked.renderer == "refused" ? "" : "?renderer=" + asked.renderer) +
                                    (asked.route.empty() ? "" : "#" + asked.route)}});
         !navigated)
         return fail("page-profile: " + navigated.error());

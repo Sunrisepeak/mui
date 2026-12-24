@@ -36,6 +36,8 @@ omui.view     = { path = "../../../omui/view", features = ["film"] }  # its film
 omui.abi      = { path = "../../../omui/abi" }
 omui.semantic = { path = "../../../omui/semantic" }
 omui.player   = { path = "../../../omui/player" }
+# A source by its places (omui.lang.ts:places): what two changed apart, and their merge (D-488).
+omui.lang.ts  = { path = "../../../omui/lang/ts" }
 # The changes of a design as data and as elements (omui.ui.base:changes): the mark, the card, the window.
 omui.ui.base  = { path = "../../../omui/components/base" }
 # A catalog's operation as the application's verb (omui::agent::verb_of).

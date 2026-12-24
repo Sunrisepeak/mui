@@ -5,12 +5,14 @@ import std;
 import mcpplibs.mtest;
 import mlibs.testing;
 import mlibs.ts;
+import meng.agent;
 import omui.core;
 import omui.view;
 import omui.player;
 import omui.player.cts;
 import omui.host.headless;
 import omui.lang.js;
+import omui.entry.player;
 import omui.ui.base;
 import mstudio.designer;
 
@@ -32,7 +34,8 @@ class TypeScriptApp final : public omui::player::cts::Application {
 public:
     explicit TypeScriptApp(const std::filesystem::path& dir)
         : host_(omui::HeadlessOptions{.level = omui::HeadlessLevel::pixels, .size = {240, 120}}),
-          player_(host_.runtime(), manifest_of(dir, "org.openmui.designer-slot"), {lang::js::typescript()}, {.design = true}) {
+          player_(host_.runtime(), manifest_of(dir, "org.openmui.designer-slot"), {lang::js::typescript()},
+                  {.design = true, .twin = omui::twins(manifest_of(dir, "org.openmui.designer-slot"))}) {
         expect(player_.start().has_value());
     }
     omui::Runtime& runtime() override { return host_.runtime(); }
@@ -145,5 +148,84 @@ mount("main", column({ gap: 8 }, [
         expect(eq(file_text(dir / "app.ts"), text_of()));
         auto checked = mlibs::ts::compile(dir / "app.ts");
         expect(checked.has_value()) << (checked ? "" : checked.error().text()) << " — what was written still compiles";
+    };
+    "several at once, by place (LD10, D-488): two properties both kept, one property told, a claim holds the text, a merged text keeps what the other expects"_test = [] {
+        const auto dir = mlibs::testing::scratch_dir("designer-places");
+        const std::string source = R"ts(import { column, row, text, button, mount } from "openmui";
+const accent: string = "Save";
+mount("main", column({ gap: 8 }, [
+  text({ id: "title", text: "Settings" }),
+  row({ id: "bar" }, [button({ id: "save", text: accent }), button({ id: "cancel", text: "Cancel" })]),
+]));
+)ts";
+        std::ofstream(dir / "app.ts", std::ios::binary) << source;
+        TypeScriptApp app(dir);
+        app.settle();
+        omui::Headless& host = app.host();
+        const auto as = [&](std::string_view who, std::string_view verb, omui::Value args) {
+            omui::Invocation call;
+            call.args = std::move(args);
+            call.actor = {who == "ana" ? "person" : "agent", std::string(who), {}};
+            omui::Envelope answer = host.runtime().verbs().invoke(verb, call);
+            app.settle();
+            return answer;
+        };
+        const auto ok = [](const omui::Envelope& answer) { return answer.exit_code().value_or(-1) == 0; };
+        const auto set = [](std::string_view node, std::string_view name, omui::Value value) {
+            return omui::Value{}.set("node", node).set("props", omui::Value{}.set(name, std::move(value)));
+        };
+        const auto text_of = [&] { return app.player().text("app.ts").value_or(""); };
+        const auto whole = [](const std::string& text) { return omui::Value{}.set("path", "app.ts").set("text", text); };
+        const auto changed = [](std::string text, std::string_view find, std::string_view put) {
+            const auto at = text.find(find);
+            expect(at != std::string::npos) << find;
+            if (at != std::string::npos) text.replace(at, find.size(), put);
+            return text;
+        };
+
+        // One component, two properties; the same property, told and not written.
+        expect(ok(as("ada", "design.set", set("main/bar/cancel", "text", "Back").set("say", "shorter"))));
+        expect(ok(as("ben", "design.set", set("main/bar/cancel", "width", 90))));
+        expect(text_of().contains(R"(text: "Back", width: 90 })")) << text_of();
+        const std::string before = text_of();
+        const omui::Envelope refused = as("ben", "design.set", set("main/bar/cancel", "text", "Close"));
+        expect(!ok(refused) && refused.ndjson().contains("\"code\":\"stale\"") && eq(text_of(), before)) << refused.ndjson();
+        expect(refused.ndjson().contains("`cancel`.text") && refused.ndjson().contains("agent:ada") && refused.ndjson().contains("shorter") &&
+               refused.ndjson().contains("over"))
+            << refused.ndjson();
+        const omui::Envelope insisted = as("ben", "design.set", set("main/bar/cancel", "text", "Close").set("over", true));
+        expect(ok(insisted) && insisted.ndjson().contains("\"over\":[")) << insisted.ndjson();
+        const omui::Envelope told = as("ada", "design.changes", omui::Value(omui::Value::Map{}));
+        expect(told.ndjson().contains("\"told\":[") && told.ndjson().contains("`cancel`.text")) << told.ndjson();
+
+        // Where each works is seen, and refuses no one.
+        const auto claims = host.runtime().claims();
+        expect(std::ranges::any_of(claims, [](const auto& held) { return held.kind == meng::agent::ClaimKind::work && held.part == "main/bar/cancel"; }));
+
+        // A claim holds the node's code too; a person is never held.
+        expect(host.runtime().claim({.part = "main/bar/save", .intent = "relabelling", .seconds = 60}, {"agent", "ada", {}}).has_value());
+        const omui::Envelope held = as("ben", "design.set", set("main/bar/save", "width", 120));
+        expect(!ok(held) && held.ndjson().contains("holds") && held.ndjson().contains("relabelling")) << held.ndjson();
+        expect(ok(as("ben", "design.sources", omui::Value(omui::Value::Map{}))));
+        const omui::Envelope held_text = as("ben", "design.edit", whole(changed(text_of(), "button({ id: \"save\", text: accent })", "button({ id: \"save\", text: \"Keep\" })")));
+        expect(!ok(held_text) && held_text.ndjson().contains("holds")) << held_text.ndjson();
+        expect(ok(as("ben", "design.set", set("main/title", "text", "Preferences")))) << "another place";
+        expect(ok(as("ana", "design.set", set("main/bar/save", "width", 130))));
+
+        // A definition another changes: whoever works at a place that uses it is told.
+        expect(ok(as("ada", "design.set", set("main/bar/save", "grow", 1))));
+        const std::string read = text_of();
+        expect(ok(as("ben", "design.edit", whole(changed(read, "accent: string = \"Save\"", "accent: string = \"Store\"")).set("over", true))));
+        const omui::Envelope news = as("ada", "design.changes", omui::Value(omui::Value::Map{}));
+        expect(news.ndjson().contains("\"definition\":\"accent\"") && news.ndjson().contains("`save`")) << news.ndjson();
+
+        // A merged text that no longer holds what the other expects of it is not run.
+        expect(ok(as("ada", "design.sources", omui::Value(omui::Value::Map{}))));
+        const std::string adas = text_of();
+        expect(ok(as("ben", "design.expect", omui::Value{}.set("say", "a way out stays").set("query", omui::Value{}.set("id", "main/bar/cancel")))));
+        expect(ok(as("ben", "design.set", set("main/title", "text", "Options"))));
+        const std::string running = text_of();
+        const omui::Envelope breaks = as("ada", "design.edit", whole(changed(adas, ", button({ id: \"cancel\", text: \"Close\", width: 90 })", "")));
+        expect(!ok(breaks) && breaks.ndjson().contains("agent:ben") && breaks.ndjson().contains("a way out stays") && eq(text_of(), running)) << breaks.ndjson();
     };
 }};

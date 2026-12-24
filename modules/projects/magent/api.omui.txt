@@ -756,7 +756,7 @@ namespace meng::agent {
   [[nodiscard]] bool overlap(const Reach& one, const Reach& other) noexcept;
   [[nodiscard]] std::expected<Reach, std::string> read_reach(std::optional<std::vector<double>> span, std::optional<std::vector<double>> region);
   [[nodiscard]] std::string reach_members(const Reach& reach);
-  enum class ClaimKind : std::uint8_t { edit, seat, review };
+  enum class ClaimKind : std::uint8_t { edit, seat, review, work };
   struct Claim {
     std::string part;
     std::string property;

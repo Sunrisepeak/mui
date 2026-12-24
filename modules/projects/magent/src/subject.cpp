@@ -989,7 +989,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             const Design::Place* const place = &one.place;
             const std::string part = std::format("{}/{}", one.subject.empty() ? std::string(subject->name()) : one.subject, place->address);
             for (const Claim& held : options_.claims->held(now())) {
-                if (held.kind == ClaimKind::review || held.actor == asker || !(held.part == part || within(part, held.part) && held.subtree) ||
+                if (held.kind == ClaimKind::review || held.kind == ClaimKind::work || held.actor == asker || !(held.part == part || within(part, held.part) && held.subtree) ||
                     !(held.property.empty() || place->property.empty() || held.property == place->property) || !overlap(held.reach, place->reach))
                     continue;
                 if (options_.actor.kind == openas::Kind::person) {
@@ -1466,7 +1466,11 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
             // A review's lasts until its mark is let go: the mark in place of a time.
             const std::string until = held.kind == ClaimKind::review ? std::format(R"("mark":{})", held.mark) : std::format(R"("until":{:.3f})", held.until - now());
             out += std::format(R"({}{{"part":{},"kind":"{}","property":{}{},"by":{},"intent":{},{}}})", comma ? "," : "", json_text(held.part),
-                               held.kind == ClaimKind::seat ? "seat" : held.kind == ClaimKind::review ? "review" : "edit", json_text(held.property), reach_members(held.reach),
+                               held.kind == ClaimKind::seat     ? "seat"
+                               : held.kind == ClaimKind::review ? "review"
+                               : held.kind == ClaimKind::work   ? "working"
+                                                                : "edit",
+                               json_text(held.property), reach_members(held.reach),
                                json_text(held.actor), json_text(held.intent), until);
             comma = true;
         }

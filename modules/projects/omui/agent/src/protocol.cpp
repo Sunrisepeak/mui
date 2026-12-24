@@ -1031,6 +1031,9 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         const NodeId node = about.empty() ? NodeId{} : runtime_.find(about);
         const std::string at = runtime_.valid(node) ? runtime_.path(node) : std::string();
         runtime_.note({.actor = current->actor.text(), .text = std::string(text->as_string()), .node = at, .hands_back = hands_back, .under_way = says && !hands_back});
+        // What it is about to do there is seen as its place for a while (D-488), and refuses no one.
+        if (says && !hands_back && !at.empty() && current->actor.kind != "person")
+            (void)runtime_.claim({.part = at, .intent = std::string(text->as_string()), .seconds = 30, .kind = meng::agent::ClaimKind::work}, current->actor);
         if (const auto book = runtime_.kernel_books().presence; book && (elsewhere || !at.empty()) && says)
             book->point(meng::agent::participant_of(current->actor.text()),
                         meng::agent::Pointed{.target = {elsewhere ? subject : "ui", elsewhere ? place : at}, .place = {}, .time = {}, .doing = {}}, runtime_.now().count());
@@ -1048,6 +1051,7 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
                 .set("subtree", held.subtree)
                 .set("actor", held.actor)
                 .set("intent", held.intent)
+                .set("kind", held.kind == meng::agent::ClaimKind::work ? "working" : "claim")  // working: refuses no one
                 .set("seconds_left", std::max(0.0, held.until - runtime_.now().count()));
         };
         if (op == "claims") {

@@ -10,10 +10,10 @@ namespace mstudio::designer::ops {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_changes_revert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_changes_window{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_locate{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_design_edit{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_set{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_insert{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_design_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_design_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_preview{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_variants{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_variants_pick{…};
@@ -55,11 +55,12 @@ namespace mstudio::designer::ops {
   inline constexpr std::array<std::string_view, 1> steps_begin_a_design{…};
   inline constexpr std::array<std::string_view, 3> steps_read_before_writing{…};
   inline constexpr std::array<std::string_view, 3> steps_change_in_the_smallest_form{…};
+  inline constexpr std::array<std::string_view, 2> steps_design_beside_others{…};
   inline constexpr std::array<std::string_view, 2> steps_write_down_what_is_wanted{…};
   inline constexpr std::array<std::string_view, 4> steps_hand_over_and_keep_the_test{…};
   inline constexpr std::array<std::string_view, 3> steps_use_the_history{…};
   inline constexpr std::array<std::string_view, 1> steps_finish_the_design{…};
-  inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{…};
+  inline constexpr std::array<meng::agent::control::Task, 8> guide_tasks{…};
   inline constexpr std::array<std::string_view, 2> applies_components_draw_states{…};
   inline constexpr std::array<meng::agent::control::Rule, 1> guide_rules{…};
   inline constexpr meng::agent::control::Guide guide{…};

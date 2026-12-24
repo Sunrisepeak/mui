@@ -353,6 +353,75 @@ static UTest cases{"designer", [] {
         expect(!ok(never) && eq(running(), page("Saved by hand", "daily"))) << never.ndjson();
     };
 
+    "several at once on one file (LD10, D-488): sixty writes turn about are all there; twice back and forth on one place is the person's to say"_test = [] {
+        const auto dir = scratch_dir("design-places");
+        std::string first = "{\"omui\": \"0.1\", \"view\": {\"root\": {\"type\": \"column\", \"id\": \"all\", \"children\": [\n";
+        for (int item = 0; item < 64; item += 2)
+            first += std::format("  {{\"type\": \"text\", \"id\": \"t{}\", \"props\": {{\"text\": \"a{}\"}}}}, {{\"type\": \"text\", \"id\": \"t{}\", \"props\": {{\"text\": \"a{}\"}}}}{}\n",
+                                 item, item, item + 1, item + 1, item + 2 < 64 ? "," : "]}}}");
+        write(dir / "logic" / "side.stub", first);
+        player::Manifest m;
+        m.id = "org.omui.design-places";
+        m.base = dir;
+        m.scripts = {{"stub", "logic/side.stub"}};
+        Headless h(HeadlessOptions{.size = {320, 240}});
+        player::Player p(h.runtime(), m, {stub()}, {.design = true});
+        expect(p.start().has_value());
+        h.settle();
+        const auto as = [&](std::string_view who, std::string_view verb, Value args = Value(Value::Map{})) {
+            Invocation call;
+            call.args = std::move(args);
+            call.actor = {who == "ana" ? "person" : "agent", std::string(who), {}};
+            return h.runtime().verbs().invoke(verb, call);
+        };
+        const auto running = [&] { return p.text("logic/side.stub").value_or(""); };
+        const auto ok = [](const Envelope& answer) { return answer.exit_code().value_or(-1) == 0; };
+        const auto whole = [](const std::string& text) { return Value{}.set("path", "logic/side.stub").set("text", text); };
+        const auto with = [](std::string text, int item, std::string_view now) {
+            const std::string from = std::format("\"id\": \"t{}\", \"props\": {{\"text\": \"", item);
+            const auto at = text.find(from);
+            expect(fatal(at != std::string::npos)) << item;
+            const auto begin = at + from.size();
+            text.replace(begin, text.find('"', begin) - begin, now);
+            return text;
+        };
+
+        // Each writes the whole text from what it last wrote, the other's changes not in it.
+        std::array<std::string, 2> had{first, first};
+        expect(!hash_of_first(as("ada", "design.sources")).empty() && !hash_of_first(as("ben", "design.sources")).empty());
+        for (int turn = 0; turn < 60; ++turn) {
+            const int writer = turn % 2;
+            had[writer] = with(had[writer], turn, std::format("b{}", turn));
+            const Envelope written = as(writer ? "ben" : "ada", "design.edit", whole(had[writer]));
+            expect(fatal(ok(written))) << turn << written.ndjson();
+        }
+        for (int turn = 0; turn < 60; ++turn)
+            expect(running().contains(std::format("\"b{}\"", turn))) << turn;
+
+        // Back and forth on one place, each insisting: two rounds, then the person's.
+        for (int turn = 0; turn < 4; ++turn) {
+            const Envelope set = as(turn % 2 ? "ben" : "ada", "design.edit", whole(with(running(), 62, std::format("turn {}", turn))).set("over", true));
+            expect(ok(set)) << turn << set.ndjson();
+        }
+        const std::string held = running();
+        const Envelope third = as("ada", "design.edit", whole(with(held, 62, "turn 4")).set("over", true));
+        expect(!ok(third) && third.ndjson().contains("person's to say") && third.ndjson().contains("`t62`") && eq(running(), held)) << third.ndjson();
+        expect(ok(as("ada", "design.edit", whole(with(held, 63, "elsewhere"))))) << "another place goes on";
+        expect(ok(as("ana", "design.edit", whole(with(running(), 62, "the person's"))))) << "the person is never held";
+        expect(ok(as("ben", "design.edit", whole(with(running(), 62, "after")).set("over", true)))) << "their change ends it";
+
+        // One takes a component out while another changes it: the other is told who took it out.
+        expect(!hash_of_first(as("ada", "design.sources")).empty() && !hash_of_first(as("ben", "design.sources")).empty());
+        const std::string both_read = running();
+        std::string without = both_read;
+        const std::string taken = "{\"type\": \"text\", \"id\": \"t40\", \"props\": {\"text\": \"b40\"}}, ";
+        expect(fatal(without.find(taken) != std::string::npos));
+        without.erase(without.find(taken), taken.size());
+        expect(ok(as("ada", "design.edit", whole(without))));
+        const Envelope gone = as("ben", "design.edit", whole(with(both_read, 40, "kept")));
+        expect(!ok(gone) && gone.ndjson().contains("agent:ada took out") && gone.ndjson().contains("`t40`") && eq(running(), without)) << gone.ndjson();
+    };
+
     "each step since the files were last written: who, in what words, where, its lines; each file's net lines against the disk; taken back alone (LD4)"_test = [] {
         const auto dir = scratch_dir("design-changes");
         const std::string first = plans_page("Plans", "monthly");

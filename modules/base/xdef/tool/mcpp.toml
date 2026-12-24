@@ -34,7 +34,7 @@ mlibs.project = { path = "../../project" }  # what a project starts from
 mlibs.json  = { path = "../../json" }  # a committed snapshot's format read
 mlibs.utils = { path = "../../utils" }  # mlibs.ascii: a word's characters
 marzer.tomlplusplus = "3.4.0"        # the manifests' registries
-mcpplibs.os = "0.4.22"
+mcpplibs.os = "0.4.23"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [dev-dependencies]

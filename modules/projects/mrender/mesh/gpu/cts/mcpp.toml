@@ -40,7 +40,7 @@ mrender.asset    = { path = "../../../asset" }
 
 [dev-dependencies]
 mcpplibs.mtest     = "0.11.7"
-mcpplibs.os        = "0.4.22"
+mcpplibs.os        = "0.4.23"
 # The page's backends: the suite on WebGPU and on WebGL2 (tests/, run in a browser by omui-devtools check browser).
 mrender.rhi.webgpu = { path = "../../../rhi/webgpu" }
 mrender.rhi.webgl  = { path = "../../../rhi/webgl" }

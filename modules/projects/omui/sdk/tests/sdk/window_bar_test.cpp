@@ -13,7 +13,7 @@ namespace {
 
 // What a run saw of its window as it ended.
 struct Seen {
-    Rect bar, main;
+    Rect bar, tools, main;
     bool close = false, named = false, verbs = false;
 };
 
@@ -24,9 +24,10 @@ Seen run_with_bar(std::string window_option) {
     app.title = "Bar";
     app.size = {640, 360};
     app.view = [] { return column({}, {text({.id = "body", .text = "Milk"})}); };
-    app.bar = [] { return row({.id = "tools"}, {text({.id = "name", .text = "Notes"})}); };
+    app.bar = [] { return row({.id = "tools", .shrink = 0.0f}, {text({.id = "name", .text = "Notes"}), box({.width = 900, .shrink = 0.0f})}); };
     app.teardown = [&seen](Runtime& rt) {
         if (const NodeId bar = rt.find("window/bar"); rt.valid(bar)) seen.bar = rt.bounds(bar);
+        if (const NodeId tools = rt.find("window/bar/tools"); rt.valid(tools)) seen.tools = rt.bounds(tools);
         seen.main = rt.bounds(rt.find("main"));
         seen.close = rt.valid(rt.find("window/controls/close"));
         seen.named = rt.valid(rt.find("window/bar/tools/name"));
@@ -47,6 +48,7 @@ static UTest cases{"sdk.window_bar", [] {
         const Seen seen = run_with_bar("");
         expect(seen.named) << "the bar's nodes are the slot window's";
         expect(seen.bar.x == 0 && seen.bar.y == 0 && seen.bar.width == 640 && seen.bar.height == 36) << std::format("{} {}", seen.bar.width, seen.bar.height);
+        expect(seen.tools.width == 640) << "never wider than its window: " << seen.tools.width;
         expect(seen.main.y == 36) << seen.main.y;
         expect(!seen.close && seen.verbs) << "no buttons, and the verbs have a window";
     };

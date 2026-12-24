@@ -59,7 +59,7 @@ design = { sources = ["src/design/*.cppm", "src/design/*.cpp"] }
 meng.agent           = { path = "../../../magent", features = ["documents"] }  # a kind's files: the changes spliced into them
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 openlifa.openas      = "0.2.8"
-mcpplibs.os          = "0.4.22"
+mcpplibs.os          = "0.4.23"
 mlibs.ts             = { path = "../../../../base/ts" }  # a module evaluated, and where it writes each value
 
 [test]

@@ -40,7 +40,7 @@ mlibs.xdef       = { path = "../../modules/base/xdef" }  # a snapshot's format c
 mlibs.project    = { path = "../../modules/base/project" }  # the identities' kind and its define module: a repository's lint evaluates them
 mlibs.utils      = { path = "../../modules/base/utils" }  # mlibs.hash: a probe's files
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
-mcpplibs.os      = "0.4.22"
+mcpplibs.os      = "0.4.23"
 
 [test]
 programs = "directory"  # tests/devtools/: one program, each file run and filtered as before

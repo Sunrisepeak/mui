@@ -46,7 +46,7 @@ mlibs.statechart = { path = "../../base/statechart" }  # a service plugin's life
 mlibs.utils    = { path = "../../base/utils" } # mlibs.names: the nearest field for a mistyped one
 mlibs.ops      = { path = "../../base/ops" }   # a script plugin's catalog, read when it is activated
 mlibs.project  = { path = "../../base/project" }  # a project's declared domains, which activate the plugins that serve them
-mcpplibs.os    = "0.4.22"
+mcpplibs.os    = "0.4.23"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

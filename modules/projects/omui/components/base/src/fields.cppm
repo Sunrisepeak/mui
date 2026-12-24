@@ -3,7 +3,8 @@
 // The widget for each property type a design service declares (`meng.agent.design@1`): a number or an integer (a
 // number input, with its unit and bounds), a boolean (a toggle), a text (a text box), a vector or a rotation (a number
 // input a component), a colour (a colour picker), a duration (seconds), an ease, a choice (a select of its words), a
-// reference (a combobox of the addresses offered), a list or JSON (its text). The value goes in and comes out as JSON
+// reference (a combobox of the addresses offered), an object (its members, a row each, by their values), a list or
+// other JSON (its text). The value goes in and comes out as JSON
 // — as `props` gives it and a property's `write` request takes it — so any domain's properties share one set of
 // widgets, and an edit is the request an agent would send. A change is reported once it is committed (Enter, a
 // choice made, the input left), not at every keystroke.

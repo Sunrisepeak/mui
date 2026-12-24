@@ -44,7 +44,7 @@ meng.agent   = { path = "../../../magent" }
 mlibs.utils   = { path = "../../../../base/utils" }
 mlibs.geom    = { path = "../../../../base/geom" }  # a colour as #rrggbb
 openlifa.openas = "0.2.8"
-mcpplibs.os   = "0.4.22"  # raw keys, the terminal's size, the standard streams
+mcpplibs.os   = "0.4.23"  # raw keys, the terminal's size, the standard streams
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

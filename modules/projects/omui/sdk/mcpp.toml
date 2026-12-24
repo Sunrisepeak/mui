@@ -118,7 +118,7 @@ omui.ui.base       = { path = "../components/base" }
 omui.host.headless = { path = "../host/headless" }
 mlibs.i18n        = { path = "../../../content/i18n" }
 "mlibs.i18n.cldr"   = { path = "../../../content/i18n/cldr" }
-mcpplibs.os           = "0.4.22"
+mcpplibs.os           = "0.4.23"
 # The development host (:devhost) draws the application's frames itself, glyphs too.
 mrender.vector        = { path = "../../mrender/vector" }
 mrender.frame         = { path = "../../mrender/frame" }

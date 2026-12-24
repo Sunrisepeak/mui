@@ -123,6 +123,7 @@ std::vector<const Command*> CommandSet::match(std::string_view query) const {
     std::ranges::stable_sort(out, [&](const Command* a, const Command* b) {
         const auto starts = [&](const Command* command) { return !words.empty() && (lower(command->title).starts_with(words.front()) || lower(command->operation).starts_with(words.front())); };
         if (starts(a) != starts(b)) return starts(a);
+        if (a->person != b->person) return a->person;
         return a->id < b->id;
     });
     return out;

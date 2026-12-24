@@ -50,7 +50,7 @@ openlifa.openas = "0.2.8"
 meng.agent   = { path = "../../../magent", features = ["documents"] }
 # View documents as a design's sources (:view_sources): read and put in canonical form by their owner.
 omui.viewdoc  = { path = "../../../omui/viewdoc" }
-mcpplibs.os   = "0.4.22"
+mcpplibs.os   = "0.4.23"
 mlibs.json    = { path = "../../../../base/json" }
 mlibs.image   = { path = "../../../../base/image" }  # a film's frames written as PNG
 # The show (design.show, FE4): a step's changed regions read from two pictures, the timeline directed from them.

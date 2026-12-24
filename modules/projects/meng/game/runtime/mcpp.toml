@@ -51,7 +51,7 @@ sunrisepeak.hanim  = { path = "../../../hanim", default-features = false }
 mlibs.delivery     = { path = "../../../../base/delivery" }
 
 [feature-deps.lines]
-mcpplibs.os      = "0.4.22"
+mcpplibs.os      = "0.4.23"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [dependencies]

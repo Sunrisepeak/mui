@@ -189,7 +189,7 @@ static UTest cases{"ui.palette", [] {
             for (const palette::Command* command : set.match(words)) out.push_back(command->id);
             return out;
         };
-        expect(ids("").size() == catalog.size()) << "no words: all";
+        expect(ids("").size() == catalog.size() && ids("").front() == "demo.unlock") << "no words: all, the person's own first";
         expect(ids("bezier") == std::vector<std::string>{"demo.set_ease"}) << "a word of the catalog's";
         expect(ids("scales view") == std::vector<std::string>{"demo.scale"}) << "words of the summary";
         expect(ids("playhead moves") == std::vector<std::string>{"demo.seek"} && ids("nothing at all").empty());

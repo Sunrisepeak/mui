@@ -40,6 +40,53 @@ NumberInputOptions number_of(const FieldOptions& options, std::string id, std::s
     return input;
 }
 
+// The type a member of an object is edited as, read from its value.
+std::string type_of(const Value& value) {
+    using enum Value::Type;
+    switch (value.type()) {
+        case boolean: return "boolean";
+        case integer:
+        case real: return "number";
+        case text: {
+            const std::string_view said = value.as_string();
+            const bool hex = said.starts_with('#') && (said.size() == 7 || said.size() == 9) && said.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string_view::npos;
+            return hex ? "color" : "text";
+        }
+        case list: {
+            const bool numbers = value.list()->size() >= 2 && value.list()->size() <= 4 &&
+                                 std::ranges::all_of(*value.list(), [](const Value& one) { return one.type() == integer || one.type() == real; });
+            return numbers ? "vector" : "list";
+        }
+        default: return "json";
+    }
+}
+
+constexpr std::size_t most_members = 16;  // an object of more is its text
+
+// An object edited by its members, a row each: a change of one sends the whole object.
+Element members_of(const FieldOptions& options, const Value& value, bool unset, const std::function<void(std::string)>& changed) {
+    const auto whole = [value](const std::string& name, const std::string& json) {
+        Value out = value;
+        if (auto member = parse_json(json)) out.set(name, std::move(*member));
+        return out.json();
+    };
+    std::vector<Element> rows;
+    for (std::size_t index = 0; index < value.map()->size(); ++index) {
+        const auto& [name, member] = (*value.map())[index];
+        const bool plain = std::ranges::all_of(name, [](unsigned char letter) { return std::isalnum(letter) || letter == '_' || letter == '-'; });
+        FieldOptions one{.id = std::format("{}.{}", options.id, plain && !name.empty() ? name : std::to_string(index)), .type = type_of(member), .value = unset ? std::string("null") : member.json(),
+                         .fallback = unset ? member.json() : std::string(), .values = {}, .unit = {}, .minimum = {}, .maximum = {}, .label = std::format("{} {}", options.label, name), .disabled = options.disabled,
+                         .on_changed = [changed, whole, name](std::string json) { changed(whole(name, json)); }, .on_editing = {}};
+        if (options.on_editing) one.on_editing = [editing = options.on_editing, whole, name](std::string json) { editing(whole(name, json)); };
+        const bool under = one.type == "vector" || one.type == "list" || one.type == "json";
+        Element called = text({.text = name, .style = "caption", .color = "text_muted", .max_lines = 1});
+        Element held = box({.min_width = 0, .grow = 1}, {field(std::move(one))});
+        if (under) rows.push_back(column({.min_width = 0, .gap = 4, .align = "stretch"}, {std::move(called), std::move(held)}));
+        else rows.push_back(row({.gap = 8, .align = "center"}, {box({.width = mlibs::layout::pct(30), .shrink = 0.0f}, {std::move(called)}), std::move(held)}));
+    }
+    return column({.id = options.id, .min_width = 0, .padding = Insets{0, 0, 0, 10}, .gap = 4, .align = "stretch", .label = options.label}, std::move(rows));
+}
+
 }  // namespace
 
 std::string component_name(std::size_t index, std::size_t size) {
@@ -127,7 +174,8 @@ Element field(FieldOptions options, std::source_location where) {
         typed.on_submitted = [changed](std::string text) { changed(json_string(text)); };
         return text_box(std::move(typed));
     }
-    // A list, JSON, or a value of another shape than its type: its JSON as text, sent when it parses.
+    if (type == "json" && value.map() && !value.map()->empty() && value.map()->size() <= most_members) return members_of(options, value, unset, changed);
+    // A list, other JSON, or a value of another shape than its type: its JSON as text, sent when it parses.
     TextBoxOptions typed{.id = options.id};
     typed.disabled = options.disabled;
     typed.label = options.label;

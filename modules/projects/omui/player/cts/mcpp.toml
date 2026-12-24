@@ -29,7 +29,7 @@ omui.core   = { path = "../../core" }
 omui.view   = { path = "../../view" }
 mlibs.cts   = { path = "../../../../base/cts" }
 mlibs.utils = { path = "../../../../base/utils" }  # a refusal's kind (mlibs.error)
-mcpplibs.os = "0.4.22"
+mcpplibs.os = "0.4.23"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

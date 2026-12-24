@@ -28,7 +28,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "packs/*/src/*.cppm", "packs/*/src/*.cpp", "packs/*/src/generated/*.cppm"]
 
 [dependencies]
-mcpplibs.os = "0.4.22"  # files and path text (mcpplibs.os.fs)
+mcpplibs.os = "0.4.23"  # files and path text (mcpplibs.os.fs)
 omui.core   = { path = "../core" }
 omui.view   = { path = "../view" }
 sunrisepeak.hanim          = { path = "../../hanim", default-features = false }

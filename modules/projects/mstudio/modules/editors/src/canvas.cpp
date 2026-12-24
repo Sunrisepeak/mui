@@ -295,13 +295,10 @@ public:
         return true;
     }
 
-    // Escape: what floats over it, then what is chosen, let go. 1: all there is; 2: the document what is chosen is in; space: that one played, or stopped.
+    // (Escape is the window's: `window.put_away`.) 1: all there is; 2: the document what is chosen is in; space: that one played, or stopped.
     bool key(world::Host& host, const omui::KeyEvent& pressed) override {
         const auto held = held_.lock();
         if (!held || pressed.mods.has(omui::Modifier::ctrl) || pressed.mods.has(omui::Modifier::meta) || pressed.mods.has(omui::Modifier::alt)) return false;
-        const auto let_go = [&] { (void)held->studio->ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(held->studio->designing.peek()))); };
-        if (pressed.key == omui::Key::escape && !held->studio->floating.peek().empty()) return held->studio->floating.set(std::string()), true;
-        if (pressed.key == omui::Key::escape && !held->studio->selection.peek().empty()) return let_go(), true;
         const auto see = [&](const world::WorldRect& of, float margin) { host.animate_to(world::Camera::fit(of, host.viewport(), margin, 0.01, 16)); };
         if (pressed.key == omui::Key::digit1 && host.scene().size() > 0) return see(host.scene().bounds(), 24), true;
         if (pressed.key == omui::Key::space) {

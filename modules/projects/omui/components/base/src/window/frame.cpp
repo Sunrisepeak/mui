@@ -443,6 +443,8 @@ ActResult CaptionButton::activate(ActContext&) {
 
 Element window_bar(View bar, double height, double radius) {
     if (!std::ranges::any_of(bar.props, [](const auto& property) { return property.first == "grow"; })) bar.prop("grow", Source{Value(1.0), {}, {}});
+    // As wide as its window, whatever it holds: what has no room in it is the bar's own to leave out.
+    bar.prop("min_width", Source{Value(0.0), {}, {}}).prop("shrink", Source{Value(1.0), {}, {}});
     Element wrapper = row({.id = "bar", .height = Dim(static_cast<float>(height)), .align = "stretch", .clip = true}, {std::move(bar)});
     // Rounded as the frame's top corners, so that what the bar paints stays inside them.
     wrapper.prop("radii", derive([radius] {

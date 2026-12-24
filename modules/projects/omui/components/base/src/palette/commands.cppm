@@ -58,7 +58,7 @@ public:
     [[nodiscard]] const std::vector<Command>& commands() const noexcept { return commands_; }
     [[nodiscard]] const Command* find(std::string_view id) const noexcept;
     // The commands every word of `words` is found in (the operation's name, its summary or its keywords), those whose
-    // words begin with the first word first, then by id; all of them for none.
+    // words begin with the first word first, then the person's own, then by id; all of them for none.
     [[nodiscard]] std::vector<const Command*> match(std::string_view words) const;
     // Runs a command with arguments as data: they are checked against its parameters first (a parameter missing, a
     // word outside a closed set, a value of the wrong type), so a runner is only given what fits. A command that asks

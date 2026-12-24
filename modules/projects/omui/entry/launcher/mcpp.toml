@@ -43,7 +43,7 @@ cxx_runtime = "toolchain-coupled"
 cxx_runtime = "toolchain-coupled"
 
 [dependencies]
-mcpplibs.os = "0.4.22"
+mcpplibs.os = "0.4.23"
 mcpplibs.cmdline = "0.7.0"
 mlibs.json = { path = "../../../../base/json" }  # runtime.json and the manifest's snapshot read in place by its own scanner, --which quoted by it: no parser linked
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.version: the installed runtimes compared (the one implementation)

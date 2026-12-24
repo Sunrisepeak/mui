@@ -55,13 +55,16 @@ VulkanDriverChoice vulkan_driver_choice(std::span<const std::uint32_t> pci_vendo
     return {"VK_LOADER_DRIVERS_DISABLE", "lvp_icd*,*swiftshader*"};
 }
 
-std::optional<std::filesystem::path> linked_driver(std::string_view maps, std::span<const std::filesystem::path> homes) {
+std::optional<std::filesystem::path> linked_driver(std::span<const std::filesystem::path> loaded, std::span<const std::filesystem::path> homes) {
     // Its C library's place: `…/xpkgs/xim-x-glibc/<version>/lib64/libc.so.6`.
-    const std::size_t package = maps.find("/xpkgs/xim-x-glibc/");
-    if (package == std::string_view::npos) return std::nullopt;
     std::vector<std::filesystem::path> places(homes.begin(), homes.end());
-    const std::size_t line = maps.rfind('\n', package) + 1, path = maps.find('/', line);
-    places.push_back(mcpplibs::os::fs::from_utf8(maps.substr(path, package - path + std::string_view("/xpkgs").size())));
+    const std::size_t given = places.size();
+    for (const std::filesystem::path& library : loaded) {
+        for (std::filesystem::path at = library.parent_path(); at.has_relative_path() && places.size() == given; at = at.parent_path()) {
+            if (at.filename() == "xim-x-glibc") places.push_back(at.parent_path());
+        }
+    }
+    if (places.size() == given) return std::nullopt;
     std::optional<std::filesystem::path> newest;
     std::filesystem::file_time_type when;
     for (const std::filesystem::path& place : places) {
@@ -78,12 +81,10 @@ std::optional<std::filesystem::path> linked_driver(std::string_view maps, std::s
 
 std::optional<std::filesystem::path> linked_driver() {
     if constexpr (!mcpplibs::os::is_linux) return std::nullopt;
-    const auto maps = mcpplibs::os::fs::read("/proc/self/maps");
-    if (!maps) return std::nullopt;
     std::vector<std::filesystem::path> homes;
     if (const auto home = mcpplibs::os::env::get("XLINGS_HOME")) homes.push_back(mcpplibs::os::fs::from_utf8(*home) / "data" / "xpkgs");
     if (const auto home = mcpplibs::os::env::get("HOME")) homes.push_back(mcpplibs::os::fs::from_utf8(*home) / ".xlings" / "data" / "xpkgs");
-    return linked_driver(std::string_view(*maps), homes);
+    return linked_driver(mcpplibs::os::library::loaded_files(), homes);
 }
 
 std::vector<std::uint32_t> display_vendors() {

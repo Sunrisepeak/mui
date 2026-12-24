@@ -148,6 +148,31 @@ UTest cases{"ui.canvas", [] {
         expect(std::abs(end.x - 600.0 / 6.0 / 2.0) < 2) << std::format("a fling of 600 px/s at zoom 2 glides ~50 world units, not {}", end.x);
     };
 
+    "the whole of a scene stays whole as the canvas is resized, until the camera is moved, and again once it is back"_test = [] {
+        auto& sc = world::scene("whole");
+        sc.clear();
+        sc.kind("item", world::Kind{.tiers = {{0, world::Tier::Draw::box}}});
+        for (const double x : {0.0, 900.0}) (void)sc.add({.kind = "item", .x = x, .y = 0, .width = 200, .height = 150, .key = std::format("i{:.0f}", x)});
+        double zoom = 0;
+        Headless h({.size = {800, 600}});
+        h.mount("main", canvas({.id = "board", .scene = "whole", .start = "fit", .on_camera_changed = [&](double, double, double to) { zoom = to; }}).prop("grow", Source(Value(1.0))));
+        h.settle();
+        const auto width = [&](float to) {
+            h.runtime().resize({to, 600}, 1);
+            h.settle();
+            return zoom * 1100 + 48;  // what is there and its margins, on screen
+        };
+        h.move({300, 300});
+        expect(std::abs(width(500) - 500) < 0.5 && std::abs(width(700) - 700) < 0.5) << "a pointer over it moves nothing: " << zoom;
+        expect(eq(act(h, "main/board", "zoom_to", Value{}.set("zoom", 0.7)), std::int64_t{0}));
+        h.settle();
+        const double nearer = zoom;
+        expect(std::abs(width(500) - (nearer * 1100 + 48)) < 0.5) << "moved, it stays where it is";
+        expect(eq(act(h, "main/board", "fit", Value{}.set("target", "all")), std::int64_t{0}));
+        h.settle();
+        expect(std::abs(width(640) - 640) < 0.5) << "back at the whole: " << zoom;
+    };
+
     "the keyboard: Tab from item to item in reading order (the camera going to each), Enter activates, past the last the page goes on"_test = [] {
         auto& sc = world::scene("keys");
         sc.clear();

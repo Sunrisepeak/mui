@@ -73,6 +73,9 @@ void Alongside::go(Studio& studio) {
     going_ = false;
 }
 
+// The members of a request that are the line's own, not what it asks.
+constexpr std::array<std::string_view, 4> of_the_line{"op", "re", "actor", "answer"};
+
 std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base) {
     std::vector<omui::Element> out;
     const auto reply = studio.ask(R"({"op":"approvals","waiting":true})");
@@ -88,19 +91,28 @@ std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base)
             };
         };
         const auto text = [&](std::string_view key) { return std::string(approval[key].text().value_or("")); };
-        // What it would do, in words where they are known, and with what: every value it was asked with.
+        // What it would do, in words where they are known, and with what: every value it was asked with. A setting's: its
+        // name and what it would be.
         const std::string operation = text("operation"), by = text("by");
         const std::string who = by.substr(by.find(':') + 1);
-        const std::string_view known = operation == "workbench.settings.set" ? "approvals.asks_setting" : operation == "workbench.plugin.enable" ? "approvals.asks_plugin" : "approvals.asks";
+        const bool sets = operation == "workbench.settings.set";
+        const std::string_view known = sets ? "approvals.asks_setting" : operation == "workbench.plugin.enable" ? "approvals.asks_plugin" : "approvals.asks";
+        const auto said = [](const mlibs::json::Node& value) { return value.is_string() ? std::string(value.text().value_or("")) : value.dump(); };
+        const mlibs::json::Node asked = approval["request"];
         std::string with;
-        for (const auto& [name, value] : approval["request"].members())
-            if (name != "op" && name != "answer" && !value.is_null()) with += std::format("{}{}", with.empty() ? "" : " · ", value.is_string() ? value.text().value_or("") : std::format("{} {}", name, value.dump()));
-        std::string why = text("basis");
+        if (sets) {
+            const std::string value = said(asked["value"]);
+            with = std::format("{} → {}", asked["name"].text().value_or(""), value.empty() ? words("approvals.as_shipped") : value);
+        } else {
+            for (const auto& [name, value] : asked.members())
+                if (!std::ranges::contains(of_the_line, name) && !value.is_null()) with += std::format("{}{}{}", with.empty() ? "" : " · ", value.is_string() ? std::string() : std::format("{} ", name), said(value));
+        }
+        std::string why = sets ? std::string() : text("basis");  // that a setting is theirs, its person knows
         std::erase(why, '`');
         out.push_back(omui::column({.id = id, .padding = omui::Edges(measures::gap), .gap = 4, .background = "accent_subtle", .radius = 6},
                                    {omui::text({.text = words(known, omui::Value{}.set("by", who).set("operation", operation)), .style = "label"}),
                                     omui::text({.id = id + ".with", .text = with.empty() ? operation : with, .style = "body", .max_lines = 4}),
-                                    omui::text({.text = why, .style = "caption", .color = "text_muted"}),
+                                    why.empty() ? omui::box() : omui::text({.text = why, .style = "caption", .color = "text_muted"}),
                                     omui::row({.gap = measures::gap}, {omui::button({.id = id + ".once", .text = words("approvals.once"), .variant = omui::ButtonVariant::primary, .on_activated = answer("yes", "once")}),
                                                                        omui::button({.id = id + ".always", .text = words("approvals.always"), .variant = omui::ButtonVariant::secondary, .on_activated = answer("yes", "always")}),
                                                                        omui::button({.id = id + ".no", .text = words("approvals.refuse"), .variant = omui::ButtonVariant::ghost, .on_activated = answer("no", "once")})})}));

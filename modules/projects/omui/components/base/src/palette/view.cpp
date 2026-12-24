@@ -155,11 +155,7 @@ std::vector<Element> CatalogPalette::compose() {
         chosen_ = 0;
         refresh();
     });
-    // The field keeps the arrows, Enter and Escape: they are the palette's while it is open.
-    field.on("key_down", [this](const Value& args) {
-        const std::string_view key = args.get("key") ? args.get("key")->as_string() : std::string_view{};
-        if (parts::move_choice(key, chosen_, shown_.size())) services().invalidate_paint(node());
-    });
+    // The arrows and Escape are the palette's own keys (its contract): the field leaves them to it.
     field.on("submitted", [this](const Value&) {
         (void)services().perform(node(), "accept", Value{});  // as who submitted it
     });

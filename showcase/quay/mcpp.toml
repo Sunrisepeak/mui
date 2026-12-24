@@ -54,7 +54,7 @@ mlibs.build = { path = "../../modules/base/build", host-module = true }  # its s
 
 [dev-dependencies]
 mcpplibs.mtest   = "0.11.7"
-mcpplibs.os      = "0.4.22"
+mcpplibs.os      = "0.4.23"
 meng.agent      = { path = "../../modules/projects/magent" }
 mlibs.json       = { path = "../../modules/base/json" }
 mlibs.image      = { path = "../../modules/base/image" }

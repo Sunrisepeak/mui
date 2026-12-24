@@ -34,7 +34,7 @@ mstudio.designer = { path = "../../modules/designer" }
 # The design's history store, held here as builds come and go: the agent kernel's.
 meng.agent   = { path = "../../../magent" }
 omui.agent = { path = "../../../omui/agent" }
-mcpplibs.os = "0.4.22"
+mcpplibs.os = "0.4.23"
 mcpplibs.cmdline = "0.7.0"
 
 [dev-dependencies]

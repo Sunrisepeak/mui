@@ -86,7 +86,9 @@ struct Item {
 };
 Element item(Item what, std::vector<Element> shows) {
     omui::Signal<bool> open = omui::signal(false);
-    std::function<void()> press = what.pressed ? std::move(what.pressed) : [open] { open.set(!open.peek()); };
+    // Pressed, its card is open or shut; one that opens something else puts its card away for it.
+    std::function<void()> press = [open] { open.set(!open.peek()); };
+    if (what.pressed) press = [open, pressed = std::move(what.pressed)] { open.set(false), pressed(); };
     std::vector<Element> out;
     Element button = omui::tool_button({.id = what.id, .disabled = std::move(what.disabled), .label = what.label, .selected = omui::Prop<bool>(omui::derive([open] { return open.get(); })), .on_activated = std::move(press)},
                                        std::move(shows));

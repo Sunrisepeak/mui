@@ -472,12 +472,15 @@ void Canvas::laid_out() {
     const Size vp = viewport();
     // A new size moves every screen position: the live nodes follow at once.
     world::Scene* s = scene();
-    if (vp.width != placed_for_.width || vp.height != placed_for_.height) {
+    if (vp.width > 0 && vp.height > 0 && (vp.width != placed_for_.width || vp.height != placed_for_.height)) {
+        // The whole of what is there was shown (as it started, or since): it still is.
+        const bool whole = s && s->size() > 0 && placed_for_.width > 0 && (refit_ || camera_ == Camera::fit(start_rect(*s), placed_for_, 24, props.min_zoom, props.max_zoom));
         placed_for_ = vp;
-        // Fitted at the start and not moved since: still the whole scene (the
-        // window's first layouts settle its size over a frame or two).
-        if (refit_ && s && vp.width > 0 && vp.height > 0) set_camera(Camera::fit(start_rect(*s), vp, 24, props.min_zoom, props.max_zoom));
-        else place();
+        if (whole) {
+            set_camera(Camera::fit(start_rect(*s), vp, 24, props.min_zoom, props.max_zoom));
+        } else {
+            place();
+        }
     }
     if (started_ || props.start.empty()) return;
     if (!s || s->size() == 0 || vp.width <= 0 || vp.height <= 0) return;

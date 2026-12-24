@@ -42,7 +42,7 @@ meng.audio    = { path = "../../audio", features = ["design"] }  # film.listen: 
 mlibs.signal  = { path = "../../../../../base/signal" }  # film.listen: loudness and true peak
 mlibs.utils      = { path = "../../../../../base/utils" }  # the nearest name of a kind or a `with` misspelt
 mlibs.json       = { path = "../../../../../base/json" }
-mcpplibs.os      = "0.4.22"
+mcpplibs.os      = "0.4.23"
 nlohmann.json    = "3.12.0"
 
 [dev-dependencies]

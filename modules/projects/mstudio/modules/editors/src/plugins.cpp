@@ -53,10 +53,8 @@ omui::Element plugins(Studio& studio, const Area& area) {
                 }
                 if (on) actions.push_back(omui::button({.id = id + ".reload", .text = words("plugins.reload"), .variant = omui::ButtonVariant::ghost, .on_activated = [send, name] { (void)send("reload", name); }}));
             }
-            std::vector<omui::Element> row{omui::text({.text = name, .style = "label"}),
-                                           omui::text({.id = id + ".state", .text = words(std::format("plugins.{}", state_name(entry->state))), .style = "caption", .color = "text_muted"}), omui::spacer()};
-            std::ranges::move(actions, std::back_inserter(row));
-            std::vector<omui::Element> about{omui::row({.gap = 8, .align = "center"}, std::move(row))};
+            std::vector<omui::Element> about{omui::row({.gap = 8, .align = "center"}, {omui::text({.text = name, .style = "label", .wrap = false}), omui::spacer(),
+                                                                                       omui::text({.id = id + ".state", .text = words(std::format("plugins.{}", state_name(entry->state))), .style = "caption", .color = "text_muted", .wrap = false})})};
             if (!entry->manifest.summary.empty()) about.push_back(omui::text({.text = entry->manifest.summary}));
             std::string effects;
             for (const std::string& effect : entry->manifest.effects) effects += std::format("{}{}", effects.empty() ? "" : ", ", effect);
@@ -77,6 +75,8 @@ omui::Element plugins(Studio& studio, const Area& area) {
                                                                      }}),
                                                        omui::button({.id = id + ".decline", .text = words("plugins.decline"), .variant = omui::ButtonVariant::ghost, .on_activated = [asked] { asked->set({}); }})}));
             }
+            // What may be done with it, under it: as many lines as the panel's width takes.
+            if (!actions.empty()) about.push_back(omui::row({.gap = 4, .align = "center", .wrap = "wrap"}, std::move(actions)));
             out.push_back(omui::column({.id = id, .gap = 2}, std::move(about)));
         }
         if (out.empty()) out.push_back(omui::text({.id = base + ".none", .text = words("plugins.none"), .style = "caption", .color = "text_muted"}));

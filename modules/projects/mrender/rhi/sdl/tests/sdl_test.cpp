@@ -62,8 +62,8 @@ UTest cases{"rhi.sdl", [] {
             std::filesystem::last_write_time(manifest, std::filesystem::file_time_type::clock::now() - std::chrono::hours(age));
             return manifest;
         };
-        const auto maps = [](const std::filesystem::path& library) { return std::format("7000-7001 r--p 00000000 08:01 1    /usr/lib/locale/C.utf8\n7002-7003 r-xp 00000000 08:01 2    {}\n", library.generic_string()); };
-        const std::string own = maps(kept / "registry" / "xpkgs" / "xim-x-glibc" / "2.44.3" / "lib64" / "libc.so.6"), system = maps("/lib/x86_64-linux-gnu/libc.so.6");
+        const std::vector<std::filesystem::path> own{"/usr/lib/locale/C.utf8", kept / "registry" / "xpkgs" / "xim-x-glibc" / "2.44.3" / "lib64" / "libc.so.6"};
+        const std::vector<std::filesystem::path> system{"/lib/x86_64-linux-gnu/libc.so.6"};
         const std::vector<std::filesystem::path> homes{kept / "home" / "xpkgs", kept / "nowhere"};
         expect(!sdl::linked_driver(own, homes)) << "nothing is linked";
         const auto older = link("home", "0.1.3", 48);

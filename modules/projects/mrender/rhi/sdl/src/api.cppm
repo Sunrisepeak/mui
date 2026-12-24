@@ -57,9 +57,9 @@ struct VulkanDriverChoice {
 [[nodiscard]] VulkanDriverChoice vulkan_driver_choice(std::span<const std::uint32_t> pci_vendors);
 // The manifest of the machine's NVIDIA driver as xlings links it (its package `nvidia-gl-host-link`), for a program that runs
 // on xlings' own C library: that library's loader does not search the system's directories, so the manifest the system has
-// names a library it does not find, and the window would draw on the CPU. `maps`: the program's own (/proc/self/maps);
-// `homes`: where xlings keeps its packages. None: it runs on the system's library, or nothing is linked.
-[[nodiscard]] std::optional<std::filesystem::path> linked_driver(std::string_view maps, std::span<const std::filesystem::path> homes);
+// names a library it does not find, and the window would draw on the CPU. `loaded`: the files of the libraries the program has
+// loaded; `homes`: where xlings keeps its packages. None: it runs on the system's library, or nothing is linked.
+[[nodiscard]] std::optional<std::filesystem::path> linked_driver(std::span<const std::filesystem::path> loaded, std::span<const std::filesystem::path> homes);
 [[nodiscard]] std::optional<std::filesystem::path> linked_driver();
 // The PCI vendors of this machine's display devices (/sys/class/drm/card*/device/vendor; none elsewhere).
 [[nodiscard]] std::vector<std::uint32_t> display_vendors();

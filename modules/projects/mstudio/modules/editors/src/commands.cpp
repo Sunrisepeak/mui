@@ -72,6 +72,12 @@ void make_commands(Studio& studio) {
         const std::string area = studio.front();
         return area.empty() ? Studio::Reply{.done = false, .text = words("window.no_area")} : studio.ask(std::format(R"({{"op":"workbench.area.maximize","area":{}}})", mlibs::quote::json(area)));
     });
+    // Escape, where nothing nearer takes it: what floats over the canvas goes, then what is chosen is let go.
+    own("put_away", [&studio] {
+        if (!studio.floating.peek().empty()) return studio.floating.set(std::string()), Studio::Reply{.done = true};
+        if (studio.selection.peek().empty()) return Studio::Reply{.done = true};
+        return studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", mlibs::quote::json(studio.designing.peek())));
+    });
     for (meng::agent::Subject* subject : studio.held()) set.add_catalog(std::string(subject->name()), subject->operations(), asks);
     // In a designer's own interface, Escape is the way back to the canvas.
     if (studio.in_designer.peek()) own("to_canvas", [&studio] { return studio.ask(R"({"op":"workbench.designer.leave"})"); });
@@ -80,6 +86,7 @@ void make_commands(Studio& studio) {
     if (auto map = omui::palette::Keymap::read(default_keys, "workbench.keymap.xdef.json")) {
         if (studio.catching_up()) map->add("Escape", "window.back_to_now");
         else if (studio.in_designer.peek()) map->add("Escape", "window.to_canvas");
+        else map->add("Escape", "window.put_away");
         omui::palette::keymap(studio.command_set()) = std::move(*map);
     }
 }

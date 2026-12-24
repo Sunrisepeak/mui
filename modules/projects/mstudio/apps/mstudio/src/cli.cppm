@@ -61,6 +61,11 @@ namespace mstudio::cli {
 
 // mstudio new | check | render (project.cpp): a project's first files in the standard layout; its rules and every entry
 // read; an entry made into what it is (a film, an animation).
+// Whether a project may be called so: lowercase words of letters and digits, `-` between.
+bool project_name(std::string_view name);
+// The files of a kind of project (templates/) written into a directory, what is there already left as it is: their paths
+// in it. Error: which could not be.
+std::expected<std::vector<std::string>, std::string> write_project(const std::filesystem::path& directory, std::string_view kind, std::string_view name);
 int project_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
 int project_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 int project_render(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);

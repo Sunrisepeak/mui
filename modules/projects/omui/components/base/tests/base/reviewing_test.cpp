@@ -252,7 +252,7 @@ static UTest cases{"ui.base.reviewing", [] {
         desk.props = *parse_json(R"({"properties":[{"name":"color","value":"#ffffff","write":{"op":"ui.set"}},{"name":"text","value":"Save","write":{"op":"ui.set"}},{"name":"bounds","value":[0,0,1,1]}]})");
         desk.review();
         desk.press(desk.middle("left/first"));
-        const NodeId field = desk.headless.find("says/puts");
+        const NodeId field = desk.headless.find("puts");
         expect(fatal(desk.headless.runtime().valid(field))) << "what of it can be another";
         expect(desk.headless.runtime().get(field, "text").as_string() == "Save") << "its words first";
         expect(desk.headless.runtime().perform(field, "set_value", Value{}.set("value", "Keep it")));
@@ -265,7 +265,7 @@ static UTest cases{"ui.base.reviewing", [] {
         expect(marks.back().root()["puts"]["text"].text() == "Keep it" && marks.back().root()["text"].text() == "") << desk.asked.back();
         // Back as it was: the mark says nothing any more.
         desk.press(desk.middle("left/first"));
-        expect(desk.headless.runtime().perform(desk.headless.find("says/puts"), "set_value", Value{}.set("value", "Save")));
+        expect(desk.headless.runtime().perform(desk.headless.find("puts"), "set_value", Value{}.set("value", "Save")));
         desk.says("Bigger");
         desk.headless.key(Key::escape);
         desk.headless.settle();

@@ -466,10 +466,10 @@ omui::Element panel_over(const std::string& id, std::string_view side, std::stri
 omui::Element nothing_yet(Studio& studio, const std::string& id) {
     const Studio::Beginning& beginning = studio.beginning;
     std::vector<omui::Element> said{omui::text({.id = id + ".none", .text = words("canvas.none"), .style = "body", .color = "text"})};
-    if (!beginning.path.empty())
+    if (beginning.write)
         said.push_back(omui::button({.id = id + ".begin", .text = words("canvas.begin"), .variant = omui::ButtonVariant::primary, .on_activated = [&studio] {
-            const Studio::Beginning& beginning = studio.beginning;
-            if (const Studio::Reply made = studio.ask(std::format(R"({{"op":"project.edit","texts":{{{}:{}}}}})", json(beginning.path), json(beginning.text))); !made.done) studio.say(made.text);
+            if (const auto written = studio.beginning.write(); !written) studio.say(written.error());
+            studio.refresh();
         }}));
     if (!beginning.command.empty()) {
         said.push_back(omui::text({.id = id + ".reach", .text = words("canvas.reach"), .style = "caption", .color = "text_muted"}));

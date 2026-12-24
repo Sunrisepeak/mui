@@ -27,12 +27,6 @@ namespace {
 using omui::Value;
 namespace os = mcpplibs::os;
 
-// A project's name, as its package's: lowercase words of letters and digits, `-` between.
-bool project_name(std::string_view name) {
-    if (name.empty() || name.front() < 'a' || name.front() > 'z' || name.back() == '-' || name.contains("--")) return false;
-    return std::ranges::all_of(name, [](char letter) { return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '-'; });
-}
-
 struct Opened {
     mlibs::project::Project project;
     mlibs::project::Package package;
@@ -122,6 +116,31 @@ Asked ask(const std::string& request) {
 
 }  // namespace
 
+// A project's name, as its package's: lowercase words of letters and digits, `-` between.
+bool project_name(std::string_view name) {
+    if (name.empty() || name.front() < 'a' || name.front() > 'z' || name.back() == '-' || name.contains("--")) return false;
+    return std::ranges::all_of(name, [](char letter) { return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '-'; });
+}
+
+std::expected<std::vector<std::string>, std::string> write_project(const std::filesystem::path& dir, std::string_view kind, std::string_view name) {
+    std::vector<std::string> written;
+    std::error_code error;
+    for (const auto& [path, text] : template_files) {
+        if (!path.starts_with(std::format("{}/", kind))) continue;
+        std::string filled(text);
+        constexpr std::string_view place = "{{name}}";
+        for (auto at = filled.find(place); at != std::string::npos; at = filled.find(place, at + name.size())) filled.replace(at, place.size(), name);
+        std::string below(path.substr(kind.size() + 1));
+        if (below.ends_with(".in")) below.resize(below.size() - 3);  // a manifest among the templates is no package's
+        const auto file = dir / os::fs::from_utf8(below);
+        if (std::filesystem::exists(file, error)) continue;
+        std::filesystem::create_directories(os::fs::extended(file.parent_path()), error);
+        if (auto wrote = os::fs::write_atomic(file, filled); !wrote) return std::unexpected(std::format("{}: {}", os::fs::utf8(file), wrote.error().message()));
+        written.push_back(std::move(below));
+    }
+    return written;
+}
+
 int project_new(const meng::agent::Arguments& a, const openas::Actor& actor, std::ostream& out, std::ostream& err) {
     const std::string name = a.value("name").value_or(""), kind = a.value("kind").value_or("film");
     // An application's template is omui's, a plugin's the plugin suite's; what is written here is in templates/.
@@ -141,22 +160,12 @@ int project_new(const meng::agent::Arguments& a, const openas::Actor& actor, std
         err << std::format("{} is there already and holds files: a new project goes into a directory of its own\n", os::fs::utf8(dir));
         return 1;
     }
-    Value::List written;
-    for (const auto& [path, text] : template_files) {
-        if (!path.starts_with(kind + "/")) continue;
-        std::string filled(text);
-        constexpr std::string_view place = "{{name}}";
-        for (auto at = filled.find(place); at != std::string::npos; at = filled.find(place, at + name.size())) filled.replace(at, place.size(), name);
-        std::string below(path.substr(kind.size() + 1));
-        if (below.ends_with(".in")) below.resize(below.size() - 3);  // a manifest among the templates is no package's
-        const auto file = dir / os::fs::from_utf8(below);
-        std::filesystem::create_directories(os::fs::extended(file.parent_path()), error);
-        if (auto wrote = os::fs::write_atomic(file, filled); !wrote) {
-            err << std::format("{}: {}\n", os::fs::utf8(file), wrote.error().message());
-            return 1;
-        }
-        written.emplace_back(below);
+    const auto files = write_project(dir, kind, name);
+    if (!files) {
+        err << files.error() << '\n';
+        return 1;
     }
+    Value::List written(files->begin(), files->end());
     write_types(dir);
     out << Value{}.set("project", name).set("kind", kind).set("dir", os::fs::utf8(dir)).set("files", Value(std::move(written))).set("next", "mstudio render").json() << '\n';
     return 0;

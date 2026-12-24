@@ -228,10 +228,11 @@ public:
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
-    // What a project with nothing to see yet offers on its canvas: a first source to begin with (a path as `project.edit`
-    // has it, and its text), and the command an agent reaches this window by. Empty: not offered.
+    // What a project with nothing to see yet offers on its canvas: something small written into it to begin with (error:
+    // why not), and the command an agent reaches this window by. Empty: not offered.
     struct Beginning {
-        std::string path, text, command;
+        std::function<std::expected<void, std::string>()> write;
+        std::string command;
     } beginning;
     // The subject that comes first where the window lists or picks them: what the project starts from (empty: as given).
     void leads(std::string_view subject);

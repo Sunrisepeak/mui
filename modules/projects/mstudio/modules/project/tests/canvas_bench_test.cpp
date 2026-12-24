@@ -67,10 +67,11 @@ static Moved moved(int cards) {
     return {.pan = pan, .zoom = zoom};
 }
 
-// A camera's frame costs what is on the screen, not what is on the canvas: ten times the cards, at most three times the
-// frame, in any build. In a release build on a quiet machine a frame of the hundred is under a millisecond (the design, §6c).
-static Bench hundred_cards{"studio/canvas-100", at_most{"pan.dearer", 3}, at_most{"zoom.dearer", 3}, [] {
-    const Moved ten = moved(10), hundred = moved(100);
-    metric("pan.dearer", hundred.pan / ten.pan, "x");
-    metric("zoom.dearer", hundred.zoom / ten.zoom, "x");
+// A camera's frame costs what is on the screen, not what is on the canvas: with twenty-five cards all of them live, with a
+// hundred as many live and the rest at rest, a frame is at most twice as dear, in any build. In a release build on a quiet
+// machine a frame of the hundred is under a millisecond (the design, §6c).
+static Bench hundred_cards{"studio/canvas-100", at_most{"pan.dearer", 2}, at_most{"zoom.dearer", 2}, [] {
+    const Moved few = moved(25), hundred = moved(100);
+    metric("pan.dearer", hundred.pan / few.pan, "x");
+    metric("zoom.dearer", hundred.zoom / few.zoom, "x");
 }};

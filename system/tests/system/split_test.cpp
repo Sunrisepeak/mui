@@ -75,7 +75,7 @@ static UTest cases{"devtools.split", [] {
         expect(manifest.contains("path = \"../../../mlibs/modules/base/")) << manifest;
         expect(!manifest.contains("\"../../../base/") && !manifest.contains("modules/projects")) << manifest;
         const std::string root_manifest = read(out / "mcpp.toml");
-        expect(root_manifest.contains("\"modules/vector\"") && !root_manifest.contains("\"modules/base/")) << root_manifest;
+        expect(root_manifest.contains("\"modules/text\"") && !root_manifest.contains("\"modules/base/")) << root_manifest;
     };
 
     "by address: a lower repository at the commit the train gives, the specification at the submodule's"_test = [] {

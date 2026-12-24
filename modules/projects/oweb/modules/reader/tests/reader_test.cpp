@@ -107,7 +107,7 @@ static UTest cases{"oweb.reader", [] {
         {
             Headless builder({.level = HeadlessLevel::layout, .size = {960, 900}});
             std::vector<shell::Link> pages;
-            pages.push_back({.id = "r0", .href = "../../../", .text = "Field notes"});
+            pages.push_back({.id = "r0", .href = "../../", .text = "Field notes"});
             pages.push_back({.id = "r1", .href = "./", .text = "Start"});
             builder.mount(shell::mounted_at, shell::page({.site = "Notes", .pages = std::move(pages), .document = "# Start\n\nInstall the tools.\n", .search = "Search"}, {.scrolls = true}));
             builder.settle();
@@ -143,15 +143,15 @@ static UTest cases{"oweb.reader", [] {
         host.settle();
         using Shown = std::vector<std::pair<std::string, std::string>>;
         Shown expected;
-        for (const shell::Found& found : shell::found_in(*shell::sections_from(index_text()), "window", "../../../")) expected.emplace_back(found.href, found.title);
+        for (const shell::Found& found : shell::found_in(*shell::sections_from(index_text()), "window", "../../")) expected.emplace_back(found.href, found.title);
         expect(expected.size() == 3u && shown() == expected) << shown().size() << ": the words now in the box (not the first asking's), as the query answers them";
         expect(std::ranges::contains(expected, std::pair<std::string, std::string>{"../../guide/start/#install", "Install"}) &&
-               std::ranges::contains(expected, std::pair<std::string, std::string>{"../../../", "Field notes"}))
+               std::ranges::contains(expected, std::pair<std::string, std::string>{"../../", "Field notes"}))
             << "each section from where the index is";
         host.key(Key::a, Modifiers(primary_modifier()));
         host.type("agents");
         host.settle();
-        expect(shown() == Shown{{"../../../", "Field notes"}} && asked->addresses.size() == 1u) << "answered from the index it has";
+        expect(shown() == Shown{{"../../", "Field notes"}} && asked->addresses.size() == 1u) << "answered from the index it has";
     };
 
     "a site whose index does not come, and a page that names none: nothing found, said so, and not asked for again"_test = [] {

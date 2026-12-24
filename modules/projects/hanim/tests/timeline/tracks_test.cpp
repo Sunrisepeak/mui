@@ -196,6 +196,87 @@ static UTest cases{"timeline", [] {
         expect(!inserted && inserted.error().text().contains("`in`")) << (inserted ? "accepted" : inserted.error().text());
     };
 
+    "a speed curve: where a clip is in its source is the curve's integral, exact and only going on; a number is what it was in a file"_test = [] {
+        const mlibs::time::Flicks second = mlibs::time::flicks_per_second;
+        tl::Clip clip{.name = "work", .source = "record", .at = 0, .length = 4 * second, .in = second};
+        clip.speed_keys.key(hanim::seconds{0.5}, 2.0, hanim::ease::in_out_cubic).key(hanim::seconds{1.5}, 0.25, hanim::ease::standard).hold(hanim::seconds{3}, 1.5).key(hanim::seconds{3.5}, 1.0);
+        // Against a fine sum: midpoints of 40 000 steps.
+        for (const double until : {0.25, 0.5, 1.0, 1.5, 2.2, 3.0, 3.25, 4.0}) {
+            constexpr int steps = 40000;
+            const double step = until / steps;
+            double sum = 0;
+            for (int index = 0; index < steps; ++index) sum += clip.speed_keys.value(hanim::seconds{(index + 0.5) * step}) * step;
+            const double passed = mlibs::time::to_seconds(clip.source_at(mlibs::time::from_seconds(until)) - clip.in);
+            expect(std::abs(passed - sum) < 1e-4) << std::format("{}: {} against {}", until, passed, sum);
+        }
+        mlibs::time::Flicks before = clip.source_at(0);
+        std::size_t back = 0;
+        for (mlibs::time::Flicks at = second / 240; at < clip.length; at += second / 240) {
+            const mlibs::time::Flicks now = clip.source_at(at);
+            if (now <= before) ++back;
+            before = now;
+        }
+        expect(eq(back, std::size_t{0}));
+        expect(eq(clip.speed_at(0), 2.0) && eq(clip.speed_at(3 * second), 1.5) && eq(clip.speed_at(4 * second), 1.0));
+
+        tl::Timeline line{.tracks = {{.name = "work", .clips = {clip}}}};
+        expect(tl::check(line).empty());
+        const std::string written = all(line);
+        expect(written.contains(R"("speed": [["30f", 2, "in_out_cubic"], ["90f", 0.25, )") && written.contains(R"(["180f", 1.5, "hold"])")) << written;
+        const auto read = tl::read_timeline(written, "curve.timeline.xdef.json");
+        expect(fatal(read.has_value())) << (read ? "" : read.error().front().text());
+        expect(all(*read) == written);
+        for (mlibs::time::Flicks at = 0; at <= clip.length; at += second / 24) expect(read->tracks[0].clips[0].source_at(at) == clip.source_at(at)) << at;
+
+        for (const auto& [value, ease] : {std::pair{0.0, hanim::ease::linear}, {-1.0, hanim::ease::linear}, {1.0, hanim::ease::out_back}, {1.0, hanim::ease::in_sine}, {1.0, hanim::Ease::bezier(0.2, 1.5, 0.5, 1)}}) {
+            tl::Timeline wrong = line;
+            wrong.tracks[0].clips[0].speed_keys.key(hanim::seconds{2}, value, ease);
+            expect(!tl::check(wrong).empty()) << value << hanim::to_string(ease);
+        }
+    };
+
+    "a speed curve is kept through a cut, a trim, a move and a stretch: each kept moment shows what it showed"_test = [] {
+        const mlibs::time::Flicks second = mlibs::time::flicks_per_second;
+        tl::Clip clip{.name = "work", .source = "record", .at = 2 * second, .length = 4 * second, .in = second / 2};
+        clip.speed_keys.key(hanim::seconds{0}, 2.0).key(hanim::seconds{1}, 0.5, hanim::ease::in_out_quad).key(hanim::seconds{3}, 1.0);
+        const tl::Timeline whole{.tracks = {{.name = "work", .clips = {clip}}}};
+        // What the track shows at a moment of the timeline.
+        const auto at = [](const tl::Timeline& line, mlibs::time::Flicks moment) {
+            std::vector<tl::Playing> now;
+            tl::playing(line, moment, now);
+            return now.empty() ? mlibs::time::Flicks{-1} : now.front().source;
+        };
+        // Within two flicks: each rounding is to one.
+        const auto same = [&](const tl::Timeline& edited, mlibs::time::Flicks from, mlibs::time::Flicks to, const auto& where, std::string_view what) {
+            std::size_t apart = 0;
+            for (mlibs::time::Flicks moment = from; moment < to; moment += second / 48)
+                if (std::abs(at(edited, where(moment)) - at(whole, moment)) > 2) ++apart;
+            expect(eq(apart, std::size_t{0})) << what;
+        };
+        const auto as_it_is = [](mlibs::time::Flicks moment) { return moment; };
+        const auto made = [&](std::expected<tl::Change, tl::EditFailure> change) {
+            tl::Timeline edited = whole;
+            expect(fatal(change.has_value())) << (change ? "" : change.error().text());
+            expect(tl::apply(edited, *change).has_value() && tl::check(edited).empty());
+            return edited;
+        };
+        same(made(tl::split(whole, 0, 0, 2 * second + second * 17 / 10)), clip.at, clip.end(), as_it_is, "split");
+        same(made(tl::trim(whole, 0, 0, 3 * second + second / 3, 2 * second)), 3 * second + second / 3, 5 * second + second / 3, as_it_is, "trim");
+        same(made(tl::move(whole, 0, 0, 0, 7 * second)), clip.at, clip.end(), [&](mlibs::time::Flicks moment) { return moment + 5 * second; }, "move");
+        same(made(tl::stretch(whole, 0, 0, 2 * second, 8 * second)), clip.at, clip.end(), [&](mlibs::time::Flicks moment) { return 2 * second + (moment - 2 * second) * 2; }, "stretch");
+        // Trimmed to before its source's start, it stops there: half a second of the source at twice the speed.
+        const tl::Timeline early = made(tl::trim(whole, 0, 0, second, 5 * second));
+        const tl::Clip& trimmed = early.tracks[0].clips[0];
+        expect(std::abs(trimmed.at - (2 * second - second / 4)) <= 2 && trimmed.in >= 0 && trimmed.in <= 4) << trimmed.at << " " << trimmed.in;
+        same(early, clip.at, clip.end(), as_it_is, "trimmed early");
+        // The curve keyed and taken out as a property is.
+        hanim::Track<double> curve;
+        curve.key(hanim::seconds{0}, 0.5);
+        expect(made(tl::set_keys(whole, 0, 0, "speed", curve)).tracks[0].clips[0].speed_keys.keys().size() == 1u);
+        const tl::Timeline plain = made(tl::set_keys(whole, 0, 0, "speed", {}));
+        expect(plain.tracks[0].clips[0].speed_keys.empty() && plain.tracks[0].clips[0].speed == 1 && plain.tracks[0].clips[0].properties.empty());
+    };
+
     "what plays, a minute of frames into one reused list: the same answers on every platform (their hash)"_test = [] {
         auto t = tl::read_timeline(promo, "promo.timeline.xdef.json");
         if (!t) return;

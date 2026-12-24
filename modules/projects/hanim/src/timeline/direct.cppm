@@ -29,6 +29,9 @@
 // than that. Wherever nothing happens for longer than `idle`, the stretch takes `pause`. `record_time` and
 // `film_time` are the two ways through the track.
 //
+// A cut may go at a pace chosen in place of that (`Pace`, D-487): as the work was made, as the window showed it, or
+// every shot as long as the next. The record is not changed by any of them, and each draws its every frame from it.
+//
 // Whoever draws a cut — a design's film, a show, a film of recorded work — reads it one way: `moment_at` says what it
 // shows at a moment of the film, and `framed` the part of the frame the camera has then.
 export module hanim.timeline:direct;
@@ -58,6 +61,11 @@ struct Beat {
     double              moving = 0;
 };
 
+// When a window showed something done: from the first of it to the last, in the record's seconds.
+struct Showing {
+    double began = 0, ended = 0;
+};
+
 // Something done while work was recorded, in no domain's words: when (seconds in the record, and how long it took;
 // 0: at once), what it says, who did it, and where in the frame it was (none: nothing of the frame shows it).
 struct Happening {
@@ -69,6 +77,7 @@ struct Happening {
     // How many changes are in it, one after another (a burst). More than one is no wait: a stretch of it longer than
     // `idle` is pressed to `longest`, not to `pause`, and the words say how many.
     std::size_t         times = 1;
+    std::optional<Showing> shown;  // none: not shown, or nobody measured it
 };
 
 // The director's rules, each a value with its default. The defaults are assumptions (the presentation design's
@@ -106,10 +115,21 @@ struct Direction {
 // The show of `beats` on a frame of `width` × `height` pixels, by `rules`. A pure function.
 [[nodiscard]] Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules = {});
 
+// How fast a cut of work goes.
+enum class Pace : std::uint8_t {
+    directed,  // as the director paces it: long stretches pressed, the film held to see and to read
+    real,      // as made: a film's second is a second of the record, the thinking with it
+    shown,     // as the window showed it: a change comes when it was first shown (not shown: when it was made)
+    even,      // every shot as long as the next, nothing between them
+};
+// "real", "shown" or "even"; none for another word.
+[[nodiscard]] std::optional<Pace> parse_pace(std::string_view word);
+
 // The first cut of a record `length` seconds long, its happenings in time order, on a frame of `width` × `height`
 // pixels, by `rules` (of them `shortest` is the time to see a change, `still` the time of one nothing shows). A pure
 // function; no happenings, the record as it is with its long stretches pressed.
-[[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {});
+[[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {},
+                                 Pace pace = Pace::directed);
 
 // The camera over a cut already made, at what happened: as the film comes to each of the cut's beats (its markers; without
 // any, to each happening) it is pushed in on the places of what happens there, as `first_cut` frames its shots; the

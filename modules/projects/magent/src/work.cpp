@@ -118,6 +118,22 @@ std::expected<Requested, std::string> read_step(const mlibs::json::Node& entry, 
     return out;
 }
 
+// A line `{"at":…,"shown":{"fact":…,"began":…,"ended":…,"place":…}}`: when a window showed a step before it.
+std::expected<void, std::string> read_shown(const mlibs::json::Node& entry, std::span<Requested> steps) {
+    constexpr std::string_view form = "{ at: seconds, shown: { fact: the step's, began: seconds, ended: seconds at or after it, place: of that place alone } }";
+    const mlibs::json::Node shown = entry["shown"];
+    const auto at = entry["at"].number(), began = shown["began"].number(), ended = shown["ended"].number();
+    const auto fact = shown["fact"].integer();
+    const bool place = static_cast<bool>(shown["place"]);
+    if (entry.size() != 2 || !at || *at < 0 || !shown.is_object() || !fact || !began || !ended || *began < 0 || *ended < *began ||
+        shown.size() != (place ? 4u : 3u) || (place && !shown["place"].text()))
+        return std::unexpected(std::string(form));
+    const auto step = std::ranges::find_if(steps.rbegin(), steps.rend(), [&](const Requested& one) { return one.fact != 0 && std::cmp_equal(one.fact, *fact); });
+    if (step == steps.rend()) return std::unexpected(std::format("`shown`: no step before it is on record as fact {}", *fact));
+    step->shown = step->shown ? ShownAt{std::min(step->shown->began, *began), std::max(step->shown->ended, *ended)} : ShownAt{*began, *ended};
+    return {};
+}
+
 }  // namespace
 
 std::expected<Requests, std::string> read_requests(std::string_view text, std::string_view name) {
@@ -161,6 +177,10 @@ std::expected<Requests, std::string> read_requests(std::string_view text, std::s
             headed = out.recorded = true;
             continue;
         }
+        if (root["shown"]) {
+            if (const auto read = read_shown(root, out.requests); !read) return std::unexpected(std::format("{}: line {}: {}", name, number, read.error()));
+            continue;
+        }
         auto step = read_step(root, true);
         if (!step) return std::unexpected(std::format("{}: line {}: {}", name, number, step.error()));
         if (!add(std::move(*step))) return std::unexpected(std::format("{}: line {}: `at` is before the line before it", name, number));
@@ -179,6 +199,7 @@ struct Recorder::State {
     std::map<std::string, std::string> texts;     // the files as last looked at (compared as they are: nothing hashed that did not change)
     std::set<std::string>              of_start;  // those there were at the start and have not changed since
     std::map<std::string, std::string> aside;     // what a looking step left, by path, not in the record yet
+    std::set<std::uint64_t>            facts;     // those a step's line has: what may be said to be shown
     std::string           failed;
     std::size_t           lines = 0;  // written, the header the first
     double                last = 0;   // the latest `at` written
@@ -260,7 +281,7 @@ struct Recorder::State {
         const FileStates changed = reading ? FileStates{} : changes();
         reached(act, changed);
         std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{},\"kind\":\"{}\"", last, mlibs::quote::json(act.actor), act.request, act_kind_name(act.kind));
-        if (act.fact) written += std::format(",\"fact\":{}", act.fact);
+        if (act.fact) written += std::format(",\"fact\":{}", act.fact), facts.insert(act.fact);
         if (!changed.empty()) written += std::format(",\"files\":{}", states_json(changed));
         if (!act.before.empty()) written += std::format(",\"was\":{}", act.before);
         line(written + "}");
@@ -301,6 +322,12 @@ std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::share
 const std::filesystem::path& Recorder::file() const noexcept { return state_->file; }
 void Recorder::look(double now) { state_->outside(now); }
 std::string_view Recorder::failed() const noexcept { return state_->failed; }
+void Recorder::shown(std::uint64_t fact, double began, double ended, std::string_view place) {
+    if (!state_->facts.contains(fact) || !(began >= 0) || !(ended >= began) || !std::isfinite(ended)) return;
+    std::string where;
+    if (!place.empty()) where = std::format(",\"place\":{}", mlibs::quote::json(place));
+    state_->line(std::format("{{\"at\":{:.3f},\"shown\":{{\"fact\":{},\"began\":{:.3f},\"ended\":{:.3f}{}}}}}", ended, fact, began, ended, where));
+}
 
 namespace {
 

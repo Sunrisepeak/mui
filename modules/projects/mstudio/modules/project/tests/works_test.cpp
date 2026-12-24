@@ -311,6 +311,42 @@ UTest cases{"mstudio.project.works", [] {
         expect(within.has_value() && mlibs::time::to_seconds(within->duration()) <= 1 && hanim::timeline::check(*within).empty());
     };
 
+    "a cut at a pace chosen — as made, as shown, evenly —, the record not a byte changed by any"_test = [] {
+        const Worked work = worked("works-pace");
+        const fs::path record = work.directory / ".mstudio" / "work" / (work.record + ".requests.jsonl");
+        // As the window would say it, after the step's line: the agent's colour of 5 s was on screen at 20 s.
+        const auto read_before = agent::read_requests(read(record), "session");
+        expect(fatal(read_before.has_value())) << (read_before ? "" : read_before.error());
+        const auto step = std::ranges::find_if(read_before->requests, [](const agent::Requested& one) { return one.by.kind == openas::Kind::agent && !one.request.empty(); });
+        expect(fatal(step != read_before->requests.end() && step->fact > 0u));
+        const double made = step->at;
+        std::ofstream(record, std::ios::binary | std::ios::app) << std::format("{{\"at\":20,\"shown\":{{\"fact\":{},\"began\":20,\"ended\":21}}}}\n", step->fact);
+        const std::string bytes = read(record);
+
+        const auto stand = std::make_shared<Stand>();
+        Opened open = reopened(work.directory, stand);
+        const auto cut = [&](std::string_view name, std::string_view pace) {
+            const auto asked = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"{}"{}}})", work.record, name,
+                                                             pace.empty() ? std::string() : std::format(R"(,"pace":"{}")", pace)));
+            expect(fatal(asked.done)) << asked.text;
+            const std::string file = std::string(name) + ".timeline.xdef.json";
+            const auto made_cut = hanim::timeline::read_timeline(read(work.directory / file), file);
+            expect(fatal(made_cut.has_value()));
+            expect(hanim::timeline::check(*made_cut).empty()) << name;
+            return *made_cut;
+        };
+        const auto film_at = [&](const hanim::timeline::Timeline& one) {
+            return mlibs::time::to_seconds(hanim::timeline::film_time(one, mlibs::time::from_seconds(made)).value_or(-mlibs::time::flicks_per_second));
+        };
+        const auto directed = cut("directed", ""), real = cut("real", "real"), shown = cut("shown", "shown"), even = cut("even", "even");
+        expect(std::abs(film_at(real) - made) < 0.02) << film_at(real) << " " << made;
+        expect(std::abs(film_at(shown) - 20) < 0.02) << film_at(shown);
+        expect(film_at(directed) < made) << "the wait before it is pressed: " << film_at(directed);
+        expect(even.duration() < real.duration() && real.duration() < shown.duration());
+        expect(read(record) == bytes) << "the record is read, never changed";
+        expect(!open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"fast","pace":"fast"}})", work.record)).done);
+    };
+
     "the passing cut is no part of the history: it is made over itself, taken away by what it holds, and gone at the next opening"_test = [] {
         const Worked work = worked("works-passing");
         const auto stand = std::make_shared<Stand>();

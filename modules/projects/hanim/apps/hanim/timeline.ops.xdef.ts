@@ -44,7 +44,7 @@ export default defineOps({
         { name: "length_seconds", type: "number", doc: "`length` as seconds", optional: true },
         { name: "end_seconds", type: "number", doc: "trim: where it ends, in place of a length (its beginning dragged, the end staying)", optional: true },
         { name: "to_track", type: "json", doc: "move: another track of its kind: its name, index or address (`<timeline>/<track>`)", optional: true },
-        { name: "property", type: "string", doc: "keys: the clip's property (opacity, x, …); set: a clip's name, source, in, speed or words (a caption's), a track's name or muted, a marker's name", optional: true },
+        { name: "property", type: "string", doc: "keys: the clip's property (opacity, x, …), or `speed`, its speed curve (speeds above 0, eased by polynomials or held; empty: a speed of 1); set: a clip's name, source, in, speed or words (a caption's), a track's name or muted, a marker's name", optional: true },
         { name: "keys", type: "json", doc: "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out", optional: true },
         { name: "value", type: "json", doc: "set: the property's new value", optional: true },
         { name: "source", type: "string", doc: "add: what the clip plays (a file, a view document, a sound's name)", optional: true },

@@ -29,7 +29,8 @@ export interface Clip {
     length: Time;
     /** Where in its source it begins (0 or later). */
     in?: Time;
-    speed?: number;
+    /** A number, or a speed curve: keys over the clip's own time (speeds above 0; polynomial eases or "hold"). */
+    speed?: number | Key[];
     level?: number;
     fade?: { in?: Time; out?: Time; ease?: string };
     properties?: { name: string; keys: Key[] }[];

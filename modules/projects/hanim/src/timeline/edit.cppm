@@ -67,10 +67,12 @@ struct Change {
 // a clip made to start at `at` and last `length` with all it holds faster or slower: its speed, fades and keys
 // scaled, the same part of its source played;
 [[nodiscard]] std::expected<Change, EditFailure> stretch(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at, Flicks length);
+// (`stretch`'s clip, apart from any timeline: `clip` with a length, lasting `length` from `at`;)
+[[nodiscard]] Clip stretched(Clip clip, Flicks at, Flicks length);
 // a clip cut in two at `at`: the second half goes on from where the first stopped;
 [[nodiscard]] std::expected<Change, EditFailure> split(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at);
 // a clip's property keyed anew over the clip's own time: its keys replaced, the property added when the clip had
-// none of that name, taken out when `keys` is empty.
+// none of that name, taken out when `keys` is empty. `speed` is its speed curve (none: a speed of 1).
 [[nodiscard]] std::expected<Change, EditFailure> set_keys(const Timeline& timeline, std::size_t track, std::size_t index, std::string_view property,
                                                           hanim::Track<double> keys);
 

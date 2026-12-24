@@ -403,9 +403,11 @@ Edited edit_clip(Opened& opened, const std::string& stem, std::string_view kind,
     }
     if (kind == "keys") {
         const std::string name(request["property"].text().value_or(""));
-        const auto& properties = t.tracks[track].clips[clip].properties;
-        const auto found = std::ranges::find(properties, name, &tl::Property::name);
-        made.changes.push_back({address, "keys." + name, "set", found == properties.end() ? std::string("[]") : keys_json(found->keys).dump()});
+        const auto& keyed = t.tracks[track].clips[clip];
+        const auto found = std::ranges::find(keyed.properties, name, &tl::Property::name);
+        const std::string now = name == "speed" ? keys_json(keyed.speed_keys).dump()
+                                : found == keyed.properties.end() ? std::string("[]") : keys_json(found->keys).dump();
+        made.changes.push_back({address, "keys." + name, "set", now});
         return made;
     }
     const std::size_t now = starting(t.tracks[to], starts);
@@ -416,6 +418,7 @@ Edited edit_clip(Opened& opened, const std::string& stem, std::string_view kind,
     if (is.at != was.at) said(moved, "at", is.at);
     if (is.length != was.length) said(moved, "length", is.length);
     if (is.speed != was.speed) made.changes.push_back({moved, "speed", "set", number_text(is.speed)});
+    if (const std::string curve = keys_json(is.speed_keys).dump(); curve != keys_json(was.speed_keys).dump()) made.changes.push_back({moved, "keys.speed", "set", curve});
     if (made.changes.empty()) said(moved, "at", is.at);
     return made;
 }
@@ -527,6 +530,7 @@ Edited edit_property(Opened& opened, const std::string& stem, const Request& req
         const auto speed = value.number();
         if (!speed || !std::isfinite(*speed) || *speed == 0) return argument("`speed` is a number other than 0");
         changed.speed = *speed;
+        changed.speed_keys = {};  // one speed, in place of a curve
         said = number_text(*speed);
     } else {
         return argument(std::format("a clip's `name`, `source`, `in`, `speed` and `words` are set, not `{}`", property));
@@ -877,8 +881,15 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> Timelines::
         {.name = "length", .type = ValueType::duration, .value = number_text(seconds_of(clip.length)), .unit = "s", .minimum = 0.0,
          .write = std::format(R"({{{},"edit":"trim","at_seconds":{},"length_seconds":{{"$value":{{}}}}}})", edit, seconds_of(clip.at))},
         {.name = "in", .type = ValueType::duration, .value = number_text(seconds_of(clip.in)), .unit = "s", .minimum = 0.0, .write = set("in")},
-        {.name = "speed", .type = ValueType::number, .value = number_text(clip.speed), .write = set("speed")},
     };
+    // How fast it plays: a number, or its speed curve, keys over the clip's own time.
+    if (clip.speed_keys.empty()) {
+        out.push_back({.name = "speed", .type = ValueType::number, .value = number_text(clip.speed), .write = set("speed")});
+    } else {
+        meng::agent::DesignProperty curve{.name = "keys.speed", .type = ValueType::keys, .value = keys_json(clip.speed_keys).dump(), .unit = "s"};
+        curve.write = std::format(R"({{{},"edit":"keys","property":"speed","keys":{{"$value":{{}}}}}})", edit);
+        out.push_back(std::move(curve));
+    }
     if (clip.source == caption_source) out.push_back({.name = "words", .type = ValueType::text, .value = text(clip.name), .write = set("words")});
     // Each keyed property, its keys over the clip's own time: what a dope sheet moves and scales.
     for (const auto& keyed : clip.properties) {

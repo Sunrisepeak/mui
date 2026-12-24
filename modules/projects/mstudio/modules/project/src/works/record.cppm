@@ -63,6 +63,7 @@ struct Done {
     std::string              why;
     std::string              ended;  // "done", or the error's code
     std::string              said;   // what the refusal or the question said
+    std::optional<meng::agent::ShownAt> shown;  // when the window showed it (none: not shown, or nobody measured it)
 };
 
 // What left a file changed: a participant's act, or another program's write.
@@ -159,6 +160,7 @@ Read read_record(const Found& found) {
             continue;
         }
         out.acts.push_back(done_of(step, out.acts.size() + 1));
+        out.acts.back().shown = step.shown;
         out.last.insert_or_assign(out.acts.back().actor, std::pair{place, step.at});
         if (!step.files.empty()) out.changes.push_back({.at = step.at, .actor = out.acts.back().actor, .operation = step.op, .number = out.acts.size(), .step = place});
         if (!std::ranges::contains(out.actors, out.acts.back().actor)) out.actors.push_back(out.acts.back().actor);

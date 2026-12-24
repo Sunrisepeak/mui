@@ -31,7 +31,7 @@ operations and defines the project's roles. While a window is attached, a declar
 **The work on record** ([operations](work.ops.xdef.ts)). The subject `work` reads the project's records
 (`.mstudio/work/*.requests.jsonl`) and lists (`*.requests.xdef.ts`): the record, its participants, their acts in order,
 with what, where, from what to what, why and how each ended; nothing is run. `work.cut` makes a first cut of a record
-at once, from the record alone, a timeline in the project (its camera track has nothing on it: the camera follows what is done, worked out as it is played); `work.act` hides
+at once, from the record alone, a timeline in the project (its camera track has nothing on it: the camera follows what is done, worked out as it is played), at the director's pace or one chosen (`pace`: `real`, `shown`, `even`; the record is read, never changed, and a clip's speed may be keyed); `work.act` hides
 one act of it or says how it moves (a table beside the cut), one undo for both files; `work.film` is a job (`work.job`,
 `work.cancel`); `work::pictures` draws a cut's moment for a timeline editor (a moment before 0 lets its process go).
 The cut named `.catch-up` is what a window shows of what was missed (D-445): no source of the history, so no step of a

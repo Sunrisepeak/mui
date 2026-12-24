@@ -7,7 +7,7 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::work::ops::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1927\0" "" R"words(who is catching up, as openas writes one short (`agent:ada`, `person:you`); one who did nothing there has missed all of itthe session (the latest record)what changed after this second of it (when they left), instead of after their last acta record or a list, by its name (`work.list`): the session's own file without `.requests.jsonl`, a list's without `.requests.xdef.ts`the cut's name (the record's): letters, digits, `-` and `_`. `.catch-up` is the stretch looked at and thrown away: no part of the history or of the record, made again over what is there, taken away when the project is openedhow it is directed, a `<name>.direction.xdef.ts` of the project (direction@1)only a stretch of the record: from this second of it… and to this onethe film at most this long, in seconds: where it would be longer, all of it goes fastera cut's name: `<name>.timeline.xdef.json` in the project, without the ending (`work.cut` answers it)the act's number, from 1 (`#41` in `tree` is 41)not shownwhat the pointer does there: press, drag, carry, none, or a cue's namewhat is drawn: up to 8 of {draw, play, amount, text, at, lasts, stays, color, width}played backwardsa cue's sounda cut's name: `<name>.timeline.xdef.json` in the project, without the ending (`work.cut` answers it)the film's file, in the project (out/<cut>.webp)frames a second (10; a WebM 60)the job's number (all of them when absent)the job's number (work.job)[{file, text (null: taken away), left (the hash the change left)}]work.since answers the session, your last second of it (or the `from` given) and the changes after it. The cut of that stretch is a timeline like any other: the timeline editor draws its picture, work.act changes how an act of it is shown, work.film makes its film.A cut is made from the record alone, at once. The film is a job: work.job says how it goes, work.cancel ends it and leaves no file. `undo` takes the last change of the cut back.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2170\0" "" R"words(who is catching up, as openas writes one short (`agent:ada`, `person:you`); one who did nothing there has missed all of itthe session (the latest record)what changed after this second of it (when they left), instead of after their last acta record or a list, by its name (`work.list`): the session's own file without `.requests.jsonl`, a list's without `.requests.xdef.ts`the cut's name (the record's): letters, digits, `-` and `_`. `.catch-up` is the stretch looked at and thrown away: no part of the history or of the record, made again over what is there, taken away when the project is openedhow it is directed, a `<name>.direction.xdef.ts` of the project (direction@1)only a stretch of the record: from this second of it… and to this onethe film at most this long, in seconds: where it would be longer, all of it goes fasterhow fast it goes, the record itself unchanged: `real` (as made, the thinking with it), `shown` (as the window showed it; what nobody measured, as made) or `even` (every shot as long as the next, nothing between); none: as the director paces ita cut's name: `<name>.timeline.xdef.json` in the project, without the ending (`work.cut` answers it)the act's number, from 1 (`#41` in `tree` is 41)not shownwhat the pointer does there: press, drag, carry, none, or a cue's namewhat is drawn: up to 8 of {draw, play, amount, text, at, lasts, stays, color, width}played backwardsa cue's sounda cut's name: `<name>.timeline.xdef.json` in the project, without the ending (`work.cut` answers it)the film's file, in the project (out/<cut>.webp)frames a second (10; a WebM 60)the job's number (all of them when absent)the job's number (work.job)[{file, text (null: taken away), left (the hash the change left)}]work.since answers the session, your last second of it (or the `from` given) and the changes after it. The cut of that stretch is a timeline like any other: the timeline editor draws its picture, work.act changes how an act of it is shown, work.film makes its film.A cut is made from the record alone, at once. The film is a job: work.job says how it goes, work.cancel ends it and leaves no file. `undo` takes the last change of the cut back.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace mstudio::work::ops::carried
 
@@ -18,36 +18,37 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_work_
     {"record", "string", std::string_view{carried::words + 122, 31}, true},
     {"from", "number", std::string_view{carried::words + 153, 86}, true},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_work_cut{{
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_work_cut{{
     {"record", "string", std::string_view{carried::words + 239, 133}, false},
     {"name", "string", std::string_view{carried::words + 372, 224}, true},
     {"rules", "string", std::string_view{carried::words + 596, 77}, true},
     {"from", "number", std::string_view{carried::words + 673, 52}, true},
     {"to", "number", std::string_view{carried::words + 725, 19}, true},
     {"within", "number", std::string_view{carried::words + 744, 87}, true},
+    {"pace", "string", std::string_view{carried::words + 831, 243}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_work_act{{
-    {"cut", "string", std::string_view{carried::words + 831, 100}, false},
-    {"act", "integer", std::string_view{carried::words + 931, 48}, false},
-    {"hidden", "bool", std::string_view{carried::words + 979, 9}, true},
-    {"hand", "string", std::string_view{carried::words + 988, 70}, true},
-    {"pieces", "json", std::string_view{carried::words + 1058, 84}, true},
-    {"reversed", "bool", std::string_view{carried::words + 1142, 16}, true},
-    {"sound", "string", std::string_view{carried::words + 1158, 13}, true},
+    {"cut", "string", std::string_view{carried::words + 1074, 100}, false},
+    {"act", "integer", std::string_view{carried::words + 1174, 48}, false},
+    {"hidden", "bool", std::string_view{carried::words + 1222, 9}, true},
+    {"hand", "string", std::string_view{carried::words + 1231, 70}, true},
+    {"pieces", "json", std::string_view{carried::words + 1301, 84}, true},
+    {"reversed", "bool", std::string_view{carried::words + 1385, 16}, true},
+    {"sound", "string", std::string_view{carried::words + 1401, 13}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_work_film{{
-    {"cut", "string", std::string_view{carried::words + 1171, 100}, false},
-    {"out", "string", std::string_view{carried::words + 1271, 48}, true},
-    {"fps", "integer", std::string_view{carried::words + 1319, 31}, true},
+    {"cut", "string", std::string_view{carried::words + 1414, 100}, false},
+    {"out", "string", std::string_view{carried::words + 1514, 48}, true},
+    {"fps", "integer", std::string_view{carried::words + 1562, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_job{{
-    {"job", "integer", std::string_view{carried::words + 1350, 42}, true},
+    {"job", "integer", std::string_view{carried::words + 1593, 42}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_cancel{{
-    {"job", "integer", std::string_view{carried::words + 1392, 27}, false},
+    {"job", "integer", std::string_view{carried::words + 1635, 27}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_restore{{
-    {"files", "json", std::string_view{carried::words + 1419, 66}, false},
+    {"files", "json", std::string_view{carried::words + 1662, 66}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_work_list{{
     "{\"op\":\"work.list\"}",
@@ -105,8 +106,8 @@ inline constexpr std::array<std::string_view, 5> steps_film_a_session{{
     "{\"op\":\"work.job\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"catch-up", "What others did since you last acted: how many changes, whose and when; then that stretch alone as a cut to watch", steps_catch_up, std::string_view{carried::words + 1485, 265}},
-    {"film-a-session", "A session on record made into a film: a first cut, one act of it hidden, the film made while you go on", steps_film_a_session, std::string_view{carried::words + 1750, 177}},
+    {"catch-up", "What others did since you last acted: how many changes, whose and when; then that stretch alone as a cut to watch", steps_catch_up, std::string_view{carried::words + 1728, 265}},
+    {"film-a-session", "A session on record made into a film: a first cut, one act of it hidden, the film made while you go on", steps_film_a_session, std::string_view{carried::words + 1993, 177}},
 }};
 inline constexpr meng::agent::control::Guide guide{"The work done in this project, on record: each session (a record) and each list of requests written by hand, its participants and their acts in order, each act `#<number>` as a film numbers it. Read it with `tree` (record → participant → act), `props` (what, where, the value before and after, why, how it ended) and `time`; none of it runs anything. work.cut makes a first cut of a record at once, from the record alone, a timeline the timeline editor opens; work.act changes how one act of it is shown, or leaves it out; work.film makes its film, a job (work.job, work.cancel).", guide_tasks};
 }  // namespace mstudio::work::ops
@@ -114,7 +115,7 @@ inline constexpr meng::agent::control::Guide guide{"The work done in this projec
 // The listing (work.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::work::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9158\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9448\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "work",
@@ -129,7 +130,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9158\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"participant": {"type": "string", "description": "who is catching up, as openas writes one short (`agent:ada`, `person:you`); one who did nothing there has missed all of it"}, "record": {"type": "string", "description": "the session (the latest record)"}, "from": {"type": "number", "description": "what changed after this second of it (when they left), instead of after their last act"}}, "required": ["participant"]}},
     {"name": "work.cut", "description": "The first cut of a record, a timeline to go on from (`<name>.timeline.xdef.json` in the project), made at once from the record alone (its times, kinds and places' names): each act long enough to be seen and its intent read, the stretches where nothing happened pressed. Its camera track has nothing on it: the camera follows what is done, worked out as it is played", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: the cut taken away", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"work.cut","record":"2026-12-23T06-05-00Z"}],
-     "inputSchema": {"type": "object", "properties": {"record": {"type": "string", "description": "a record or a list, by its name (`work.list`): the session's own file without `.requests.jsonl`, a list's without `.requests.xdef.ts`"}, "name": {"type": "string", "description": "the cut's name (the record's): letters, digits, `-` and `_`. `.catch-up` is the stretch looked at and thrown away: no part of the history or of the record, made again over what is there, taken away when the project is opened"}, "rules": {"type": "string", "description": "how it is directed, a `<name>.direction.xdef.ts` of the project (direction@1)"}, "from": {"type": "number", "description": "only a stretch of the record: from this second of it"}, "to": {"type": "number", "description": "… and to this one"}, "within": {"type": "number", "description": "the film at most this long, in seconds: where it would be longer, all of it goes faster"}}, "required": ["record"]}},
+     "inputSchema": {"type": "object", "properties": {"record": {"type": "string", "description": "a record or a list, by its name (`work.list`): the session's own file without `.requests.jsonl`, a list's without `.requests.xdef.ts`"}, "name": {"type": "string", "description": "the cut's name (the record's): letters, digits, `-` and `_`. `.catch-up` is the stretch looked at and thrown away: no part of the history or of the record, made again over what is there, taken away when the project is opened"}, "rules": {"type": "string", "description": "how it is directed, a `<name>.direction.xdef.ts` of the project (direction@1)"}, "from": {"type": "number", "description": "only a stretch of the record: from this second of it"}, "to": {"type": "number", "description": "… and to this one"}, "within": {"type": "number", "description": "the film at most this long, in seconds: where it would be longer, all of it goes faster"}, "pace": {"type": "string", "description": "how fast it goes, the record itself unchanged: `real` (as made, the thinking with it), `shown` (as the window showed it; what nobody measured, as made) or `even` (every shot as long as the next, nothing between); none: as the director paces it"}}, "required": ["record"]}},
     {"name": "work.act", "description": "How one act of a cut's record is shown, or that it is not: an entry `#<number>` in a table of acts beside the cut (`<cut>.acts.xdef.json`, acts@1) and, on its track `acts`, a clip that holds the table. With `hidden` it is not shown; else what is given (`hand`, `pieces`, `reversed`, `sound`) is how it moves; with nothing given, as it was before this entry. One change, one undo", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: the cut and its table as they were", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"work.act","cut":"2026-12-23T06-05-00Z","act":12,"hidden":true}],
      "inputSchema": {"type": "object", "properties": {"cut": {"type": "string", "description": "a cut's name: `<name>.timeline.xdef.json` in the project, without the ending (`work.cut` answers it)"}, "act": {"type": "integer", "description": "the act's number, from 1 (`#41` in `tree` is 41)"}, "hidden": {"type": "boolean", "description": "not shown"}, "hand": {"type": "string", "description": "what the pointer does there: press, drag, carry, none, or a cue's name"}, "pieces": {"description": "what is drawn: up to 8 of {draw, play, amount, text, at, lasts, stays, color, width}"}, "reversed": {"type": "boolean", "description": "played backwards"}, "sound": {"type": "string", "description": "a cue's sound"}}, "required": ["cut", "act"]}},
@@ -167,5 +168,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9158\0" "" R"lis
 }  // namespace mstudio::work::ops::carried
 
 export namespace mstudio::work::ops {
-inline constexpr std::string_view listing{carried::listing + 22, 9158};
+inline constexpr std::string_view listing{carried::listing + 22, 9448};
 }  // namespace mstudio::work::ops

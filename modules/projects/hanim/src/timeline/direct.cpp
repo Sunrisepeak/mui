@@ -335,9 +335,104 @@ struct Work {
     }
 };
 
+// ── a cut at a chosen pace ──
+// How long a shot's words are read: their characters, the breaks between them aside.
+std::size_t read_of(std::string_view words) { return characters(words) - static_cast<std::size_t>(std::ranges::count(words, '\n')); }
+
+// The film as long as the record, a frame showing the record's own moment: parted only where who acts changes. Says
+// each shot's first frame.
+std::vector<std::int64_t> as_made(Work& work, std::span<const Shot> shots, Flicks record_end) {
+    const Rate rate = work.rules.rate;
+    const double a_second = static_cast<double>(rate.num) / static_cast<double>(rate.den);
+    const auto to = [&](std::string_view who, std::int64_t frame) {
+        if (frame > work.frames) work.show(who, rate.frame_time(work.frames), rate.frame_time(frame - work.frames), frame - work.frames);
+    };
+    std::vector<std::int64_t> starts;
+    std::string_view who = "idle";
+    for (const Shot& shot : shots) {
+        std::int64_t start = static_cast<std::int64_t>(std::floor(to_seconds(shot.done.front().at) * a_second));
+        if (!starts.empty()) start = std::max(start, starts.back() + 1);
+        to(who, start);
+        starts.push_back(start), who = shot.who;
+    }
+    std::int64_t end = static_cast<std::int64_t>(std::ceil(to_seconds(record_end) * a_second));
+    if (!starts.empty()) end = std::max(end, starts.back() + 1);
+    to(who, end);
+    return starts;
+}
+
+// As the window showed them: the record reaches each change when the window began to show it (one not shown, when it was
+// made), never before the change before it, as the record is played in its order.
+std::vector<std::int64_t> as_shown(Work& work, std::span<const Shot> shots, Flicks record_end) {
+    const Rate rate = work.rules.rate;
+    const double a_second = static_cast<double>(rate.num) / static_cast<double>(rate.den);
+    Flicks record = 0;
+    std::string_view who = "idle";
+    // To the film's second `film` with the record at `at`: a frame at the least where the record moves on.
+    const auto reach = [&](double film, Flicks at) {
+        std::int64_t frame = std::max(work.frames, static_cast<std::int64_t>(std::llround(film * a_second)));
+        if (at > record) frame = std::max(frame, work.frames + 1);
+        if (frame > work.frames) work.show(who, record, std::max<Flicks>(1, at - record), frame - work.frames);
+        record = std::max(record, at);
+    };
+    std::vector<std::int64_t> starts;
+    double film = 0, window_end = 0;
+    for (const Shot& shot : shots)
+        for (const Done& one : shot.done) {
+            const std::optional<Showing>& shown = one.what->shown;
+            film = std::max(film, shown ? shown->began : to_seconds(one.at));
+            window_end = std::max(window_end, shown ? shown->ended : film);
+            reach(film, one.at);
+            if (&one == &shot.done.front()) starts.push_back(work.frames), who = shot.who;
+        }
+    // To the record's end, and as long as the window went on showing.
+    reach(std::max(film + to_seconds(std::max<Flicks>(0, record_end - record)), window_end), std::max(record_end, record));
+    if (!starts.empty() && work.frames <= starts.back()) work.show(who, record, 1, 1);
+    return starts;
+}
+
+// Every beat as long as the next, nothing between them: as long as the one that needs the most to be seen and read.
+// In a beat the shot's changes unfold, at the record's pace where there is room, and then it is held.
+std::vector<std::int64_t> evenly(Work& work, std::span<const Shot> shots) {
+    const Direction& rules = work.rules;
+    const std::int64_t shortest = frames_of(rules.shortest, rules.rate);
+    std::int64_t beat = shortest;
+    for (const Shot& shot : shots) {
+        for (const Done& one : shot.done)
+            if (one.what->seen > 0) beat = std::max(beat, frames_of(one.what->seen, rules.rate));
+        if (!shot.words.empty()) beat = std::max(beat, reading(read_of(shot.words), rules));
+    }
+    beat = std::max<std::int64_t>(beat, 2);
+    std::vector<std::int64_t> starts;
+    for (const Shot& shot : shots) {
+        starts.push_back(work.frames);
+        const Flicks from = shot.done.front().at, lasts = shot.end - from;
+        const std::int64_t unfold = lasts > 0 ? std::clamp(std::min(frames_of(to_seconds(lasts), rules.rate), beat - shortest), std::int64_t{1}, beat - 1) : 0;
+        if (unfold > 0) work.show(shot.who, from, lasts, unfold);
+        work.show(shot.who, shot.end, 1, beat - unfold);
+    }
+    return starts;
+}
+
+// The tracks of a cut: its work, the camera over its shots, their words and its sound.
+void assemble(Timeline& cut, Work& work, Track captions, std::span<const Place> places, std::span<const std::int64_t> starts, std::span<const std::int64_t> frames) {
+    const Direction& rules = work.rules;
+    cut.tracks.push_back(std::move(work.track));
+    cut.tracks.push_back(camera_over(places, starts, frames, work.frames, std::max(1, cut.width), std::max(1, cut.height), rules));
+    cut.tracks.push_back(std::move(captions));
+    sound(cut, places, starts, work.frames, rules);
+}
+
 }  // namespace
 
-Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules) {
+std::optional<Pace> parse_pace(std::string_view word) {
+    if (word == "real") return Pace::real;
+    if (word == "shown") return Pace::shown;
+    if (word == "even") return Pace::even;
+    return std::nullopt;
+}
+
+Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules, Pace pace) {
     Timeline cut;
     cut.name = "cut";
     cut.rate = rules.rate;
@@ -359,6 +454,24 @@ Timeline first_cut(std::span<const Happening> happenings, double length, std::in
     Track captions{.name = "captions", .kind = Kind::events};
     std::vector<Place> places;
     std::vector<std::int64_t> starts, frames;
+    if (pace != Pace::directed) {
+        starts = pace == Pace::real ? as_made(work, shots, record_end) : pace == Pace::shown ? as_shown(work, shots, record_end) : evenly(work, shots);
+        // Each shot lasts to the next; its words no longer than it takes to read them, but where every beat is one length.
+        for (std::size_t index = 0; index < shots.size(); ++index) {
+            const Shot& shot = shots[index];
+            const std::int64_t lasts = (index + 1 < shots.size() ? starts[index + 1] : work.frames) - starts[index];
+            places.push_back(place_of(shot.regions, frame_width, frame_height));
+            frames.push_back(lasts);
+            if (!shot.words.empty()) {
+                const std::int64_t read = std::max(frames_of(rules.shortest, rules.rate), reading(read_of(shot.words), rules));
+                const std::int64_t stays = pace == Pace::even ? lasts : std::min(lasts, read);
+                captions.clips.push_back(caption(shot.words, rules.rate.frame_time(starts[index]), rules.rate.frame_time(stays), rules));
+            }
+            cut.markers.push_back({rules.rate.frame_time(starts[index]), std::format("beat {}", index + 1)});
+        }
+        assemble(cut, work, std::move(captions), places, starts, frames);
+        return cut;
+    }
     Flicks reached = 0;  // the record shown so far
     std::vector<Flicks> moments;
     for (std::size_t index = 0; index < shots.size(); ++index) {
@@ -400,11 +513,7 @@ Timeline first_cut(std::span<const Happening> happenings, double length, std::in
         cut.markers.push_back({rules.rate.frame_time(first), std::format("beat {}", index + 1)});
     }
     work.pass("idle", reached, record_end);
-
-    cut.tracks.push_back(std::move(work.track));
-    cut.tracks.push_back(camera_over(places, starts, frames, work.frames, frame_width, frame_height, rules));
-    cut.tracks.push_back(std::move(captions));
-    sound(cut, places, starts, work.frames, rules);
+    assemble(cut, work, std::move(captions), places, starts, frames);
     return cut;
 }
 
@@ -448,7 +557,9 @@ const Track* work_of(const Timeline& cut) {
 }
 
 // The record a clip of the work shows: [in, in + this).
-Flicks covered_by(const Clip& clip) { return std::max<Flicks>(1, std::llround(static_cast<double>(clip.length) * clip.speed)); }
+Flicks covered_by(const Clip& clip) { return std::max<Flicks>(1, clip.source_at(clip.end()) - clip.in); }
+// Whether the record only goes on under a clip (not backwards).
+bool forwards(const Clip& clip) { return !clip.speed_keys.empty() || clip.speed > 0; }
 
 // Where in the record it is at `film`: a slow clip's last flicks do not round past its stretch.
 Flicks shown_at(const Clip& clip, Flicks film) { return std::min(clip.source_at(film), clip.in + covered_by(clip) - 1); }
@@ -466,7 +577,7 @@ const Clip* clip_at(const Timeline& cut, std::string_view track, Flicks film) {
 
 std::optional<Flicks> record_time(const Timeline& cut, Flicks film) {
     const Clip* const clip = clip_at(cut, "work", film);
-    if (!clip || clip->speed <= 0) return std::nullopt;
+    if (!clip || !forwards(*clip)) return std::nullopt;
     return shown_at(*clip, film);
 }
 
@@ -474,7 +585,7 @@ std::optional<Flicks> film_time(const Timeline& cut, Flicks record) {
     const Track* work = work_of(cut);
     if (!work) return std::nullopt;
     for (const Clip& clip : work->clips) {
-        if (clip.speed <= 0 || clip.length <= 0 || record < clip.in || record >= clip.in + covered_by(clip)) continue;
+        if (!forwards(clip) || clip.length <= 0 || record < clip.in || record >= clip.in + covered_by(clip)) continue;
         // The first flick of the clip at which it has reached `record`: where it is only grows.
         Flicks low = clip.at, high = clip.end() - 1;
         while (low < high) {
@@ -490,7 +601,7 @@ std::optional<Flicks> film_time(const Timeline& cut, Flicks record) {
 Moment moment_at(const Timeline& cut, Flicks film) {
     Moment moment{.record = record_time(cut, film), .x = cut.width / 2.0, .y = cut.height / 2.0};
     if (const Clip* const work = clip_at(cut, "work", film)) {
-        moment.speed = work->speed;
+        moment.speed = work->speed_at(film);
         if (work->name != "idle") moment.who = work->name;
     }
     if (const Clip* const camera = clip_at(cut, "camera", film)) {

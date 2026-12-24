@@ -11,6 +11,11 @@
 //   {"at":12.345,"as":"agent:ada","request":{"op":"document.set",…},"fact":88,"files":{"src/walk.ts":"sha256:41ab…"}}
 //   {"at":12.6,"as":"agent:ada","act":{"kind":"look","operation":"props","targets":[{"subject":"document","at":"walk/leg"}]}}
 //   {"at":13.02,"files":{"src/walk.ts":"sha256:77d0…"}}
+//   {"at":13.4,"shown":{"fact":88,"began":12.9,"ended":13.4}}
+//
+// The record is only added to. When a window showed a step — after the step's line was written — is a line of its own
+// after it, naming the step by its fact, the times on the record's clock; places of one step shown apart give a line
+// each, with the `place`. Playing the record passes these lines by.
 //
 //     auto recorder = Recorder::start(acts, {.directory = project / ".mstudio/work", .texts = …, .began = …});
 export module meng.agent:work;
@@ -24,6 +29,11 @@ export namespace meng::agent {
 // A file's text's hash, by its path; "" : no such file (taken away).
 using FileStates = std::map<std::string, std::string>;
 
+// When a window showed a step: from the first of it shown to the last, on the record's clock.
+struct ShownAt {
+    double began = 0, ended = 0;
+};
+
 // One step of a record: a request — when, by whom, as its JSON line —, an act that changed nothing, or a write no request
 // made.
 struct Requested {
@@ -35,6 +45,7 @@ struct Requested {
     FileStates         files;        // what it left changed
     std::string        was;          // of a request that set one value: the value before it (JSON; "": not said)
     std::optional<ActKind> kind;     // of a request: the kind of act it was (none: the record does not say)
+    std::optional<ShownAt> shown;    // when a window showed it (none: not shown, or nobody measured it)
     [[nodiscard]] bool by_others() const noexcept { return request.empty() && !act; }  // another program's write
 };
 
@@ -82,6 +93,9 @@ public:
     [[nodiscard]] const std::filesystem::path& file() const noexcept;
     // The files looked at now: what no act changed is recorded as a write (a host calls it when its watch says so).
     void look(double now);
+    // A window showed the step on record as `fact` — of the place `place` alone ("": of all of it) — from `began` to
+    // `ended`, in the record's seconds: a line after the step's. Nothing for a fact the record has no step of.
+    void shown(std::uint64_t fact, double began, double ended, std::string_view place = {});
     // Why the record is not whole ("": it is): the first write of it that failed.
     [[nodiscard]] std::string_view failed() const noexcept;
 

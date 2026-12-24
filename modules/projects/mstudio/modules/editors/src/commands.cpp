@@ -21,6 +21,8 @@ constexpr std::string_view default_keys = R"json({"$format":"keymap@1","keymap":
 {"keys":"Mod+Shift+Z","command":"window.redo"},
 {"keys":"Mod+S","command":"window.save"},
 {"keys":"Shift+Space","command":"window.maximize"},
+{"keys":"Mod+Shift+O","command":"window.outline"},
+{"keys":"Mod+Shift+E","command":"window.source"},
 {"keys":"Delete","command":"window.remove"},
 {"keys":"Backspace","command":"window.remove"},
 {"keys":"Insert","command":"window.insert"},
@@ -72,6 +74,7 @@ void make_commands(Studio& studio) {
         const std::string area = studio.front();
         return area.empty() ? Studio::Reply{.done = false, .text = words("window.no_area")} : studio.ask(std::format(R"({{"op":"workbench.area.maximize","area":{}}})", mlibs::quote::json(area)));
     });
+    for (const std::string_view editor : {"outline", "source"}) own(editor, [&studio, editor] { return studio.open_editor(editor); });
     // Escape, where nothing nearer takes it: what floats over the canvas goes, then what is chosen is let go.
     own("put_away", [&studio] {
         if (!studio.floating.peek().empty()) return studio.floating.set(std::string()), Studio::Reply{.done = true};

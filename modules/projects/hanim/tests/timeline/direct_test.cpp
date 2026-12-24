@@ -246,6 +246,43 @@ static UTest first_cuts{"timeline.first_cut", [] {
         expect(eq(at(230, "zoom"), 3.0)) << "and in on the last";
     };
 
+    "a cut at a chosen pace: as made the film is the record; as shown a change comes when the window showed it; evenly every shot is as long as the next"_test = [] {
+        std::vector<tl::Happening> done{{.at = 1, .words = "one", .who = "a", .regions = {{100, 100, 40, 40}}},
+                                        {.at = 2, .words = "two words here", .who = "b", .regions = {{900, 500, 40, 40}}},
+                                        {.at = 20, .words = "three", .who = "a", .regions = {{500, 300, 40, 40}}}};
+        done[0].shown = tl::Showing{1.5, 2};
+        done[2].shown = tl::Showing{23, 24};
+        expect(tl::parse_pace("real") == std::optional(tl::Pace::real) && tl::parse_pace("shown") == std::optional(tl::Pace::shown) &&
+               tl::parse_pace("even") == std::optional(tl::Pace::even) && !tl::parse_pace("fast"));
+
+        const tl::Timeline real = tl::first_cut(done, 22, 1280, 800, {}, tl::Pace::real);
+        expect(tl::check(real).empty()) << std::format("{}", tl::check(real));
+        for (const double at : {0.0, 0.5, 1.0, 2.0, 7.3, 19.99, 21.5}) expect(eq(tl::record_time(real, moment(at)).value_or(-1), moment(at))) << at;
+        expect(eq(real.duration(), moment(22)));
+        expect(eq(tl::moment_at(real, moment(1.2)).who, std::string_view("a")) && eq(tl::moment_at(real, moment(3)).who, std::string_view("b")));
+
+        const tl::Timeline shown = tl::first_cut(done, 22, 1280, 800, {}, tl::Pace::shown);
+        expect(tl::check(shown).empty()) << std::format("{}", tl::check(shown));
+        expect(eq(tl::film_time(shown, moment(1)).value_or(-1), moment(1.5))) << "when it was first shown";
+        expect(eq(tl::film_time(shown, moment(2)).value_or(-1), moment(2))) << "not measured: when it was made";
+        expect(eq(tl::film_time(shown, moment(20)).value_or(-1), moment(23)));
+        expect(eq(shown.duration(), moment(25))) << "the record's end after the last, as long after it as it was";
+
+        const tl::Timeline even = tl::first_cut(done, 22, 1280, 800, {}, tl::Pace::even);
+        expect(tl::check(even).empty()) << std::format("{}", tl::check(even));
+        expect(fatal(eq(even.markers.size(), std::size_t{3})));
+        const mlibs::time::Flicks beat = even.markers[1].at;
+        expect(beat > 0 && even.markers[2].at == 2 * beat && even.duration() == 3 * beat) << "every beat as long as the next, nothing between";
+        for (std::size_t index = 0; index < done.size(); ++index)
+            expect(eq(tl::film_time(even, moment(done[index].at)).value_or(-1), even.markers[index].at)) << index;
+
+        for (const tl::Timeline* cut : {&real, &shown, &even}) {
+            const auto read = tl::read_timeline(tl::write_timeline(*cut), "paced.timeline.xdef.json");
+            expect(fatal(read.has_value())) << (read ? "" : read.error().front().text());
+            expect(tl::write_timeline(*read) == tl::write_timeline(*cut));
+        }
+    };
+
     "the two ways through the work: the record's time of a film moment, and back"_test = [] {
         const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
         const auto& work = track(cut, "work").clips;

@@ -318,7 +318,7 @@ export default defineSchema({ module: "game.parts", namespace: "game", component
                props.data.contains(R"("maximum":999)"))
             << props.data;
         expect(props.data.contains(R"("name":"components.Health.regen","type":"number","value":0,)")) << "a field not written: its default";
-        expect(props.data.contains(R"("name":"components.Team.side","type":"choice","value":"blue","values":"red blue")")) << props.data;
+        expect(props.data.contains(R"("name":"components.Team.side","type":"choice","value":"blue","values":["red","blue"])")) << props.data;
         expect(!props.data.contains("components.Notes.")) << "a component no schema declares stays as written";
         // Written through its property: the file has it where it is.
         expect(ask(session, R"({"op":"world.set","node":"arena/entities/hero","property":"components.Health.current","value":70})").done);

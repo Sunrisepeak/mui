@@ -86,7 +86,17 @@ std::vector<Shown> shown_of(const Read& record, const Stretch& stretch) {
         out.push_back({.at = done.at, .ended = done.at, .seen = omui::seen_for(motion), .who = done.actor,
                        .subject = done.places.empty() ? std::string() : done.places.front().substr(0, done.places.front().find('/')),
                        .words = kind == agent::ActKind::say && done.why.empty() ? done.said : done.why, .regions = {}});
+        if (done.shown) out.back().shown = timeline::Showing{done.shown->began, done.shown->ended};
     }
+    return out;
+}
+
+// What a director is told happened: a participant's burst one thing, but at the window's own pace, where each act has
+// its own moment.
+std::vector<timeline::Happening> happened_of(std::span<const Shown> acts, timeline::Pace pace) {
+    if (pace != timeline::Pace::shown) return bursts(acts, 0);
+    std::vector<timeline::Happening> out;
+    for (const Shown& act : acts) out.append_range(bursts({&act, 1}, 0));
     return out;
 }
 
@@ -99,9 +109,7 @@ timeline::Timeline no_longer_than(timeline::Timeline cut, double seconds) {
     for (timeline::Track& track : cut.tracks)
         for (timeline::Clip& clip : track.clips) {
             const mlibs::time::Flicks at = sooner(clip.at), length = std::max<mlibs::time::Flicks>(1, sooner(clip.end()) - at);
-            clip.speed *= static_cast<double>(clip.length) / static_cast<double>(length);
-            clip.at = at, clip.length = length;
-            clip.fade.in = sooner(clip.fade.in), clip.fade.out = sooner(clip.fade.out);
+            clip = timeline::stretched(std::move(clip), at, length);
         }
     for (timeline::Marker& marker : cut.markers) marker.at = sooner(marker.at);
     return cut;
@@ -386,11 +394,17 @@ struct Works::State {
             if (!read_rules) return refuse(answer, openas::error_code::invalid_argument, std::format("{}: {}", *asked, read_rules.error().front().message));
             rules = std::move(*read_rules);
         }
+        auto pace = timeline::Pace::directed;
+        if (request["pace"]) {
+            const auto asked = timeline::parse_pace(request["pace"].text().value_or(""));
+            if (!asked) return refuse(answer, openas::error_code::invalid_argument, "`pace` is `real` (as made), `shown` (as the window showed it) or `even` (every shot as long as the next)");
+            pace = *asked;
+        }
         const std::vector<Shown> acts = shown_of(*of_record, stretch);
         if (acts.empty()) return refuse(answer, openas::error_code::invalid_argument, std::format("nothing was done in that stretch of `{}`", record), ways({{"see the records", see_records}}));
-        const std::vector<timeline::Happening> happened = bursts(acts, 0);
+        const std::vector<timeline::Happening> happened = happened_of(acts, pace);
         const double length = (stretch.to ? std::min(*stretch.to, of_record->length) : of_record->length) + 1.5;
-        timeline::Timeline made = timeline::first_cut(happened, length, 1152, 648, rules);
+        timeline::Timeline made = timeline::first_cut(happened, length, 1152, 648, rules, pace);
         made.name = name;
         // (A camera track with nothing on it: the film's camera follows what is done.)
         std::erase_if(made.tracks, [](const timeline::Track& track) { return track.name == "camera"; });
@@ -958,6 +972,8 @@ std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, doub
         ++into.times;
         into.lasts = std::max(into.lasts, act.ended - into.at);
         into.seen = std::max(into.seen, act.seen);
+        if (act.shown)
+            into.shown = into.shown ? hanim::timeline::Showing{std::min(into.shown->began, act.shown->began), std::max(into.shown->ended, act.shown->ended)} : *act.shown;
         into.regions.insert(into.regions.end(), act.regions.begin(), act.regions.end());
         if (!act.words.empty() && !std::ranges::contains(burst.said, std::string_view(act.words))) {
             into.words += std::format("{}{}", into.words.empty() ? "" : "\n", act.words);

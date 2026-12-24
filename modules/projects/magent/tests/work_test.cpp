@@ -185,6 +185,47 @@ static UTest cases{"meng.agent.work", [] {
         expect(copy.subject.sources()->texts() == subject.sources()->texts());
     };
 
+    "when a window showed a step is a line after its own: the record is only added to, a step reads the first and the last of them, and plays as before"_test = [] {
+        const auto directory = fresh("shown");
+        write(directory / "one.tree.xdef.json", tree);
+        const auto records = fresh("shown-records");
+        Trees subject(directory);
+        auto book = std::make_shared<agent::Acts>();
+        auto recorder = agent::Recorder::start(book, {.directory = records, .texts = [&] { return subject.sources()->texts(); }, .name = "session", .began = "2026-12-23T06:05:00Z"});
+        expect(fatal(recorder.has_value()));
+        auto changes = std::make_shared<agent::Changes>();
+        double now = 0;
+        const auto ada = std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{&subject},
+            agent::SessionOptions{.actor = named(openas::Kind::agent, "ada"), .changes = changes, .clock = [&] { return now; }, .acts = book});
+        now = 1, ask(*ada, R"({"op":"tree.set","node":"one/a","property":"size","value":7})");
+        now = 2, ask(*ada, R"({"op":"tree.set","node":"one/b","property":"size","value":8})");
+        const std::string before = read((*recorder)->file());
+        const auto unshown = agent::read_requests(before, "session");
+        expect(fatal(unshown && unshown->requests.size() == 2u && unshown->requests[0].fact > 0u && !unshown->requests[0].shown));
+        const std::uint64_t first = unshown->requests[0].fact;
+
+        (*recorder)->shown(first, 2.5, 2.75, "one/a");
+        (*recorder)->shown(first, 2.25, 2.5);
+        (*recorder)->shown(first + 1000, 3, 4);  // no step of the record: nothing to say it of
+        (*recorder)->shown(first, 3, 2);         // ended before it began
+        const std::string after = read((*recorder)->file());
+        expect(after.starts_with(before) && std::ranges::count(after, '\n') == std::ranges::count(before, '\n') + 2) << after;
+        const auto record = agent::read_requests(after, "session");
+        expect(fatal(record.has_value())) << (record ? "" : record.error());
+        expect(fatal(eq(record->requests.size(), 2u)));
+        const auto& shown = record->requests[0].shown;
+        expect(shown && shown->began == 2.25 && shown->ended == 2.75) << after;
+        expect(!record->requests[1].shown);
+        Copy copy(directory, "shown-replayed");
+        const auto played = agent::replayed(*record, records / "objects", copy.replayer());
+        expect(played.has_value() && copy.subject.sources()->texts() == subject.sources()->texts());
+
+        const auto unknown = agent::read_requests(before + "{\"at\":3,\"shown\":{\"fact\":999999,\"began\":2,\"ended\":3}}\n", "session");
+        expect(!unknown && unknown.error().contains("999999")) << (unknown ? "" : unknown.error());
+        const auto backwards = agent::read_requests(before + std::format("{{\"at\":3,\"shown\":{{\"fact\":{},\"began\":3,\"ended\":2}}}}\n", first), "session");
+        expect(!backwards && backwards.error().contains("line 4")) << (backwards ? "" : backwards.error());
+    };
+
     "a session is recorded as it goes and plays again to the same files"_test = [] {
         const auto directory = fresh("project");
         write(directory / "one.tree.xdef.json", tree);

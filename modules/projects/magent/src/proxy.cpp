@@ -271,7 +271,7 @@ std::expected<std::vector<DesignProperty>, std::string> ProxySubject::properties
         out.push_back({.name = text_of(property["name"]),
                        .type = parse_value_type(text_of(property["type"])).value_or(ValueType::json),
                        .value = property["value"] ? property["value"].dump() : std::string("null"),
-                       .values = text_of(property["values"]),
+                       .values = texts_of(property["values"]) | std::views::join_with(' ') | std::ranges::to<std::string>(),
                        .unit = text_of(property["unit"]),
                        .minimum = property["minimum"].number(),
                        .maximum = property["maximum"].number(),

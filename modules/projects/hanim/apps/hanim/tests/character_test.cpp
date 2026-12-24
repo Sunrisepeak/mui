@@ -97,7 +97,7 @@ UTest cases{"hanim.studio.character", [] {
         const std::string joints = ask(session, R"({"op":"tree","at":"character-reach/world/figure/joints"})").data;
         expect(joints.contains(R"("label":"hand_r ← forearm_r")")) << joints;
         const std::string play = ask(session, R"({"op":"props","at":"character-reach/world/figure/plays/1"})").data;
-        expect(play.contains(R"("values":"idle walk run wave")") && play.contains(R"("name":"fade")")) << play;
+        expect(play.contains(R"("values":["idle","walk","run","wave"])") && play.contains(R"("name":"fade")")) << play;
         const std::string reach = ask(session, R"({"op":"props","at":"character-reach/world/figure/reaches/point"})").data;
         expect(reach.contains(R"("type":"reference","value":"ball")")) << reach;
         const Answered read = ask(session, R"({"op":"document.character","node":"character-reach/world/figure","time":2.7})");

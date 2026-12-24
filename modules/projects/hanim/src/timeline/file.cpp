@@ -50,12 +50,18 @@ struct Reading : mlibs::json::Reader {
         Property p;
         if (auto s = text(t["name"], "a property's `name`")) p.name = *s;
         else if (!t["name"]) say(t, "a property has a `name`", "name: \"opacity\"");
-        const Node keys = t["keys"];
-        if (!keys.is_array()) {
-            say(keys ? keys : t, "a property's `keys` are [time, value] pairs", "keys: [[\"0f\", 0, \"out_cubic\"], [\"15f\", 1]]");
+        const Node given = t["keys"];
+        if (!given.is_array()) {
+            say(given ? given : t, "a property's `keys` are [time, value] pairs", "keys: [[\"0f\", 0, \"out_cubic\"], [\"15f\", 1]]");
             return p;
         }
-        for (const Node& k : keys.items()) {
+        keys(given, p.keys);
+        return p;
+    }
+
+    // [[time, value] or [time, value, ease], …] into `out`.
+    void keys(const Node& list, hanim::Track<double>& out) {
+        for (const Node& k : list.items()) {
             if (!k.is_array() || k.size() < 2 || k.size() > 3) {
                 say(k, "a key is [time, value] or [time, value, ease]", "[\"15f\", 1, \"out_cubic\"]; \"hold\" in place of the ease holds it");
                 continue;
@@ -68,16 +74,15 @@ struct Reading : mlibs::json::Reader {
                 const auto e = text(k[2], "a key's ease");
                 if (!e) continue;
                 if (*e == "hold") {
-                    p.keys.hold(when, *v);
+                    out.hold(when, *v);
                     continue;
                 }
-                if (auto ease = hanim::parse_ease(*e)) p.keys.key(when, *v, *ease);
+                if (auto ease = hanim::parse_ease(*e)) out.key(when, *v, *ease);
                 else say(k[2], std::format("`{}` is not an ease", *e), "linear, out_cubic, cubic-bezier(0.2, 0, 0, 1), steps(4, jump-end), hold");
             } else {
-                p.keys.key(when, *v);
+                out.key(when, *v);
             }
         }
-        return p;
     }
 
     Clip clip(const Node& t, std::string_view track) {
@@ -88,7 +93,9 @@ struct Reading : mlibs::json::Reader {
         if (auto v = time(t["length"], "a clip's `length`")) c.length = *v;
         else if (!t["length"]) say(t, std::format("clip `{}` has a `length`", c.name), "length: \"3s\"");
         if (auto v = time(t["in"], "a clip's `in`")) c.in = *v;
-        if (auto v = number(t["speed"], "a clip's `speed`")) c.speed = *v;
+        // A number, or its keys over the clip's own time.
+        if (const Node speed = t["speed"]; speed.is_array()) keys(speed, c.speed_keys);
+        else if (auto v = number(speed, "a clip's `speed`")) c.speed = *v;
         if (auto v = number(t["level"], "a clip's `level`")) c.level = static_cast<float>(*v);
         if (const Node f = t["fade"]) {
             if (object(f, fade_keys, "a fade")) {
@@ -106,6 +113,19 @@ struct Reading : mlibs::json::Reader {
 };
 
 std::string number_text(double v) { return std::format("{}", v); }
+
+// Keys as a file has them: [[time, value], [time, value, ease], …].
+template <class When>
+std::string keys_text(const hanim::Track<double>& keys, const When& when) {
+    std::string s = "[";
+    for (const auto& key : keys.keys()) {
+        s += std::format("{}[{}, {}", s.size() > 1 ? ", " : "", when(from_seconds(key.time.count())), number_text(key.value));
+        if (key.hold) s += ", \"hold\"";
+        else if (!(key.ease == hanim::ease::linear)) s += std::format(", {}", mlibs::quote::json(hanim::to_string(key.ease)));
+        s += "]";
+    }
+    return s + "]";
+}
 
 }  // namespace
 
@@ -199,7 +219,8 @@ std::string write_timeline(const Timeline& tl) {
             if (!c.source.empty()) s += std::format(", \"source\": {}", mlibs::quote::json(c.source));
             s += std::format(", \"at\": {}, \"length\": {}", when(c.at), when(c.length));
             if (c.in != 0) s += std::format(", \"in\": {}", when(c.in));
-            if (c.speed != 1) s += std::format(", \"speed\": {}", number_text(c.speed));
+            if (!c.speed_keys.empty()) s += std::format(", \"speed\": {}", keys_text(c.speed_keys, when));
+            else if (c.speed != 1) s += std::format(", \"speed\": {}", number_text(c.speed));
             if (c.level != 1) s += std::format(", \"level\": {}", number_text(c.level));
             if (c.fade.in != 0 || c.fade.out != 0) {
                 s += std::format(", \"fade\": {{\"in\": {}, \"out\": {}", when(c.fade.in), when(c.fade.out));
@@ -210,16 +231,7 @@ std::string write_timeline(const Timeline& tl) {
                 s += ", \"properties\": [";
                 for (std::size_t p = 0; p < c.properties.size(); ++p) {
                     const Property& property = c.properties[p];
-                    s += std::format("{}{{\"name\": {}, \"keys\": [", p ? ", " : "", mlibs::quote::json(property.name));
-                    bool first = true;
-                    for (const auto& key : property.keys.keys()) {
-                        s += std::format("{}[{}, {}", first ? "" : ", ", when(from_seconds(key.time.count())), number_text(key.value));
-                        if (key.hold) s += ", \"hold\"";
-                        else if (!(key.ease == hanim::ease::linear)) s += std::format(", {}", mlibs::quote::json(hanim::to_string(key.ease)));
-                        s += "]";
-                        first = false;
-                    }
-                    s += "]}";
+                    s += std::format("{}{{\"name\": {}, \"keys\": {}}}", p ? ", " : "", mlibs::quote::json(property.name), keys_text(property.keys, when));
                 }
                 s += "]";
             }

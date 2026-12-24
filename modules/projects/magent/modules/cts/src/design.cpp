@@ -292,10 +292,16 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                              const auto type = parse_value_type(property["type"].text().value_or(""));
                                              if (!check.that(type.has_value(), std::format("`{}`.{}: a type of the protocol", address, name))) continue;
                                              const bool absent = property["value"].is_null() && property["optional"].boolean().value_or(false);
-                                             check.that(absent || of_type(*type, property["value"], property["values"].text().value_or("")),
+                                             // Its words are a list, a word each.
+                                             const auto offered = property["values"];
+                                             std::string values;
+                                             for (const auto& word : offered.items()) values += (values.empty() ? "" : " ") + word.text().value_or("");
+                                             check.that(!offered || (offered.is_array() && std::ranges::all_of(offered.items(), [](const mlibs::json::Node& word) { return word.text().has_value(); })),
+                                                        std::format("`{}`.{}: its `values` is a list of words, not {}", address, name, offered.dump()));
+                                             check.that(absent || of_type(*type, property["value"], values),
                                                         std::format("`{}`.{}: its value {} is a {}", address, name, property["value"].dump(), value_type_name(*type)));
                                              if (const auto fallback = property["fallback"])
-                                                 check.that(absent && of_type(*type, fallback, property["values"].text().value_or("")),
+                                                 check.that(absent && of_type(*type, fallback, values),
                                                             std::format("`{}`.{}: what applies without a value, {}, is a {}, said where there is none", address, name, fallback.dump(), value_type_name(*type)));
                                          }
                                      }

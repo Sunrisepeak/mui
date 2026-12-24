@@ -222,7 +222,8 @@ static UTest cases{"meng", [] {
             "look": {"shutter": {"angle": 180, "samples": 2}, "rate": 30}, "program": {"do": "move_to", "object": "ball", "to": [80, 32], "duration": 0.5, "ease": "linear"}})";
         std::ofstream(dir / "ball.animation.xdef.json", std::ios::binary) << text;
         std::ofstream(dir / "large.video.xdef.json", std::ios::binary) << R"({"$format": "video@1", "video": {"width": 192, "height": 128, "fps": 30, "from": {"animation": "ball.animation.xdef.json"}}})";
-        const Ran film = run({"video", "render", (dir / "ball.animation.xdef.json").string(), "--fps", "30", "--out", (dir / "shots/{:03}.png").string()});
+        // Drawn by the CPU, as the studio's own frame below is: a graphics card's differs by a level in places.
+        const Ran film = run({"video", "render", (dir / "ball.animation.xdef.json").string(), "--fps", "30", "--device", "cpu", "--out", (dir / "shots/{:03}.png").string()});
         expect(eq(film.code, 0) && film.out.contains(R"("frames":15)") && film.out.contains(R"("width":96)")) << film.out << film.err;
         const auto document = hanim::document::read(text, hanim::studio::extensions());
         auto studio = hanim::studio::Studio::open(*document);

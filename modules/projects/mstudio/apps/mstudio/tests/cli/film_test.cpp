@@ -306,6 +306,31 @@ export default defineRequests([
         expect(desk.document() == bounce) << "the project is read, not changed";
     };
 
+    "a cut with a speed curve: the film's frame at a moment is the still of the cut at that moment, slowed or not"_test = [] {
+        const Desk desk("curve");
+        expect(fatal(mcpplibs::os::fs::write_atomic(desk.project / "boards" / "shown.requests.xdef.ts", R"(import { defineRequests } from "mstudio/define";
+export default defineRequests([
+  { at: 0, as: "person:ana", request: { op: "workbench.area.open", editor: "source", beside: "preview", side: "right" } },
+  { at: 0.6, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" } },
+]);
+)")
+                         .has_value()));
+        const fs::path cut = desk.project / "boards" / "slowed.timeline.xdef.json";
+        expect(fatal(mcpplibs::os::fs::write_atomic(cut, R"({"$format": "timeline@1", "timeline": {"name": "slowed", "rate": 60, "size": [720, 480], "tracks": [{"name": "work", "kind": "video", "clips": [
+  {"name": "agent:ada", "source": "shown.requests.xdef.ts", "at": "0f", "length": "2s", "speed": [["0f", 1], ["30f", 0.2, "in_out_cubic"], ["90f", 1]]}]}]}})")
+                         .has_value()));
+        const std::string rendered = desk.films("video.render", R"([{"work": "boards/slowed.timeline.xdef.json", "seconds": 2, "with": {"size": [720, 480]}}])",
+                                                std::format(R"(,"out":"{}","device":"cpu")", (desk.project / "out" / "frame-{:03}.png").generic_string()));
+        expect(fatal(rendered.contains(R"("exitCode":0)"))) << rendered;
+        for (const int frame : {18, 60, 84, 119}) {
+            const fs::path still = desk.project / "out" / std::format("still-{}.png", frame);
+            const Ran ran = desk.run("still", cut, {"--at", std::format("{:.6f}", frame / 60.0), "--size", "720x480", "--device", "cpu", "--out", mcpplibs::os::fs::utf8(still)});
+            expect(fatal(eq(ran.code, 0))) << ran.said;
+            expect(pixels_of(desk.project / "out" / std::format("frame-{:03}.png", frame)) == pixels_of(still)) << "frame " << frame;
+        }
+        expect(pixels_of(desk.project / "out" / "frame-018.png") != pixels_of(desk.project / "out" / "frame-119.png")) << "the work moves in the clip";
+    };
+
     "what a work shot's `with` does not know is refused at its place, before anything is played"_test = [] {
         const Desk desk("with");
         const auto checked = [&](std::string_view with) {

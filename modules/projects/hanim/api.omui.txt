@@ -2128,6 +2128,9 @@ namespace hanim::timeline {
     std::uint32_t appeared = 0, removed = 0, retexted = 0, moved = 0, restyled = 0;
     double moving = 0;
   };
+  struct Showing {
+    double began = 0, ended = 0;
+  };
   struct Happening {
     double at = 0, lasts = 0;
     std::string words;
@@ -2135,6 +2138,7 @@ namespace hanim::timeline {
     std::vector<Region> regions;
     double seen = 0;
     std::size_t times = 1;
+    std::optional<Showing> shown;
   };
   struct Direction {
     Rate rate{…};
@@ -2162,7 +2166,9 @@ namespace hanim::timeline {
     [[nodiscard]] bool operator==(const Direction& other) const;
   };
   [[nodiscard]] Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules = {…});
-  [[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {…});
+  enum class Pace : std::uint8_t { directed, real, shown, even, };
+  [[nodiscard]] std::optional<Pace> parse_pace(std::string_view word);
+  [[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {…}, Pace pace = Pace::directed);
   [[nodiscard]] Timeline framed_on(Timeline cut, std::span<const Happening> happenings, const Direction& rules = {…});
   [[nodiscard]] std::optional<Flicks> record_time(const Timeline& cut, Flicks film);
   [[nodiscard]] std::optional<Flicks> film_time(const Timeline& cut, Flicks record);
@@ -2202,6 +2208,7 @@ namespace hanim::timeline {
   [[nodiscard]] std::expected<Change, EditFailure> move(const Timeline& timeline, std::size_t track, std::size_t index, std::size_t to_track, Flicks at);
   [[nodiscard]] std::expected<Change, EditFailure> trim(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at, Flicks length);
   [[nodiscard]] std::expected<Change, EditFailure> stretch(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at, Flicks length);
+  [[nodiscard]] Clip stretched(Clip clip, Flicks at, Flicks length);
   [[nodiscard]] std::expected<Change, EditFailure> split(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at);
   [[nodiscard]] std::expected<Change, EditFailure> set_keys(const Timeline& timeline, std::size_t track, std::size_t index, std::string_view property, hanim::Track<double> keys);
 }
@@ -2251,12 +2258,14 @@ namespace hanim::timeline {
     Flicks at = 0, length = 0;
     Flicks in = 0;
     double speed = 1;
+    hanim::Track<double> speed_keys;
     float level = 1;
     Fade fade;
     std::vector<Property> properties;
     [[nodiscard]] Flicks end() const noexcept;
     [[nodiscard]] bool covers(Flicks t) const noexcept;
     [[nodiscard]] Flicks source_at(Flicks t) const noexcept;
+    [[nodiscard]] double speed_at(Flicks t) const;
     [[nodiscard]] float level_at(Flicks t) const noexcept;
     [[nodiscard]] double value(std::string_view property, Flicks t, double otherwise = 0) const;
   };

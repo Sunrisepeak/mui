@@ -121,6 +121,7 @@ namespace mstudio::work {
     double at = 0, ended = 0, seen = 0;
     std::string who, subject, words;
     std::vector<hanim::timeline::Region> regions;
+    std::optional<hanim::timeline::Showing> shown{…};
   };
   [[nodiscard]] std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, double reach);
   class Works final : public meng::agent::Carded<meng::agent::DesignSubject> {
@@ -147,7 +148,7 @@ namespace mstudio {
 == mstudio.project.works:catalog
 namespace mstudio::work::ops {
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_work_since{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_work_cut{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_work_cut{…};
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_work_act{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_work_film{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_job{…};

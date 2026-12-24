@@ -338,6 +338,12 @@ struct Documents::Held {
     std::optional<double> changed;
     void touch() { changed = now(); }
     [[nodiscard]] bool changing() const { return changed && now() - *changed < 0.3; }
+    // When each document was first read: a window's first picture of it is a sharp one, at once (by address).
+    std::map<std::string, double, std::less<>> first_read;
+    [[nodiscard]] bool just_read(std::string_view stem) const {
+        const auto found = first_read.find(stem);
+        return found != first_read.end() && now() - found->second < 0.3;
+    }
     agent::documents::Moves shown;  // the moments the documents are shown at
     // The project's code (D-425), its owner's: evaluated, changed and written there, shared with what else reads it —
     // and where edits are written off the caller's thread, the files' too (before `sources`: it outlives them).
@@ -425,7 +431,8 @@ struct Documents::Held {
         if (Studio* kept = opened->find(text->first, text->second)) return kept;
         auto studio = Studio::open(text->second, directory);
         if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
-        if (opened->has(text->first)) touch();  // changed outside: its file, a module
+        if (!opened->has(text->first)) first_read.insert_or_assign(std::string(stem), now());
+        else touch();  // changed outside: its file, a module
         return &opened->keep(text->first, text->second, std::move(*studio));
     }
 
@@ -558,7 +565,7 @@ Documents::~Documents() = default;
 
 void Documents::clock(std::function<double()> now) {
     held_->now = now ? std::move(now) : std::function<double()>(Held::steady);
-    held_->changed.reset(), held_->shown.clear();  // another clock's moments
+    held_->changed.reset(), held_->shown.clear(), held_->first_read.clear();  // another clock's moments
 }
 void Documents::draw_on(std::function<mlibs::rhi::Device*()> device) { held_->device = std::move(device); }
 
@@ -1150,7 +1157,9 @@ std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view o
     const bool developed = (*studio)->developed();
     // Seen through its look, all of it is light, its plane among it, drawn whole on the device. While it is changed, or its
     // moment moves (played, scrubbed), without the shutter's blur.
-    out.sharp = developed && document.look.shutter.has_value() && (held_->changing() || held_->shown.moving(of, time, held_->now()));
+    // (Asked at every draw, so that the next moment is known for a move.)
+    const bool moving = held_->shown.moving(of, time, held_->now());
+    out.sharp = developed && document.look.shutter.has_value() && (moving || held_->changing() || held_->just_read(split(of).document));
     if (!developed) {
         auto list = (*studio)->display(seconds(time));
         if (!list) return std::unexpected(to_text(list.error()));

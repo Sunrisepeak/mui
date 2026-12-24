@@ -42,14 +42,18 @@ struct Property {
 
 // A piece of a source placed on a track: from `at` for `length`, starting
 // `in` into the source and playing it at `speed` (2: twice as fast; the
-// source's time is in + (t − at) × speed). `in` is 0 or later: a clip starts
-// within its source.
+// source's time is in + (t − at) × speed), or along a speed curve (the
+// source's time is in + the integral of the curve). `in` is 0 or later: a
+// clip starts within its source.
 struct Clip {
     std::string           name;
     std::string           source;   // what it plays: a file, a view document, a sound's name — its player's to resolve
     Flicks                at = 0, length = 0;
     Flicks                in = 0;
     double                speed = 1;
+    // Its speed keyed over its own time: not empty, it is the speed and `speed` is not read. Its speeds are above 0 and
+    // its eases polynomials (`check` says which), so its integral is exact and the source only goes on.
+    hanim::Track<double>  speed_keys;
     float                 level = 1;  // a picture's opacity, a sound's gain
     Fade                  fade;
     std::vector<Property> properties;
@@ -59,6 +63,8 @@ struct Clip {
     [[nodiscard]] bool covers(Flicks t) const noexcept { return t >= at && t < end(); }
     // Where in its source it is at t.
     [[nodiscard]] Flicks source_at(Flicks t) const noexcept;
+    // Source seconds a second of the timeline at t.
+    [[nodiscard]] double speed_at(Flicks t) const;
     // Its level at t: `level`, through its fades.
     [[nodiscard]] float level_at(Flicks t) const noexcept;
     // A property's value at t (its keys at the clip's own time), or `otherwise` when it has none of that name.
@@ -112,4 +118,9 @@ struct Playing {
 };
 void playing(const Timeline& timeline, Flicks t, std::vector<Playing>& out);
 
+}  // namespace hanim::timeline
+
+namespace hanim::timeline {
+// What is wrong with how fast a clip plays (none: nothing).
+[[nodiscard]] std::optional<std::string> speed_fault(const Clip& clip);
 }  // namespace hanim::timeline

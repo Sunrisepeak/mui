@@ -32,11 +32,13 @@ struct Need {
 using Processes = std::function<std::unique_ptr<meng::agent::Session>(const std::filesystem::path& project, const Need& need)>;
 
 // One act as a director reads it, before a participant's burst of them is made one happening: when it was asked and done,
-// how long its motion takes to be seen, who, in which subject, why, and where on the frame (none: not known).
+// how long its motion takes to be seen, who, in which subject, why, where on the frame (none: not known), and when the
+// window showed it (none: not measured).
 struct Shown {
     double                               at = 0, ended = 0, seen = 0;
     std::string                          who, subject, words;
     std::vector<hanim::timeline::Region> regions;
+    std::optional<hanim::timeline::Showing> shown{};
 };
 // The happenings of acts in the order of time: one participant's acts no further apart than half a second, at places no
 // further apart than `reach` (frame pixels) — or, with no place known, in one subject —, are one, which says how many

@@ -51,6 +51,7 @@ export default defineOps({
         { name: "from", type: "number", doc: "only a stretch of the record: from this second of it", optional: true },
         { name: "to", type: "number", doc: "… and to this one", optional: true },
         { name: "within", type: "number", doc: "the film at most this long, in seconds: where it would be longer, all of it goes faster", optional: true },
+        { name: "pace", type: "string", doc: "how fast it goes, the record itself unchanged: `real` (as made, the thinking with it), `shown` (as the window showed it; what nobody measured, as made) or `even` (every shot as long as the next, nothing between); none: as the director paces it", optional: true },
       ],
       result: "json",
       cost: "bounded",

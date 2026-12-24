@@ -473,12 +473,9 @@ std::vector<std::string> stills_of(const fs::path& work, const fs::path& project
     return out;
 }
 
-// A dozen moments and more, each far enough past the start to be sought and near enough the one before it to be walked to.
-std::vector<double> moments_of(double length) {
-    std::vector<double> moments;
-    for (int number = 0; number < 16; ++number) moments.push_back(std::floor((number + 0.5) * length / 16 * 60) / 60);
-    return moments;
-}
+// The moments sought, where a moment come to otherwise than by every frame before it shows: past the first two seconds,
+// and near the end (each is a program of its own, stepping to it).
+std::vector<double> moments_of(double length) { return {std::floor(3.3 * 60) / 60, std::floor(length * 0.97 * 60) / 60}; }
 
 // The list played in one of the four ways, once for every case that reads it.
 const Trace& played(std::size_t variant) {

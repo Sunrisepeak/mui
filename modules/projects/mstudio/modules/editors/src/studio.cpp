@@ -1181,6 +1181,7 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
     if (pending) *pending = false;
     meng::agent::Subject* subject = impl_->designed(named);
     if (!subject) return std::unexpected(named.empty() ? std::string("no domain here is designed: nothing has a picture") : std::format("no designed subject `{}` here", named));
+    if (auto first = missed_picture(of, time)) return first;
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.picture.state", "mstudio.editors");
     const std::uint64_t now = subject->state_hash();
     stage.reset();

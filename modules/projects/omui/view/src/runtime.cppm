@@ -636,6 +636,7 @@ public:
     void let_go() override;
     void view_still(const Affine& view) override;
     [[nodiscard]] std::span<const StillPlace> still() const noexcept override;
+    [[nodiscard]] std::vector<DomainPlace> places(NodeId node) const override;
     // Whether a design edit's presentation moves what is mounted at `slot` (every slot's view, unless said so): a view
     // that reports on the design rather than being part of it — a replay's card and course, a maker's note, the
     // agents' presence — is not presented and keeps its own motion (its caption read as it changes, its course at the

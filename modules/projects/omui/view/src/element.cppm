@@ -167,6 +167,8 @@ struct Region {
 
 // What a node is asked when a place of a domain's may be drawn in it (component.cppm).
 struct Showing;
+struct DomainPlace;
+class Services;
 
 struct Element {
     const ComponentType*                             type = nullptr;
@@ -184,6 +186,9 @@ struct Element {
     // Where this node shows a place of a domain's (a subject's address, meng.agent's target): a rectangle in window
     // coordinates (without a size: a point of it); none where it does not show it. Who is at work there is marked at it.
     std::function<std::optional<Rect>(const Showing&)> shows;
+    // The other way round: every place of a domain's this node shows now, with its box in the window — what a press on the
+    // picture is of. In no order: of those at a point the smallest is meant.
+    std::function<std::vector<DomainPlace>(const Services&, NodeId)> places;
     std::source_location                             where = std::source_location::current();
     // Where a script built it, `file:line:column` (development mode: Live
     // Design maps a node to its source and back). Empty: built in C++, or not kept.

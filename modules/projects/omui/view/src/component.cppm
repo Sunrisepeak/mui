@@ -146,12 +146,19 @@ using PictureReader = std::function<std::optional<std::expected<Picture, std::st
 
 class Services;
 
+// What of a domain's a node shows and where (Element::places): the subject, its address there, its box in the window.
+struct DomainPlace {
+    std::string subject, address;
+    Rect        box;
+};
+
 // A node as it stood in a picture held still (Services::still), in window coordinates: its box as it was drawn, and what of
 // it is not clipped away.
 struct StillPlace {
-    NodeId      node, parent;
-    std::string path;
-    Rect        box, seen;
+    NodeId                   node, parent;
+    std::string              path;
+    Rect                     box, seen;
+    std::vector<DomainPlace> places;  // what of a domain's it showed (Element::places)
 };
 
 // One performed action, for audit (openas: who did what, with what result):
@@ -380,6 +387,8 @@ public:
     // The picture held still (Runtime::hold_still): the window's nodes as they stood in it, in the order drawn, those of an
     // overlay last. Empty: none is.
     [[nodiscard]] virtual std::span<const StillPlace> still() const noexcept { return {}; }
+    // What of a domain's a node shows now (Element::places); nothing where it shows none.
+    [[nodiscard]] virtual std::vector<DomainPlace> places(NodeId node) const { return (void)node, std::vector<DomainPlace>{}; }
     virtual void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {}) { (void)owner, (void)live, (void)hidden; }
     virtual void let_go() {}
     // The picture held still looked at nearer: where a point of it is in the window. What is live over it stays as it is.

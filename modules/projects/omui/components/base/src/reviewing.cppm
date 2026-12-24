@@ -21,7 +21,7 @@ struct ReviewTools {
     std::vector<std::string> live, hidden;
     // The source line that built an element (`app/bar.ts:58`); none: not known.
     std::function<std::string(NodeId element)> built_at;
-    std::string subject = "ui";  // whose nodes are marked
+    std::string subject = "ui";  // whose nodes are marked, where they show no place of a domain's (Element::places)
 };
 
 // The layer: there while `reviewing` is on; handed over or left, it turns that off. It fills what it is placed in.
@@ -30,7 +30,8 @@ struct ReviewTools {
 // One mark as it stands on the layer, in window coordinates.
 struct ReviewMark {
     std::uint64_t                   id = 0;  // the annotation's; 0: not put down yet
-    std::string                     at;      // its node
+    std::string                     subject; // whose place it is at; "": the layer's own (ReviewTools::subject)
+    std::string                     at;      // its node, or the place of a domain's
     std::vector<std::string>        with;    // the other nodes it is about
     Rect                            node;    // its node's box as it was marked
     std::optional<Rect>             part;    // of it; none: the node itself
@@ -81,14 +82,27 @@ private:
     [[nodiscard]] Rect  shown(const Rect& in_picture) const;   // where it is in the window
     [[nodiscard]] Point pointed(Point window) const;           // what of the picture is there
     void  look(double nearer, Point at, Point by);             // about a point of the window; moved by so much
-    [[nodiscard]] NodeId under(Point window) const;  // the element there: the nearest with a name of its own
+    // What is marked: an element of the window, or what of a domain's it shows there (its subject and address).
+    struct Spot {
+        NodeId      node;
+        std::string subject, at;
+        Rect        box;
+        explicit operator bool() const noexcept { return !at.empty(); }
+        friend bool operator==(const Spot& one, const Spot& other) { return one.subject == other.subject && one.at == other.at; }
+    };
+    [[nodiscard]] std::vector<DomainPlace> places_of(NodeId node) const;
+    [[nodiscard]] Spot spot_of(NodeId element) const;
+    // The place at `node`, or at one it is in, that has all of `box`: the smallest; else the element itself.
+    [[nodiscard]] Spot within(NodeId node, const Rect& box) const;
+    [[nodiscard]] Spot under(Point at) const;         // what is there: a domain's place, else the nearest element with a name of its own
+    [[nodiscard]] std::optional<Rect> stands(std::string_view subject, std::string_view at) const;  // where a mark's place is
     [[nodiscard]] NodeId named(NodeId node) const;
     [[nodiscard]] bool   ours(NodeId node) const;    // of the layer
-    [[nodiscard]] NodeId around(const Rect& window) const;  // the smallest element that holds a box
-    void  press(NodeId element, bool also);
+    [[nodiscard]] Spot around(const Rect& box) const;  // the smallest that holds a box
+    void  press(const Spot& on, bool also);
     void  frame(const Rect& window);
     void  line(std::vector<Point> points);
-    ReviewMark& begin(NodeId element);
+    ReviewMark& begin(const Spot& on);
     void  choose(std::optional<std::size_t> mark);
     void  keep(std::size_t mark);     // put down, or said again
     void  keep_soon();                // the chosen one, once what is written rests
@@ -106,7 +120,7 @@ private:
     NodeId                     node_{};
     std::vector<ReviewMark>    marks_;
     std::optional<std::size_t> chosen_;
-    NodeId                     hovered_{};
+    Spot                       hovered_;
     std::optional<Point>       from_;       // where a press began
     std::vector<Point>         drawn_;      // the line under way
     std::optional<Rect>        framed_;     // the box under way

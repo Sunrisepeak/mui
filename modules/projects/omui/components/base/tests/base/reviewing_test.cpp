@@ -37,7 +37,7 @@ struct Desk {
         return made;
     }()};
 
-    Desk() {
+    explicit Desk(bool shows_document = false) {
         ReviewTools tools;
         tools.ask = [this](std::string_view request) -> std::expected<Value, std::string> {
             asked.emplace_back(request);
@@ -47,9 +47,16 @@ struct Desk {
             return Value{Value::Map{}};
         };
         tools.built_at = [](NodeId) { return std::string("app/bar.ts:58"); };
-        const auto card = [this](std::string id, float left) {
+        const auto card = [this, shows_document](std::string id, float left) {
             Element out = row({.id = std::move(id), .width = 200, .height = 100, .padding = Edges(20), .gap = 10, .background = "surface_variant", .radius = 8},
                               {box({.id = "first", .width = 60, .height = 40, .background = "accent", .on = {{"press", [this](const Value&) { ++presses; }}}}), box({.id = "second", .width = 60, .height = 40, .background = "border"})});
+            // The right one shows what is another's: a document with a line in it, and two words on that.
+            if (shows_document && left > 300)
+                out.places = [](const Services& services, NodeId node) {
+                    const Rect box = services.drawn_bounds(node);
+                    const auto part = [&](std::string at, float x, float y, float width, float height) { return DomainPlace{"document", std::move(at), {box.x + x, box.y + y, width, height}}; };
+                    return std::vector<DomainPlace>{part("page", 0, 0, 200, 100), part("page/line", 10, 10, 180, 60), part("page/line/one", 20, 20, 60, 40), part("page/line/two", 110, 20, 60, 40)};
+                };
             out.prop("position", Source(Value("absolute"))).prop("left", Source(Value(static_cast<double>(left)))).prop("top", Source(Value(100.0)));
             return out;
         };
@@ -303,5 +310,40 @@ static UTest cases{"ui.base.reviewing", [] {
         desk.headless.key(Key::digit1);
         desk.headless.settle();
         expect(pixels() == marked) << "the whole again";
+    };
+
+    "what a node shows of a domain's is marked there: the smallest pressed, those framed, and by keys in and out of it"_test = [] {
+        Desk desk(true);
+        desk.review();
+        const Rect right = desk.headless.bounds("right");
+        const auto at = [&](float x, float y) { return Point{right.x + x, right.y + y}; };
+        const auto last = [&] {
+            const auto marks = desk.marks();
+            const auto mark = marks.back().root();
+            return std::format("{} {}", mark["subject"].text().value_or(""), mark["at"].text().value_or(""));
+        };
+        desk.press(at(40, 40));
+        desk.says("Bolder");
+        desk.headless.key(Key::enter);
+        desk.headless.settle();
+        expect(eq(last(), std::string("document page/line/one")));
+        // Framed: within the line, both words.
+        desk.drag({at(12, 12), at(100, 40), at(185, 66)});
+        desk.says("Nearer each other");
+        desk.headless.key(Key::enter);
+        desk.headless.settle();
+        const auto marks = desk.marks();
+        const auto framed = marks.back().root();
+        expect(eq(last(), std::string("document page/line")) && framed["with"].items().size() == 2u && framed["with"][1].text() == "page/line/two") << desk.asked.back();
+        // From the word pointed at: along to the next, out to the line, out of the document.
+        desk.headless.move(at(40, 40));
+        desk.headless.settle();
+        for (const Key key : {Key::right, Key::up, Key::up}) desk.headless.key(key);
+        desk.headless.key(Key::enter);
+        desk.headless.settle();
+        desk.says("The page");
+        desk.headless.key(Key::enter);
+        desk.headless.settle();
+        expect(eq(last(), std::string("document page"))) << last();
     };
 }};

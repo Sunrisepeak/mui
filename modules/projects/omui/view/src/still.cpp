@@ -67,6 +67,12 @@ std::span<const StillPlace> Runtime::still() const noexcept {
     return d.still && d.still->held ? std::span<const StillPlace>(d.still->places) : std::span<const StillPlace>();
 }
 
+std::vector<DomainPlace> Runtime::places(NodeId node) const {
+    if (!valid(node)) return {};
+    const auto& told = impl_->at(node).places;
+    return told ? told(*this, node) : std::vector<DomainPlace>{};
+}
+
 const mrender::DisplayList& Runtime::Impl::live_list() const noexcept { return still && still->shown ? still->under : list; }
 
 // The list as the application draws it, back in its place: what the next frame moves from, and is made over.
@@ -108,7 +114,7 @@ void Runtime::Impl::show_still() {
         const auto place = [&](this const auto& place, NodeId id, NodeId parent) -> void {
             if (!alive(id) || !displayed(id) || named_in(id, still->live) || named_in(id, still->hidden)) return;
             const Rect box = self.drawn_bounds(id);
-            still->places.push_back({.node = id, .parent = parent, .path = self.path(id), .box = box, .seen = box.intersection(at(id).presented_visible.empty() ? Rect{} : at(id).presented_visible)});
+            still->places.push_back({.node = id, .parent = parent, .path = self.path(id), .box = box, .seen = box.intersection(at(id).presented_visible.empty() ? Rect{} : at(id).presented_visible), .places = self.places(id)});
             for (const NodeId child : at(id).children)
                 if (!at(child).type->overlay) place(child, id);
         };

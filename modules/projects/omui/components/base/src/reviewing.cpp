@@ -206,27 +206,68 @@ NodeId ReviewLayer::named(NodeId node) const {
     return node;
 }
 
-NodeId ReviewLayer::under(Point window) const {
-    // Of a picture, the last drawn there; its own node is under none of it.
-    if (const std::span<const StillPlace> still = services_->still(); !still.empty()) {
-        for (const StillPlace& place : std::views::reverse(still))
-            if (place.seen.contains(window)) return named(place.node);
-        return {};
-    }
-    asking_ = true;
-    const NodeId hit = services_->hit_test(window);
-    asking_ = false;
-    return there(hit) && !ours(hit) ? named(hit) : NodeId{};
+std::vector<DomainPlace> ReviewLayer::places_of(NodeId node) const {
+    const StillPlace* const place = stood(node);
+    return place ? place->places : services_->places(node);
 }
 
-NodeId ReviewLayer::around(const Rect& window) const {
-    NodeId element = under(window.center());
-    while (there(element) && !holds(box_of(element), window)) {
+ReviewLayer::Spot ReviewLayer::spot_of(NodeId element) const {
+    if (!there(element)) return {};
+    return {.node = element, .subject = tools.subject, .at = path_of(element), .box = box_of(element)};
+}
+
+ReviewLayer::Spot ReviewLayer::within(NodeId node, const Rect& box) const {
+    for (NodeId up = node; there(up); up = around_of(up)) {
+        const std::vector<DomainPlace> places = places_of(up);
+        const DomainPlace* smallest = nullptr;
+        for (const DomainPlace& one : places)
+            if (holds(one.box, box) && (!smallest || one.box.width * one.box.height < smallest->box.width * smallest->box.height)) smallest = &one;
+        if (smallest) return {.node = up, .subject = smallest->subject, .at = smallest->address, .box = smallest->box};
+    }
+    return {};
+}
+
+ReviewLayer::Spot ReviewLayer::under(Point at) const {
+    NodeId node{};
+    if (const std::span<const StillPlace> still = services_->still(); !still.empty()) {
+        // Of a picture, the last drawn there.
+        for (const StillPlace& place : std::views::reverse(still))
+            if (place.seen.contains(at)) {
+                node = place.node;
+                break;
+            }
+    } else {
+        asking_ = true;
+        node = services_->hit_test(at);
+        asking_ = false;
+    }
+    if (!there(node) || ours(node)) return {};
+    if (Spot place = within(node, {at.x, at.y, 0, 0})) return place;
+    return spot_of(named(node));
+}
+
+ReviewLayer::Spot ReviewLayer::around(const Rect& box) const {
+    const Spot middle = under(box.center());
+    if (!middle) return {};
+    if (Spot place = within(middle.node, box)) return place;
+    NodeId element = named(middle.node);
+    while (there(element) && !holds(box_of(element), box)) {
         const NodeId above = around_of(element);
         if (!there(above)) break;
         element = named(above);
     }
-    return element;
+    return spot_of(element);
+}
+
+std::optional<Rect> ReviewLayer::stands(std::string_view subject, std::string_view at) const {
+    if (subject.empty() || subject == tools.subject) {
+        const NodeId element = found(at);
+        return there(element) ? std::optional(box_of(element)) : std::nullopt;
+    }
+    for (const StillPlace& node : services_->still())
+        for (const DomainPlace& place : node.places)
+            if (place.subject == subject && place.address == at) return place.box;
+    return std::nullopt;
 }
 
 // ── Marks ──
@@ -241,10 +282,10 @@ void ReviewLayer::take_up() {
         const Value* const marks = review.get("marks");
         if (text(review, "state") != "making" || !marks || !marks->list()) continue;
         for (const Value& one : *marks->list()) {
-            ReviewMark mark{.id = static_cast<std::uint64_t>(one.get("id") ? one.get("id")->as_int() : 0), .at = text(one, "address"), .with = {}, .node = {}, .part = {}, .ink = {}, .words = {}, .puts = {}, .asks = text(one, "asks")};
+            ReviewMark mark{.id = static_cast<std::uint64_t>(one.get("id") ? one.get("id")->as_int() : 0), .subject = text(one, "subject"), .at = text(one, "address"), .with = {}, .node = {}, .part = {}, .ink = {}, .words = {}, .puts = {}, .asks = text(one, "asks")};
             if (const Value* const puts = one.get("puts"); puts && puts->map())
                 for (const auto& [property, value] : *puts->map()) mark.puts.emplace(property, value.json());
-            if (const NodeId element = found(mark.at); there(element)) mark.node = box_of(element);
+            if (const auto box = stands(mark.subject, mark.at)) mark.node = *box;
             const auto across = [&](double x) { return mark.node.x + static_cast<float>(x) * mark.node.width; };
             const auto down = [&](double y) { return mark.node.y + static_cast<float>(y) * mark.node.height; };
             const Value* const thread = one.get("thread");
@@ -276,44 +317,51 @@ void ReviewLayer::keep_soon() {
     });
 }
 
-ReviewMark& ReviewLayer::begin(NodeId element) {
-    marks_.push_back({.id = 0, .at = path_of(element), .with = {}, .node = box_of(element), .part = {}, .ink = {}, .words = {}, .puts = {}});
+ReviewMark& ReviewLayer::begin(const Spot& on) {
+    marks_.push_back({.id = 0, .subject = on.subject, .at = on.at, .with = {}, .node = on.box, .part = {}, .ink = {}, .words = {}, .puts = {}});
     count_.set(static_cast<std::int64_t>(marks_.size()));
     choose(marks_.size() - 1);
     return marks_.back();
 }
 
-void ReviewLayer::press(NodeId element, bool also) {
-    if (!there(element)) return;
-    const std::string path = path_of(element);
-    if (also && chosen_ && marks_[*chosen_].at != path) {
+void ReviewLayer::press(const Spot& on, bool also) {
+    if (!on) return;
+    if (also && chosen_ && marks_[*chosen_].subject == on.subject && marks_[*chosen_].at != on.at) {
         std::vector<std::string>& with = marks_[*chosen_].with;
-        if (const auto had = std::ranges::find(with, path); had != with.end()) with.erase(had);
-        else if (with.size() < most_beside) with.push_back(path);
+        if (const auto had = std::ranges::find(with, on.at); had != with.end()) with.erase(had);
+        else if (with.size() < most_beside) with.push_back(on.at);
         services_->invalidate_paint(node_);
         return;
     }
     // One already marked whole is that mark again.
-    if (const auto had = std::ranges::find_if(marks_, [&](const ReviewMark& mark) { return mark.at == path && !mark.part && mark.ink.empty(); }); had != marks_.end())
+    if (const auto had = std::ranges::find_if(marks_, [&](const ReviewMark& mark) { return mark.at == on.at && mark.subject == on.subject && !mark.part && mark.ink.empty(); }); had != marks_.end())
         return choose(static_cast<std::size_t>(had - marks_.begin()));
-    (void)begin(element);
+    (void)begin(on);
 }
 
-void ReviewLayer::frame(const Rect& window) {
-    const NodeId element = around(window);
-    if (!there(element)) return;
-    ReviewMark& mark = begin(element);
-    mark.part = window;
-    // The elements framed, the outermost of them.
+void ReviewLayer::frame(const Rect& box) {
+    const Spot on = around(box);
+    if (!on) return;
+    ReviewMark& mark = begin(on);
+    mark.part = box;
+    // What is framed, the outermost of it.
+    if (on.subject != tools.subject) {
+        std::vector<DomainPlace> framed = places_of(on.node);
+        std::erase_if(framed, [&](const DomainPlace& one) { return one.address == on.at || !holds(box, one.box); });
+        for (const DomainPlace& one : framed)
+            if (mark.with.size() < most_beside && std::ranges::none_of(framed, [&](const DomainPlace& other) { return one.address.size() > other.address.size() && one.address.starts_with(other.address) && one.address[other.address.size()] == '/'; }))
+                mark.with.push_back(one.address);
+        return;
+    }
     const std::function<void(NodeId)> gather = [&](NodeId from) {
         for (const NodeId child : inside_of(from)) {
-            const Rect box = box_of(child);
-            if (box.width <= 0 || box.height <= 0 || ours(child) || mark.with.size() >= most_beside) continue;
-            if (holds(window, box) && named(child) == child) mark.with.push_back(path_of(child));
+            const Rect inside = box_of(child);
+            if (inside.width <= 0 || inside.height <= 0 || ours(child) || mark.with.size() >= most_beside) continue;
+            if (holds(box, inside) && named(child) == child) mark.with.push_back(path_of(child));
             else gather(child);
         }
     };
-    gather(element);
+    gather(on.node);
 }
 
 void ReviewLayer::line(std::vector<Point> points) {
@@ -330,8 +378,7 @@ void ReviewLayer::line(std::vector<Point> points) {
             return;
         }
     }
-    const NodeId element = around(box);
-    if (there(element)) begin(element).ink.push_back(one.front());
+    if (const Spot on = around(box)) begin(on).ink.push_back(one.front());
 }
 
 void ReviewLayer::choose(std::optional<std::size_t> mark) {
@@ -357,7 +404,7 @@ void ReviewLayer::offer() {
     offered_.clear(), puts_at_.clear();
     if (!chosen_ || !tools.ask) return;
     const ReviewMark& mark = marks_[*chosen_];
-    const auto said = tools.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(tools.subject), mlibs::quote::json(mark.at)));
+    const auto said = tools.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(mark.subject.empty() ? tools.subject : mark.subject), mlibs::quote::json(mark.at)));
     const Value* const properties = said ? said->get("properties") : nullptr;
     if (!properties || !properties->list()) return;
     for (const Value& one : *properties->list()) {
@@ -373,9 +420,9 @@ void ReviewLayer::offer() {
 void ReviewLayer::keep(std::size_t index) {
     ReviewMark& mark = marks_[index];
     if (!tools.ask || !mark.says()) return;
-    const NodeId element = found(mark.at);
+    const NodeId element = mark.subject.empty() || mark.subject == tools.subject ? found(mark.at) : NodeId{};
     const Rect whole = box_of(around_of(node_));
-    const auto request = [&] { return review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), there(element) && tools.built_at ? tools.built_at(element) : std::string()); };
+    const auto request = [&] { return review_request(mark, mark.subject.empty() ? std::string_view(tools.subject) : std::string_view(mark.subject), {whole.width, whole.height}, services_->pixel_scale(), there(element) && tools.built_at ? tools.built_at(element) : std::string()); };
     const std::string says = request();
     if (says == mark.kept) return;  // as it was put down
     const auto done = tools.ask(says);
@@ -413,8 +460,35 @@ void ReviewLayer::leave() {
 
 // By keys alone: out of an element and into it, and along those beside it.
 void ReviewLayer::walk(Key key) {
-    NodeId at = there(hovered_) ? hovered_ : under(pointed(box_of(node_).center()));
-    if (!there(at)) return;
+    const Spot at = hovered_ ? hovered_ : under(pointed(box_of(node_).center()));
+    if (!at) return;
+    const auto to = [&](Spot spot) { hovered_ = std::move(spot), services_->invalidate_paint(node_); };
+    // The next of some to the right, or to the left, of the one it is at.
+    const auto next = [&](std::size_t own, std::size_t count) { return (own + (key == Key::right ? 1 : count - 1)) % count; };
+    // Among the places of a domain's: in and out of one another by their addresses.
+    const std::vector<DomainPlace> places = places_of(at.node);
+    const auto inside = [](std::string_view inner, std::string_view outer) { return inner.size() > outer.size() && inner.starts_with(outer) && (outer.empty() || inner[outer.size()] == '/'); };
+    const auto outer_of = [&](std::string_view address) {
+        const DomainPlace* nearest = nullptr;
+        for (const DomainPlace& one : places)
+            if (inside(address, one.address) && (!nearest || one.address.size() > nearest->address.size())) nearest = &one;
+        return nearest;
+    };
+    const auto of = [&](const DomainPlace& place) { return Spot{.node = at.node, .subject = place.subject, .at = place.address, .box = place.box}; };
+    const auto among = [&](std::string_view outer) {
+        std::vector<const DomainPlace*> out;
+        for (const DomainPlace& one : places)
+            if (const DomainPlace* const around = outer_of(one.address); (around ? std::string_view(around->address) : std::string_view()) == outer) out.push_back(&one);
+        return out;
+    };
+    if (at.subject != tools.subject) {
+        const DomainPlace* const outer = outer_of(at.at);
+        if (key == Key::up) return to(outer ? of(*outer) : spot_of(named(at.node)));
+        const auto line = among(key == Key::down ? std::string_view(at.at) : outer ? std::string_view(outer->address) : std::string_view());
+        if (line.empty()) return;
+        const auto own = std::ranges::find(line, at.at, [](const DomainPlace* one) -> std::string_view { return one->address; });
+        return to(of(*line[key == Key::down || own == line.end() ? 0 : next(static_cast<std::size_t>(own - line.begin()), line.size())]));
+    }
     const auto beside = [&](NodeId parent) {
         std::vector<NodeId> out;
         for (const NodeId child : inside_of(parent))
@@ -422,16 +496,14 @@ void ReviewLayer::walk(Key key) {
         return out;
     };
     if (key == Key::up) {
-        if (const NodeId above = around_of(at); there(above)) at = named(above);
+        if (const NodeId above = around_of(at.node); there(above)) to(spot_of(named(above)));
     } else if (key == Key::down) {
-        if (const auto inside = beside(at); !inside.empty()) at = inside.front();
-    } else if (const auto along = beside(around_of(at)); !along.empty()) {
-        const auto own = std::ranges::find(along, at);
-        const std::size_t index = own == along.end() ? 0 : static_cast<std::size_t>(own - along.begin());
-        at = along[(index + (key == Key::right ? 1 : along.size() - 1)) % along.size()];
+        if (const auto first = among(""); !first.empty()) to(of(*first.front()));
+        else if (const auto inner = beside(at.node); !inner.empty()) to(spot_of(inner.front()));
+    } else if (const auto along = beside(around_of(at.node)); !along.empty()) {
+        const auto own = std::ranges::find(along, at.node);
+        to(spot_of(along[own == along.end() ? 0 : next(static_cast<std::size_t>(own - along.begin()), along.size())]));
     }
-    hovered_ = at;
-    services_->invalidate_paint(node_);
 }
 
 bool ReviewLayer::on_event(EventContext& ctx, const InputEvent& e) {
@@ -461,7 +533,7 @@ bool ReviewLayer::on_event(EventContext& ctx, const InputEvent& e) {
     switch (pointer->kind) {
         case PointerKind::move:
             if (!from_) {
-                if (const NodeId over = under(at_pointer); !(over == hovered_)) hovered_ = over, ctx.repaint();
+                if (Spot over = under(at_pointer); !(over == hovered_)) hovered_ = std::move(over), ctx.repaint();
                 return true;
             }
             if (pen_.peek()) {
@@ -522,7 +594,7 @@ void ReviewLayer::paint(PaintContext& ctx) const {
         style.width = 3, style.cap = mrender::LineCap::round, style.join = mrender::LineJoin::round;
         ctx.list.stroke_path(path, style, mrender::Paint::solid(color));
     };
-    if (there(hovered_) && !from_) outline(here(box_of(hovered_)), theme.color("accent").with_alpha(0.6f), 1.5f);
+    if (hovered_ && !from_) outline(here(hovered_.box), theme.color("accent").with_alpha(0.6f), 1.5f);
     for (std::size_t index = 0; index < marks_.size(); ++index) {
         const ReviewMark& mark = marks_[index];
         const Color tone = tone_of(theme, mark.asks);
@@ -530,7 +602,7 @@ void ReviewLayer::paint(PaintContext& ctx) const {
         ctx.list.fill_round_rect(box, CornerRadii::all(3), mrender::Paint::solid(tone.with_alpha(chosen_ == index ? 0.12f : 0.06f)));
         outline(box, tone, chosen_ == index ? 2.0f : 1.5f);
         for (const std::string& other : mark.with)
-            if (const NodeId node = found(other); there(node)) outline(here(box_of(node)), tone.with_alpha(0.7f), 1);
+            if (const auto place = stands(mark.subject, other)) outline(here(*place), tone.with_alpha(0.7f), 1);
         for (const auto& points : mark.ink) stroke(points, tone);
         const Rect sign{std::clamp(box.x - sign_side / 2, 2.0f, std::max(2.0f, ctx.size.width - sign_side - 2)), std::clamp(box.y - sign_side / 2, 2.0f, std::max(2.0f, ctx.size.height - sign_side - 2)), sign_side, sign_side};
         ctx.list.fill_round_rect(sign, CornerRadii::all(sign_side / 2), mrender::Paint::solid(tone));

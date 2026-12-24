@@ -474,7 +474,7 @@ struct Runtime::Impl {
     }
 
     std::uint8_t                          dirty = dirty_paint | dirty_layout | dirty_semantics | dirty_tree;
-    bool                                  frame_requested = true;
+    bool                                  frame_requested = true;  // one more after this one, whatever changed
     bool                                  fonts_wanted = false;  // Runtime::want_fonts, until the host takes it
     std::uint64_t                         constraint_epoch = 0;
     std::vector<NodeId>                   constraint_boundaries;
@@ -954,9 +954,10 @@ struct Runtime::Impl {
     void        apply_time_control();
     void        retime();  // every live channel re-evaluated at now()
     void        tell_retimed();  // components that animate on their own: the time moved, paused or went on
+    // Something changed. The frame under way shows it where its bounds stage is still to come; what is left after it
+    // (painting asked) is what the next frame is wanted for (`Runtime::frame`).
     void        touch(std::uint8_t what) {
         dirty |= what;
-        frame_requested = true;
         if (what & (dirty_semantics | dirty_tree)) ++semantic_revision, ++semantic_content_revision;
     }
 

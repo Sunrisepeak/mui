@@ -1062,19 +1062,14 @@ private:
             .set("why", said);
     }
 
-    // The code an edit wrote, beside the first node it changed, for a moment
+    // The code an edit wrote, beside the node it is seen at, for a moment
     // (§2.12.2: the TS and the picture tied together); the next edit's replaces it.
     std::uint64_t card_timer = 0;
     void show_code(const std::string& path, const Value& answer, std::string_view before, std::string_view after) {
         const Value lines = answer.get("source") ? *answer.get("source") : changed_lines(before, after);
         if (!lines.get("line") || (lines.get("before")->as_string().empty() && lines.get("after")->as_string().empty())) return;
-        std::string node;
-        if (const Value* changes = answer.get("changes"))
-            for (const std::string_view kind : {"changed", "added"})
-                if (const Value* list = changes->get(kind); node.empty() && list && list->list() && !list->list()->empty())
-                    node = std::string(list->list()->front().get("id")->as_string());
-        const NodeId id = node.empty() ? NodeId{} : rt.reveal(node);
-        const Rect near = rt.valid(id) ? rt.screen_bounds(id) : Rect{16, 16, 0, 0};
+        const NodeId id = answer.get("node") ? rt.reveal(answer.get("node")->as_string()) : NodeId{};
+        const Rect near = rt.valid(id) ? rt.screen_bounds(id) : Rect{};
         rt.mount("design-code", code_card_view(rt.size(), near, std::format("{}:{}", path, lines.get("line")->as_int()), lines.get("before")->as_string(),
                                                lines.get("after")->as_string()));
         if (card_timer) rt.cancel(card_timer);

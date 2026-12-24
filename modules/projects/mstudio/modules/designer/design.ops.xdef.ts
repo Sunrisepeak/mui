@@ -64,7 +64,7 @@ export default defineOps({
     {
       name: "design.edit",
       effect: "reversible",
-      summary: "Runs new text as a script, at once, its state kept: the semantic changes it made and how long it took — or its problems, with their lines, and nothing changed. The edit stays until design.commit writes it to the file or design.discard drops it",
+      summary: "Runs new text as a script, at once, its state kept: the semantic changes it made, how long it took and the node it is seen at (`node`) — or its problems, with their lines, and nothing changed. The edit stays until design.commit writes it to the file or design.discard drops it",
       params: [
         { name: "path", type: "string", doc: "a script or a module it imports, as design.sources names it" },
         { name: "text", type: "string", doc: "its whole new text", optional: true },

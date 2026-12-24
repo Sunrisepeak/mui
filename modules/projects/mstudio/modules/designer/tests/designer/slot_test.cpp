@@ -132,6 +132,12 @@ mount("main", column({ gap: 8 }, [
         expect(eq(removed, 0)) << removed_answer.json();
         expect(eq(name_of(host, "main/note"), std::string("<none>")));
         expect(!text_of().contains("Changes apply at once") && text_of().contains("Save all\" }),\n]));")) << text_of();
+        // A change of looks alone: nothing changes in meaning; it is seen at the node its line draws, and its maker's words are said there.
+        const auto [looked, look] = invoke("design.edit", omui::Value{}.set("path", "app.ts").set("find", "id: \"save\", text").set("put", "id: \"save\", width: 140, text").set("say", "Room for its words"));
+        expect(eq(looked, 0) && look.get("changes")->get("changed")->list()->empty()) << look.json();
+        expect(look.get("node") && eq(std::string(look.get("node")->as_string()), std::string("main/save"))) << look.json();
+        const auto notes = host.runtime().agent_notes();
+        expect(!notes.empty() && notes.back().node == "main/save" && notes.back().text == "Room for its words") << (notes.empty() ? std::string("no note") : notes.back().text);
         // The file is untouched until commit writes it — the TypeScript the one source.
         expect(eq(file_text(dir / "app.ts"), source));
         const auto [committed, commit_answer] = invoke("design.commit", omui::Value(omui::Value::Map{}));

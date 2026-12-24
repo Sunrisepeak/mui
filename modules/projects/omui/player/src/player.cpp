@@ -390,6 +390,7 @@ struct Player::Impl {
             const auto file = full(path);
             const auto before = edited.find(path);
             const std::optional<std::string> previous = before != edited.end() ? std::optional(before->second) : std::nullopt;
+            const std::string was = source_text(path).value_or(std::string());
             owner->engine->module_changed(file, std::string(text));
             auto done = run_text(*owner, running_text(*owner).value_or(std::string()));
             if (!done) {
@@ -399,8 +400,7 @@ struct Player::Impl {
             }
             edited[path] = std::string(text);
             done->set("path", path);
-            announce(path, *done);
-            return done;
+            return seen(path, std::move(*done), was, text);
         }
         if constexpr (!waits) {
             // A page cannot wait for its evaluation (it settles later, without -sASYNCIFY): the text checked, then
@@ -420,27 +420,43 @@ struct Player::Impl {
             return std::unexpected(done.error());
         }
         edited[path] = std::string(text);
-        announce(path, *done);
-        return done;
+        return seen(path, std::move(*done), previous, text);
     }
 
-    // What an agent's edit did, said beside the first node it changed or
-    // added (its presence shows it).
+    // An edit's answer with where it is seen, `node`, and said there when an agent made it. The first node whose meaning it
+    // changed or that it added; one that changes looks alone, the first node on screen that its line draws, or that the
+    // nearest line above draws (a builder's call over several lines).
+    Value seen(const std::string& path, Value answer, std::string_view before, std::string_view after) {
+        constexpr std::uint32_t reach = 40;  // lines a call spreads over, at most
+        std::string node;
+        if (const Value* changes = answer.get("changes"))
+            for (const std::string_view kind : {"changed", "added"})
+                if (const Value* list = changes->get(kind); node.empty() && list && list->list() && !list->list()->empty())
+                    node = std::string(list->list()->front().get("id")->as_string());
+        if (node.empty()) {
+            const Rect window{0, 0, rt.size().width, rt.size().height};
+            const auto line = static_cast<std::uint32_t>(1 + std::ranges::count(before.begin(), std::ranges::mismatch(before, after).in1, '\n'));
+            for (std::uint32_t at = line; node.empty() && at > 0 && line - at < reach; --at)
+                for (const NodeId id : rt.built_on(generic_utf8(full(path)), at))
+                    if (const Rect box = rt.screen_bounds(id); node.empty() && !box.intersection(window).empty()) node = rt.path(id);
+        }
+        if (!node.empty()) answer.set("node", node);
+        announce(path, answer);
+        return answer;
+    }
+
+    // What an agent's edit did, said where it is seen (its presence shows it).
     void announce(std::string_view path, const Value& answer) {
         const auto by = rt.current_invocation();
         if (!by || by->actor.kind != "agent") return;
-        const Value* changes = answer.get("changes");
-        std::string first, node;
+        const Value *changes = answer.get("changes"), *node = answer.get("node");
+        std::string first;
         std::size_t count = 0;
         for (const std::string_view kind : {"changed", "added", "removed"}) {
             const Value* list = changes ? changes->get(kind) : nullptr;
             if (!list || !list->list()) continue;
             count += list->list()->size();
-            if (first.empty() && !list->list()->empty()) {
-                const std::string id(list->list()->front().get("id")->as_string());
-                first = std::format("{} {}", kind, id);
-                if (kind != "removed") node = id;  // a removed one is not there to stand beside
-            }
+            if (first.empty() && !list->list()->empty()) first = std::format("{} {}", kind, list->list()->front().get("id")->as_string());
         }
         // In its maker's words where it said what the step does (`say`), else what it did, mechanically.
         const Value* say = by->args.get("say");
@@ -448,8 +464,8 @@ struct Player::Impl {
         rt.note({.actor = by->actor.text(),
                  .text = said ? std::string(say->as_string())
                          : count ? std::format("{}: {} change{} — {}", path, count, count == 1 ? "" : "s", first)
-                                 : std::format("{}: no visible change", path),
-                 .node = node});
+                                 : std::format("{}: no change in meaning", path),
+                 .node = node ? std::string(node->as_string()) : std::string()});
     }
 
     // Every edit dropped: each edited script runs its file's text again (a

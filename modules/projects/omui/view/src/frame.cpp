@@ -117,7 +117,10 @@ FrameOutput Runtime::frame(const FrameInput& input) {
     // Retaining a seekable handle does not imply movement. A paused handle
     // or one at its directional endpoint must let the host become idle.
     const bool moving_morph = d.motions_moving();
-    const bool more = !d.animating.empty() || moving_morph || d.frame_requested || !d.dirty_regions.empty() || d.fading.has_value() ||
+    // What this frame showed asks for no other: only what changed after its bounds were taken does (its meaning alone is
+    // read from the revision, without a frame).
+    const bool changed_since = !d.dirty_regions.empty() || (d.dirty & (dirty_paint | dirty_layout | dirty_tree));
+    const bool more = !d.animating.empty() || moving_morph || d.frame_requested || changed_since || d.fading.has_value() ||
                       d.options.debug.hud || !d.flashes.empty();
     // What frames are wanted for from now on (D-70).
     {
@@ -334,7 +337,6 @@ std::uint64_t Runtime::after(seconds delay, std::function<void()> fn) {
     Impl& d = *impl_;
     const std::uint64_t token = d.next_token++;
     d.timers.push_back({d.now() + std::max(delay, seconds(0)), token, std::move(fn), false, d.asked_by()});
-    d.frame_requested = true;
     return token;
 }
 

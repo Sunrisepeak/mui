@@ -341,8 +341,9 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
         if (const double now = stated(); now != run->stated) run->stated = now, run->from = now, run->started = run->services->now().count();
         const double elapsed = run->services->now().count() - run->started;
         const double reached = run->length > 0 ? std::fmod(run->from + elapsed, run->length) : run->from + elapsed;
-        // One of its own frames, for as long as that frame is seen: nothing is drawn between two.
-        const double frame = std::floor(reached * run->rate + 1e-6), at = run->rate > 0 ? frame / run->rate : reached;
+        // One of its own frames, for as long as that frame is seen: nothing is drawn between two. (A thousandth of a frame
+        // early is on time: a clock and a timer round, and a frame missed by that is shown twice, the next not at all.)
+        const double frame = std::floor(reached * run->rate + 1e-3), at = run->rate > 0 ? frame / run->rate : reached;
         if (at != clock.peek()) {
             clock.set(at);
             studio.running.set(Studio::Running{domain, of, at, run});

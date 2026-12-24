@@ -587,7 +587,6 @@ void Runtime::crossfade(seconds length) {
     d.fade_clip.reset();
     d.fade_start = d.now();
     d.fade_length = length;
-    d.frame_requested = true;
     d.touch(dirty_paint | dirty_semantics);  // the window animating until the fade is done (an agent's wait for a still waits)
 }
 
@@ -1080,7 +1079,6 @@ void Runtime::scrolled(NodeId node, Point to) {
         }
     if (changed) ++m.changes;
     d.dirty |= dirty_paint | dirty_semantics;
-    d.frame_requested = true;
     ++d.semantic_revision;
 }
 
@@ -1180,7 +1178,6 @@ void Runtime::recompose(NodeId node) {
         rs.dirty = true;
         d.dirty_regions.push_back(d.at(node).composed);
     }
-    d.frame_requested = true;
 }
 void Runtime::request_frame() { impl_->frame_requested = true; }
 void Runtime::scroll_into_view(NodeId node) {

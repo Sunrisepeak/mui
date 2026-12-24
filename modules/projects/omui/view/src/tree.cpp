@@ -267,7 +267,6 @@ void Runtime::Impl::run_region(const std::shared_ptr<RegionState>& rs) {
             raw->dirty = true;
             dirty_regions.push_back(weak);
         }
-        frame_requested = true;
     });
     raw->building = false;
     raw->dirty = false;

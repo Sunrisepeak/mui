@@ -134,10 +134,10 @@ inline Element code_card_view(Size window, Rect near, std::string_view place, st
     };
     add(before, "-", "#fca5a5");
     add(after, "+", "#86efac");
-    // As large as what it says; below what it changed, above it, else in the corner farthest from it: never over it where
-    // the window has room beside.
+    // As large as what it says; below what it changed, above it, else in the corner farthest from it — of what is not seen,
+    // the last corner: never over it where the window has room beside.
     const float width = std::min(380.0f, window.width - 2 * margin), height = 2 * margin + line * static_cast<float>(lines.size()) + 2 * static_cast<float>(lines.size());
-    const bool below = near.y + near.height + 6 + height <= window.height - margin, above = near.y - 6 - height >= margin;
+    const bool below = !near.empty() && near.y + near.height + 6 + height <= window.height - margin, above = !near.empty() && near.y - 6 - height >= margin;
     const bool left = near.x + near.width / 2 > window.width / 2, top = near.y + near.height / 2 > window.height / 2;
     const float x = below || above ? std::clamp(near.x, margin, std::max(margin, window.width - width - margin)) : left ? margin : window.width - width - margin;
     const float y = below ? near.y + near.height + 6 : above ? near.y - 6 - height : top ? margin : std::max(margin, window.height - height - margin);

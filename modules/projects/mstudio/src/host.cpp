@@ -210,6 +210,8 @@ public:
         if (!said) return std::unexpected(said.error());
         std::vector<meng::agent::DesignProperty> out;
         for (const auto& property : said->root().items()) {
+            std::string words;  // of `values`, the contract's list
+            for (const auto& word : property["values"].items()) words += (words.empty() ? "" : " ") + word.text().value_or("");
             const std::string type = property["type"].text().value_or("json");
             const auto parsed = meng::agent::parse_value_type(type);
             if (!parsed) return std::unexpected(std::format("`{}`'s property `{}` is of the type `{}`, which meng.agent.design@1 has not", address,
@@ -217,7 +219,7 @@ public:
             out.push_back({.name = property["name"].text().value_or(""),
                            .type = *parsed,
                            .value = property["value"] ? property["value"].dump() : std::string("null"),
-                           .values = property["values"].text().value_or(""),
+                           .values = std::move(words),
                            .unit = property["unit"].text().value_or(""),
                            .minimum = property["minimum"].number(),
                            .maximum = property["maximum"].number(),

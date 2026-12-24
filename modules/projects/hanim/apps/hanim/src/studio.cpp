@@ -645,31 +645,68 @@ struct Studio::Data {
     // laid along their way there (`mrender::particle::Batch`).
     struct Known {
         std::array<std::vector<mrender::particle::Particle>, 3> at;
+        std::array<Cloud::Room, 3>                              rooms;  // one a moment: they are worked out side by side
     };
     std::vector<Known>                       known;
     std::uint64_t                            known_version = 0;
     seconds                                  opens{0}, closes{0};  // the shutter: the same where it does not stand open
     std::optional<mrender::scene::View>      seen_before;          // how the eye had the instant before
-    // Each cloud's points at `time`, the stage standing for it, kept as those of the moment `moment_of`; one that gives no light
-    // has none.
-    void place_points(seconds time, const Eye& eye, std::size_t moment_of) {
-        const auto body = [this](std::string_view node) -> const Body* {
-            const auto found = bodies.find(std::string(node));
-            return found == bodies.end() ? nullptr : &found->second;
+    // What the clouds' points at a moment are worked out from, taken while the stage stands at it: the stage stands at one
+    // moment at a time, the points of every moment and cloud are then worked out side by side.
+    struct Stood {
+        struct Of {
+            bool              lit = false;  // it gives light: one that gives none has no points
+            mlibs::math::Mat4 world;
+            mlibs::math::Vec3 light;
         };
-        const auto place = [this](std::string_view node) -> std::optional<mlibs::math::Vec3> {
-            const auto* placed = placed_node(node);
-            return placed ? std::optional(mlibs::math::Vec3{placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)}) : std::nullopt;
-        };
-        known.resize(stage->clouds.size());
-        for (std::size_t which = 0; which < stage->clouds.size(); ++which) {
-            WorldScene::Points& points = stage->clouds[which];
-            std::vector<mrender::particle::Particle>& into = known[which].at[moment_of];
+        double                                                       time = 0;
+        Eye                                                          eye{};
+        std::vector<Lamp>                                            lamps;  // the eye's
+        std::map<std::string, Body>                                  bodies;
+        std::map<std::string, std::optional<mlibs::math::Vec3>, std::less<>> places;
+        std::vector<Of>                                              clouds;
+    };
+    std::array<Stood, 3> stood;
+    // The stage standing for `time` as the camera sees it, kept as the moment `moment_of`. It takes `bodies`: the next
+    // to stand makes them again.
+    void take(seconds time, const Eye& eye, std::size_t moment_of) {
+        Stood& at = stood[moment_of];
+        at.time = moment(time).count();
+        at.lamps.assign(eye.lamps.begin(), eye.lamps.end());
+        at.eye = eye, at.eye.lamps = at.lamps;
+        std::swap(at.bodies, bodies);
+        at.places.clear(), at.clouds.clear();
+        for (const WorldScene::Points& points : stage->clouds) {
+            Stood::Of of;
             const auto* anchor = stage->scene.find(points.anchor);
             const auto& light = stage->materials[points.material].base;
-            if (anchor && (light.x > 0 || light.y > 0 || light.z > 0)) points.cloud.points(moment(time).count(), anchor->world, light, {.body = body, .place = place}, eye, into);
-            else into.clear();
+            if (anchor && (light.x > 0 || light.y > 0 || light.z > 0)) of = {.lit = true, .world = anchor->world, .light = light};
+            at.clouds.push_back(of);
+            for (const std::string& node : points.cloud.places()) {
+                const auto* placed = placed_node(node);
+                at.places[node] = placed ? std::optional(mlibs::math::Vec3{placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)}) : std::nullopt;
+            }
         }
+    }
+    // Each cloud's points at each of the first `moments` moments taken.
+    void work_out(std::size_t moments) {
+        const std::size_t clouds = stage->clouds.size();
+        known.resize(clouds);
+        mrender::mesh::in_parallel(clouds * moments, 0, [&](std::size_t job) {
+            const std::size_t which = job % clouds, moment_of = job / clouds;
+            const Stood&                               at = stood[moment_of];
+            std::vector<mrender::particle::Particle>& into = known[which].at[moment_of];
+            if (!at.clouds[which].lit) return into.clear();
+            const auto body = [&at](std::string_view node) -> const Body* {
+                const auto found = at.bodies.find(std::string(node));
+                return found == at.bodies.end() ? nullptr : &found->second;
+            };
+            const auto place = [&at](std::string_view node) -> std::optional<mlibs::math::Vec3> {
+                const auto found = at.places.find(node);
+                return found == at.places.end() ? std::nullopt : found->second;
+            };
+            stage->clouds[which].cloud.points(at.time, at.clouds[which].world, at.clouds[which].light, {.body = body, .place = place}, at.eye, into, known[which].rooms[moment_of]);
+        });
     }
     std::expected<void, Problems> know_points(std::span<const Exposure> instants, int width, int height) {
         named.points.clear(), seen_before.reset();
@@ -678,14 +715,16 @@ struct Studio::Data {
         opens = instants.size() > 1 ? std::max(first - (instants[1].at - first), seconds{0}) : first, closes = last;
         if (stage->clouds.empty()) return {};
         const bool goes = closes > opens;
-        for (std::size_t moment_of = 0; moment_of < (goes ? 3u : 1u); ++moment_of) {
+        const std::size_t moments = goes ? 3u : 1u;
+        for (std::size_t moment_of = 0; moment_of < moments; ++moment_of) {
             const seconds time = opens + (closes - opens) * (static_cast<double>(moment_of) / 2);
             const auto shot = stand(time);
             if (!shot) return std::unexpected(shot.error());
             const auto view = seen_by(*shot, width, height);
             if (moment_of == 0) seen_before = view;
-            place_points(time, eye_of(*shot, view), moment_of);
+            take(time, eye_of(*shot, view), moment_of);
         }
+        work_out(moments);
         ++known_version;
         for (std::size_t which = 0; which < known.size(); ++which) {
             const auto& [begins, middle, ends] = known[which].at;
@@ -1631,7 +1670,8 @@ std::expected<std::vector<Studio::CloudBox>, Problems> Studio::cloud_boxes(secon
     if (!shot) return std::unexpected(shot.error());
     const auto view = d.seen_by(*shot, width, height);
     std::vector<CloudBox> out;
-    d.place_points(time, d.eye_of(*shot, view), 0);
+    d.take(time, d.eye_of(*shot, view), 0);
+    d.work_out(1);
     for (std::size_t which = 0; which < d.known.size(); ++which) {
         CloudBox box{.node = d.stage->clouds[which].node, .left = static_cast<float>(width), .top = static_cast<float>(height), .right = 0, .bottom = 0};
         const float tall = view.projection.at(1, 1) * static_cast<float>(height) / 2;  // pixels, of a unit seen from a unit off

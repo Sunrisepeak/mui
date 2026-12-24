@@ -96,7 +96,10 @@ Done Film::develop(const Develop& how, mlibs::rhi::Texture onto) {
     return passes_->develop(how, summed, onto);
 }
 
-Done Film::copy(raster::Surface& picture) { return passes_->copy(picture); }
+Done Film::copy(raster::Surface& picture) {
+    const mlibs::trace::Span span("film.copy", "mrender.film");  // on a device: what is drawn waited for and read back
+    return passes_->copy(picture);
+}
 mlibs::rhi::Texture Film::texture() const noexcept { return passes_->texture(); }
 const mesh::Targets* Film::targets() const noexcept { return passes_->targets(); }
 const Told& Film::last() const noexcept { return passes_->last(); }

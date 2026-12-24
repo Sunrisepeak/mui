@@ -233,6 +233,54 @@ constexpr std::uint32_t staging_alignment = 512;  // D3D12's placement alignment
 
 std::uint32_t align_up(std::uint32_t v, std::uint32_t a) { return (v + a - 1) / a * a; }
 
+// ── pipelines alike ─────────────────────────────────────────────────────
+
+// What a pipeline is made of, written out: two descriptions that say the same give the same bytes. Labels are not of it.
+template <class Value>
+void say(std::string& into, const Value& value) {
+    into.append(reinterpret_cast<const char*>(std::addressof(value)), sizeof value);
+}
+
+// The pipelines made, by what each is made of: two asked alike are one on the device, whoever asks, and one that nobody
+// holds any more is kept for the next to ask, `kept_unheld` of them at most — so another scene or another shot of the
+// same shaders and state makes none.
+template <class Native>
+class Alike {
+public:
+    struct One {
+        Native*       native = nullptr;
+        std::uint32_t held = 0;
+    };
+    using Entry = typename std::map<std::string, One>::iterator;
+    static constexpr std::size_t kept_unheld = 256;
+
+    [[nodiscard]] std::optional<Entry> take(const std::string& key) {
+        const auto found = made_.find(key);
+        if (found == made_.end()) return std::nullopt;
+        if (found->second.held++ == 0) std::erase(unheld_, found);
+        return found;
+    }
+    [[nodiscard]] Entry add(std::string key, Native* native) { return made_.try_emplace(std::move(key), One{native, 1}).first; }
+    template <class Release>
+    void leave(Entry one, const Release& release) {
+        if (--one->second.held != 0) return;
+        unheld_.push_back(one);
+        if (unheld_.size() <= kept_unheld) return;
+        release(unheld_.front()->second.native);
+        made_.erase(unheld_.front());
+        unheld_.erase(unheld_.begin());
+    }
+    template <class Release>
+    void release_all(const Release& release) {
+        for (auto& [key, one] : made_) release(one.native);
+        made_.clear(), unheld_.clear();
+    }
+
+private:
+    std::map<std::string, One> made_;
+    std::vector<Entry>         unheld_;  // the longest unheld first
+};
+
 // ── the device ───────────────────────────────────────────────────────────
 
 // The devices this module made and that live: `claim` takes only one of them (no RTTI to ask a Device's kind).
@@ -274,8 +322,8 @@ public:
         buffers_.for_each([&](Buffer, BufferSlot& b) { SDL_ReleaseGPUBuffer(device_, b.buffer); });
         textures_.for_each([&](Texture, TextureSlot& t) { SDL_ReleaseGPUTexture(device_, t.texture); });
         samplers_.for_each([&](Sampler, SDL_GPUSampler*& s) { SDL_ReleaseGPUSampler(device_, s); });
-        graphics_.for_each([&](GraphicsPipeline, GraphicsSlot& p) { SDL_ReleaseGPUGraphicsPipeline(device_, p.pipeline); });
-        compute_.for_each([&](ComputePipeline, ComputeSlot& p) { SDL_ReleaseGPUComputePipeline(device_, p.pipeline); });
+        graphics_made_.release_all([&](SDL_GPUGraphicsPipeline* p) { SDL_ReleaseGPUGraphicsPipeline(device_, p); });
+        compute_made_.release_all([&](SDL_GPUComputePipeline* p) { SDL_ReleaseGPUComputePipeline(device_, p); });
         if (upload_) SDL_ReleaseGPUTransferBuffer(device_, upload_);
         if (download_) SDL_ReleaseGPUTransferBuffer(device_, download_);
         for (const Coming& one : coming_) SDL_ReleaseGPUFence(device_, one.fence), SDL_ReleaseGPUTransferBuffer(device_, one.room.buffer);
@@ -301,10 +349,10 @@ public:
         if (auto* p = samplers_.get(s)) SDL_ReleaseGPUSampler(device_, *p), samplers_.erase(s);
     }
     void destroy(GraphicsPipeline p) noexcept override {
-        if (auto* s = graphics_.get(p)) SDL_ReleaseGPUGraphicsPipeline(device_, s->pipeline), graphics_.erase(p);
+        if (auto* s = graphics_.get(p)) graphics_made_.leave(s->made, [&](SDL_GPUGraphicsPipeline* one) { SDL_ReleaseGPUGraphicsPipeline(device_, one); }), graphics_.erase(p);
     }
     void destroy(ComputePipeline p) noexcept override {
-        if (auto* s = compute_.get(p)) SDL_ReleaseGPUComputePipeline(device_, s->pipeline), compute_.erase(p);
+        if (auto* s = compute_.get(p)) compute_made_.leave(s->made, [&](SDL_GPUComputePipeline* one) { SDL_ReleaseGPUComputePipeline(device_, one); }), compute_.erase(p);
     }
 
     std::size_t live() const noexcept override { return buffers_.size() + textures_.size() + samplers_.size() + graphics_.size() + compute_.size(); }
@@ -400,7 +448,28 @@ protected:
     }
 
     Result<GraphicsPipeline> make(const GraphicsPipelineDesc& d) override {
-        const mlibs::trace::Span span("device.pipeline", "rhi");
+        if (d.more_targets.size() > max_more_targets || 1 + d.more_targets.size() > caps_.max_color_targets)
+            return fail(Errc::unsupported, std::format("a pipeline of {} colour targets; the device has {} a pass", 1 + d.more_targets.size(), caps_.max_color_targets));
+        const GraphicsPipelineInfo described_info = info_of(d);
+        std::string key;
+        if (auto said = say_shader(key, *d.vertex); !said) return std::unexpected(said.error());
+        if (auto said = say_shader(key, *d.fragment); !said) return std::unexpected(said.error());
+        say(key, d.vertex_buffers.size());
+        for (const VertexBufferLayout& layout : d.vertex_buffers) {
+            say(key, layout.stride), say(key, layout.per_instance), say(key, layout.attributes.size());
+            for (const VertexAttribute& a : layout.attributes) say(key, a.location), say(key, a.format), say(key, a.offset);
+        }
+        const auto say_blend = [&](Format format, const Blend& blend) {
+            say(key, format), say(key, blend.enabled), say(key, blend.src_color), say(key, blend.dst_color), say(key, blend.color_op);
+            say(key, blend.src_alpha), say(key, blend.dst_alpha), say(key, blend.alpha_op);
+        };
+        say_blend(d.target, d.blend);
+        say(key, d.more_targets.size());
+        for (const MoreTarget& more : d.more_targets) say_blend(more.format, more.blend);
+        say(key, d.topology), say(key, d.depth_target.has_value()), say(key, d.depth_target.value_or(Format{}));
+        say(key, d.depth.test), say(key, d.depth.write), say(key, d.depth.compare), say(key, d.samples);
+        if (const auto alike = graphics_made_.take(key)) return graphics_.insert({*alike, described_info});
+        const mlibs::trace::Span span("device.pipeline", "rhi");  // one made: what is taken from those made is not
         auto vs = shader(*d.vertex);
         if (!vs) return std::unexpected(vs.error());
         auto fs = shader(*d.fragment);
@@ -417,11 +486,6 @@ protected:
             for (const VertexAttribute& a : l.attributes)
                 attributes.push_back({a.location, static_cast<Uint32>(slot), vertex_format(a.format), a.offset});
         }
-        if (d.more_targets.size() > max_more_targets || 1 + d.more_targets.size() > caps_.max_color_targets) {
-            SDL_ReleaseGPUShader(device_, *vs);
-            SDL_ReleaseGPUShader(device_, *fs);
-            return fail(Errc::unsupported, std::format("a pipeline of {} colour targets; the device has {} a pass", 1 + d.more_targets.size(), caps_.max_color_targets));
-        }
         auto described = [](Format format, const Blend& blend) {
             SDL_GPUColorTargetDescription one{};
             one.format = texture_format(format);
@@ -436,7 +500,6 @@ protected:
         };
         std::array<SDL_GPUColorTargetDescription, max_color_targets> targets{};
         targets[0] = described(d.target, d.blend);
-        const GraphicsPipelineInfo described_info = info_of(d);
         for (std::uint32_t index = 0; index < described_info.more; ++index) targets[1 + index] = described(d.more_targets[index].format, d.more_targets[index].blend);
 
         SDL_GPUGraphicsPipelineCreateInfo info{};
@@ -464,12 +527,16 @@ protected:
         SDL_ReleaseGPUShader(device_, *vs);
         SDL_ReleaseGPUShader(device_, *fs);
         if (!p) return fail(Errc::backend, sdl_error(std::format("creating the pipeline {}", d.label.empty() ? d.fragment->entry : d.label)));
-        return graphics_.insert({p, described_info});
+        return graphics_.insert({graphics_made_.add(std::move(key), p), described_info});
     }
 
     Result<ComputePipeline> make(const ComputePipelineDesc& d) override {
         const ShaderCode* code = pick(*d.shader);
         if (!code) return fail(Errc::unsupported, std::format("`{}` has no code this device takes", d.shader->entry));
+        std::string key;
+        if (auto said = say_shader(key, *d.shader); !said) return std::unexpected(said.error());
+        if (const auto alike = compute_made_.take(key)) return compute_.insert({*alike, {counts(*d.shader)}});
+        const mlibs::trace::Span span("device.pipeline", "rhi");
         const std::string entry(d.shader->entry);
         SDL_GPUComputePipelineCreateInfo info{};
         info.code_size = code->bytes.size();
@@ -487,7 +554,7 @@ protected:
         info.threadcount_z = d.shader->threads[2];
         SDL_GPUComputePipeline* p = SDL_CreateGPUComputePipeline(device_, &info);
         if (!p) return fail(Errc::backend, sdl_error(std::format("creating the compute pipeline {}", d.shader->entry)));
-        return compute_.insert({p, {counts(*d.shader)}});
+        return compute_.insert({compute_made_.add(std::move(key), p), {counts(*d.shader)}});
     }
 
     Result<Submission> run(const CommandList& list) override;
@@ -570,12 +637,12 @@ private:
         TextureDesc     desc;
     };
     struct GraphicsSlot {
-        SDL_GPUGraphicsPipeline* pipeline = nullptr;
-        GraphicsPipelineInfo     info;
+        Alike<SDL_GPUGraphicsPipeline>::Entry made;  // shared with every handle of a pipeline alike
+        GraphicsPipelineInfo                  info;
     };
     struct ComputeSlot {
-        SDL_GPUComputePipeline* pipeline = nullptr;
-        ComputePipelineInfo     info;
+        Alike<SDL_GPUComputePipeline>::Entry made;
+        ComputePipelineInfo                  info;
     };
 
     // The code of the format this backend prefers among a shader's.
@@ -584,6 +651,20 @@ private:
             if (caps_.formats.has(f))
                 if (const ShaderCode* c = d.code_for(f)) return c;
         return nullptr;
+    }
+
+    // A shader as a pipeline's key has it: what the device is given of it, and its code by the number that code has here
+    // (the same bytes, the same number).
+    Result<void> say_shader(std::string& into, const ShaderDesc& d) {
+        const ShaderCode* code = pick(d);
+        if (!code) return fail(Errc::unsupported, std::format("`{}` has no code this device takes", d.entry));
+        const std::string_view bytes(reinterpret_cast<const char*>(code->bytes.data()), code->bytes.size());
+        auto found = codes_.find(bytes);
+        if (found == codes_.end()) found = codes_.emplace(std::string(bytes), static_cast<std::uint32_t>(codes_.size())).first;
+        say(into, found->second), say(into, code->format), say(into, d.stage), say(into, d.entry.size()), into.append(d.entry);
+        say(into, d.samplers), say(into, d.storage_textures), say(into, d.storage_buffers), say(into, d.uniform_buffers);
+        say(into, d.rw_storage_textures), say(into, d.rw_storage_buffers), say(into, d.threads);
+        return {};
     }
 
     Result<SDL_GPUShader*> shader(const ShaderDesc& d) {
@@ -656,6 +737,10 @@ private:
     mlibs::memory::SlotMap<SDL_GPUSampler*, SamplerTag>              samplers_;
     mlibs::memory::SlotMap<GraphicsSlot, GraphicsPipelineTag>        graphics_;
     mlibs::memory::SlotMap<ComputeSlot, ComputePipelineTag>          compute_;
+    // The native pipelines the handles above are of, each made once for all alike.
+    Alike<SDL_GPUGraphicsPipeline>                                   graphics_made_;
+    Alike<SDL_GPUComputePipeline>                                    compute_made_;
+    std::map<std::string, std::uint32_t, std::less<>>                codes_;  // every shader code seen, numbered
     // A picture being read back, in a download buffer of its own; and the buffers of those read, for the next.
     struct Room {
         SDL_GPUTransferBuffer* buffer = nullptr;
@@ -801,7 +886,7 @@ Result<Submission> SdlDevice::run(const CommandList& list) {
                 } else if constexpr (std::is_same_v<T, cmd::EndRender>) {
                     if (render) SDL_EndGPURenderPass(render), render = nullptr;
                 } else if constexpr (std::is_same_v<T, cmd::SetPipeline>) {
-                    if (render) SDL_BindGPUGraphicsPipeline(render, graphics_.get(x.pipeline)->pipeline);
+                    if (render) SDL_BindGPUGraphicsPipeline(render, graphics_.get(x.pipeline)->made->second.native);
                 } else if constexpr (std::is_same_v<T, cmd::SetViewport>) {
                     const SDL_GPUViewport v{x.x, x.y, x.width, x.height, 0, 1};
                     if (render) SDL_SetGPUViewport(render, &v);
@@ -854,7 +939,7 @@ Result<Submission> SdlDevice::run(const CommandList& list) {
                 } else if constexpr (std::is_same_v<T, cmd::EndCompute>) {
                     if (compute) SDL_EndGPUComputePass(compute), compute = nullptr;
                 } else if constexpr (std::is_same_v<T, cmd::SetComputePipeline>) {
-                    if (compute) SDL_BindGPUComputePipeline(compute, compute_.get(x.pipeline)->pipeline);
+                    if (compute) SDL_BindGPUComputePipeline(compute, compute_.get(x.pipeline)->made->second.native);
                 } else if constexpr (std::is_same_v<T, cmd::Dispatch>) {
                     if (compute) SDL_DispatchGPUCompute(compute, x.x, x.y, x.z);
                 } else if constexpr (std::is_same_v<T, cmd::PushUniforms>) {

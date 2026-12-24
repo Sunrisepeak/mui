@@ -8,6 +8,7 @@ import std;
 import hanim.studio;
 import hanim.scene;
 import mlibs.hash;
+import mrender.film;  // mrender::mesh::AtMost, on how many threads work is shared
 import mcpplibs.mtest;
 import mcpplibs.os;
 
@@ -304,6 +305,58 @@ export default row(3);
         const auto other = studio::Studio::written(address("other.ts"));
         expect(!other && other.error().contains("is a timeline"));
         expect(!hanim::document::read(R"({"$format": "animation@2", "animation": {}})", studio::extensions()).has_value());
+    };
+
+    // A sea that moves, a figure of points, a cloud sent to another form and then thrown out: each kind of work a frame's points
+    // are, at the three moments of an open shutter, lit by a lamp.
+    "a frame's points and its picture are the same bytes on one thread, two and eight"_test = [] {
+        constexpr std::string_view text = R"json({
+          "version": 1, "size": [240, 150], "background": "#04050c", "objects": [],
+          "look": { "shutter": { "angle": 180, "samples": 3 } },
+          "world": {
+            "camera": { "at": [3, 2, 5], "look": [0, 0.8, 0], "fov": 40 },
+            "nodes": [
+              { "id": "figure", "mesh": { "gltf": "mannequin.glb" }, "at": [-1, 0, 0], "hidden": true, "character": { "plays": [ { "clip": "idle" } ] } },
+              { "id": "lamp", "mesh": { "sphere": 0.05 }, "color": "#ff8a3d", "glow": 3, "reach": 8, "at": [1, 2, 1] },
+              { "id": "sea", "color": "#ffffff", "mesh": { "cloud": { "count": 20000, "size": 0.03, "light": 0.3, "form": { "surface": { "y": "0.05*sin(1.3*(x+0.4*t))", "x": [-5, 5], "z": [-5, 2] } } } } },
+              { "id": "grains", "color": "#ffffff", "mesh": { "cloud": { "count": 9000, "size": 0.02, "light": 0.4, "form": { "character": "figure" } } } },
+              { "id": "ball", "color": "#ffffff", "at": [1, 1, 0], "mesh": { "cloud": { "count": 6000, "size": 0.02, "light": 0.5, "form": { "sphere": 0.6 } } } }
+            ]
+          },
+          "program": { "do": "parallel", "items": [
+            { "do": "camera_orbit", "around": { "node": "figure" }, "radius": 5, "turn": 60, "height": 2, "duration": 4 },
+            { "do": "sequence", "items": [
+              { "do": "flow_to", "node": "ball", "form": { "torus": [0.7, 0.2] }, "swirl": 1, "duration": 1 },
+              { "do": "burst", "node": "ball", "from": "figure", "duration": 1.5 }
+            ] }
+          ] }
+        })json";
+        auto stage = studio::Studio::open(text, examples);
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        struct Seen {
+            std::vector<std::vector<std::byte>> pictures;
+            std::vector<float>                  boxes;
+        };
+        const auto with = [&](unsigned threads) {
+            const mrender::mesh::AtMost most(threads);
+            Seen seen;
+            // While the ball flows, and while it is thrown out.
+            for (const double time : {0.6, 1.7}) {
+                mrender::raster::Surface surface(240, 150);
+                expect(fatal(stage->render(seconds(time), surface).has_value()));
+                const auto bytes = std::as_bytes(surface.pixels());
+                seen.pictures.emplace_back(bytes.begin(), bytes.end());
+                const auto boxes = stage->cloud_boxes(seconds(time), 240, 150);
+                expect(fatal(boxes.has_value()));
+                for (const auto& box : *boxes) seen.boxes.insert(seen.boxes.end(), {box.left, box.top, box.right, box.bottom});
+            }
+            return seen;
+        };
+        const Seen one = with(1), two = with(2), eight = with(8);
+        expect(one.boxes.size() >= 2u * 2u * 4u) << one.boxes.size() << " numbers of the clouds' places";
+        expect(one.pictures == two.pictures) << "two threads";
+        expect(one.pictures == eight.pictures) << "eight threads";
+        expect(one.boxes == two.boxes && one.boxes == eight.boxes);
     };
 
     "a world's problems where they are"_test = [] {

@@ -179,6 +179,12 @@ namespace mrender::mesh {
   [[nodiscard]] std::span<const float> sheen_table() noexcept;
   [[nodiscard]] Vec3 kept(const Material& material, float seen) noexcept;
   void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
+  class AtMost {
+    explicit AtMost(unsigned most) noexcept;
+    ~AtMost();
+    AtMost(const AtMost&) = delete;
+    AtMost& operator=(const AtMost&) = delete;
+  };
   template <class Work> void in_parallel(std::size_t count, unsigned workers, const Work& work);
   struct BallRays {
     float small = 32;

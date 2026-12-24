@@ -2899,6 +2899,60 @@ static UTest cases{"mrender.mesh", [] {
         expect(gt(most, machine / 4)) << most << " of " << machine;
     };
 
+    "work held to some threads runs on that many at most, and so does what it shares in turn"_test = [] {
+        if (mcpplibs::os::is_emscripten) return;  // a page has one thread
+        const auto caller = std::this_thread::get_id();
+        std::mutex mutex;
+        std::set<std::thread::id> threads;
+        unsigned inside = 0, most = 0;
+        // Each piece stays a little, so that every thread that may take one does.
+        const auto piece = [&](std::size_t) {
+            {
+                const std::scoped_lock lock(mutex);
+                threads.insert(std::this_thread::get_id());
+                most = std::max(most, ++inside);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            const std::scoped_lock lock(mutex);
+            --inside;
+        };
+        {
+            const mesh::AtMost alone(1);
+            mesh::in_parallel(32, 0, piece);
+        }
+        expect(threads.size() == 1u && *threads.begin() == caller) << threads.size() << " threads held to one";
+        threads.clear(), most = 0;
+        {
+            const mesh::AtMost two(2);
+            mesh::in_parallel(32, 0, piece);
+        }
+        expect(le(most, 2u)) << most << " at once, held to two";
+        // Shared from within what is shared, by the caller or a helper: held as the caller is.
+        unsigned within = 0;
+        {
+            const mesh::AtMost two(2);
+            mesh::in_parallel(2, 0, [&](std::size_t) {
+                unsigned here = 0, most_here = 0;
+                mesh::in_parallel(32, 0, [&](std::size_t) {
+                    {
+                        const std::scoped_lock lock(mutex);
+                        most_here = std::max(most_here, ++here);
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    const std::scoped_lock lock(mutex);
+                    --here;
+                });
+                const std::scoped_lock lock(mutex);
+                within = std::max(within, most_here);
+            });
+        }
+        expect(le(within, 2u)) << within << " at once within, held to two";
+        // Gone with its scope: the machine is shared again.
+        threads.clear();
+        mesh::in_parallel(32, 0, piece);
+        if (std::thread::hardware_concurrency() > 1) expect(gt(threads.size(), 1u));
+    };
+
     "a lamp no surface shows lights them as before and leaves no highlight"_test = [] {
         const geom::ClusteredMesh floor = *geom::clustered(geom::box({8, 0.1f, 8}));
         const std::array<const geom::ClusteredMesh*, 1> meshes{&floor};

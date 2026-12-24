@@ -217,7 +217,10 @@ void GraphEditor::paint(PaintContext& ctx) const {
     // What is marked as under the pointer: while an edge is drawn, where it would end.
     const Hit& under = drag_.connecting ? drag_.over : hovered_;
     const auto is_under = [&](Hit::Kind kind, std::string_view id) { return under.kind == kind && under.id == id; };
-    // Edges under the nodes: each along its path, an arrowhead at its end, its label beside its middle.
+    // Edges under the nodes: each along its path, an arrowhead at its end, its label beside its middle, no longer than
+    // there is room for between what it joins; whole over the nodes for the one chosen or pointed at.
+    const graph::Edge* read = nullptr;
+    Point read_at{};
     const std::vector<graph::Route>& found = routes();
     for (std::size_t index = 0; index < g.edges.size(); ++index) {
         const graph::Edge& edge = g.edges[index];
@@ -245,8 +248,11 @@ void GraphEditor::paint(PaintContext& ctx) const {
         if (!edge.label.empty()) {
             const Point by = screen_of(route.label);
             const float x = static_cast<float>(route.side.x), y = static_cast<float>(route.side.y);
-            ctx.part({.role = "label", .reference = edge.id, .allocation = whole},
-                     [&] { say(edge.label, "caption", {by.x + 9 * x, by.y + 9 * y}, on ? accent : muted, 160, x); });
+            const Point centre{by.x + 9 * x, by.y + 9 * y};
+            if (on || over) read = &edge, read_at = centre;
+            const float across = std::abs(screen_of(route.pieces[route.count - 1][3]).x - screen_of(route.pieces[0][0]).x);
+            const float room = std::abs(y) > std::abs(x) ? std::min(160.0f, across - 2 * port_radius) : 160.0f;
+            if (!on && !over && room >= 16) ctx.part({.role = "label", .reference = edge.id, .allocation = whole}, [&] { say(edge.label, "caption", centre, muted, room, x); });
         }
     }
     // The edge being drawn: from its output to the pointer, or to the input it would end at.
@@ -293,6 +299,19 @@ void GraphEditor::paint(PaintContext& ctx) const {
             for (const graph::Port& port : ports) dot(port.id);
         }
     }
+    if (read)
+        ctx.part({.role = "label", .reference = read->id, .allocation = whole}, [&] {
+            parts::Label words;
+            words.set_style("caption");
+            words.set_max_lines(1);
+            words.set_text(read->label);
+            const Color colour = is_chosen(Address::Kind::edge, read->id) ? accent : ink;
+            const Size size = words.measure(ctx.services, colour, std::max(80.0f, whole.width - 24));
+            const Rect box{std::clamp(read_at.x - size.width / 2, whole.x + 8, std::max(whole.x + 8, whole.right() - size.width - 8)), read_at.y - size.height / 2, size.width, size.height};
+            out.fill_round_rect({box.x - 6, box.y - 3, box.width + 12, box.height + 6}, CornerRadii::all(5), mrender::Paint::solid(raised));
+            out.stroke_round_rect({box.x - 6, box.y - 3, box.width + 12, box.height + 6}, CornerRadii::all(5), 1, mrender::Paint::solid(border));
+            words.paint(ctx, {box.x, box.y}, colour);
+        });
     out.pop_clip();
     // The chosen item has the ring when the keyboard is on it.
     if (ctx.state.focus_visible && chosen && chosen->kind == Address::Kind::node)

@@ -4,8 +4,8 @@
 // window, whose system draws the frame. Its title bar moves the window and
 // its edges (the shadow's reach) resize it, through the system, so snapping
 // and fullscreen still work (window_area_at). It follows the window: no
-// shadow or corners when maximized, tiled or fullscreen, a muted title bar
-// when another window is active. Its actions are the window.* verbs, so a
+// shadow or corners when maximized, tiled or fullscreen or when the window
+// shows nothing behind it, a muted title bar when another window is active. Its actions are the window.* verbs, so a
 // button, a shortcut and an agent close it the same way. An application may
 // give it its own bar (`bar`): its first child, laid out as the title bar from
 // edge to edge, the buttons over the room it keeps clear (window().bar_room);

@@ -117,6 +117,11 @@ struct DesktopOptions {
     // through the system, window_area_at). window.frame switches at run time.
     enum class Frame : std::uint8_t { native, framework };
     Frame                   frame = Frame::native;
+    // A framework-drawn window on Linux that keeps rounded corners and a shadow of its own where a GPU device may draw
+    // too: the window is then see-through, which SDL's device cannot claim, so the CPU draws it. Without it such a
+    // window is opaque and square, with a one-point line, and the device draws it (D-187). Where no device may draw
+    // (`renderer` cpu, a program without the GPU path) the window is see-through in any case.
+    bool                    transparent_frame = false;
     // Closing a framework-drawn window: the window is closed at once — it
     // takes no more input, which goes to what is beneath — and dissolves for
     // this long (0, or reduced motion: it simply goes).

@@ -251,6 +251,24 @@ struct Desktop::Impl {
     }
 };
 
+namespace {
+
+// Whether the window is made see-through: a frame of the interface's own with corners and a shadow (Linux; macOS and
+// Windows keep the system's edge). A GPU device cannot claim such a window (SDL), and the frame's look never takes the
+// device away (D-187): where a device may draw, the window is opaque, unless the program asks for the corners.
+bool see_through(const DesktopOptions& o) {
+    if (o.frame != DesktopOptions::Frame::framework || o.renderer == DesktopOptions::Renderer::gpu) return false;
+    return o.transparent_frame || o.renderer == DesktopOptions::Renderer::cpu || !mlibs::compose::process().get(gpu_slot);
+}
+
+// Whether a device may come to draw this window: the program has the GPU path (or insists on it) and the window takes one.
+bool may_draw_on_device(const DesktopOptions& o) {
+    if (o.renderer == DesktopOptions::Renderer::gpu) return true;
+    return o.renderer != DesktopOptions::Renderer::cpu && mlibs::compose::process().get(gpu_slot) && !see_through(o);
+}
+
+}  // namespace
+
 struct DesktopWindow::Impl final : WindowHost {
     Desktop::Impl*                           host = nullptr;
     WindowId                                 id = 0;
@@ -416,8 +434,8 @@ struct DesktopWindow::Impl final : WindowHost {
             if (const auto kept = mcpplibs::os::fs::read(options.launch_picture))
                 if (const auto picture = mrender::raster::unpacked(*kept); picture && picture->width() == width && picture->height() == height)
                     return platform::present(*window, *picture);
-        // What a framework-drawn window leaves clear is not the theme's ground: it shows nothing until its first frame.
-        if (framework) return;
+        // A see-through window shows nothing until its first frame: what it leaves clear is not the theme's ground.
+        if (framework && platform::transparent(*window)) return;
         const Color ground = runtime->theme().color("background", options.background);
         mrender::raster::Surface empty(width, height);
         empty.clear(mrender::raster::premultiply(ground));
@@ -984,7 +1002,7 @@ DesktopWindow* Desktop::Impl::make_window(DesktopOptions given, std::string name
     // says so. The start's parts as spans (a run's --profile): where a cold start's time goes before the first frame.
     std::optional<mlibs::trace::Span> sdl{std::in_place, "start.sdl", "host"};
     if (const GpuService* service = mlibs::compose::process().get(gpu_slot);
-        service && d.options.renderer != DesktopOptions::Renderer::cpu && platform::start(d.options.video_driver)) {
+        service && may_draw_on_device(d.options) && platform::start(d.options.video_driver)) {
         d.device_options.vulkan_library = d.options.vulkan_library;
         d.device_options.hardware_only = d.options.renderer == DesktopOptions::Renderer::automatic;
         d.device_options.video_driver = d.options.video_driver;
@@ -1205,14 +1223,14 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
     const WindowScope scope(*d.ui_window);  // what it builds and attaches is this window's own
     // A window for the GPU first (when it may draw); the CPU's otherwise.
     // (No provider of the GPU path: the CPU's window at once — unless the GPU is insisted on, which open_gpu refuses.)
-    const bool try_gpu = d.options.renderer != DesktopOptions::Renderer::cpu &&
-                         (mlibs::compose::process().get(gpu_slot) != nullptr || d.options.renderer == DesktopOptions::Renderer::gpu);
+    const bool try_gpu = may_draw_on_device(d.options);
     // UI9: the CPU draws the first frames into the window's own framebuffer, the device is made meanwhile and takes
     // over when it is ready — where the window keeps a framebuffer (X11, Windows, offscreen; elsewhere the CPU's frames
     // need a renderer the device could not share the window with). Not when the GPU is insisted on, nor with effects
     // (only the GPU draws them): the first frames would not be the picture the GPU draws.
     const bool cpu_first = try_gpu && d.cpu_first;
     d.framework = d.options.frame == DesktopOptions::Frame::framework;
+    const bool clear = see_through(d.options);
     platform::WindowOptions wo{.title = d.options.title,
                                .size = d.options.size,
                                .position = d.options.position,
@@ -1222,6 +1240,7 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
                                .render_driver = d.options.render_driver,
                                .gpu = try_gpu && !cpu_first,
                                .framework = d.framework,
+                               .see_through = clear,
                                .hidden = true,
                                // The CPU's frames into the window's own framebuffer where its driver keeps one (X11's,
                                // Windows', the offscreen driver's), unless a renderer is named: no graphics library is
@@ -1236,8 +1255,8 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
                 wo.parent = other->impl_->window.get();
                 wo.modal = d.modal;
             }
-    // Where the interface draws nothing, a frameless window shows what is behind it.
-    if (d.framework) d.options.background = Color::transparent();
+    // Where the interface draws nothing, a see-through window shows what is behind it.
+    if (clear) d.options.background = Color::transparent();
     std::optional<mlibs::trace::Span> opening{std::in_place, "start.window", "host"};
     auto w = platform::open(wo);
     opening.reset();
@@ -1403,6 +1422,8 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
             d.mirror.reset();
         }
     }
+    // The server's ground before the window is shown, where nothing of it is to be seen through.
+    if (!platform::transparent(*d.window)) platform::set_ground(*d.window, d.runtime->theme().color("background", Color::white()));
     platform::show(*d.window);
     d.show_launch();
     return {};
@@ -1624,6 +1645,10 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
         if (d.failed_frames > 0) warn("frames are drawn again after {} that failed", d.failed_frames);
         d.failed_frames = 0;
     }
+    // What the server shows where no frame has reached: the theme's ground, kept as the theme is (TB8). A see-through
+    // window's once its first frame is there (nothing shows before it).
+    if (d.frames_shown > 0 || !platform::transparent(*d.window))
+        platform::set_ground(*d.window, d.runtime->theme().color("background", Color::white()));
     if (out.failure.empty()) d.show();
     d.showed = d.frames_shown != before;
     // Changes shown one soon after another are motion (a caret's blink and a clock's seconds are not).
@@ -1712,6 +1737,9 @@ bool Desktop::step(bool wait) {
             for (DesktopWindow::Impl* d : live) d->prefer();
     }
     for (std::size_t i = 0; i < live.size(); ++i) turn(*live[i], polled[i], was_idle[i], plans[i], !wait || live.size() == 1);
+    // Each window whose new size has its frame on screen says so to the window manager, which waits for it (TB8).
+    for (DesktopWindow::Impl* d : live)
+        if (d->window) platform::answer_resize(*d->window);
     // A window that closed takes its children with it, and is let go: the application is told first (to dock what it showed).
     for (const auto& w : h.windows)
         if (w->impl_->ended || w->impl_->closed_at)

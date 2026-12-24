@@ -193,6 +193,12 @@ struct Window {
     std::uint64_t           heard_ns = 0;      // the last hit test SDL told
     Point                   pressed_at{};
     std::uint32_t           reach = 0;         // the shadow's reach told to the window manager, pixels
+    system::X11             x11{};             // X11: the window's display and id
+    std::uint64_t           counter = 0;       // ... its resize handshake's counter (platform.cppm)
+    std::int64_t            asked = 0;         // ... the number the manager said, until the window has its new size
+    std::int64_t            due = 0;           // ... the new size is there: the frame to be drawn answers it
+    std::int64_t            answering = 0;     // ... taken with the turn's events, set once its frame is shown
+    std::uint32_t           ground = 0;        // ... what the server shows where no frame is (0: nothing said)
 
     // Window coordinates → logical pixels.
     [[nodiscard]] float to_logical() const {
@@ -202,8 +208,28 @@ struct Window {
     }
 };
 
+namespace {
+
+// The windows that answer the X11 resize handshake: what SDL's event hook reads for each (on the thread that pumps).
+std::vector<Window*> handshaking;
+
+bool resize_events(void*, XEvent* event) {
+    for (Window* w : handshaking) {
+        const system::ResizeNews news = system::resize_news(w->x11, event);
+        if (news.asked) w->asked = *news.asked;
+        if (news.configured && w->asked) {
+            w->due = std::exchange(w->asked, 0);
+            wake();  // a size that changes nothing sends no event of SDL's
+        }
+    }
+    return true;  // SDL reads it too
+}
+
+}  // namespace
+
 void WindowDeleter::operator()(Window* w) const noexcept {
     if (!w) return;
+    if (std::erase(handshaking, w) > 0) system::resize_forget(w->x11, w->counter);
     for (auto& [name, c] : w->cursors) SDL_DestroyCursor(c);
     if (w->texture) SDL_DestroyTexture(w->texture);
     if (w->renderer) SDL_DestroyRenderer(w->renderer);
@@ -414,7 +440,7 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
     if (o.framework && video_driver() != "cocoa") flags |= SDL_WINDOW_BORDERLESS;
-    if (o.framework && video_driver() != "cocoa" && video_driver() != "windows") flags |= SDL_WINDOW_TRANSPARENT;
+    if (o.framework && o.see_through && video_driver() != "cocoa" && video_driver() != "windows") flags |= SDL_WINDOW_TRANSPARENT;
     if (!o.focusable) flags |= SDL_WINDOW_NOT_FOCUSABLE;
     const auto beside = open_at();
     const bool quiet = o.quiet || beside.has_value();
@@ -455,6 +481,13 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
         else if (o.modal && !SDL_SetWindowModal(w->window, true)) mlibs::log::warn("a modal window: {}", SDL_GetError());
     }
     if (o.framework) system_edge(w->window);
+    if (video_driver() == "x11") {
+        w->x11 = x11_of(w->window);
+        if ((w->counter = system::resize_counter(w->x11)) != 0) {
+            handshaking.push_back(w.get());
+            SDL_SetX11EventHook(&resize_events, nullptr);
+        }
+    }
     if (quiet) {
         ask_no_keyboard(w->window);
         if (!o.hidden) SDL_ShowWindow(w->window);
@@ -540,6 +573,19 @@ void shadow_reach(Window& w, float reach) {
     if (pixels == w.reach) return;
     w.reach = pixels;
     system::frame_extents(x11_of(w.window), pixels);
+}
+
+void answer_resize(Window& w) {
+    if (w.answering) system::resize_answer(w.x11, w.counter, std::exchange(w.answering, 0));
+}
+
+void set_ground(Window& w, Color ground) {
+    if (video_driver() != "x11") return;
+    const auto byte = [](float v) { return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
+    const std::uint32_t argb = 0xff000000u | (byte(ground.r) << 16) | (byte(ground.g) << 8) | byte(ground.b);
+    if (argb == w.ground) return;
+    w.ground = argb;
+    system::ground(w.x11, argb);
 }
 
 void maximize_button(Window& w, Rect at) {
@@ -948,6 +994,7 @@ std::vector<Polled> poll(std::span<Window* const> windows, bool wait, std::optio
     }
     for (std::size_t i = 0; i < windows.size(); ++i) {
         Window& w = *windows[i];
+        if (w.due) w.answering = std::exchange(w.due, 0);
         w.synthesized_text.clear();
         if (!w.synthesized_pads.empty()) {
             out[i].events.insert(out[i].events.end(), w.synthesized_pads.begin(), w.synthesized_pads.end());

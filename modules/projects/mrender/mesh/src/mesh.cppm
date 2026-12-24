@@ -435,6 +435,20 @@ inline constexpr int share_table_side = 32;
 // Each index is taken by the next thread free, so work that depends on its index alone comes to the same on any number
 // of threads. The Web build runs no threads: the caller does it all.
 void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
+// While one lives, what its thread shares here — and what the work shared from there shares in turn — runs on `most`
+// threads each time at most (1: the caller alone), however many are asked for: what a case holds work to, to see that it
+// comes to the same.
+class AtMost {
+public:
+    explicit AtMost(unsigned most) noexcept;
+    ~AtMost();
+    AtMost(const AtMost&) = delete;
+    AtMost& operator=(const AtMost&) = delete;
+
+private:
+    unsigned before_;
+};
+
 template <class Work>
 void in_parallel(std::size_t count, unsigned workers, const Work& work) {
     share_among(count, workers, [](const void* with, std::size_t index) { (*static_cast<const Work*>(with))(index); }, std::addressof(work));

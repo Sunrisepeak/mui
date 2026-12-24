@@ -56,7 +56,11 @@ struct Eye {
 };
 
 class Cloud {
+    struct Set;
+
 public:
+    // What working the points out works in, kept from a call to the next: calls that run side by side have one each.
+    struct Room;
     // A step that sends the points to a form.
     struct Flow {
         double   start = 0, duration = 1;
@@ -82,9 +86,11 @@ public:
         std::function<const Body*(std::string_view node)>                      body;
         std::function<std::optional<mlibs::math::Vec3>(std::string_view node)> place;
     };
-    void points(double time, const mlibs::math::Mat4& world, mlibs::math::Vec3 tint, const Around& around, const Eye& eye, std::vector<mrender::particle::Particle>& into);
+    void points(double time, const mlibs::math::Mat4& world, mlibs::math::Vec3 tint, const Around& around, const Eye& eye, std::vector<mrender::particle::Particle>& into, Room& room) const;
     // The characters its forms are of.
     [[nodiscard]] const std::set<std::string>& bodies() const noexcept { return bodies_; }
+    // The nodes whose places it asks for (`Around::place`).
+    [[nodiscard]] const std::set<std::string>& places() const noexcept { return places_; }
 
 private:
     struct Form {
@@ -102,6 +108,16 @@ private:
         const Body*                    body = nullptr;
         Body                           shell;  // the form's surface where it stands (none: nothing of it hides the rest)
     };
+
+public:
+    struct Room {
+    private:
+        friend class Cloud;
+        Set                now, next;
+        std::vector<float> shade, shade_next, lit, hot, young;
+    };
+
+private:
     static std::expected<Form, std::string> form_of(const FormSpec& spec, std::uint32_t count, std::uint64_t seed);
     void place(const Form& form, double time, const mlibs::math::Mat4& world, const Around& around, Set& out) const;
     // How bright each of a set's points is by its place on the form, from the eye.
@@ -110,9 +126,7 @@ private:
     CloudSpec                                 spec_;
     Form                                      first_;
     std::vector<std::pair<Flow, Form>>        flows_;
-    std::set<std::string>                     bodies_;
-    Set                                       now_, next_;
-    std::vector<float>                        shade_, shade_next_;
+    std::set<std::string>                     bodies_, places_;
 };
 
 }  // namespace hanim::studio

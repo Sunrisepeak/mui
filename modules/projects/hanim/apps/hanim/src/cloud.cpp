@@ -210,6 +210,7 @@ std::expected<Cloud, std::string> Cloud::make(const CloudSpec& spec) {
 
 std::expected<void, std::string> Cloud::send(Flow flow) {
     if (flow.burst) {
+        if (!flow.burst->node.empty()) places_.insert(flow.burst->node);
         flows_.emplace_back(std::move(flow), Form{});
         return {};
     }
@@ -360,15 +361,22 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
     });
 }
 
-void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const Around& around, const Eye& eye, std::vector<mrender::particle::Particle>& into) {
+void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const Around& around, const Eye& eye, std::vector<mrender::particle::Particle>& into, Room& room) const {
+    Set&                held = room.now;
+    Set&                coming = room.next;
+    std::vector<float>& shaded = room.shade;
+    std::vector<float>& shaded_coming = room.shade_next;
     // Only what is on its way is worked out: the last form reached, and those begun after it (a burst reaches none).
     std::size_t from = 0;
     const Form* reached = &first_;
     for (std::size_t index = 0; index < flows_.size(); ++index)
         if (!flows_[index].first.burst && time >= flows_[index].first.start + flows_[index].first.duration) reached = &flows_[index].second, from = index + 1;
-    place(*reached, time, world, around, now_);
-    shade(now_, eye, shade_);
-    std::vector<float> lit(spec_.count, 1.0f), hot(spec_.count, 0.0f), young(spec_.count, 0.0f);
+    place(*reached, time, world, around, held);
+    shade(held, eye, shaded);
+    std::vector<float>& lit = room.lit;
+    std::vector<float>& hot = room.hot;
+    std::vector<float>& young = room.young;
+    lit.assign(spec_.count, 1.0f), hot.assign(spec_.count, 0.0f), young.assign(spec_.count, 0.0f);
     Vec3 heat;
     const Vec3 middle = mlibs::math::point(world, Vec3{0, 0, 0});
     for (std::size_t index = from; index < flows_.size() && time >= flows_[index].first.start; ++index) {
@@ -381,10 +389,10 @@ void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const
                 heat = at(linear_of_display(burst.color->r), linear_of_display(burst.color->g),
                           linear_of_display(burst.color->b));
             float farthest = 1e-6f;
-            for (const Vec3& each : now_.at) farthest = std::max(farthest, mlibs::math::length(each - source));
+            for (const Vec3& each : held.at) farthest = std::max(farthest, mlibs::math::length(each - source));
             each_point(spec_.count, [&](std::uint32_t point) {
                 const Placed one = of(point, spec_.seed);
-                const Vec3 off = now_.at[point] - source;
+                const Vec3 off = held.at[point] - source;
                 const double late = 0.22 * flow.duration * (0.8 * mlibs::math::length(off) / farthest + 0.2 * one.v), gone = time - flow.start - late;
                 if (gone <= 0) return;
                 const double way = std::clamp(gone / std::max(flow.duration - late, 1e-6), 0.0, 1.0);
@@ -396,52 +404,52 @@ void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const
                 const Vec3 out = normalized(normalized(off) * 0.75f + at(across * det::cos(round), high, across * det::sin(round)));
                 // Slowed by the air: as far as its speed carries it in 0.55 of a second, and no farther.
                 const double carried = 0.55 * (1 - det::exp(-gone / 0.55)), speed = std::max(0.0, burst.speed + burst.spread * (2 * one.u - 1)) * (spark ? 0.8 + 0.9 * one.b : 0.55);
-                now_.at[point] = now_.at[point] + out * static_cast<float>(speed * carried) + at(0, -0.5 * burst.gravity * gone * gone, 0);
-                now_.out[point] = Vec3{};
+                held.at[point] = held.at[point] + out * static_cast<float>(speed * carried) + at(0, -0.5 * burst.gravity * gone * gone, 0);
+                held.out[point] = Vec3{};
                 const auto left = static_cast<float>((1 - way) * (1 - way));
-                shade_[point] += (1 - shade_[point]) * std::min(1.0f, static_cast<float>(gone * 12));
+                shaded[point] += (1 - shaded[point]) * std::min(1.0f, static_cast<float>(gone * 12));
                 lit[point] *= spark ? 3.4f * left : left * left * left;
                 hot[point] = burst.color ? std::min(spark ? 1.0f : 0.45f, static_cast<float>(gone * 10)) : 0.0f;
                 young[point] = spark ? left * left : left * left * left;
             });
-            now_.closed = false, now_.body = nullptr;
+            held.closed = false, held.body = nullptr;
             continue;
         }
-        place(flows_[index].second, time, world, around, next_);
-        shade(next_, eye, shade_next_);
-        const auto [low, high] = heights(now_.at);
-        const auto [floor, top] = heights(next_.at);
+        place(flows_[index].second, time, world, around, coming);
+        shade(coming, eye, shaded_coming);
+        const auto [low, high] = heights(held.at);
+        const auto [floor, top] = heights(coming.at);
         const double through = flow.duration > 0 ? std::clamp((time - flow.start) / flow.duration, 0.0, 1.0) : 1.0;
         each_point(spec_.count, [&](std::uint32_t point) {
             // The top sets out first, and what lands lowest before what lands on it, a little by chance: one form comes apart
             // from above while the next is built from the ground.
             const Placed one = of(point, spec_.seed);
-            const double leaves = high > low ? (high - now_.at[point].y) / (high - low) : 0, lands = top > floor ? (next_.at[point].y - floor) / (top - floor) : 0;
+            const double leaves = high > low ? (high - held.at[point].y) / (high - low) : 0, lands = top > floor ? (coming.at[point].y - floor) / (top - floor) : 0;
             const double late = flow.sweep * (0.35 * leaves + 0.4 * lands + 0.25 * one.v);
             const double way = std::clamp((through - late) / std::max(1 - flow.sweep, 1e-6), 0.0, 1.0);
             const auto eased = static_cast<float>(flow.ease(way));
-            Vec3 now = now_.at[point] + (next_.at[point] - now_.at[point]) * eased;
+            Vec3 now = held.at[point] + (coming.at[point] - held.at[point]) * eased;
             const double swing = det::sin(way * turn / 2);
             if (flow.swirl != 0 && way > 0 && way < 1) {
                 const double angle = flow.swirl * swing * swing * (0.4 + 1.2 * one.u), wide = 1 + 0.35 * std::abs(flow.swirl) * swing * one.v;
                 const double x = (now.x - middle.x) * wide, z = (now.z - middle.z) * wide, cosine = det::cos(angle), sine = det::sin(angle);
                 now = at(middle.x + x * cosine - z * sine, now.y + flow.swirl * 0.15 * swing * (one.b - 0.5), middle.z + x * sine + z * cosine);
             }
-            now_.at[point] = now;
-            now_.out[point] = way >= 1 ? next_.out[point] : now_.out[point] * static_cast<float>(1 - way);
+            held.at[point] = now;
+            held.out[point] = way >= 1 ? coming.out[point] : held.out[point] * static_cast<float>(1 - way);
             const float part = std::clamp(eased, 0.0f, 1.0f);
-            shade_[point] += (shade_next_[point] - shade_[point]) * part;
+            shaded[point] += (shaded_coming[point] - shaded[point]) * part;
             lit[point] += (1 - lit[point]) * part + static_cast<float>(1.5 * swing);  // whole again, and brighter on its way
             hot[point] *= 1 - part;
         });
-        now_.closed = next_.closed;
+        held.closed = coming.closed;
     }
     // How far along its colours' direction each is, from the first to the last.
     const auto way = at(spec_.along.x, spec_.along.y, spec_.along.z);
     const auto reach = [&](const Vec3& each) { return each.x * way.x + each.y * way.y + each.z * way.z; };
     float low = std::numeric_limits<float>::infinity(), high = -low;
     for (std::uint32_t point = 0; point < spec_.count; ++point)
-        if (hot[point] <= 0) low = std::min(low, reach(now_.at[point])), high = std::max(high, reach(now_.at[point]));
+        if (hot[point] <= 0) low = std::min(low, reach(held.at[point])), high = std::max(high, reach(held.at[point]));
     into.resize(spec_.count);
     constexpr std::size_t steps = 128;
     std::array<Vec3, steps + 1> colours;  // from each to the next through OKLab
@@ -455,7 +463,7 @@ void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const
     const auto light = static_cast<float>(spec_.light), size = static_cast<float>(spec_.size), vary = static_cast<float>(spec_.vary), taken = light * static_cast<float>(spec_.lamps);
     each_point(spec_.count, [&](std::uint32_t point) {
         const Placed one = of(point, spec_.seed);
-        const Vec3 here = now_.at[point];
+        const Vec3 here = held.at[point];
         const float along = high > low ? std::clamp((reach(here) - low) / (high - low), 0.0f, 1.0f) : 0.5f;
         Vec3 colour = colours[static_cast<std::size_t>(along * steps)];
         // Struck, it glows nearly white, then the burst's colour, and darkens as it cools.
@@ -463,16 +471,16 @@ void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const
         colour = colour + (struck - colour) * hot[point];
         // A few large and bright among many small and faint, as much light in all.
         const auto  chance = static_cast<float>(one.u * one.u);
-        const float bright = light * lit[point] * shade_[point] * (1 + vary * (3 * chance - 1));
+        const float bright = light * lit[point] * shaded[point] * (1 + vary * (3 * chance - 1));
         Vec3        shown{colour.x * tint.x * bright, colour.y * tint.y * bright, colour.z * tint.z * bright};
         if (taken > 0) for (const Lamp& lamp : eye.lamps) {
             const Vec3  off = lamp.at - here;
             const float away = mlibs::math::length(off), left = 1 - away * away / (lamp.reach * lamp.reach);
             if (left <= 0) continue;
             // A surface takes what it faces, and a little of what it does not (its points are light, not paint).
-            const Vec3  faces = now_.out[point];
+            const Vec3  faces = held.out[point];
             const float toward = faces.x == 0 && faces.y == 0 && faces.z == 0 ? 1.0f : 0.25f + 0.75f * std::max(0.0f, mlibs::math::dot(faces, off) / std::max(away, 1e-6f));
-            shown = shown + lamp.colour * (taken * std::min(lit[point], 1.0f) * std::max(shade_[point], 0.3f) * (shade_[point] > 0 ? 1.0f : 0.0f) * left * left * toward);
+            shown = shown + lamp.colour * (taken * std::min(lit[point], 1.0f) * std::max(shaded[point], 0.3f) * (shaded[point] > 0 ? 1.0f : 0.0f) * left * left * toward);
         }
         float wide = size * (1 + vary * (1.2f * static_cast<float>(one.v) - 0.6f));
         const float off = mlibs::math::length(here - eye.at);

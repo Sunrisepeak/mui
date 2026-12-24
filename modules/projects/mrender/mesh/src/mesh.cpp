@@ -1032,6 +1032,9 @@ struct Binned {
 
 namespace {
 
+// What `AtMost` holds this thread's sharing to (0: nothing does).
+thread_local unsigned at_most = 0;
+
 // The process's helpers: each takes indices of whatever job has some left and room for it, until none has. A job is its
 // caller's, on the caller's stack: the caller takes it out of the list and waits for the helpers in it to leave.
 class Crew {
@@ -1041,6 +1044,7 @@ public:
         const void*              with = nullptr;
         std::size_t              count = 0;
         unsigned                 most = 0;    // helpers it wants
+        unsigned                 held = 0;    // the caller's `at_most`, which its helpers share by too
         unsigned                 inside = 0;  // helpers in it (under the crew's lock)
         std::atomic<std::size_t> next{0};
         Job*                     after = nullptr;
@@ -1086,7 +1090,9 @@ private:
             if (!wake_.wait(lock, stop, [&] { return (job = wanting()) != nullptr; })) return;
             ++job->inside;
             lock.unlock();
+            at_most = job->held;
             take(*job);
+            at_most = 0;
             lock.lock();
             if (--job->inside == 0) left_.notify_all();
         }
@@ -1117,19 +1123,23 @@ struct Caller {
 void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with) {
     const unsigned machine = threads_here ? std::max(1u, std::thread::hardware_concurrency()) : 1;
     std::size_t asked = std::min<std::size_t>(workers == 0 || !threads_here ? machine : std::min(workers, machine), count);
+    if (at_most != 0) asked = std::min<std::size_t>(asked, at_most);
     // Counted till the work is done, shared or not: one that does it alone has its core all the same.
     [[maybe_unused]] const Caller caller;
     if constexpr (threads_here) {
         asked = std::min<std::size_t>(asked, std::max(1u, machine / std::max(1u, callers.load(std::memory_order_relaxed))));
         if (asked > 1) {
             static Crew crew;
-            Crew::Job job{work, with, count, static_cast<unsigned>(asked - 1)};
+            Crew::Job job{work, with, count, static_cast<unsigned>(asked - 1), at_most};
             crew.run(job);
             return;
         }
     }
     for (std::size_t index = 0; index < count; ++index) work(with, index);
 }
+
+AtMost::AtMost(unsigned most) noexcept : before_(std::exchange(at_most, most)) {}
+AtMost::~AtMost() { at_most = before_; }
 
 void Targets::resize(int new_width, int new_height) {
     width = std::max(new_width, 0), height = std::max(new_height, 0);

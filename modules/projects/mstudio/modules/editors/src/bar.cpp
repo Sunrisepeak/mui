@@ -519,7 +519,7 @@ Element frames_item(Studio& studio) {
                        // As wide at rest as while something moves: a level line, and none drawn.
                        {line_of([frames, moving] { return moving() ? text_at(frames.get(), {"line"}) : std::string("M0 20L100 20"); }, 34, 14,
                                 omui::derive([&studio, moving] { return moving() ? std::string("accent") : studio.on_cpu.get() ? std::string("warning") : std::string("text_disabled"); })),
-                        number_beside("workbench.frames.rate", omui::derive([frames, moving] { return std::format("{}", moving() ? at(frames.get(), {"rate"}).as_int() : 0); }), 3, 1,
+                        number_beside("workbench.frames.rate", omui::derive([frames, moving] { return moving() ? std::format("{}", at(frames.get(), {"rate"}).as_int()) : std::string("–"); }), 3, 1,
                                       omui::derive([moving] { return moving() ? std::string("text_muted") : std::string("text_disabled"); }))});
 }
 

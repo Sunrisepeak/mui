@@ -112,6 +112,8 @@ Element field(FieldOptions options, std::source_location where) {
                                                      for (std::size_t each = 0; each < components->size(); ++each) out += (each ? "," : "") + number_json((*components)[each], false);
                                                      changed(out + "]");
                                                  });
+            // (Four numbers of a rotation are a quaternion's: no angles.)
+            if (type == "rotation" && components->size() == 4) input.suffix = options.unit, input.step = 0.01;
             input.prefix = name, input.buttons = false, input.unset = unset, input.min_width = 0, input.grow = 1;
             inputs.push_back(number_input(std::move(input)));
         }

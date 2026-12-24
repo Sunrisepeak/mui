@@ -131,4 +131,7 @@ public:
 [[nodiscard]] std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens,
                                                                    Seeing* seeing = nullptr);
 
+// The graphics devices the commands drew on, closed: before the program ends, when the driver's own end has not come yet.
+void close_devices();
+
 }  // namespace mstudio::cli::work

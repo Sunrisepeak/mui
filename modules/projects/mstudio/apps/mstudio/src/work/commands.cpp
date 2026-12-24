@@ -208,11 +208,15 @@ std::expected<Named, Wrong> read_named(const fs::path& file, std::string_view na
     return out;
 }
 
+std::map<std::string, std::shared_ptr<Drawing>>& drawings() {
+    static std::map<std::string, std::shared_ptr<Drawing>> all;
+    return all;
+}
+
 // What draws for `--device`, one for the process: a program that answers many questions opens the graphics card once.
 std::expected<std::shared_ptr<Drawing>, std::string> drawing_on(const std::string& device) {
-    static std::map<std::string, std::shared_ptr<Drawing>> drawings;
     if (device != "auto" && device != "gpu" && device != "cpu") return std::unexpected(std::format("`--device {}` is auto, gpu or cpu", device));
-    auto& drawing = drawings[device];
+    auto& drawing = drawings()[device];
     if (!drawing) drawing = std::make_shared<Drawing>(Drawing{.asked = device, .drawer = {}, .wrong = {}});
     if (device == "gpu" && !drawing->device()) return std::unexpected(drawing->wrong);  // asked for: said before anything is played
     return drawing;
@@ -575,6 +579,13 @@ public:
 };
 
 }  // namespace
+
+namespace work {
+void close_devices() {
+    for (auto& [device, drawing] : drawings()) drawing->drawer.reset();
+    drawings().clear();
+}
+}  // namespace work
 
 vid::tool::Source work_source() {
     using Source = vid::tool::Source;

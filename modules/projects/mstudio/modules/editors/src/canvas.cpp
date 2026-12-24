@@ -24,6 +24,7 @@ constexpr double name_room = 0.24;     // between two rows, of the height of the
 constexpr double groups_apart = 200;   // between what is of one subject and what is of the next
 constexpr double least_row = 2400;     // a row goes on to here at least
 constexpr float  name_tall = 22;       // over each, on screen, as tall however near it is seen
+constexpr float  least_named = 28;     // on screen: one narrower says no name
 constexpr double rests_after = 0.25;   // seconds: the camera stands, and where it looks is kept
 
 // What lies on the canvas: a document, or a card of the layout's.
@@ -320,13 +321,15 @@ public:
         const world::Camera camera = host.camera();
         for (const world::NodeRef node : seen(host)) {
             const omui::Rect screen = camera.to_screen(host.scene().rect(node), host.viewport());
-            if (screen.width < 28) continue;
+            if (screen.width < least_named) continue;
             const std::string key(host.scene().key(node));
             const world::DrawContext context{.scene = host.scene(), .node = node, .list = list, .screen = screen, .zoom = camera.zoom, .tier = 0, .theme = theme, .fonts = &services.fonts()};
             const bool moves = key == dragged_;
             const auto& label = held->labels.get(context, moves ? key + "!" : key, std::string(host.scene().text(node, "title")), 12, 500, theme.color(moves ? "accent" : "text_muted"), "caption");
-            list.push_clip({screen.x, screen.y - name_tall, screen.width, name_tall});
-            world::Labels::paint(label, list, {screen.x + 1, screen.y - name_tall + 3});
+            const omui::Rect band = band_of(host, node, screen);
+            list.push_clip(band);
+            if (band.y == screen.y) list.fill_rect(band, mrender::Paint::solid(theme.color("surface")));
+            world::Labels::paint(label, list, {band.x + (band.y == screen.y ? 4 : 1), band.y + 3});
             list.pop_clip();
         }
     }
@@ -344,11 +347,21 @@ private:
         host.scene().query(shown, out);
         return out;
     }
+    // Where one's name is: over it; where something else lies there (all of it seen from afar), along its own top edge.
+    static omui::Rect band_of(world::Host& host, world::NodeRef node, const omui::Rect& screen) {
+        const omui::Rect over{screen.x, screen.y - name_tall, screen.width, name_tall};
+        const world::Camera camera = host.camera();
+        const auto low = camera.to_world({over.x + 1, over.y + 1}, host.viewport()), high = camera.to_world({over.x + std::min(over.width, 80.0f), over.bottom() - 1}, host.viewport());
+        std::vector<world::NodeRef> there;
+        host.scene().query({low[0], low[1], high[0] - low[0], high[1] - low[1]}, there);
+        const bool taken = std::ranges::any_of(there, [&](world::NodeRef each) { return host.scene().key(each) != host.scene().key(node); });
+        return taken ? omui::Rect{screen.x, screen.y, screen.width, name_tall} : over;
+    }
     static std::optional<world::NodeRef> at(world::Host& host, omui::Point pressed) {
         const std::vector<world::NodeRef> all = seen(host);
         for (const world::NodeRef node : all | std::views::reverse) {
             const omui::Rect screen = host.camera().to_screen(host.scene().rect(node), host.viewport());
-            if (omui::Rect{screen.x, screen.y - name_tall, screen.width, name_tall}.contains(pressed)) return node;
+            if (screen.width >= least_named && band_of(host, node, screen).contains(pressed)) return node;
         }
         return std::nullopt;
     }

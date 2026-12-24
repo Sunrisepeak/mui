@@ -13,6 +13,7 @@ import mlibs.project;
 import omui.core;
 import omui.cli;
 import mstudio.designer;
+import :work;
 
 namespace mstudio::cli {
 
@@ -156,6 +157,10 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
         const std::optional<std::string> dir = omui::cli::take_option(words, "--dir");
         return omui::cli::agent(std::move(words), dir, out, err, carried);
     };
+    // (Before what is held to the end of the process goes: a driver ends its own there first.)
+    const struct Closing {
+        ~Closing() { work::close_devices(); }
+    } closing;
     Studio studio;
     // Started by a path, or found on PATH by the name it was started with.
     if (!argv.empty()) {

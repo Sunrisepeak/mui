@@ -264,8 +264,10 @@ struct TextNode {
         return *paragraph;
     }
     void lay(mlibs::text::Paragraph& p, float width) const {
-        // On one line, at its start and with room for all of it (or none asked for): as it is made.
-        if (!wrap && (align.empty() || align == "start") && (max_lines == 0 || p.max_intrinsic_width() <= width)) width = std::numeric_limits<float>::infinity();
+        // On one line, at its start and with room for all of it (or none asked for): as it is made. So too in a box that is
+        // as wide as it is: to share out the slack would move it by a part of a pixel.
+        const bool at_start = align.empty() || align == "start", no_room = p.max_intrinsic_width() <= width && width - p.max_intrinsic_width() <= 2 * width_slack;
+        if (!wrap && ((at_start && (max_lines == 0 || p.max_intrinsic_width() <= width)) || no_room)) width = std::numeric_limits<float>::infinity();
         if (width != laid) {
             mlibs::trace::Span span("text.layout", "view");
             p.layout(width);

@@ -19,6 +19,7 @@ import omui.entry.player;
 import omui.lang.js;
 import meng.agent;
 import mlibs.hash;
+import mlibs.image;
 
 using namespace mcpplibs::mtest;
 using namespace omui;
@@ -138,7 +139,19 @@ struct Stage {
             bottom = std::max(bottom, region.y + region.height);
             differ += pixels;
         }
-        return right < 0 ? std::string("nowhere") : std::format("{} px in ({:.0f}, {:.0f}) – ({:.0f}, {:.0f})", differ, left, top, right, bottom);
+        if (right < 0) return "nowhere";
+        // The first few that differ are kept to be looked at.
+        if (static int kept = 0; kept < 8) {
+            const std::filesystem::path directory = std::filesystem::temp_directory_path() / "openmui-tests" / "site-show";
+            std::filesystem::create_directories(directory);
+            for (const auto& [name, shot] : {std::pair{"is", &before}, std::pair{"should", &after}}) {
+                const auto& picture = shot->pixels;
+                (void)mlibs::image::save_png(directory / std::format("{}-{}.png", kept, name), {reinterpret_cast<const std::uint8_t*>(picture.row(0)), picture.width(), picture.height(),
+                                                                                              picture.width() * 4, mlibs::image::Alpha::premultiplied});
+            }
+            ++kept;
+        }
+        return std::format("{} px in ({:.0f}, {:.0f}) – ({:.0f}, {:.0f})", differ, left, top, right, bottom);
     }
 };
 

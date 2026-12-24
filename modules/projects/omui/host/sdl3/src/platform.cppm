@@ -24,6 +24,9 @@ struct WindowOptions {
     // No system frame: the interface draws its own (D-75), over a window
     // that shows what is behind where it draws nothing (its shadow).
     bool        framework = false;
+    // With `framework`: the window shows what is behind it, for corners and a shadow of the interface's own (Linux).
+    // Without it the window is opaque and square. A GPU device cannot claim a see-through window (SDL).
+    bool        see_through = false;
     // Made hidden, shown by `show` (UI Automation's adapter is attached to
     // a window before it is first shown).
     bool        hidden = false;
@@ -64,6 +67,9 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& options);
 // Whether a window of the video driver SDL is up with keeps a framebuffer of its own (X11, Windows, offscreen): the
 // CPU's frames shown there need no renderer, so a GPU device can claim the window later (UI9).
 [[nodiscard]] bool own_framebuffer();
+// Whether a GPU device can claim a see-through window of the video driver SDL is up with: X11, where the window is
+// see-through by its visual alone (SDL_GPU refuses the windows SDL itself made transparent).
+[[nodiscard]] bool claims_see_through();
 // The window's framebuffer let go, so that a GPU device claims the window: what it shows stays until the device
 // presents (no renderer was made for it).
 void release_framebuffer(Window& w);
@@ -100,6 +106,11 @@ bool window_menu(Window& w, Point at);
 void shadow_reach(Window& w, float reach);
 // Where the interface draws its maximize button, logical pixels (empty: none): Windows answers that point as its button.
 void maximize_button(Window& w, Rect at);
+// The frame of the size the window manager last spoke of has been shown: it may show the window at that size (X11).
+void answer_resize(Window& w);
+// What the system shows of the window where no frame has reached yet, as when the window has just been made larger
+// (X11: the window's background, the picture there is kept where it is).
+void set_ground(Window& w, Color ground);
 // What lies under a point (logical pixels), for the system's moving and
 // resizing of a frameless window; none: the system's own. False when the
 // system cannot ask.
@@ -178,12 +189,26 @@ struct X11 {
 void frame_extents(const X11& w, std::uint32_t reach);
 [[nodiscard]] bool tiled(const X11& w);
 [[nodiscard]] bool composited(const X11& w);
+// A visual with an alpha channel (32 bits, true colour) of the default screen; none where the server has none.
+[[nodiscard]] std::optional<unsigned long> alpha_visual();
 // The move the window manager was asked for by the press just heard is called off (EWMH's _NET_WM_MOVERESIZE_CANCEL).
 void cancel_move(const X11& w);
 void maximize_button(void* hwnd, std::array<int, 4> at);  // left, top, right, bottom, client pixels; all 0: none
 void keep_shadow(void* hwnd);
 [[nodiscard]] bool arranged(void* hwnd);
 void cocoa_frame(void* window, bool framework);
+// X11's resize handshake (_NET_WM_SYNC_REQUEST): before the window manager changes the window's size it says a number,
+// and it shows the window at that size once the window has set its counter to it (TB8).
+[[nodiscard]] std::uint64_t resize_counter(const X11& w);  // made and declared to the manager; 0: none to be had
+void resize_answer(const X11& w, std::uint64_t counter, std::int64_t value);
+void resize_forget(const X11& w, std::uint64_t counter);
+struct ResizeNews {
+    std::optional<std::int64_t> asked;              // the manager's number for a size to come
+    bool                        configured = false;  // the window's size (or place) changed
+};
+[[nodiscard]] ResizeNews resize_news(const X11& w, const void* event);  // what an X event says of this window
+// What the server shows where no frame has reached (0xAARRGGBB), the picture there is kept at the top left.
+void ground(const X11& w, std::uint32_t argb);
 }  // namespace system
 
 }  // namespace omui::platform

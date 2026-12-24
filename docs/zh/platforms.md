@@ -36,6 +36,7 @@
 | `mstudio connect`: a client configured to work in an open project | 预览 | 实机 | 不支持 | 未验证 | 未验证 | 未验证 | 不支持 |
 | A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`) | 预览 | 实机 | 未验证 | 未验证 | 未验证 | 未验证 | 不支持 |
 | A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3) | 预览 | 软件 | 不支持 | 未验证 | 未验证 | 未验证 | 不支持 |
+| A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3) | 预览 | 实机 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 |
 
 ## 每格的依据
 
@@ -209,5 +210,11 @@
 - **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Windows x64: 缺: a run on Windows: resize, snap layouts at the maximize button, the system's shadow and corners
 - **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Linux arm64: 缺: the next round of the ubuntu-24.04-arm row with omui.ui.base's and omui.host.sdl3's suites
 - **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Android: no window frame: an application fills the screen
+- **A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)**, Linux x64: framed_window_test on X11, 2026-12-24: on an RTX 4080 under GNOME Shell 30, 60 and 120 steps a second, the device and the CPU; under Xephyr with mutter 46.2 edges of the interface's and the system's frame swept (software device); Wayland not run
+- **A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)**, Web (wasm32): 缺: a browser run resizing the page's canvas while it is read
+- **A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)**, macOS arm64: 缺: presentsWithTransaction while live-resizing is not written; a run on macOS
+- **A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)**, Windows x64: 缺: drawing inside the modal size loop and the background brush are not written; a run on Windows
+- **A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)**, Linux arm64: 缺: the next round of the ubuntu-24.04-arm row with omui.host.sdl3.gpu's suites
+- **A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)**, Android: 缺: a run on Android across a surface change
 
 由系统的工具（`platforms`）从 [release.platforms.xdef.json](../release.platforms.xdef.json) 生成，不要手改。

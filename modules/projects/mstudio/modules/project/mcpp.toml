@@ -67,6 +67,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: what an undo na
 mlibs.image = { path = "../../../../base/image" }  # the picture a process drew, read
 sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
 omui.ui.base = { path = "../../../omui/components/base" }  # how long an act takes to be seen
+omui.lang.ts = { path = "../../../omui/lang/ts" }  # the rules of a cut (`defineDirection`)
 
 [feature-deps.content]
 meng.audio      = { path = "../../../meng/kernel/audio", features = ["design"] }

@@ -45,6 +45,7 @@ mlibs.project    = { path = "../../../../base/project" }
 # omui's agent command and MCP server, which carry the designer's catalog here.
 omui.cli         = { path = "../../../omui/tools/cli" }
 omui.core        = { path = "../../../omui/core" }
+omui.lang.ts     = { path = "../../../omui/lang/ts" }  # a cut, its direction and a table of acts declared in TypeScript
 omui.agent       = { path = "../../../omui/agent" }  # what an agent says in a film of work; the endpoint's tests
 # The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
 mstudio.designer = { path = "../../modules/designer" }

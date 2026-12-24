@@ -14,7 +14,7 @@ std::string define_module() {
     return mlibs::ts::define_module(kinds);
 }
 
-std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind) {
+std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind, mlibs::ts::DataOptions beside) {
     const std::string name = mcpplibs::os::fs::utf8(file);
     const auto failed = [&](std::string text, std::string hint = {}) {
         return std::unexpected(std::vector<mlibs::json::Problem>{{.message = std::format("{}: {}", name, std::move(text)), .hint = std::move(hint)}});
@@ -24,11 +24,13 @@ std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(
         if (!text) return failed(std::format("cannot be read: {}", text.error().message()));
         return std::move(*text);
     }
-    const auto data = mlibs::ts::evaluate(file, {.modules = {{std::string(define_name), define_module()}}});
+    const bool own = beside.modules.empty();
+    beside.modules.push_back({std::string(define_name), define_module()});
+    const auto data = mlibs::ts::evaluate(file, std::move(beside));
     if (!data) return failed(data.error().message);
     if (data->kind != kind)
         return failed(std::format("its default export is a `{}`, not a {}", data->kind, kind),
-                      std::format("export default define{}{}({{ … }}) from \"{}\"", static_cast<char>(std::toupper(static_cast<unsigned char>(kind.front()))), kind.substr(1), define_name));
+                      !own ? std::string() : std::format("export default define{}{}({{ … }}) from \"{}\"", static_cast<char>(std::toupper(static_cast<unsigned char>(kind.front()))), kind.substr(1), define_name));
     return data->snapshot();
 }
 

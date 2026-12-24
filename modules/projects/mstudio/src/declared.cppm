@@ -6,6 +6,7 @@ export module mstudio:declared;
 
 import std;
 import mlibs.json;
+import mlibs.ts;
 import :plugin;
 
 export namespace mstudio {
@@ -15,7 +16,8 @@ inline constexpr std::string_view define_name = "mstudio/define";
 [[nodiscard]] std::string define_module();
 
 // A declaration's snapshot: `<name>.<kind>.xdef.ts` evaluated, or a `….xdef.json` read as it is; `kind` is the one it
-// must be. Error: the problems, at the file's place.
-[[nodiscard]] std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind);
+// must be. `beside`: the define modules of other owners it may import too (a cut is hanim's, a table of acts omui's).
+// Error: the problems, at the file's place.
+[[nodiscard]] std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind, mlibs::ts::DataOptions beside = {});
 
 }  // namespace mstudio

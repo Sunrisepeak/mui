@@ -12,6 +12,7 @@ import mlibs.image;
 import hanim.timeline;
 import omui.view;
 import omui.ui.base;
+import omui.lang.ts;
 import mstudio;
 import mcpplibs.os;
 import openas;
@@ -388,7 +389,7 @@ struct Works::State {
         if (const auto asked = request["rules"].text()) {
             const fs::path direction = project / path_of(*asked);
             if (!agent::documents::below(*asked) || !fs::is_regular_file(direction, error)) return refuse(answer, openas::error_code::not_found, std::format("the project has no `{}`", *asked));
-            const auto snapshot = declared_snapshot(direction, "direction");
+            const auto snapshot = declared_snapshot(direction, "direction", omui::lang::ts::data_options());
             if (!snapshot) return refuse(answer, openas::error_code::invalid_argument, snapshot.error().empty() ? std::format("{} does not read", *asked) : snapshot.error().front().message);
             auto read_rules = timeline::read_direction(*snapshot, *asked);
             if (!read_rules) return refuse(answer, openas::error_code::invalid_argument, std::format("{}: {}", *asked, read_rules.error().front().message));

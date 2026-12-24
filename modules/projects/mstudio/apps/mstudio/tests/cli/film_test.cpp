@@ -333,6 +333,24 @@ export default defineRequests([
             expect(pixels_of(desk.project / "out" / std::format("frame-{:03}.png", frame)) == pixels_of(still)) << "frame " << frame;
         }
         expect(pixels_of(desk.project / "out" / "frame-018.png") != pixels_of(desk.project / "out" / "frame-119.png")) << "the work moves in the clip";
+        // The same cut declared in TypeScript, and a table of acts over it.
+        const fs::path declared = desk.project / "boards" / "declared.timeline.xdef.ts", table = desk.project / "boards" / "quiet.acts.xdef.ts";
+        expect(fatal(mcpplibs::os::fs::write_atomic(declared, R"(import { defineTimeline } from "hanim/define";
+export default defineTimeline({ name: "slowed", rate: 60, size: [720, 480], tracks: [{ name: "work", kind: "video", clips: [
+  { name: "agent:ada", source: "shown.requests.xdef.ts", at: "0f", length: "2s", speed: [["0f", 1], ["30f", 0.2, "in_out_cubic"], ["90f", 1]] }] }] });
+)")
+                         .has_value()));
+        expect(fatal(mcpplibs::os::fs::write_atomic(table, "import { defineActs } from \"omui/define\";\nexport default defineActs({ set: \"none\" });\n").has_value()));
+        const auto still_of = [&](std::string_view name, std::vector<std::string> more) {
+            const fs::path still = desk.project / "out" / std::format("{}.png", name);
+            std::vector<std::string> with{"--at", "1", "--size", "720x480", "--device", "cpu", "--out", mcpplibs::os::fs::utf8(still)};
+            with.insert(with.end(), more.begin(), more.end());
+            const Ran ran = desk.run("still", declared, std::move(with));
+            expect(fatal(eq(ran.code, 0))) << ran.said;
+            return pixels_of(still);
+        };
+        expect(still_of("declared", {}) == pixels_of(desk.project / "out" / "frame-060.png"));
+        expect(still_of("quiet", {"--acts", mcpplibs::os::fs::utf8(table)}) != pixels_of(desk.project / "out" / "frame-060.png")) << "the change is not shown";
     };
 
     "what a work shot's `with` does not know is refused at its place, before anything is played"_test = [] {

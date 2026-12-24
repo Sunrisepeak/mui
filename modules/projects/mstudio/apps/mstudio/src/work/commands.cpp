@@ -28,6 +28,7 @@ import mstudio.project;
 import mstudio.project.designers;
 import mlibs.xdef.tool;
 import omui;
+import omui.lang.ts;
 import :work;
 
 namespace mstudio::cli {
@@ -156,7 +157,7 @@ work::Opens opens_here(std::shared_ptr<std::vector<std::string>> told, std::shar
 std::expected<hanim::timeline::Direction, Wrong> rules_of(const agent::Arguments& arguments) {
     const auto rules = arguments.value("rules");
     if (!rules) return hanim::timeline::Direction{};
-    const auto snapshot = declared_snapshot(fs::absolute(path_of(*rules)), "direction");
+    const auto snapshot = declared_snapshot(fs::absolute(path_of(*rules)), "direction", omui::lang::ts::data_options());
     if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
     const auto read = hanim::timeline::read_direction(*snapshot, *rules);
     if (!read) return std::unexpected(Wrong{std::format("{}: {}", *rules, to_text(read.error())), 2});
@@ -165,7 +166,7 @@ std::expected<hanim::timeline::Direction, Wrong> rules_of(const agent::Arguments
 
 // A table of the motions acts are shown with (`acts@1`), as omui's put_acts takes it.
 std::expected<omui::Value, Wrong> acts_of(const fs::path& file, std::string_view named) {
-    const auto snapshot = declared_snapshot(file, "acts");
+    const auto snapshot = declared_snapshot(file, "acts", omui::lang::ts::data_options());
     if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
     const auto table = omui::parse_json(*snapshot);
     if (!table || !table->get("acts")) return std::unexpected(Wrong{std::format("{}: no table of acts (`acts@1`)", named), 2});
@@ -184,7 +185,7 @@ std::expected<Named, Wrong> read_named(const fs::path& file, std::string_view na
     Named out;
     out.file = file;
     if (named.contains(".timeline.xdef.")) {
-        const auto snapshot = declared_snapshot(out.file, "timeline");
+        const auto snapshot = declared_snapshot(out.file, "timeline", omui::lang::ts::data_options());
         if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
         auto read = hanim::timeline::read_timeline(*snapshot, named);
         if (!read) return std::unexpected(Wrong{std::format("{}: {}", named, to_text(read.error())), 2});

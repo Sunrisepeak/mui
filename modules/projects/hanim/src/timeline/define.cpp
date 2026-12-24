@@ -58,6 +58,43 @@ export interface Timeline {
 /** `export default defineTimeline({ name: "promo", rate: 60, tracks: [{ name: "picture", kind: "video", clips: […] }] })`. */
 export declare function defineTimeline(timeline: Timeline): Defined<"timeline">;
 
+/** How a first cut is directed: each rule with its default where it is not said. */
+export interface Direction {
+    /** Frames a second: a beat starts and ends on one. */
+    rate?: number;
+    /** Seconds a beat with a visible change lasts at the least and at the most; a change of `full` of the frame (0 … 1) lasts the longest. */
+    shortest?: number;
+    longest?: number;
+    full?: number;
+    /** Seconds a beat with no visible change lasts. */
+    still?: number;
+    /** Characters of a caption read a second, and the seconds it stands at the least. */
+    reading?: number;
+    glance?: number;
+    /** A change within this share of the frame is pushed in on, to `fill` of the frame's shorter side, `deepest` times at the most; a next place within `stay` keeps the camera; `move`: seconds it takes. */
+    near?: number;
+    fill?: number;
+    deepest?: number;
+    stay?: number;
+    move?: number;
+    /** Of a record: a stretch longer than `idle` seconds with nothing happening takes `pause`. */
+    idle?: number;
+    pause?: number;
+    /** Seconds a caption's words take to come, and to go. */
+    fade?: number;
+    /** The transition into a beat that added nodes, removed some, changed words, moved nodes, and any other: recipes' names. */
+    appear?: string;
+    vanish?: string;
+    retext?: string;
+    relocate?: string;
+    otherwise?: string;
+    /** A music file under it all, and a sound's name at each visible beat. */
+    score?: string;
+    cue?: string;
+}
+/** `export default defineDirection({ longest: 1.6, deepest: 2 })`. */
+export declare function defineDirection(direction: Direction): Defined<"direction">;
+
 // ── machines (hanim.machine) ───────────────────────────────────────────
 
 /** A condition over inputs: a comparison, `all`, `any` or `not` of conditions, or true (always) and false (never). */

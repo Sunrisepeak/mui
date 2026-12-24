@@ -376,7 +376,7 @@ PL1 ─► PL4 ─► SD3
 | 21 哈希链 | 已测 | `workbench_test`（CO3）、`subject_test` |
 | 22 结构化合并 | 已测 | `sources_test`、`shared_test` |
 | 23 外部服务档 | 已测、待矩阵 | `plugins_test`；平台表 process-limits |
-| 24 连接器与冷启动 | 待测 | 三个入口各 10 次，≥ 9 次成功 |
+| 24 连接器与冷启动 | 待测 | 三个入口各 10 次，≥ 9 次成功。桌面窗口 10 / 10（中位 30 s、22 步），连接器 10 / 10（71 s、58 步），2026-12-24；网页入口待跑 |
 | 25 打包与分发 | 已测 | `bundle_test`、`assets_test` |
 | 26 布局 | 已测 | `spread_test`、`layout_test` |
 | 27 证据 | 待测 | [对比报告 §6](2026-12-21-hanim-mstudio-comparison-report.md)：每格一行；差 5、14、24 的数 |

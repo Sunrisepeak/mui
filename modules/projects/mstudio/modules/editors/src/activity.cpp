@@ -127,7 +127,7 @@ struct Checked {
 
 // A field with its name over it: what it is stays said once it holds something.
 omui::Element called(std::string_view name, omui::Element field) {
-    return omui::column({.min_width = 0, .gap = 2, .grow = 1}, {omui::text({.text = words(name), .style = "caption", .color = "text_muted"}), std::move(field)});
+    return omui::column({.min_width = 0, .gap = 2, .grow = 1, .shrink = 1.0f}, {omui::text({.text = words(name), .style = "caption", .color = "text_muted"}), std::move(field)});
 }
 
 omui::Element granting_form(Studio& studio, const std::string& base, const std::shared_ptr<Granting>& form) {
@@ -204,7 +204,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                 (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::quote::json(name), chosen));
             };
         };
-        out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center", .wrap = "wrap"},
+        out.push_back(omui::column({.id = base + ".presented", .gap = 8},
                                 {called("participants.shown", omui::field({.id = base + ".shown",
                                               .type = "choice",
                                               .value = studio.workbench().setting("participants.shown"),

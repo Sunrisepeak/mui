@@ -56,6 +56,8 @@ addToLibrary({
 
     send: function (kind, a, b, text) {
       if (!omuiPage.callback) return;
+      // While a large second half is on its way (the page's loader), nothing calls into the program: given on after it.
+      if (window.omuiHeld) return window.omuiHeld(function () { omuiPage.send(kind, a, b, text); });
       getWasmTableEntry(omuiPage.callback)(kind, a, b, stringToNewUTF8(text || ''));
       omuiPage.wake(0);
     },
@@ -1430,6 +1432,8 @@ addToLibrary({
   },
   omui_web_owes__deps: ['$omuiPage'],
   omui_web_owes: function (kind) { if (kind) omuiPage.wake(kind === 1 ? 0 : 250); },
+  // Whether the frames wait: the first is shown, and the program's second half is not here yet (the page's loader).
+  omui_web_waits: function () { return window.omuiWaits && window.omuiWaits() ? 1 : 0; },
   // Whether the page is hidden (another tab, the app in the background).
   omui_web_hidden: function () {
     return document.hidden ? 1 : 0;

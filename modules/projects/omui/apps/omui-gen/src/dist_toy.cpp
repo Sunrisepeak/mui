@@ -517,11 +517,25 @@ var omuiWasmAsset = omuiAsset('wasm', omuiWasm, 'wasm', 'startup');
 // asks (omui_web.js waits for omuiAsked before it sends the request). Its placeholders name it (placeholder.asked).
 var omuiPrimary = null;
 function omuiPart(about, name) { return {about: about, name: name, module: null, promise: null, done: false}; }
+// A browser's main thread refuses to compile or instantiate more than this at once (8 MiB in Chromium): a larger part is
+// instantiated as it arrives, never by the call that needs it. So it is fetched from the moment the first half is here,
+// and between the first frame and its arrival the program's frames wait (window.omuiWaits, asked by the host's loop):
+// what is pressed or asked meanwhile stands in the queue a frame takes it from.
+function omuiPartLarge(part) { return !!part.about && part.about.bytes > 8 * 1024 * 1024; }
+var omuiPrimaryCame = null, omuiPrimaryHere = new Promise(function (resolve) { omuiPrimaryCame = resolve; });
 var omuiSecond = omuiPart(omuiDeferred, 'Deferred'), omuiAgents = omuiPart(omuiDeferred && omuiDeferred.asked, 'Asked');
 window.omuiDeferredState = omuiDeferred ? 'waiting' : 'none';
 window.omuiAskedState = omuiAgents.about ? 'waiting' : 'none';
 function omuiPartUrl(part) { return part.about.url; }
+// The first half called for the large second before it could be here: the page is loaded again, once, main waiting for it.
+function omuiWhole(set) {
+  try {
+    if (set) sessionStorage.setItem('omuiWhole', omuiDeferred.url);
+    return sessionStorage.getItem('omuiWhole') === omuiDeferred.url;
+  } catch (error) { return false; }
+}
 function omuiDeferredLazy() {
+  if (omuiDeferred && omuiWhole()) return false;
   // The route's first part after its language, if it names one (#/zh/components: components).
   var parts = (document.URL.split('#')[1] || '').replace(/^\//, '').split('/');
   if (/^[a-z]{2}$/.test(parts[0])) parts.shift();
@@ -536,8 +550,9 @@ function omuiDeferredNeeded() {
   return !omuiDeferredLazy();
 }
 function omuiFetchPart(part) {
-  if (!part.about || part.module) return Promise.resolve(part.module);
+  if (!part.about || part.done) return Promise.resolve(part.module);
   if (part.promise) return part.promise;
+  if (part.module) return Promise.resolve(part.module);
   var state = 'omui' + part.name + 'State';
   window[state] = 'fetching';
   part.promise = fetch(omuiPartUrl(part), {credentials: 'same-origin'}).then(function (response) {
@@ -548,12 +563,23 @@ function omuiFetchPart(part) {
   }).then(function (module) {
     if (!part.module) part.module = module;
     if (!part.done) window[state] = 'compiled';
-    return part.module;
+    if (part.done || !omuiPartLarge(part)) return part.module;
+    return omuiPrimaryHere.then(function () { return WebAssembly.instantiate(part.module, {primary: omuiPrimary.exports}); }).then(function () {
+      part.done = true; window[state] = 'instantiated';
+      if (part.came) part.came();
+      return part.module;
+    });
   }, function (error) { part.promise = null; window[state] = 'error'; console.warn(String(error)); throw error; });
   return part.promise;
 }
 function omuiInstantiatePart(part) {
   if (part.done) return;
+  if (omuiPartLarge(part)) {
+    var by = new Error('called for before it was here: ' + omuiPartUrl(part));
+    window['omui' + part.name + 'Early'] = by.stack || true;
+    if (part === omuiSecond && !omuiWhole() && omuiWhole(true)) location.reload();
+    throw by;
+  }
   if (!part.module) {
     var request = new XMLHttpRequest();
     request.open('GET', omuiPartUrl(part), false);
@@ -569,6 +595,32 @@ function omuiInstantiatePart(part) {
   part.done = true; window['omui' + part.name + 'State'] = 'instantiated';
 }
 function omuiFetchDeferred() { return omuiFetchPart(omuiSecond); }
+// The large second half until it is here: asked for again where the net failed.
+function omuiBringSecond() {
+  return omuiFetchDeferred().catch(function () { return new Promise(function (resolve) { setTimeout(resolve, 2000); }).then(omuiBringSecond); });
+}
+// Until then: whether the frames wait (the host's loop asks), and what would call into the program — an event of the
+// person's, what the page sends it (omui_web.js) — held here and given on in its order once the half is in.
+if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
+  var held = [], names = ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'mouseenter', 'mouseleave', 'wheel',
+                          'touchstart', 'touchmove', 'touchend', 'touchcancel', 'keydown', 'keypress', 'keyup'];
+  var hold = function (event) {
+    var target = event.target, moves = /move$/.test(event.type), last = held[held.length - 1];
+    event.stopImmediatePropagation();
+    if (moves && last && last.moves === event.type) held.pop();  // of a run of moves, the last
+    var give = function () { target.dispatchEvent(new event.constructor(event.type, event)); };
+    give.moves = moves ? event.type : null;
+    held.push(give);
+  };
+  names.forEach(function (name) { window.addEventListener(name, hold, {capture: true, passive: true}); });
+  window.omuiWaits = function () { return window.omuiHasPresented === true; };
+  window.omuiHeld = function (later) { held.push(later); };
+  omuiSecond.came = function () {
+    window.omuiWaits = window.omuiHeld = null;
+    names.forEach(function (name) { window.removeEventListener(name, hold, {capture: true}); });
+    held.forEach(function (give) { try { give(); } catch (error) { console.warn(String(error)); } });
+  };
+})();
 // What an agent's request waits for: null once the agents' part is in (or the program has none), else when it is.
 window.omuiAsked = function () {
   if (!omuiAgents.about || omuiAgents.done) return null;
@@ -639,7 +691,9 @@ var Module = {
       var buffer = body.buffer || await body.response.arrayBuffer();
       return WebAssembly.instantiate(buffer, imports);
     }, function (result) {
-      if (omuiWasmReceived) return; omuiWasmReceived = true; omuiPrimary = result.instance; receive(result.instance, result.module);
+      if (omuiWasmReceived) return; omuiWasmReceived = true; omuiPrimary = result.instance; omuiPrimaryCame();
+      if (window.omuiWaits) omuiBringSecond();
+      receive(result.instance, result.module);
     });
     omuiStart(job, false); return {};
   },
@@ -651,7 +705,7 @@ var Module = {
     if (omuiDeferredNeeded()) {
       // Not a route the first half was profiled for, or a page that needs the part: main waits for the second half.
       Module.addRunDependency('omui-deferred');
-      omuiFetchDeferred().then(function () { Module.removeRunDependency('omui-deferred'); },
+      (omuiPartLarge(omuiSecond) ? omuiBringSecond() : omuiFetchDeferred()).then(function () { Module.removeRunDependency('omui-deferred'); },
                                function () { Module.removeRunDependency('omui-deferred'); });
     }
     omuiStartupFonts.forEach(function (j) { j.depend(); });

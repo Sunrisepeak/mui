@@ -20,6 +20,7 @@ void omui_web_backing(const char* selector, int width, int height);
 int  omui_web_renew_canvas(const char* selector);
 void omui_web_canvas(const char* selector, float* out);
 int  omui_web_hidden();
+int  omui_web_waits();
 int  omui_web_page();
 void omui_web_title(const char* text);
 char* omui_web_languages();
@@ -422,9 +423,17 @@ bool hidden() { return omui_web_hidden() != 0; }
 void owes(int kind) { omui_web_owes(kind); }
 
 bool loop(void (*tick)(void*), void* user) {
-    omui_web_background(tick, user);  // the step where no frame comes: a hidden tab
+    static struct {
+        void (*tick)(void*);
+        void* user;
+    } held;
+    held = {tick, user};
+    void (*const step)(void*) = [](void*) {
+        if (omui_web_waits() == 0) held.tick(held.user);
+    };
+    omui_web_background(step, nullptr);  // the step where no frame comes: a hidden tab
     // 0: at the display's rate (requestAnimationFrame); true: main does not return.
-    emscripten_set_main_loop_arg(tick, user, 0, true);
+    emscripten_set_main_loop_arg(step, nullptr, 0, true);
     return true;
 }
 

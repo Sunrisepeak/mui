@@ -311,6 +311,9 @@ static UTest cases{"gen.dist_toy", [] {
         expect(page.contains("window.omuiAsked = function () {") && page.contains("name === 'placeholder.asked' ? agents"))
             << "an agent's request waits for it, and a call into it before it is in brings that part";
         expect(!page.contains("omuiFetchPart(omuiAgents).then(function () { Module")) << "no page fetches it before main";
+        // A half the browser's main thread refuses at once is instantiated as it arrives, what needs it waiting (by its size, in
+        // the page: mstudio.page's tests open one).
+        expect(page.contains("part.about.bytes > 8 * 1024 * 1024") && page.contains("window.omuiHeld = function (later)")) << "a large second half";
     };
 
     "--lazy's routes: the bare page is a route, an empty field too"_test = [] {

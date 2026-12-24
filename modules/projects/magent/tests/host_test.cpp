@@ -139,10 +139,16 @@ static UTest cases{"agent.host", [] {
         std::ostringstream own_out;
         const std::array own{std::string_view("add"), std::string_view("4")};
         expect(eq(agent::command_line(session, own, own_out, errors, {.product = "counter"}), 0) && own_out.str().contains(R"("count":7)")) << own_out.str();
-        // A switch the operation does not take, then a word: the word is still its parameter.
-        std::ostringstream switched;
-        const std::array mixed{std::string_view("counter.add"), std::string_view("--quiet"), std::string_view("2")};
-        expect(eq(agent::command_line(session, mixed, switched, errors), 0) && switched.str().contains(R"("count":9)")) << switched.str();
+        // An option the operation does not take is refused, not read as a switch with a word after it: the ones it
+        // takes are said, the one meant first.
+        std::ostringstream refused, switched;
+        for (const std::string_view strange : {"--quiet", "--dry", "--bx"}) {
+            const std::array mixed{std::string_view("counter.add"), strange, std::string_view("2")};
+            expect(eq(agent::command_line(session, mixed, switched, refused), 2) && counter.count == 7) << switched.str();
+        }
+        expect(refused.str().contains("takes no --quiet: it takes --by, --dry_run") && refused.str().contains("--dry (--dry_run?)") && refused.str().contains("--bx (--by?)")) << refused.str();
+        const std::array two{std::string_view("counter.add"), std::string_view("--intent"), std::string_view("two more"), std::string_view("2")};
+        expect(eq(agent::command_line(session, two, switched, errors), 0) && switched.str().contains(R"("count":9)")) << switched.str();
         // As a person types it: `--dry-run` is the catalog's dry_run; who asks (`--actor`) takes its value, as any
         // request's own member does, and the word after it is still the operation's.
         std::ostringstream typed;
@@ -209,6 +215,10 @@ static UTest cases{"agent.host", [] {
         expect(ran({"nothing", "--agent-skill-doc"}, code).contains("no command `nothing`") && eq(code, 2));
         // An operation's --help is still it described whole, as records.
         expect(ran({"add", "--help"}, code).contains(R"("name":"counter.add")") && eq(code, 0));
+        // A group's help, asked for by its name alone and as a command's is.
+        std::ostringstream group, group_asked, unsaid;
+        expect(eq(agent::command_line(session, words({"counter"}), group, unsaid, {.program = "lab"}), 0) && group.str().contains("Adds to the count")) << group.str() << unsaid.str();
+        expect(eq(agent::command_line(session, words({"counter", "--help"}), group_asked, unsaid, {.program = "lab"}), 0) && eq(group_asked.str(), group.str())) << group_asked.str() << unsaid.str();
         // The tree and the sheets agree, by cmdline's own check: each command a sheet, each command line in one parses.
         const std::string agreed = ran({"--agent-skill-check"}, code);
         expect(eq(code, 0) && agreed.empty()) << agreed;

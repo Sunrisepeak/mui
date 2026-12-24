@@ -2,6 +2,7 @@ module meng.agent;
 
 import std;
 import mlibs.json;
+import mlibs.names;
 import mcpplibs.cmdline;
 import mcpplibs.cmdline.agent_skills;
 
@@ -200,21 +201,42 @@ Answered answer_to(Session& session, std::string_view request, std::chrono::mill
     return std::move(*answered);
 }
 
+namespace {
+
+// What any request may carry beside its operation's parameters (openas §6): who asks and why, a person's answer and
+// what it answers, the review mark a change is made for. Each takes a value.
+constexpr std::array<std::string_view, 6> request_words{"actor", "answer", "approval", "because", "intent", "mark"};
+
+using Parameters = std::vector<std::pair<std::string, bool>>;  // name, a switch
+
+// Why an option is none of an operation's: its name read as another, its value would become a parameter's.
+std::string no_option(std::string_view operation, std::string_view name, const Parameters& parameters) {
+    std::string takes, meant;
+    std::size_t least = 3;
+    for (const auto& [each, is_switch] : parameters) {
+        takes += std::format("{}--{}", takes.empty() ? "" : ", ", each);
+        const std::size_t apart = each.starts_with(name) ? 0 : mlibs::names::distance(each, name);
+        if (apart < least) least = apart, meant = std::format(" (--{}?)", each);
+    }
+    return std::format("`{}` takes no --{}{}: it takes {}", operation, name, meant, takes.empty() ? std::string("none") : takes);
+}
+
+}  // namespace
+
 // An operation's words as its catalog has them, the session describing it: a word without a name is its next
 // parameter not named otherwise, in the catalog's order, the ones it needs first (`document.check rise.json` is
 // --file rise.json; more words than parameters go to the last: `effect.check a.json b.json`); `--name` is a switch
-// when the parameter is one (bool) or the operation has no such parameter, and takes the next word as its value
-// only when it is a parameter of another type (`--json bad`: a switch, then a word); `name=value` names a parameter
-// as `--name value` does. An operation the session does
-// not know keeps only its name, so that its answer is the session's: not found, and the nearest names.
-std::vector<std::string> named_in_order(Session& session, std::span<const std::string_view> arguments) {
+// when the parameter is one (bool), else takes the next word as its value; `name=value` names a parameter as
+// `--name value` does. An option the operation does not take is no request: why. An operation the session does not
+// know keeps only its name, so that its answer is the session's: not found, and the nearest names.
+std::expected<std::vector<std::string>, std::string> named_in_order(Session& session, std::span<const std::string_view> arguments) {
     std::vector<std::string> out(arguments.begin(), arguments.end());
     const std::string_view op = arguments.front();
     constexpr std::array own{"subjects", "help", "describe", "find", "log", "chain", "--request", "--help", "-h"};
     if (arguments.size() == 1 || std::ranges::contains(own, op)) return out;
     const auto described = data_of(answer_to(session, std::format(R"({{"op":"describe","operation":{}}})", json_text(op))));
-    if (!described || !described->root()["parameters"].is_array()) return {std::string(op)};
-    std::vector<std::pair<std::string, bool>> parameters;  // name, a switch
+    if (!described || !described->root()["parameters"].is_array()) return std::vector{std::string(op)};
+    Parameters parameters;
     for (const bool optional : {false, true})
         for (const json::Node& parameter : described->root()["parameters"].items())
             if (parameter["optional"].boolean().value_or(false) == optional)
@@ -248,14 +270,14 @@ std::vector<std::string> named_in_order(Session& session, std::span<const std::s
             std::ranges::replace(underscored, '-', '_');
             if (parameter(underscored) != parameters.end()) name = std::move(underscored);
         }
+        const auto found = parameter(name);
+        if (found == parameters.end() && !std::ranges::contains(request_words, name)) return std::unexpected(no_option(op, name, parameters));
         given.push_back(name);
         named.push_back("--" + name + (equals == std::string_view::npos ? std::string() : std::string(argument.substr(equals))));
         if (equals != std::string_view::npos) continue;
-        const auto found = parameter(name);
-        // Who asks and a person's answer are the request's own (openas's envelope), every operation's: they take a value.
         // A switch is true alone, or the true or false written after it (`--bounds false`).
         const bool truth_follows = at + 1 < arguments.size() && (arguments[at + 1] == "true" || arguments[at + 1] == "false");
-        const bool takes_value = found != parameters.end() ? !found->second || truth_follows : name == "actor" || name == "answer";
+        const bool takes_value = found == parameters.end() || !found->second || truth_follows;
         if (takes_value && at + 1 < arguments.size() && !arguments[at + 1].starts_with("--")) named.emplace_back(arguments[++at]);
         else named.back() += "=true";
     }
@@ -272,8 +294,6 @@ namespace {
 
 namespace cmd = mcpplibs::cmdline;
 constexpr std::array own_words{"subjects", "help", "describe", "find", "log", "chain"};
-// What any request may carry beside its operation's parameters: who asks, and a person's answer.
-constexpr std::array<std::string_view, 2> request_words{"actor", "answer"};
 
 // What the command tree is made of, read from the session as an agent reads it (`subjects`, then `describe`).
 struct Known {
@@ -670,7 +690,8 @@ int command_line(Session& session, std::span<const std::string_view> arguments, 
             joined = named->first;
             given.erase(given.begin() + 1, given.begin() + static_cast<std::ptrdiff_t>(named->second));
             given.front() = joined;
-        } else if (const std::string group = group_named(known, given, how); !group.empty() && std::ranges::count(group, '.') + 1 == static_cast<std::ptrdiff_t>(given.size())) {
+        } else if (const std::string group = group_named(known, given, how);
+                   !group.empty() && std::ranges::count(group, '.') + 1 == static_cast<std::ptrdiff_t>(given.size() - (given.back() == "--help" || given.back() == "-h"))) {
             if (const auto help = tree_of(known, how).help_text_at(group)) {
                 std::print(out, "{}", *help);
                 return 0;
@@ -691,8 +712,12 @@ int command_line(Session& session, std::span<const std::string_view> arguments, 
         for (const std::string& record : described.records) std::println(out, "{}", record);
         return described.finished ? described.exit_code : 1;
     }
-    const std::vector<std::string> words = given.empty() ? std::vector<std::string>{} : named_in_order(session, given);
-    const std::vector<std::string_view> viewed(words.begin(), words.end());
+    const auto words = given.empty() ? std::vector<std::string>{} : named_in_order(session, given);
+    if (!words) {
+        std::println(errors, "{}", words.error());
+        return 2;
+    }
+    const std::vector<std::string_view> viewed(words->begin(), words->end());
     const auto request = request_from(viewed);
     if (!request) {
         std::println(errors, "{}", request.error());

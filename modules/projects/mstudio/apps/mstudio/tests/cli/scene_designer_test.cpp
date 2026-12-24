@@ -164,10 +164,10 @@ static UTest cases{"mstudio.scene_designer", [] {
         expect(window.get("area.scene.missing", "text").empty()) << window.get("area.scene.missing", "text");
         const std::string scene = window.get("view", "scene");
         for (const std::string_view id : {"yard_world_floor", "yard_world_crate", "yard_world_ball"}) expect(scene.contains(id)) << id << " in " << scene;
-        expect(!window.headless.find("yard_world_ball/name")) << "nothing is chosen";
+        expect(!window.headless.find("yard_world_ball/chosen.row/name")) << "nothing is chosen";
         window.choose("ball");
         expect(window.headless.save_png(std::filesystem::temp_directory_path() / "mstudio-scene-designer" / "chosen.png").has_value());
-        expect(eq(window.get("yard_world_ball/name", "text"), std::string("ball"))) << window.get("yard_world_ball/name", "text");
+        expect(eq(window.get("yard_world_ball/chosen.row/name", "text"), std::string("ball"))) << window.get("yard_world_ball/chosen.row/name", "text");
         expect(eq(window.get("view", "selected"), std::string("object.yard_world_ball")));
     };
 
@@ -182,7 +182,7 @@ static UTest cases{"mstudio.scene_designer", [] {
         window.headless.settle();
         expect(read(project.document) == before) << "taken back to the byte";
         window.choose("ball");
-        expect(fatal(window.click("yard_world_ball/paint.warm")));
+        expect(fatal(window.click("yard_world_ball/chosen.row/paint.warm")));
         expect(window.world_node(project, "ball").contains("#ff6a3d")) << window.world_node(project, "ball");
         expect(window.studio->ask(R"({"op":"undo"})").done);
         expect(read(project.document) == before) << "the paint taken back to the byte";

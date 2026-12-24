@@ -3,6 +3,7 @@
 import std;
 import mlibs.text.harfbuzz;
 import omui.agent;
+import meng.agent;
 import mlibs.image;
 import mlibs.testing;
 import mcpplibs.mtest;

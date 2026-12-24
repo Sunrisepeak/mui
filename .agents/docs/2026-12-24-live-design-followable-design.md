@@ -273,6 +273,8 @@ design.steps { steps: [
 | LD11 | 后期的快慢：`real`、`shown`、`even`、速度曲线 | `hanim.timeline`、`mstudio.project` | 中 | LD3 的时刻 | 同一份记录四种快慢；记录逐字节不变 |
 | LD8 | 边写边现 | `meng.agent`、`omui.player` | 大 | LD4 | 归 0.1.0 |
 
+LD7 已完成（2026-12-25）：量法见 §4；影片是 `modules/projects/mstudio/examples/status-bar`，由两份工作记录重放渲染，42 秒，1080p、每秒 60 帧，记录里每一步的文件哈希都对上。看样片查出一处并已改：改动里带有没有画面位置的一项（页面保存的值）时，标记曾盖住整份稿子；现在同一次改动里有自己位置的部分优先。
+
 次序：LD1、LD6 先行（小，当场见效）；LD2、LD5 并行；LD4 在窗框的工具位合入之后；LD3 之后是 LD9 与 LD11；LD10 与它们不相干，可以并行。LD1–LD7、LD9–LD11 归本轮，属于[四个核心的收敛方案](2026-12-24-four-cores-convergence-design.md)的 CS2。
 
 ## 6. 决定

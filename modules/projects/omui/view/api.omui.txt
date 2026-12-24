@@ -905,6 +905,7 @@ namespace omui {
     std::function<void(PaintContext&)> paint;
     std::function<bool(EventContext&, const InputEvent&)> on_event;
     std::vector<std::pair<std::string, Handler>> on;
+    std::function<void()> device_leaves;
   };
   [[nodiscard]] Element painter(PaintOptions options, std::source_location where = std::source_location::current());
   [[nodiscard]] const ComponentType& root_type();
@@ -1740,6 +1741,11 @@ namespace omui {
     virtual void request_close() = 0;
     virtual bool pass_through(bool on) = 0;
     virtual bool set_framework_drawn(bool);
+    [[nodiscard]] virtual bool controls_at_start() const noexcept;
+    [[nodiscard]] virtual bool system_edge() const noexcept;
+    virtual bool show_menu(Point);
+    virtual void set_shadow_reach(float);
+    virtual void set_maximize_button(Rect);
   };
   class Window {
     Window();
@@ -1751,18 +1757,30 @@ namespace omui {
     void set_closing(bool closing);
     void set_transparent(bool transparent);
     void set_shown(bool shown);
+    void set_tiled(bool tiled);
+    void set_bar_room(float start, float end);
+    void set_tools(std::function<View()> build);
+    [[nodiscard]] const std::function<View()>& tools() const noexcept;
     [[nodiscard]] WindowState state() const;
     [[nodiscard]] bool active() const;
     [[nodiscard]] bool closing() const;
     [[nodiscard]] bool framework_drawn() const;
     [[nodiscard]] bool transparent() const;
     [[nodiscard]] bool shown() const;
+    [[nodiscard]] bool tiled() const;
+    [[nodiscard]] bool controls_at_start() const noexcept;
+    [[nodiscard]] bool system_edge() const noexcept;
+    [[nodiscard]] float room_start() const;
+    [[nodiscard]] float room_end() const;
     Signal<std::string> state_name;
     Signal<bool> is_active;
     Signal<bool> is_closing;
     Signal<bool> is_framework;
     Signal<bool> is_transparent;
     Signal<bool> is_shown;
+    Signal<bool> is_tiled;
+    Signal<Value> bar_room;
+    Signal<int> tools_changes;
   };
   [[nodiscard]] Window& window();
   class WindowScope {
@@ -1772,4 +1790,5 @@ namespace omui {
     WindowScope& operator=(const WindowScope&) = delete;
   };
   [[nodiscard]] WindowArea window_area_at(const Runtime& rt, Point p, Size size, float margin = 6);
+  [[nodiscard]] bool window_drags_at(const Services& services, Point p);
 }

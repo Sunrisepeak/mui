@@ -159,6 +159,7 @@ namespace omui {
     std::string title = "openmui";
     Size size{…};
     std::function<View()> view;
+    std::function<View()> bar;
     std::vector<VerbSpec> verbs;
     std::vector<TaskDesc> tasks;
     void (*components)() = &register_base_components;
@@ -167,6 +168,8 @@ namespace omui {
     std::filesystem::path effects;
     std::function<std::expected<std::string, std::string>(const std::filesystem::path&)> effect_data;
     std::function<void(Runtime&)> setup;
+    std::function<std::expected<void, std::string>()> opens;
+    std::filesystem::path launch_picture;
     std::function<void(Runtime&)> teardown;
     std::function<void(Windows&)> windows;
     std::function<bool()> ready;
@@ -182,7 +185,7 @@ namespace omui {
     AgentMode agent_mode = AgentMode::automatic;
     AgentRestrictions agent_developer, agent_user;
     bool accessibility = true;
-    std::string window = "native";
+    std::string window;
     WindowFrameOptions frame;
     std::string renderer = "automatic";
     std::string description;

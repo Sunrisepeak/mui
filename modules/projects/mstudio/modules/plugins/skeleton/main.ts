@@ -265,7 +265,7 @@ operation("skeleton.designer.tracks", (asked_: { of?: string }) => {
         nodes(`${figure(of)}/${section}`).map((node) => {
           const keys = value(props(node.address), "keys") as { time: number }[] | undefined;
           const times = section === "plays" ? [number(value(props(node.address), "start"))] : (keys ?? []).map((key) => key.time);
-          return { key: word(node.address), node: node.address, name: node.label, count: section === "plays" ? -1 : times.length, times: times.join(", ") };
+          return { key: word(node.address), node: node.address, name: node.label.split(" · ")[0], count: section === "plays" ? -1 : times.length, times: times.join(", ") };
         }),
       ),
     };
@@ -274,7 +274,7 @@ operation("skeleton.designer.tracks", (asked_: { of?: string }) => {
   return {
     rows: nodes(clip.address).map((track) => {
       const times = props(track.address).flatMap((one) => (Array.isArray(one.value) ? (one.value as { time?: number }[]).map((key) => key.time).filter((time) => typeof time === "number") : []));
-      return { key: word(track.address), node: track.address, name: track.label, count: times.length, times: times.join(", ") };
+      return { key: word(track.address), node: track.address, name: track.label.split(" · ")[0], count: times.length, times: times.join(", ") };
     }),
   };
 });

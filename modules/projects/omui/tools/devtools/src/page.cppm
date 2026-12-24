@@ -24,9 +24,15 @@ export namespace omui::devtools::page {
 
 // routes: the first screens profiled ("" the page's own; "/zh" … a route's), their profiles merged. names: the program's symbol
 // map (Emscripten's --emit-symbol-map, beside the build's program), when given the first half said by owner
-// (target/page-split/first.owners.{md,json}: what its first frame waits for, B3).
-[[nodiscard]] int split(const std::filesystem::path& root, const std::filesystem::path& given, const std::vector<std::string>& routes = {""},
-                        const std::filesystem::path& names = {});
+// (target/page-split/first.owners.{md,json}: what its first frame waits for, B3). budget: the most each half may weigh
+// (`<name>.budget.xdef.json`: the metrics `page.first`, what a page takes to open, and `page.later`, what comes after its first
+// frame), a half over its row a failure.
+struct Split {
+    std::filesystem::path page;
+    std::vector<std::string> routes{""};
+    std::filesystem::path names, budget;
+};
+[[nodiscard]] int split(const std::filesystem::path& root, const Split& asked);
 
 struct Profile {
     std::filesystem::path page, out;

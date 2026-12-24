@@ -48,6 +48,6 @@ discover = ["!tests/native/**"]
 
 [target.'cfg(not(os = "emscripten"))'.dev-dependencies]
 "mrender.rhi.sdl"          = { path = "../../../../../../mrender/modules/rhi/sdl" }
-"meng.cellular.present" = { path = "../../present" }
+meng.cellular.present = { path = "../../present" }
 mrender                    = { path = "../../../../../../mrender" }
 mlibs.geom                 = { path = "../../../../../../../base/geom" }

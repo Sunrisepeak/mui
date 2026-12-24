@@ -6,6 +6,7 @@ store and its first document.
 
 ```sh
 mcpp pack -p modules/projects/mstudio/apps/mstudio-page --target wasm32-emscripten --profile web --pkg-format dist-toy
+omui-devtools page split target/.build-mcpp/out/…/toy/mstudio-page                       # what its first screen runs first, the rest after
 mcpp run mstudio-page -p modules/projects/mstudio/apps/mstudio-page    # the same window on a desktop, over ./mstudio-project
 ```
 
@@ -17,10 +18,10 @@ mcpp run mstudio-page -p modules/projects/mstudio/apps/mstudio-page    # the sam
 The state of the store is the bar's and an agent's (`workbench.saved`: how many files are not kept yet, and why
 one was not; `workbench.save` writes now). What a page closed loses is what was not kept yet, each file whole.
 
-**Size.** 17,060,673 B of WebAssembly (5.9 MB compressed) with every domain, the designers and QuickJS. By part, of the
-measured build's code: omui 23%, hanim 14%, meng's worlds 12%, mstudio 7%, text 5%, the agent kernel 5%, QuickJS 3%, the
-vector operations less than 1%. A program that names fewer domains carries fewer; the most that saves is the worlds'.
-Held by [size.budget.xdef.json](size.budget.xdef.json).
+**Size.** The program is split by what its first screen runs (`omui-devtools page split`): 7,702,529 B (2.35 MiB compressed)
+before the workbench is there, 14,085,578 B (4.57 MiB) after its first frame, with every domain, the designers and QuickJS
+(2026-12-24). A function of the second half called before it has come brings it in. Each half is held by
+[size.budget.xdef.json](size.budget.xdef.json).
 
 **Time.** The packed page from its address to its first answered request, in a headless Chromium on the development
 machine with the files on the same machine: 287 and 319 ms in two runs, 116 ms loaded again (the test's `cold start`

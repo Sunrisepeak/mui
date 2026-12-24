@@ -8,6 +8,7 @@ import mlibs.version;
 import omui.devtools.browser;
 import omui.devtools.cdp;
 import mlibs.devtools.run;
+import mlibs.devtools.size;
 
 namespace omui::devtools::page {
 
@@ -116,8 +117,10 @@ with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t si
            std::string(page.substr(digits));
 }
 
-int split(const fs::path& root, const fs::path& given, const std::vector<std::string>& routes, const fs::path& names) {
-    const fs::path packed = given.is_absolute() ? given : root / given;
+int split(const fs::path& root, const Split& asked) {
+    const std::vector<std::string>& routes = asked.routes;
+    const fs::path& names = asked.names;
+    const fs::path packed = asked.page.is_absolute() ? asked.page : root / asked.page;
     const fs::path work = root / "target/page-split";
     const bool require = os::env::get("OMUI_REQUIRE_BROWSER") == "1";
     const auto give_up = [&](std::string_view why) {
@@ -247,7 +250,13 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
             return 1;
     }
     fs::remove_all(work / "page", error);
-    return 0;
+    if (asked.budget.empty()) return 0;
+    const std::map<std::string, std::uint64_t> measured{{"page.first", fs::file_size(work / "first.wasm", error)},
+                                                        {"page.later", fs::file_size(work / "deferred.wasm", error)}};
+    const auto over = mlibs::devtools::size::over_budget(measured, os::fs::read(root / asked.budget).value_or(""));
+    for (const auto& message : over) std::cout << "::error::page-split: " << message << '\n';
+    if (over.empty()) std::cout << std::format("page-split: within {}\n", os::fs::generic_utf8(asked.budget));
+    return over.empty() ? 0 : 1;
 }
 
 int profile(const Profile& asked) {

@@ -180,7 +180,12 @@ namespace omui::devtools::check {
 }
 == omui.devtools.page
 namespace omui::devtools::page {
-  [[nodiscard]] int split(const std::filesystem::path& root, const std::filesystem::path& given, const std::vector<std::string>& routes = {…}, const std::filesystem::path& names = {…});
+  struct Split {
+    std::filesystem::path page;
+    std::vector<std::string> routes{…};
+    std::filesystem::path names, budget;
+  };
+  [[nodiscard]] int split(const std::filesystem::path& root, const Split& asked);
   struct Profile {
     std::filesystem::path page, out;
     std::string route;

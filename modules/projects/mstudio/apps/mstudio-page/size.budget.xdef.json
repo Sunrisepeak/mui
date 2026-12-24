@@ -1,20 +1,15 @@
 {
-  "about": "What a page downloads to open Meng Studio's workbench (check size): mstudio.page built for wasm32-emscripten as the measure is (-O2, its functions named; the names section left out). The packed page ships the web profile's -Oz and LTO: 17,060,673 B, 5.9 MB compressed. Bytes.",
+  "about": "What a page downloads of Meng Studio's program, as it is packed (the web profile, -Oz and LTO) and split by what its first screen runs (omui-devtools page split --budget): what the workbench opens with, and what comes after its first frame. Bytes.",
   "budgets": [
     {
-      "metric": "wasm.shipped",
-      "max": 25698000,
-      "why": "23,361,326 B (2026-12-22), held with a tenth over: every domain, the editors, the plugins' engine"
+      "metric": "page.first",
+      "max": 8473000,
+      "why": "7,702,529 B, 2.35 MiB compressed (2026-12-24), held with a tenth over: the workbench, its canvas, the animation in it; before the split the whole 20,914,199 B were waited for"
     },
     {
-      "metric": "wasm.code",
-      "max": 22852000,
-      "why": "20,773,894 B (2026-12-22): omui 23%, hanim 14%, meng's worlds 12%, mlibs 8%, mstudio 7%, the standard library 7%, text 5%, the agent kernel with its cryptography 5%, mrender 4%, QuickJS 3%, images 3%, the vector operations under 1%"
-    },
-    {
-      "metric": "wasm.data",
-      "max": 2769000,
-      "why": "2,517,215 B (2026-12-22): Unicode and locale tables, the catalogs' listings, the shaders' text"
+      "metric": "page.later",
+      "max": 15494000,
+      "why": "14,085,578 B, 4.57 MiB compressed (2026-12-24), held with a tenth over: every domain, the designers, the plugins' engine, what serves an agent"
     }
   ]
 }

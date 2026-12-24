@@ -256,11 +256,12 @@ jobs:
           for member in modules/projects/mstudio modules/projects/mstudio/modules/editors modules/projects/mstudio/modules/project; do
             mcpp test -p "$member" --target wasm32-emscripten --profile wasm-test
           done
-      - name: The page, packed, opened, edited and loaded again
+      - name: The page, packed, its program split by what its first screen runs, opened, edited and loaded again
         run: |
           mcpp pack -p modules/projects/mstudio/apps/mstudio-page --target wasm32-emscripten --profile web --pkg-format dist-toy
-          MSTUDIO_PAGE="$(ls -dt "$PWD"/target/.build-mcpp/out/*/mstudio.page/toy/mstudio-page | head -1)" \
-            mcpp test -p modules/projects/mstudio/apps/mstudio-page --profile ci
+          page="$(ls -dt "$PWD"/target/.build-mcpp/out/*/mstudio.page/toy/mstudio-page | head -1)"
+          mcpp run omui-devtools -p modules/projects/omui/tools/devtools --profile ci -- page split "$page" --budget modules/projects/mstudio/apps/mstudio-page/size.budget.xdef.json
+          MSTUDIO_PAGE="$page" mcpp test -p modules/projects/mstudio/apps/mstudio-page --profile ci
         env:
           OMUI_REQUIRE_BROWSER: '1'
 

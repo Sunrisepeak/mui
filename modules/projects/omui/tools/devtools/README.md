@@ -38,7 +38,7 @@ omui-devtools check doors --page DIR [--path /ROUTE/] [--oweb PATH] [--omui PATH
 A packed page (`omui build --web`, `mcpp pack --pkg-format dist-toy`) and its program: the website's and Meng Studio's are split with it.
 
 ```sh
-omui-devtools page split [DIR] [--routes R,…] [--names MAP]   # the program cut in two by what its first screen runs (wasm-split; a profile at each route, default ""); --names: the first half by owner
+omui-devtools page split [DIR] [--routes R,…] [--names MAP] [--budget FILE]   # the program cut in two by what its first screen runs (wasm-split; a profile at each route, default ""); --names: the first half by owner; --budget: the most each half may weigh
 omui-devtools page profile DIR OUT [--route R] [--idle MS]    # an instrumented page's first screen used; the functions that ran written
 omui-devtools page drive URL OUT.png [SECONDS] [WIDTH] [HEIGHT] [SCRIPT] [--flag SWITCH]… [--click X,Y]
 ```

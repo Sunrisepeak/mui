@@ -63,5 +63,5 @@ openlifa.openas  = "0.2.8"  # src/toy: Toy's errors in openas's words
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
-"meng.agent.control" = { path = "../../../../magent/modules/control" }
+meng.agent.control = { path = "../../../../magent/modules/control" }
 mlibs.text.harfbuzz = { path = "../../../../../content/text/harfbuzz" }  # the shaper drawing_test's words are drawn with (mlibs.text's slot: the program installs it)

@@ -891,11 +891,11 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
     // Nothing focused: the keys go to what is mounted — each view, the last
     // mounted first, its own handlers (an Esc that closes the page's menu) —
     // then to the root. A chord that nothing around the focus takes goes to the
-    // other views as well: a window's shortcuts are its own whatever its bar has
-    // focused. (A key alone is the focus's: it may be typing.)
+    // other views as well, and Escape: a window's shortcuts are its own whatever its
+    // bar has focused. (Any other key alone is the focus's: it may be typing.)
     std::vector<NodeId> starts;
     const bool unfocused = target == root;
-    const bool chord = e.mods.has(Modifier::ctrl) || e.mods.has(Modifier::meta) || e.mods.has(Modifier::alt);
+    const bool chord = e.mods.has(Modifier::ctrl) || e.mods.has(Modifier::meta) || e.mods.has(Modifier::alt) || e.key == Key::escape;
     if (!unfocused) starts.push_back(target);
     if (alive(root) && (unfocused || chord))
         for (auto c = at(root).children.rbegin(); c != at(root).children.rend(); ++c)

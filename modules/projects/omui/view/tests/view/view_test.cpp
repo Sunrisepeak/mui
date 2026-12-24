@@ -1804,6 +1804,8 @@ static UTest cases{"view", [] {
         heard.clear();
         rt.frame({std::nullopt, {key(Key::k)}});
         expect(heard.empty()) << heard;
+        rt.frame({std::nullopt, {key(Key::escape)}});
+        expect(heard.contains("under:Escape")) << "nor Escape, which types nothing: " << heard;
         rt.focus({});
         rt.unmount("under"), rt.unmount("bar");
         (void)bar;

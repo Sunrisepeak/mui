@@ -87,6 +87,7 @@ private:
     void drag_to(Point at, Modifiers mods);
     void finish(bool commit);
     ActResult step(int direction);
+    void chosen_by(const Actor* who);
 
     enum class What : std::uint8_t { none, move, resize, marquee };
     // A gesture under way: what it is, where it began, the boxes it moves as they were and as they would be.

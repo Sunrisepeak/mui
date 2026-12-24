@@ -469,13 +469,13 @@ UTest cases{"ui.manipulate", [] {
         grid.h.step({press(Key::right), release(Key::right)});
         expect(within(grid.at("b").x, 248)) << "by the grid";
         e.h.step({press(Key::tab), release(Key::tab)});
-        expect(e.chosen() == std::vector<std::string>{"b"}) << "Tab: the next box alone";
+        expect(e.chosen() == std::vector<std::string>{"b"} && e.events.back() == "grab choose" && e.grabbed == e.chosen()) << "Tab: the next box alone, and told";
         e.h.step({press(Key::tab, Modifier::shift), release(Key::tab, Modifier::shift)});
         expect(e.chosen() == std::vector<std::string>{"a"}) << "Shift+Tab: the one before";
         e.h.step({press(Key::a, Modifier::ctrl), release(Key::a, Modifier::ctrl)});
         expect(e.chosen() == std::vector<std::string>{"a", "b", "c"}) << "Ctrl+A: all that move";
         e.h.step({press(Key::escape), release(Key::escape)});
-        expect(e.chosen().empty()) << "Escape: nothing";
+        expect(e.chosen().empty() && e.events.back() == "grab choose" && e.grabbed.empty()) << "Escape: nothing";
     };
 
     "a screen reader reads a box and its place, and moves it as the person's own act"_test = [] {

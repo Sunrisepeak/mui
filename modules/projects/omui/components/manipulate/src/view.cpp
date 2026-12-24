@@ -348,6 +348,7 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
         const bool plain = parts::plain(*key);
         if (key->key == omui::Key::tab && plain) {
             if (!step(key->mods.has(Modifier::shift) ? -1 : 1).ok) return false;  // past the end: the page's order goes on
+            chosen_by(ctx.actor);
             ctx.handled = true;
             return true;
         }
@@ -616,11 +617,12 @@ ActResult Manipulator::select(ActContext&, const SelectArgs& args) {
     return ActResult::done(ids_value(props.selected));
 }
 
-ActResult Manipulator::select_all(ActContext&) {
+ActResult Manipulator::select_all(ActContext& ctx) {
     std::vector<std::string> ids;
     for (const mp::Item& item : items_)
         if (!item.locked) ids.push_back(item.id);
     choose(std::move(ids));
+    chosen_by(ctx.actor);
     return ActResult::done(ids_value(props.selected));
 }
 
@@ -654,8 +656,14 @@ ActResult Manipulator::step(int direction) {
 ActResult Manipulator::next_item(ActContext&) { return step(1); }
 ActResult Manipulator::previous_item(ActContext&) { return step(-1); }
 
-ActResult Manipulator::deselect(ActContext&) {
+// Chosen by a person's key: told as a press that chooses is, so that what follows their choice follows it.
+void Manipulator::chosen_by(const Actor* who) {
+    if (attached() && who && who->kind == "person") emit_grab(props.selected, "choose");
+}
+
+ActResult Manipulator::deselect(ActContext& ctx) {
     choose({});
+    chosen_by(ctx.actor);
     return ActResult::done();
 }
 

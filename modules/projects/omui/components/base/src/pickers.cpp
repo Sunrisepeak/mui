@@ -846,7 +846,7 @@ void ColorPicker::paint(PaintContext& ctx) const {
     if (off) ctx.list.push_layer(0.5f, mrender::BlendMode::normal, {}, {}, {0, 0, ctx.size.width, ctx.size.height});
     field(ctx, expanded(), off);
     const Rect sw{th.scaled(field_pad), (ctx.size.height - 20) / 2, 20, 20};
-    ctx.list.fill_round_rect(sw, CornerRadii::all(5), mrender::Paint::solid(picking::parse_hex(props.value).value_or(Color{})));
+    if (const auto colour = picking::parse_hex(props.value)) ctx.list.fill_round_rect(sw, CornerRadii::all(5), mrender::Paint::solid(*colour));
     ctx.list.stroke_round_rect({sw.x + 0.5f, sw.y + 0.5f, sw.width - 1, sw.height - 1}, CornerRadii::all(5), 1, mrender::Paint::solid(th.color("border_strong")), mrender::PixelAlign::device);
     const Size t = label_.measure(ctx.services, th.color("text"));
     label_.paint(ctx, {ctx.content.x, ctx.content.y + (ctx.content.height - t.height) / 2}, th.color("text"));

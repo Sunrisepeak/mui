@@ -133,6 +133,37 @@ UTest cases{"agent.endpoint", [] {
         expect(!endpoint->listening());
     };
 
+    "its name taken by another while it ran: stop() still returns, and the other goes on"_test = [] {
+        const auto directory = scratch_dir("agent-kernel-taken");
+        int polls = 0;
+        const auto named = [&] {
+            return std::make_unique<agent::Endpoint>(agent::EndpointOptions{.name = "world-taken", .directory = directory, .session = [&] { return std::make_unique<Echo>(polls); }});
+        };
+        auto first = named();
+        auto started = first->start();
+        if (unsupported(started)) return;
+        expect(fatal(started.has_value())) << (started ? "" : started.error());
+        std::filesystem::remove_all(directory);
+        auto second = named();
+        const auto began = second->start();
+        expect(fatal(began.has_value())) << (began ? "" : began.error());
+        std::promise<void> stopped;
+        auto returned = stopped.get_future();
+        std::thread([held = first.get(), stopped = std::move(stopped)] mutable {
+            held->stop();
+            stopped.set_value();
+        }).detach();
+        const bool ended = returned.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+        expect(ended) << "stop() returned with its name another's";
+        if (!ended) {
+            (void)first.release();  // still stopping: left to that thread
+            return;
+        }
+        auto client = agent::Connection::connect("world-taken", directory);
+        expect(fatal(client.has_value())) << (client ? "" : client.error());
+        expect(client->send("hello").has_value() && next(*second, *client) == "heard hello") << "the other answers at the name";
+    };
+
     "a name of its own: the application's id, else a default"_test = [] {
         agent::Endpoint named({.app = "org.example.notes"});
         expect(named.name() == "org.example.notes");

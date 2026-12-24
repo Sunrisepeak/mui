@@ -32,11 +32,12 @@ struct Incoming {
 };
 
 // The listener, shared with its accept thread. Once a stop is asked for, that thread touches nothing but this: a
-// listener whose name was removed while it ran can be reached by no connection, so its accept never returns, and
-// stop() lets the thread go holding it (red 146) instead of waiting for it forever.
+// listener whose name was removed while it ran — or removed and taken by another — can be reached by no connection of
+// ours, so its accept never returns, and stop() lets the thread go holding it (red 146) instead of waiting for it forever.
 struct Accepting {
-    ipc::listener listener;
-    std::mutex    handing;  // held while an accepted connection is handed over
+    ipc::listener      listener;
+    std::mutex         handing;  // held while an accepted connection is handed over
+    std::promise<void> left;     // kept as the thread ends
 };
 
 }  // namespace
@@ -146,6 +147,7 @@ struct Endpoint::Impl {
             if (!connection) break;
             take(std::move(*connection), true);
         }
+        held->left.set_value();
     }
 };
 
@@ -200,12 +202,16 @@ void Endpoint::stop() {
     Impl& d = *impl_;
     if (!d.running) return;
     d.acceptor.request_stop();
-    if (ipc::connection::connect(d.directory, d.options.name)) {
-        if (d.acceptor.joinable()) d.acceptor.join();
+    // Reached by its name, the thread sees the stop at once; what answers at the name may be another's by now, and then
+    // it never does.
+    constexpr std::chrono::seconds at_once{1};
+    const auto left = d.accepting->left.get_future();
+    if (ipc::connection::connect(d.directory, d.options.name) && left.wait_for(at_once) == std::future_status::ready) {
+        d.acceptor.join();
         d.accepting->listener.close();
     } else {
-        // Its name is gone (the directory removed while it ran): no connection can wake the accept. Once `handing`
-        // is passed the thread can touch nothing of this endpoint, so it is let go with the listener it holds.
+        // Its name is gone (the directory removed while it ran), or another's: no connection can wake the accept. Once
+        // `handing` is passed the thread can touch nothing of this endpoint, so it is let go with the listener it holds.
         { std::scoped_lock guard(d.accepting->handing); }
         d.acceptor.detach();
         mlibs::log::warn("the endpoint '{}' in {} was no longer reachable by its name: its listener is let go", d.options.name, utf8(d.directory));

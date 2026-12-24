@@ -354,9 +354,10 @@ UTest cases{"ui.canvas", [] {
         const world::NodeRef changes = sc.add({.kind = "live", .x = 0, .y = 0, .width = 200, .height = 100, .key = "changes"});
         sc.add({.kind = "live", .x = 300, .y = 200, .width = 200, .height = 100, .key = "stays"});
         Headless h{HeadlessOptions{.size = {800, 600}}};
-        h.mount("main", canvas({.id = "c", .promotion = "always", .scene = "changed-moving", .x = 250, .y = 150, .width = 800, .height = 600}));
+        h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .promotion = "always", .scene = "changed-moving", .x = 250, .y = 150, .width = 800, .height = 600})}));
         h.settle();
         const NodeId view = h.runtime().find("main/c");
+        expect(fatal(h.runtime().valid(view) && h.runtime().valid(h.runtime().find("main/c/changes")) && h.runtime().valid(h.runtime().find("main/c/stays"))));
         double zoom = 1, x = 250, y = 150;
         for (int frame = 0; frame < 6; ++frame) {
             if (frame % 2 == 0) sc.touch(changes);

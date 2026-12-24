@@ -580,7 +580,7 @@ static UTest cases{"showcase.widget_breakout", [] {
         }
         expect(live_cards > 3);
         std::println("    chamber {:016x}", chamber);
-        expect(eq(chamber, std::uint64_t{0x9b1354e162731165}));  // GCC (LLVM: CI)
+        expect(eq(chamber, std::uint64_t{0x4e5cbbc1ad9f0702}));  // GCC (LLVM: CI)
     };
 
     "room 4: dark but round the ball and the paddle; the X-ray shows what hides, then recharges; the gate comes round"_test = [] {

@@ -12,11 +12,12 @@ struct Known {
     std::string_view name, path;
     bool             filled;
 };
-constexpr std::array<Known, 65> known{{
+constexpr std::array<Known, 66> known{{
     {"alert", "M12 4.5L20.5 19H3.5ZM12 10V13.5M12 16.4V16.5", false},
     {"animation", "M15 7A5 5 0 1 0 15 17A5 5 0 1 0 15 7ZM7.5 8C6.5 9.1 6 10.5 6 12C6 13.5 6.5 14.9 7.5 16M4 9.3C3.6 10.1 3.4 11 3.4 12C3.4 13 3.6 13.9 4 14.7", false},
     {"box", "M12 3.8L19.5 7.9V16.1L12 20.2L4.5 16.1V7.9ZM4.5 7.9L12 12L19.5 7.9M12 12V20.2", false},
     {"camera", "M4.5 7.5H14A1.5 1.5 0 0 1 15.5 9V15A1.5 1.5 0 0 1 14 16.5H4.5A1.5 1.5 0 0 1 3 15V9A1.5 1.5 0 0 1 4.5 7.5ZM15.5 11L21 8V16L15.5 13", false},
+    {"changes", "M7 4H14L18 8V20H7ZM14 4V8H18M12.5 11V16M10 13.5H15", false},
     {"chat", "M6 5H18A1.5 1.5 0 0 1 19.5 6.5V14.5A1.5 1.5 0 0 1 18 16H11L7 19.5V16H6A1.5 1.5 0 0 1 4.5 14.5V6.5A1.5 1.5 0 0 1 6 5Z", false},
     {"check", "M5 12.5L10 17.5L19 7.5", false},
     {"chevron_down", "M6.5 9.5L12 15L17.5 9.5", false},

@@ -96,6 +96,7 @@ export import :external;
 export import :timeline;
 export import :path;
 export import :fields;
+export import :changes;
 namespace omui {
   template <class... Component> struct ComponentList {
   };
@@ -311,6 +312,54 @@ namespace omui {
     void emit_activated();
     void write_text(std::string value);
   };
+}
+== omui.ui.base:changes
+namespace omui {
+  struct DesignStep {
+    std::uint64_t id = 0;
+    std::string who;
+    std::string say;
+    std::string path;
+    std::size_t line = 1;
+    std::size_t added = 0, removed = 0;
+    std::vector<meng::agent::TextHunk> hunks;
+    std::string node;
+    double at = 0;
+    std::string commit;
+    friend bool operator==(const DesignStep& one, const DesignStep& other) noexcept;
+  };
+  struct DesignChanges {
+    std::vector<DesignStep> steps;
+    std::size_t added = 0, removed = 0;
+    friend bool operator==(const DesignChanges& one, const DesignChanges& other) noexcept;
+  };
+  struct ChangesShown {
+    std::uint64_t chosen = 0;
+    std::string who;
+    friend bool operator==(const ChangesShown& one, const ChangesShown& other) noexcept;
+  };
+  [[nodiscard]] std::string changes_said(std::size_t added, std::size_t removed);
+  [[nodiscard]] std::string participant_said(std::string_view who);
+  struct ChangesMarkOptions {
+    std::string id = "changes";
+    Signal<DesignChanges> model;
+    std::function<void()> on_press;
+  };
+  [[nodiscard]] Element changes_mark(ChangesMarkOptions options);
+  struct ChangesCardOptions {
+    std::string id = "changes.card";
+    Signal<DesignChanges> model;
+    std::size_t at_most = 12;
+  };
+  [[nodiscard]] Element changes_card(ChangesCardOptions options);
+  struct ChangesViewOptions {
+    std::string id = "changes.view";
+    Signal<DesignChanges> model;
+    Signal<ChangesShown> shown;
+    std::function<void(std::uint64_t step)> take_back;
+    std::function<void(std::uint64_t step)> show_where;
+  };
+  [[nodiscard]] Element changes_view(ChangesViewOptions options);
 }
 == omui.ui.base:checkbox_contract
 namespace omui {

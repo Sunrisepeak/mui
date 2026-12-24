@@ -150,7 +150,7 @@ static UTest cases{"ui.base.reviewing", [] {
         Desk desk;
         desk.review();
         for (int turn = 0; turn < 24; ++turn) {
-            desk.headless.key(Key::tab, turn % 2 ? Modifiers{.shift = true} : Modifiers{});
+            desk.headless.key(Key::tab, turn % 2 ? Modifiers{Modifier::shift} : Modifiers{});
             desk.headless.settle();
             const std::string at = desk.headless.runtime().path(desk.headless.runtime().focused());
             expect(!at.contains("left/") && !at.contains("right/")) << at;

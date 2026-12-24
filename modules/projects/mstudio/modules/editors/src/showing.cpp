@@ -37,6 +37,11 @@ Studio::Reply Studio::open_editor(std::string_view editor) {
         const bool hidden = std::ranges::any_of(workbench().layout().windows, [&](const Window& window) { return behind(window.root, area); });
         return ask(std::format(R"({{"op":"workbench.area.{}","area":{}}})", hidden ? "show" : "close", json(area->id)));
     }
+    // On the canvas alone it floats over it: nothing there gives way.
+    if (const std::vector<const Area*> all = areas_of(workbench().layout()); all.size() == 1 && all.front()->editor == "canvas") {
+        floating.set(floating.peek() == editor ? std::string() : std::string(editor));
+        return {.done = true};
+    }
     return ask(std::format(R"({{"op":"workbench.area.open","editor":{},"side":"right"}})", json(editor)));
 }
 

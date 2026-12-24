@@ -164,6 +164,9 @@ public:
     [[nodiscard]] std::vector<std::string> chosen(std::string_view subject = {});
     // An editor by its button: opened at the window's right; there already, closed, or shown where it is behind a tab.
     Reply open_editor(std::string_view editor);
+    // The editor that floats over the canvas, where the canvas is all there is (none: ""): opened there, and closed, by
+    // `open_editor`; it is no area until it is pinned as one.
+    omui::Signal<std::string> floating = omui::signal(std::string());
     // A document of a subject shown here, as one edit of the layout: the nearest around `at` that is drawn, in the area in
     // front that previews (else the first that does; none: one opened), and in every area that showed what it did. What
     // has no picture but lasts (a record of work): on a timeline, the same way.

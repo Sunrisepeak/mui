@@ -1068,6 +1068,28 @@ static UTest cases{"mstudio.editors", [] {
         expect(raised.done && rule.levels->level == meng::agent::control::Level::edit) << raised.text;
     };
 
+    "on the canvas alone an editor asked for floats over it, and nothing there gives way; pinned, it is an area"_test = [] {
+        Desk desk;
+        expect(fatal(desk.studio->ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"home":"canvas","windows":[{"id":"main","title":"P","root":{"area":"canvas","editor":"canvas"}}]}}})").done));
+        desk.headless.settle();
+        const omui::Rect whole = desk.bounds("canvas.canvas");
+        expect(fatal(whole.width > 0));
+        expect(desk.studio->open_editor("plugins").done);
+        desk.headless.settle();
+        const omui::Rect over = desk.bounds("canvas.canvas.floating");
+        expect(over.width > 0 && over.x >= whole.x && over.bottom() <= whole.bottom()) << "within the canvas";
+        expect(eq(desk.bounds("canvas.canvas").width, whole.width) && eq(mstudio::areas_of(desk.workbench.layout()).size(), std::size_t{1}));
+        expect(desk.studio->open_editor("plugins").done);  // again: closed
+        desk.headless.settle();
+        expect(!(desk.bounds("canvas.canvas.floating").width > 0));
+        expect(desk.studio->open_editor("plugins").done);
+        desk.headless.settle();
+        expect(desk.press("canvas.canvas.floating.pin"));
+        desk.headless.settle();
+        expect(eq(mstudio::areas_of(desk.workbench.layout()).size(), std::size_t{2}) && desk.bounds("canvas.canvas").width < whole.width);
+        expect(!(desk.bounds("canvas.canvas.floating").width > 0));
+    };
+
     test("the plugins: each here with its state, turned on and off by a press; one an agent wrote says what it may do and starts at the person's yes") = [] {
         Desk desk;
         const auto at = std::filesystem::path(temp_dir()) / "plugins" / "helper.count";

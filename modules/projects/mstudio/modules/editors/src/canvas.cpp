@@ -431,6 +431,19 @@ std::shared_ptr<Held> held_for(Studio& studio, const Area& area) {
     return held;
 }
 
+// A panel over the canvas, at its left or right: its name, a button that closes it (and one that makes it an area, where
+// there is `pin`), and what it holds, scrolled where it is taller than the canvas leaves room for.
+omui::Element panel_over(const std::string& id, std::string_view side, std::string title, std::function<void()> close, std::function<void()> pin, omui::Element body) {
+    std::vector<omui::Element> head{omui::text({.text = title, .style = "label", .wrap = false}), omui::spacer()};
+    if (pin) head.push_back(tool(id + ".pin", "split_right", spoken("canvas.pin"), std::move(pin)));
+    head.push_back(tool(id + ".close", "close", spoken("area.close"), std::move(close)));
+    omui::Element out = omui::column({.id = id, .width = 320, .min_height = 0, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .clip = true, .label = title},
+                                     {omui::row({.height = 30, .padding = omui::Edges(omui::Insets{0, 4, 0, 12}), .align = "center", .shrink = 0.0f}, std::move(head)), std::move(body)});
+    out.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop(side, omui::Source(omui::Value(12.0))).prop("top", omui::Source(omui::Value(12.0)))
+        .prop("max_height", omui::Source(omui::Value(std::string("70%"))));
+    return out;
+}
+
 }  // namespace
 
 omui::Element canvas(Studio& studio, const Area& area) {
@@ -481,15 +494,21 @@ omui::Element canvas(Studio& studio, const Area& area) {
                       // What is chosen, by its properties, over the canvas for as long as something is.
                       omui::when([&studio] { return !studio.selection.get().empty(); }, [&studio, id] {
                           const std::string name = "properties:canvas";
-                          omui::Element about = omui::column({.id = id + ".about", .width = 320, .min_height = 0, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .clip = true,
-                                                              .label = words("editor.properties")},
-                                                             {omui::row({.height = 30, .padding = omui::Edges(omui::Insets{0, 4, 0, 12}), .align = "center", .shrink = 0.0f},
-                                                                        {omui::text({.text = words("editor.properties"), .style = "label", .wrap = false}), omui::spacer(),
-                                                                         tool(id + ".about.close", "close", spoken("area.close"), [&studio] { (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(studio.designing.peek()))); })}),
-                                                              properties(studio, {.id = name, .editor = "properties", .of = {}, .state = {}, .subject = {}})});
-                          about.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("top", omui::Source(omui::Value(12.0)))
-                              .prop("max_height", omui::Source(omui::Value(std::string("70%"))));
-                          return about;
+                          return panel_over(id + ".about", "right", words("editor.properties"), [&studio] { (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(studio.designing.peek()))); }, {},
+                                            properties(studio, {.id = name, .editor = "properties", .of = {}, .state = {}, .subject = {}}));
+                      }),
+                      // An editor asked for: over the canvas at its other side; pinned, an area beside it.
+                      omui::dynamic([&studio, id] {
+                          std::vector<omui::Element> out;
+                          const std::string editor = studio.floating.get();
+                          if (editor.empty()) return out;
+                          const auto pin = [&studio, editor] {
+                              studio.floating.set(std::string());
+                              (void)studio.ask(std::format(R"({{"op":"workbench.area.open","editor":{},"side":"right"}})", json(editor)));
+                          };
+                          out.push_back(panel_over(id + ".floating", "left", editor_name(editor), [&studio] { studio.floating.set(std::string()); }, pin,
+                                                   view_of(editor)(studio, {.id = "floating", .editor = editor, .of = {}, .state = {}, .subject = {}})));
+                          return out;
                       }),
                       // What plays the chosen document, along the foot of the canvas, where it has a length.
                       omui::dynamic([held, id] {

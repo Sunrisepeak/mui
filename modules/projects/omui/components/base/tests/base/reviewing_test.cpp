@@ -272,4 +272,36 @@ static UTest cases{"ui.base.reviewing", [] {
         marks = desk.marks();
         expect(!marks.back().root()["puts"]["text"]) << desk.asked.back();
     };
+
+    "the picture held still is looked at nearer: a mark is at what is seen there, and the whole of it is back with a key"_test = [] {
+        Desk desk;
+        desk.review();
+        desk.headless.move({450, 500});
+        desk.headless.settle();
+        const auto pixels = [&] { return desk.headless.pixels().hash(); };
+        const auto whole = pixels();
+        const Point corner = desk.headless.bounds("left/second").center();
+        desk.headless.scroll(corner, {0, -480}, false);  // about it: it stays where it is, some three times as large
+        desk.headless.settle();
+        expect(pixels() != whole);
+        desk.press({corner.x + 80, corner.y});  // 60 wide, now past where its edge was
+        desk.says("Rounder");
+        desk.headless.key(Key::enter);
+        desk.headless.settle();
+        const auto marks = desk.marks();
+        expect(fatal(marks.size() == 1u));
+        expect(marks[0].root()["at"].text().value_or("").ends_with("left/second")) << marks[0].root()["at"].text().value_or("");
+        expect(desk.headless.save_png(pictures() / "nearer.png").has_value());
+        desk.headless.key(Key::escape);
+        desk.headless.settle();
+        desk.review();
+        desk.headless.move({450, 500});
+        desk.headless.settle();
+        const auto marked = pixels();
+        desk.headless.scroll(corner, {0, -480}, false);
+        desk.headless.settle();
+        desk.headless.key(Key::digit1);
+        desk.headless.settle();
+        expect(pixels() == marked) << "the whole again";
+    };
 }};

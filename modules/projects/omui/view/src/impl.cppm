@@ -798,6 +798,7 @@ struct Runtime::Impl {
         bool                                held = false;   // the picture taken
         bool                                shown = false;  // `list` is the picture with what is live over it, `under` the application's
         mrender::DisplayList                picture, under;
+        Affine                              view{};         // the picture's place in the window
         std::pair<std::size_t, std::size_t> history{};      // of `under`
         std::vector<StillPlace>             places;
     };

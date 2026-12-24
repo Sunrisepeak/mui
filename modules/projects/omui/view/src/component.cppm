@@ -382,6 +382,8 @@ public:
     [[nodiscard]] virtual std::span<const StillPlace> still() const noexcept { return {}; }
     virtual void hold_still(NodeId owner, std::vector<std::string> live, std::vector<std::string> hidden = {}) { (void)owner, (void)live, (void)hidden; }
     virtual void let_go() {}
+    // The picture held still looked at nearer: where a point of it is in the window. What is live over it stays as it is.
+    virtual void view_still(const Affine& view) { (void)view; }
     // Where the pointer is (window coordinates): none while it is outside
     // the window or has not come in. A node that follows it (a figure
     // watching the pointer) asks `watch_pointer` to be drawn again as it moves — or told

@@ -44,13 +44,22 @@ void Runtime::let_go() {
     if (!d.still) return;
     d.leave_still();
     if (d.still->held && !less_motion()) {
-        d.fading = std::move(d.still->picture);
+        d.fading.emplace();
+        d.fading->push_transform(d.still->view);
+        d.fading->append(d.still->picture);
+        d.fading->pop_transform();
         d.fade_clip.reset();
         d.fade_start = now();
         d.fade_length = lets_go_in;
     }
     d.still.reset();
     d.touch(dirty_paint | dirty_semantics);
+}
+
+void Runtime::view_still(const Affine& view) {
+    if (!impl_->still) return;
+    impl_->still->view = view;
+    impl_->touch(dirty_paint);
 }
 
 std::span<const StillPlace> Runtime::still() const noexcept {
@@ -113,7 +122,9 @@ void Runtime::Impl::show_still() {
     history_range = {};
     std::swap(list, still->under);
     list.clear();
+    list.push_transform(still->view);
     list.append(still->picture);
+    list.pop_transform();
     copy(still->under, list, true);
     still->shown = true;
 }

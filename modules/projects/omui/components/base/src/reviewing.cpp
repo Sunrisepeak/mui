@@ -165,6 +165,29 @@ Point ReviewLayer::origin() const {
     return {own.x, own.y};
 }
 
+Rect ReviewLayer::shown(const Rect& box) const {
+    const auto near = static_cast<float>(near_);
+    return {at_.x + box.x * near, at_.y + box.y * near, box.width * near, box.height * near};
+}
+Point ReviewLayer::pointed(Point window) const {
+    const auto near = static_cast<float>(near_);
+    return {(window.x - at_.x) / near, (window.y - at_.y) / near};
+}
+
+// Nearer or farther, as far as the whole of it; never past its edges.
+void ReviewLayer::look(double nearer, Point at, Point by) {
+    if (services_->still().empty()) return;
+    const Point under = pointed(at);
+    near_ = std::clamp(near_ * nearer, 1.0, 8.0);
+    const auto near = static_cast<float>(near_);
+    const Rect whole = services_->still().front().box;  // (the window)
+    at_.x = std::clamp(at.x - under.x * near + by.x, whole.width * (1 - near), 0.0f);
+    at_.y = std::clamp(at.y - under.y * near + by.y, whole.height * (1 - near), 0.0f);
+    services_->view_still(Affine::translate(at_.x, at_.y) * Affine::scale(near, near));
+    if (chosen_) services_->recompose(node_);  // (its words go with it)
+    services_->invalidate_paint(node_);
+}
+
 bool ReviewLayer::hits(Point, Size) const { return !asking_; }
 
 bool ReviewLayer::ours(NodeId node) const {
@@ -390,7 +413,7 @@ void ReviewLayer::leave() {
 
 // By keys alone: out of an element and into it, and along those beside it.
 void ReviewLayer::walk(Key key) {
-    NodeId at = there(hovered_) ? hovered_ : under(box_of(node_).center());
+    NodeId at = there(hovered_) ? hovered_ : under(pointed(box_of(node_).center()));
     if (!there(at)) return;
     const auto beside = [&](NodeId parent) {
         std::vector<NodeId> out;
@@ -420,29 +443,37 @@ bool ReviewLayer::on_event(EventContext& ctx, const InputEvent& e) {
         if (ctx.services.state(node_).focused) {
             if (key->key == Key::up || key->key == Key::down || key->key == Key::left || key->key == Key::right) return walk(key->key), true;
             if (key->key == Key::enter) return press(hovered_, key->mods.has(Modifier::shift)), true;
+            if (key->key == Key::digit1 && !chord) return look(0, {}, {}), true;  // the whole of it again
             if (key->key == Key::p && !chord) return pen_.set(!pen_.peek()), true;
             if ((key->key == Key::delete_ || key->key == Key::backspace) && chosen_) return drop(*chosen_), true;
         }
         return false;
     }
+    // The picture held still is looked at as a canvas is: a wheel nearer or farther, two fingers along it.
+    if (const auto* wheel = std::get_if<WheelEvent>(&e)) {
+        if (wheel->precise && !wheel->mods.has(Modifier::ctrl) && !wheel->mods.has(Modifier::meta)) look(1, wheel->position, {-wheel->delta.x, -wheel->delta.y});
+        else look(std::exp(-static_cast<double>(wheel->delta.y) * (wheel->precise ? 0.01 : 0.0025)), wheel->position, {});
+        return true;
+    }
     const auto* pointer = std::get_if<PointerEvent>(&e);
     if (!pointer) return false;
+    const Point at_pointer = pointed(pointer->position);
     switch (pointer->kind) {
         case PointerKind::move:
             if (!from_) {
-                if (const NodeId over = under(pointer->position); !(over == hovered_)) hovered_ = over, ctx.repaint();
+                if (const NodeId over = under(at_pointer); !(over == hovered_)) hovered_ = over, ctx.repaint();
                 return true;
             }
             if (pen_.peek()) {
-                if (drawn_.empty() || std::hypot(pointer->position.x - drawn_.back().x, pointer->position.y - drawn_.back().y) >= step_of_line) drawn_.push_back(pointer->position);
-            } else if (framed_ || std::hypot(pointer->position.x - from_->x, pointer->position.y - from_->y) >= moved_enough) framed_ = between(*from_, pointer->position);
+                if (drawn_.empty() || std::hypot(at_pointer.x - drawn_.back().x, at_pointer.y - drawn_.back().y) >= step_of_line) drawn_.push_back(at_pointer);
+            } else if (framed_ || std::hypot(at_pointer.x - from_->x, at_pointer.y - from_->y) >= moved_enough) framed_ = between(*from_, at_pointer);
             ctx.repaint();
             return true;
         case PointerKind::down:
             if (pointer->type == PointerType::mouse && pointer->button != MouseButton::left) return true;
-            from_ = pointer->position;
+            from_ = at_pointer;
             drawn_.clear();
-            if (pen_.peek()) drawn_.push_back(pointer->position);
+            if (pen_.peek()) drawn_.push_back(at_pointer);
             ctx.services.capture_pointer(node_);
             ctx.services.focus(node_);
             return true;
@@ -468,20 +499,25 @@ bool ReviewLayer::on_event(EventContext& ctx, const InputEvent& e) {
 void ReviewLayer::paint(PaintContext& ctx) const {
     const Theme& theme = ctx.theme;
     const Point own = origin();
-    const auto here = [&](const Rect& window) { return Rect{window.x - own.x, window.y - own.y, window.width, window.height}; };
+    const auto here = [&](const Rect& in_picture) {
+        const Rect window = shown(in_picture);
+        return Rect{window.x - own.x, window.y - own.y, window.width, window.height};
+    };
     const auto outline = [&](const Rect& box, Color color, float width) {
         ctx.list.stroke_round_rect({box.x - 1, box.y - 1, box.width + 2, box.height + 2}, CornerRadii::all(3), width, mrender::Paint::solid(color));
     };
     const auto stroke = [&](const std::vector<Point>& points, Color color) {
         if (points.size() < 2) return;
+        const auto placed = [&](Point point) {
+            const Rect window = shown({point.x, point.y, 0, 0});
+            return Point{window.x - own.x, window.y - own.y};
+        };
         mrender::Path path;
-        path.move_to({points[0].x - own.x, points[0].y - own.y});
+        path.move_to(placed(points[0]));
         // Through the middles of its steps, each point pulling: a hand's line without corners.
-        for (std::size_t index = 1; index + 1 < points.size(); ++index) {
-            const Point middle{(points[index].x + points[index + 1].x) / 2 - own.x, (points[index].y + points[index + 1].y) / 2 - own.y};
-            path.quad_to({points[index].x - own.x, points[index].y - own.y}, middle);
-        }
-        path.line_to({points.back().x - own.x, points.back().y - own.y});
+        for (std::size_t index = 1; index + 1 < points.size(); ++index)
+            path.quad_to(placed(points[index]), placed({(points[index].x + points[index + 1].x) / 2, (points[index].y + points[index + 1].y) / 2}));
+        path.line_to(placed(points.back()));
         mrender::StrokeStyle style;
         style.width = 3, style.cap = mrender::LineCap::round, style.join = mrender::LineJoin::round;
         ctx.list.stroke_path(path, style, mrender::Paint::solid(color));
@@ -588,7 +624,7 @@ Element ReviewLayer::puts_row(std::size_t index) {
 Element ReviewLayer::bubble(std::size_t index) {
     const ReviewMark& mark = marks_[index];
     const Rect whole = box_of(node_);
-    const Rect box = mark.part.value_or(mark.ink.empty() ? mark.node : united(mark.node, bounds_of(mark.ink)));
+    const Rect box = shown(mark.part.value_or(mark.ink.empty() ? mark.node : united(mark.node, bounds_of(mark.ink))));
     // Beside what it marks, never over it: under it, else over it, within the window.
     const float tall = offered_.empty() ? 150 : 190;
     const float left = std::clamp(box.x - whole.x, 8.0f, std::max(8.0f, whole.width - bubble_width - 8));

@@ -77,6 +77,10 @@ private:
     [[nodiscard]] NodeId              found(std::string_view path) const;
     [[nodiscard]] const StillPlace*   stood(NodeId node) const;
     [[nodiscard]] Point origin() const;            // of the layer, in the window
+    // The picture may be looked at nearer: marks and elements are kept in its own coordinates (the window's as it was held).
+    [[nodiscard]] Rect  shown(const Rect& in_picture) const;   // where it is in the window
+    [[nodiscard]] Point pointed(Point window) const;           // what of the picture is there
+    void  look(double nearer, Point at, Point by);             // about a point of the window; moved by so much
     [[nodiscard]] NodeId under(Point window) const;  // the element there: the nearest with a name of its own
     [[nodiscard]] NodeId named(NodeId node) const;
     [[nodiscard]] bool   ours(NodeId node) const;    // of the layer
@@ -118,6 +122,8 @@ private:
     std::vector<Offered>       offered_;
     std::string                puts_at_;    // the one its field is of
     bool                       begun_ = false, taken_up_ = false, writes_ = false;  // … its words' box to be focused
+    double                     near_ = 1;   // how near the picture is looked at, and where its origin is
+    Point                      at_{};
     std::uint64_t              written_ = 0;  // how often something was written
     std::shared_ptr<int>       alive_ = std::make_shared<int>(0);
     mutable bool               asking_ = false;  // what lies beneath is asked for: the layer is not there

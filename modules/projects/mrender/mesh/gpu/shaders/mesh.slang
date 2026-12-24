@@ -1037,6 +1037,16 @@ Layer mesh_fs(VOut point, bool front : SV_IsFrontFace) { return shown<Plain>(poi
 // program that never loads one carries none of it.
 [shader("fragment")]
 Layer mesh_about_fs(VOut point, bool front : SV_IsFrontFace) { return shown<Pictured>(point, front); }
+// Depth alone, before the pass by rays: what is behind it is then not shaded. It is laid a hair farther than the
+// surface lies (`Pass::record`), so that the pass after — where nearer alone wins, as without this — finds the same
+// winner at every pixel. It may leave out more than that pass does, never less; a surface cut out by its picture is
+// not drawn by it at all.
+[shader("fragment")]
+float4 mesh_ahead_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target0 {
+    if (!(surface.cut.w > 0.5) && turned_away(front)) discard;
+    if (abs(surface.cut.x) < 1.5 && (point.clip.z - 0.5) * surface.cut.x > -0.001) discard;
+    return float4(0, 0, 0, 0);
+}
 #else
 // The same pass, its lights shadowed and its smooth surfaces mirroring by rays (`Pass::cast`): one shader for a
 // frame under a picture of the surroundings or without, told by `rays_jitter.w`.

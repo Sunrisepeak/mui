@@ -161,7 +161,7 @@ std::string told_whole(const Annotation& one, const Review& of, const Changes& c
 
 PlaceSince place_since(const Changes& changes, std::uint64_t cursor, std::string_view subject, std::string_view address) {
     PlaceSince out{.at = std::string(address), .gone = false, .lost = !changes.kept_since(cursor), .changes = {}};
-    for (const Delta& delta : changes.read({.since = cursor, .subject = subject, .at = {}, .limit = changes.last()})) {
+    for (const Delta& delta : changes.read({.since = cursor, .subject = subject, .at = {}, .limit = static_cast<std::size_t>(changes.last())})) {
         const bool holds = at_or_inside(out.at, delta.address);  // the change's node is the place, or holds it
         if (!at_or_inside(delta.address, out.at) && !(holds && delta.property.empty())) continue;
         out.changes.push_back(delta);
@@ -357,7 +357,7 @@ std::expected<std::size_t, std::string> Annotations::submit(std::string_view by,
             // Who last changed it, of the agents: by its address now and by the one the picture had.
             std::uint64_t latest = 0;
             for (const std::string_view at : {std::string_view(one.address), std::string_view(one.mark->marked)})
-                for (const Delta& delta : changes.read({.since = 0, .subject = one.subject, .at = at, .limit = changes.last()}))
+                for (const Delta& delta : changes.read({.since = 0, .subject = one.subject, .at = at, .limit = static_cast<std::size_t>(changes.last())}))
                     if (delta.cursor > latest && delta.actor.kind == openas::Kind::agent && participant_of(openas::format(delta.actor)) != reviewer)
                         latest = delta.cursor, one.mark->suggested = openas::format(delta.actor);
         }

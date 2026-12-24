@@ -390,7 +390,7 @@ struct Branch {
     bool hidden = false;  // runs, and is not in the help's list
 };
 // The session's words a reader begins with: the first of `session_tools` (subjects, describe, find, log).
-constexpr std::ptrdiff_t begun_with = 4;
+constexpr std::size_t begun_with = 4;
 cmd::App app_of(Branch branch) {
     cmd::App app(branch.name);
     if (!branch.summary.empty()) (void)app.description(branch.summary);

@@ -19,7 +19,8 @@ namespace {
 namespace world = omui::world;
 using mlibs::quote::json;
 
-constexpr double apart = 72;           // between two in a row and between two rows, canvas units: a name has room there
+constexpr double apart = 72;           // between two in a row, canvas units
+constexpr double name_room = 0.24;     // between two rows, of the height of the upper: a name has room there seen from afar too
 constexpr double groups_apart = 200;   // between what is of one subject and what is of the next
 constexpr double least_row = 2400;     // a row goes on to here at least
 constexpr float  name_tall = 22;       // over each, on screen, as tall however near it is seen
@@ -102,6 +103,7 @@ void Held::lay() {
     double area = 0;
     for (const Lying& one : all) area += (one.at.width + apart) * (one.at.height + apart);
     const double row = std::max(least_row, 1.7 * std::sqrt(area));
+    const auto under = [](double height) { return height + std::max(apart, name_room * height); };
     // Those laid before stay; what is new goes on after them, a row of its subject at a time.
     double x = 0, y = 0, tall = 0;
     for (const auto& [key, place] : places)
@@ -112,7 +114,7 @@ void Held::lay() {
         auto place = places.find(key);
         if (place == places.end()) {
             if (!group.empty() && one.subject != group) x = 0, y += tall + groups_apart, tall = 0;
-            else if (x > 0 && x + one.at.width > row) x = 0, y += tall + apart, tall = 0;
+            else if (x > 0 && x + one.at.width > row) x = 0, y += under(tall), tall = 0;
             group = one.subject;
             place = places.emplace(key, std::array{x, y}).first;
             x += one.at.width + apart, tall = std::max(tall, one.at.height);
@@ -354,7 +356,8 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                          .on_camera_changed = [weak = std::weak_ptr(held)](double x, double y, double zoom) {
                                              if (const auto held = weak.lock()) held->moved({.x = x, .y = y, .zoom = zoom});
                                          }});
-    ground.prop("grow", omui::Source(omui::Value(1.0)));
+    // (What lies on it is as large as it is: not what the canvas is made as large as.)
+    ground.prop("grow", omui::Source(omui::Value(1.0))).prop("min_width", omui::Source(omui::Value(0.0))).prop("min_height", omui::Source(omui::Value(0.0)));
     const auto nearer = [weak = std::weak_ptr(held)](double factor) {
         const auto held = weak.lock();
         if (!held || !held->host) return;
@@ -363,7 +366,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
         held->host->animate_to(next);
     };
     omui::Element tools = omui::row({.id = id + ".tools", .padding = omui::Edges(2), .gap = 2, .align = "center", .background = "surface", .border_color = "border", .border_width = 1, .radius = 8},
-                                    {omui::button({.id = id + ".farther", .text = spoken("canvas.farther"), .variant = omui::ButtonVariant::ghost, .on_activated = [nearer] { nearer(0.8); }}),
+                                    {tool(id + ".farther", "minus", spoken("canvas.farther"), [nearer] { nearer(0.8); }),
                                      // How near; pressed, the whole of what is there.
                                      omui::button({.id = id + ".zoom", .text = omui::derive([zoom = held->zoom] { return std::format("{}%", static_cast<int>(std::lround(zoom.get() * 100))); }),
                                                    .variant = omui::ButtonVariant::ghost,
@@ -371,7 +374,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                                        if (const auto held = weak.lock(); held && held->host && held->scene->size() > 0)
                                                            held->host->animate_to(world::Camera::fit(held->scene->bounds(), held->host->viewport(), 24, 0.01, 16));
                                                    }}),
-                                     omui::button({.id = id + ".nearer", .text = spoken("canvas.nearer"), .variant = omui::ButtonVariant::ghost, .on_activated = [nearer] { nearer(1.25); }})});
+                                     tool(id + ".nearer", "plus", spoken("canvas.nearer"), [nearer] { nearer(1.25); })});
     tools.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
     return omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
                      {std::move(ground), std::move(tools),

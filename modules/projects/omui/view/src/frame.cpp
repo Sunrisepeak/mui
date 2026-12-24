@@ -497,10 +497,7 @@ bool Runtime::Impl::windows_own(NodeId id) const {
 }
 
 void Runtime::Impl::place_overlays() {
-    // Within the window's edge: what its frame keeps round it (a shadow, set_slot_insets) is no place for an overlay.
-    const Insets kept = self.slot_insets("main");
-    const float over = std::min(kept.left, kept.top);  // (the rest at the top is the title bar's, which one may cover)
-    const Rect window{kept.left, over, std::max(0.0f, size.width - kept.horizontal()), std::max(0.0f, size.height - over - kept.bottom)};
+    const Rect window = inside_frame();
     // How far each edge's and corner's overlays reach in so far (they stack).
     std::array<float, 13> stacked{};
     for (std::size_t overlay_index = 0; overlay_index < overlays.size(); ++overlay_index) {
@@ -831,7 +828,8 @@ void Runtime::Impl::paint() {
                 const auto progress = static_cast<float>(std::clamp(n.morph->progress(n.clock.local(now().count())), 0.0, 1.0));
                 shown *= n.morph_presence > 0 ? progress : 1 - progress;
             }
-            list.fill_rect(bounded ? n.overlay_area : Rect{0, 0, size.width, size.height}, scrim.with_alpha(scrim.a * shown));
+            if (bounded) list.fill_rect(n.overlay_area, scrim.with_alpha(scrim.a * shown));
+            else list.fill_round_rect(inside_frame(), window_corners, mrender::Paint::solid(scrim.with_alpha(scrim.a * shown)));
         }
         paint_node(id);
         while (clips > 0) { list.pop_clip(); --clips; }

@@ -417,6 +417,8 @@ public:
     // application inside a window's own frame); none by default.
     void set_slot_insets(std::string_view slot, Insets insets);
     [[nodiscard]] Insets slot_insets(std::string_view slot) const;
+    // The corners of the window's own edge, where its frame rounds them: what darkens the whole of it keeps inside them.
+    void set_window_corners(CornerRadii corners);
     [[nodiscard]] NodeId root() const noexcept;
 
     // ── the tree ──

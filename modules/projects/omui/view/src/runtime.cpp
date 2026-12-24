@@ -275,6 +275,11 @@ void Runtime::set_slot_insets(std::string_view slot, Insets insets) {
         d.sync_style(it->second);
 }
 
+void Runtime::set_window_corners(CornerRadii corners) {
+    impl_->window_corners = corners;
+    impl_->touch(dirty_paint);
+}
+
 Insets Runtime::slot_insets(std::string_view slot) const {
     const auto it = impl_->slot_insets.find(slot);
     return it == impl_->slot_insets.end() ? Insets{} : it->second;

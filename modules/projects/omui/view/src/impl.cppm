@@ -498,6 +498,13 @@ struct Runtime::Impl {
     NodeId                                root;
     std::vector<std::pair<std::string, NodeId>> mounted;  // slot → node
     std::map<std::string, Insets, std::less<>>  slot_insets;  // set_slot_insets
+    CornerRadii                                 window_corners{};  // set_window_corners
+    // The window within what its frame keeps round it (a shadow): where overlays are, and what a scrim darkens.
+    [[nodiscard]] Rect inside_frame() const {
+        const Insets kept = self.slot_insets("main");
+        const float over = std::min(kept.left, kept.top);  // (the rest at the top is the title bar's, which an overlay may cover)
+        return {kept.left, over, std::max(0.0f, size.width - kept.horizontal()), std::max(0.0f, size.height - over - kept.bottom)};
+    }
     // Outlets (Services::outlet): by name, what a slot region shows; the
     // views mounted under a name, kept to move between the top level and an
     // outlet as regions that claim the name come and go.

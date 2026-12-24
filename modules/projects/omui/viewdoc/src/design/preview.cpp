@@ -111,10 +111,18 @@ struct Layout {
 };
 Layout layout(const Scene& scene) {
     const std::size_t count = scene.states.size();
-    const std::size_t columns = std::clamp<std::size_t>(count, 1, 4), rows = (count + columns - 1) / std::max<std::size_t>(columns, 1);
     double width = 0, height = 0;
     for (const Fixture& state : scene.states) width = std::max(width, state.width), height = std::max(height, state.height);
     const double named = count > 1 ? label_height : 0;
+    // As many beside each other as make the whole nearest to a screen's shape: bars one under another, cards in rows.
+    const auto rows_of = [&](std::size_t columns) { return (count + columns - 1) / columns; };
+    std::size_t columns = 1;
+    double least = std::numeric_limits<double>::infinity();
+    for (std::size_t each = 1; each <= std::max<std::size_t>(count, 1); ++each) {
+        const double off = std::abs(std::log(static_cast<double>(each) * (width + gap) / (static_cast<double>(std::max<std::size_t>(rows_of(each), 1)) * (height + named + gap)) / 1.6));
+        if (off < least) least = off, columns = each;
+    }
+    const std::size_t rows = rows_of(columns);
     Layout out;
     for (std::size_t index = 0; index < count; ++index)
         out.tiles.push_back({static_cast<double>(index % columns) * (width + gap), static_cast<double>(index / columns) * (height + named + gap) + named,

@@ -277,6 +277,9 @@ std::vector<Element> WindowFrame::compose() {
     if (start) std::ranges::rotate(buttons, buttons.end() - 1);
     Element bar = row({.id = "controls", .height = Dim(h), .gap = circles ? traffic_gap : 0.0f, .align = "center"}, std::move(buttons));
     bar.prop("theme_scope", Source{Value("bar"), {}, {}});
+    // Lit to the frame's round corner, not past it.
+    if (const double r = square() ? 0 : std::max(0.0, props.radius); !circles && r > 0)
+        bar.prop("clip", Source{Value(true), {}, {}}).prop("radii", Source{Value(Value::List{Value(start ? r : 0.0), Value(start ? 0.0 : r), Value(0.0), Value(0.0)}), {}, {}});
     bar.prop("position", Source{Value("absolute"), {}, {}});
     bar.prop("top", Source{Value(static_cast<double>(i)), {}, {}});
     bar.prop(start ? "left" : "right", Source{Value(static_cast<double>(i + (circles ? edge_inset : 0))), {}, {}});
@@ -475,6 +478,7 @@ void FramedWindow::mount(Runtime& runtime, WindowFrameOptions options, std::opti
     props_.shadow = number(options.shadow, props_.shadow);
     props_.title_bar = number(options.title_bar, props_.title_bar);
     props_.radius = number(options.radius, props_.radius);
+    if (options.corners.is_set() && untracked([&] { return options.corners.source().current(); }).as_string() == "top") props_.corners = WindowFrameCorners::top;
     props_.bar = bar.has_value();
     std::vector<Element> content;
     if (bar) {
@@ -488,13 +492,15 @@ void FramedWindow::mount(Runtime& runtime, WindowFrameOptions options, std::opti
         (void)window().is_transparent.get();
         (void)window().is_tiled.get();
         const Insets insets = WindowFrame::content_insets(props_);
-        untracked([&] { runtime_->set_slot_insets(slot_, insets); });
+        const float r = WindowFrame::square() || !window().framework_drawn() ? 0.0f : static_cast<float>(std::max(0.0, props_.radius));
+        const float under = props_.corners == WindowFrameCorners::top ? 0.0f : r;
+        untracked([&] { runtime_->set_slot_insets(slot_, insets), runtime_->set_window_corners({r, r, under, under}); });
     });
 }
 
 FramedWindow::~FramedWindow() {
     watch_.dispose();
-    runtime_->set_slot_insets(slot_, {});
+    runtime_->set_slot_insets(slot_, {}), runtime_->set_window_corners({});
     runtime_->unmount("window");
     window().set_bar_room(0, 0);
     if (WindowHost* host = window().host()) {

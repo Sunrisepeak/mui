@@ -32,6 +32,11 @@ std::optional<Runtime::OnePlace> Runtime::take_changed_one() {
     return last && last->at == now().count() ? last : std::nullopt;
 }
 
+std::vector<Runtime::ShownPlace> Runtime::take_shown_places() {
+    const auto all = std::exchange(impl_->shown_places, {});
+    return {all.begin(), all.end()};
+}
+
 Runtime::Waiting Runtime::unshown() const { return {impl_->unshown.waiting(), impl_->unshown.since()}; }
 
 void Runtime::show_newest() {
@@ -199,6 +204,9 @@ void Runtime::Impl::release_due(double t) {
             // Never slower than it is made to be seen; faster where its turn is shorter.
             n.clock = {.at = t + after[index], .at_local = n.morph->start(), .rate = show.length > 0 ? std::max(1.0, whole / (show.length - after[index])) : 1000.0,
                        .paused = false, .held = false};
+            const HeldPlace& held = found->second;
+            shown_places.push_back({.who = held.who, .place = place, .made = held.made, .began = n.clock.at, .ended = n.clock.at + whole / n.clock.rate});
+            if (shown_places.size() > 1024) shown_places.pop_front();
             if (!said && !found->second.words.empty() && found->second.who.starts_with("agent"))
                 self.note({.actor = found->second.who, .text = found->second.words, .node = place}), said = true;
         }

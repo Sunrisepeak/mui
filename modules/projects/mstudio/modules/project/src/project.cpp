@@ -274,10 +274,25 @@ struct Project::Impl {
         if (started) recorder = std::move(*started);
         else if (told) told(std::format("the session is not recorded: {}", started.error()));
     }
+    // When the window showed what a design change changed goes on record with the step it came of: the last of its maker's
+    // before it (D-487: a film may take either moment).
+    void record_shown(omui::Runtime& runtime) {
+        const auto places = runtime.take_shown_places();
+        if (places.empty()) return;
+        const std::vector<meng::agent::Act> acts = workbench->governance().acts->read(0, {}, std::numeric_limits<std::size_t>::max());
+        const auto latest = acts | std::views::reverse;
+        for (const auto& shown : places) {
+            const auto step = std::ranges::find_if(latest, [&](const meng::agent::Act& act) {
+                return act.fact != 0 && act.at <= shown.made && meng::agent::participant_of(act.actor) == shown.who;
+            });
+            if (step != latest.end()) recorder->shown(step->fact, shown.began, shown.ended, shown.place);
+        }
+    }
     void follow(omui::Runtime& runtime) {
         // (While what was missed plays, the areas are arranged for it and put back: none of that is the person's to keep,
         // and a window that falls over meanwhile is opened as it was.)
         if (!studio->catching_up()) keep_personal(false);
+        if (recorder) record_shown(runtime);
         runtime.ambient_after(omui::seconds(0.25), [this, &runtime, still = std::weak_ptr<int>(alive)] {
             if (!still.expired()) follow(runtime);
         });

@@ -1655,6 +1655,11 @@ static UTest cases{"designer", [] {
         expect(eq(followed.waiting(), std::size_t{0}));
         const Rect whole{0, 0, 320, 240};
         expect(followed.band(whole) == at_once.band(whole)) << "and at the end both show the same";
+        // When each was seen, for a record of the work (D-487): told once.
+        const auto seen = followed.h->runtime().take_shown_places();
+        expect(seen.size() >= 4 && at_once.h->runtime().take_shown_places().empty()) << seen.size();
+        expect(std::ranges::all_of(seen, [](const auto& one) { return one.made <= one.began && one.began < one.ended && one.place.starts_with("side/") && !one.who.empty(); }));
+        expect(followed.h->runtime().take_shown_places().empty()) << "told once";
     };
 
     "a place the person points at is there within 1.2 s, one pressed within 0.2 s; what nobody needs waits its turn (F8)"_test = [] {

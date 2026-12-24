@@ -724,6 +724,7 @@ void Runtime::Impl::move_by_morphs() {
             const bool to_add = pending && there->second.kind == ChangeKind::added;
             const Rect seen = pending ? there->second.was : before.width > 0 ? before : n.screen;
             held_places[path] = {id, seen, held_by->who, words, to_add && kind != ChangeKind::removed ? ChangeKind::added : kind};
+            held_places[path].made = t;
             const Size window = self.size();
             unshown.changed({.place = path, .who = held_by->who, .words = words, .change = held_by->change, .kind = kind,
                              .size = window.width > 0 && window.height > 0 ? n.screen.width * n.screen.height / (window.width * window.height) : 0.0,

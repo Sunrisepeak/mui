@@ -1892,6 +1892,11 @@ namespace omui {
     };
     void follow_design(std::optional<Followed> by);
     void name_unshown(std::span<const std::string> places, std::string_view words, std::uint32_t step);
+    struct ShownPlace {
+      std::string who, place;
+      double made = 0, began = 0, ended = 0;
+    };
+    [[nodiscard]] std::vector<ShownPlace> take_shown_places();
     struct OnePlace {
       std::string node, property, before, after;
       double at = 0;

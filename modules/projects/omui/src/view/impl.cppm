@@ -778,10 +778,12 @@ struct Runtime::Impl {
         std::string who, words;
         ChangeKind  kind = ChangeKind::looks;
         Rect        drawn = was;  // where it is in the picture now (collect_presentation)
+        double      made = 0;     // when it was changed
     };
     std::optional<Runtime::Followed>                      following, held_by;  // whose change; whose is held
     bool                                                  hold_armed = false, holding = false;  // a change followed: the next frame's
     Unshown                                               unshown;
+    std::deque<Runtime::ShownPlace>                       shown_places;  // not asked for yet (take_shown_places)
     std::optional<Runtime::OnePlace>                      changed_one;  // the last design change, where it is of one place
     std::map<std::string, HeldPlace, std::less<>>         held_places;  // by path: waiting, or playing
     std::map<std::string, std::pair<std::string, std::uint32_t>, std::less<>> named_places;  // path → words, step

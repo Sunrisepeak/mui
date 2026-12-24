@@ -132,12 +132,18 @@ void SplitView::change(double ratio) {
     }
 }
 
+bool SplitView::hits_first(Point local, Size) const {
+    constexpr float aside = 4;  // over each pane: a seam one point wide is taken as a wider handle is
+    const Rect h = handle();
+    const Rect grab = props.vertical ? Rect{h.x, h.y - aside, h.width, h.height + 2 * aside} : Rect{h.x - aside, h.y, h.width + 2 * aside, h.height};
+    return panes().size() == 2 && grab.contains(local);
+}
+
 bool SplitView::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
-    const Rect h = handle(), me = services().bounds(node());
-    const Rect grab = props.vertical ? Rect{h.x, h.y - 3, h.width, h.height + 6} : Rect{h.x - 3, h.y, h.width + 6, h.height};
-    const bool over = grab.contains(ctx.local);
+    const Rect me = services().bounds(node());
+    const bool over = p->kind != PointerKind::leave && hits_first(ctx.local, me.size());
     if (!dragging_ && over != hover_) {
         hover_ = over;
         services().set(node(), "cursor", over ? Value(props.vertical ? "row-resize" : "col-resize") : Value{});

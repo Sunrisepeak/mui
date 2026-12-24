@@ -1311,6 +1311,7 @@ NodeId Runtime::Impl::hit(NodeId id, Point window, std::optional<Rect>) const {
         }
     const bool inside = p.x >= 0 && p.y >= 0 && p.x < n.frame.width && p.y < n.frame.height;
     if (!presented && (n.visual.clip || n.type->clips) && !inside) return {};
+    if (inside && n.visual.hit_self && n.type->hits_first && n.type->hits_first(n.instance, p, {n.frame.width, n.frame.height})) return id;
     for (std::size_t i = n.children.size(); i-- > 0;) {
         if (at(n.children[i]).type->overlay) continue;
         if (NodeId h = hit(n.children[i], window, std::nullopt)) return h;

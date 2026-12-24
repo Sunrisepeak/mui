@@ -717,6 +717,8 @@ struct ComponentType {
     // Which points of its box take the pointer (a figure over a page: only
     // where it is drawn, the page beneath elsewhere); none: all of it.
     bool (*hits)(const void*, Point local, Size) = nullptr;
+    // Whether a point is its own before its children's: a handle between two of them that reaches a little over each.
+    bool (*hits_first)(const void*, Point local, Size) = nullptr;
     // What the node shows at a point of itself, when what it shows was drawn elsewhere (a world in a viewport):
     // what `ui.drew` says beside the node — which subject, and where in it. Nothing to say: a null value.
     Value (*shown_at)(const void*, Point local, Size) = nullptr;
@@ -849,6 +851,8 @@ template <class C>
             x.window_area = [](const void* p, Point at, Size sz) { return static_cast<const C*>(p)->window_area(at, sz); };
         if constexpr (requires(const C& c, Point p, Size sz) { { c.hits(p, sz) } -> std::same_as<bool>; })
             x.hits = [](const void* p, Point at, Size sz) { return static_cast<const C*>(p)->hits(at, sz); };
+        if constexpr (requires(const C& c, Point p, Size sz) { { c.hits_first(p, sz) } -> std::same_as<bool>; })
+            x.hits_first = [](const void* p, Point at, Size sz) { return static_cast<const C*>(p)->hits_first(at, sz); };
         if constexpr (requires(const C& c, Point p, Size sz) { { c.shown_at(p, sz) } -> std::same_as<Value>; })
             x.shown_at = [](const void* p, Point at, Size sz) { return static_cast<const C*>(p)->shown_at(at, sz); };
         if constexpr (requires(const C& c, Point p) { { c.text_offset(p) } -> std::same_as<std::optional<std::size_t>>; })

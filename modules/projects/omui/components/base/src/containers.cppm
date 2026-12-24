@@ -28,6 +28,9 @@ public:
     void style(const Theme& theme, mlibs::layout::Style& s) const;
     void paint(PaintContext& ctx) const;
     void paint_over(PaintContext& ctx) const;
+    // Where the handle is taken: it, and a little of each pane beside it. The pointer finds it there before what the pane
+    // shows, as it lights there.
+    [[nodiscard]] bool hits_first(Point local, Size size) const;
     bool on_event(EventContext& ctx, const InputEvent& e);
     void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;

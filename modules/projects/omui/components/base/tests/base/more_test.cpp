@@ -333,9 +333,10 @@ static UTest cases{"ui.base.more", [] {
         Theme theme = Theme::light();
         theme.spacing["split"] = 1;
         h.runtime().set_theme(theme);
+        int pressed = 0;  // what fills a pane takes presses: not those on the seam
         auto share = signal(0.5);
         h.mount("main", column({.padding = 0}, {split_view({.id = "split", .ratio = share, .width = Dim(600.0f), .height = Dim(300.0f)},
-                                                           {box({.id = "list", .background = "surface_variant"}), box({.id = "detail", .background = "surface"})})}));
+                                                           {box({.id = "list", .background = "surface_variant", .on = {{"press", [&pressed](const Value&) { ++pressed; }}}}), box({.id = "detail", .background = "surface"})})}));
         h.settle();
         const Rect list = h.runtime().screen_bounds(h.runtime().find("main/split/list")), detail = h.runtime().screen_bounds(h.runtime().find("main/split/detail"));
         expect(std::abs(detail.x - list.right() - 1) < 0.01f) << detail.x - list.right();
@@ -343,6 +344,7 @@ static UTest cases{"ui.base.more", [] {
         drag(h, beside, {beside.x + 60, beside.y});
         h.settle();
         expect(gt(share.peek(), 0.58) && lt(share.peek(), 0.62)) << share.peek();
+        expect(pressed == 0) << pressed;
     };
 
     "split view: dragged past a pane's least size, the handle follows a damped way and comes back when let go (B5)"_test = [] {

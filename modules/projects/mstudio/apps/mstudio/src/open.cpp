@@ -238,7 +238,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     spec.bar = [&project] { return editors::bar(project->studio()); };
     spec.frame.title_bar = 40;
     // The bar's two corners are round, the work's below it square.
-    spec.frame.corners = "top";
+    spec.frame.corners = omui::WindowFrameCorners::top;
     spec.transparent_frame = true;
     spec.view = [&project] { return editors::window(project->studio(), false); };
     // Shared with other machines (`--share HOST:PORT`, CO1): the window is the project's authority; its address and key

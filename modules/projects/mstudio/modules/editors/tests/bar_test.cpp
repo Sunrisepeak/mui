@@ -9,6 +9,7 @@ import meng.agent;
 import meng.agent.control;
 import meng.agent.cts;
 import openas;
+import mlibs.i18n;
 import mlibs.testing;
 import mlibs.text.harfbuzz;
 import mcpplibs.mtest;
@@ -216,7 +217,7 @@ static UTest cases{"mstudio.bar", [] {
                 expect(desk.headless.save_png(pictures() / std::format("bar-{}-{:.0f}.png", look, width)).has_value());
             }
         }
-        expect(omui::languages().set_preferred({"zh-Hans"}).has_value() || true);
+        omui::languages().request({*mlibs::i18n::Locale::parse("zh-Hans")});
         desk.headless.settle();
         desk.wide(1280);
         desk.headless.settle();

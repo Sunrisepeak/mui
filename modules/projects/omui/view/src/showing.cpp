@@ -106,8 +106,6 @@ void Runtime::Impl::need_at(Point window, Need how) {
 }
 
 std::optional<NodeId> Runtime::Impl::held_at(Point window) const {
-    // A press under way was taken to the newest place as it began (press_shift).
-    if (dispatching->shift) return std::nullopt;
     std::optional<NodeId> found;
     std::ptrdiff_t depth = -1;
     for (const auto& [path, held] : held_places) {

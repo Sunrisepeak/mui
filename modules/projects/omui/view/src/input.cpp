@@ -168,14 +168,15 @@ void Runtime::Impl::input_frame(const FrameInput& input) {
         // prevents a later person's event from borrowing agent authority.
         InvocationScope active(invocation_context, call);
         delivering = true;
-        // A press on what is still drawn where it was is that element's: taken to where it is now for as long as the
-        // press lasts, and delivered there; where that element is gone nothing takes it (showing.cpp). A press or
-        // typing where a change is not yet shown brings it: the act does not wait.
+        // The person's press on what is still drawn where it was is that element's: taken to where it is now for as long
+        // as the press lasts, and delivered there; where that element is gone nothing takes it (showing.cpp). Another
+        // participant reads the newest and presses on it. Any press or typing where a change is not yet shown brings
+        // it: the act does not wait.
         std::optional<InputEvent> moved;
         bool gone = false;
         if (pointer && pointer->kind == PointerKind::down) {
             dispatching->shift.reset();
-            if (!held_places.empty()) {
+            if (!held_places.empty() && dispatching == &system_input && dispatching->actor.kind == "person") {
                 if (const auto drawn = held_at(pointer->position); drawn && !alive(*drawn)) gone = true;
                 else dispatching->shift = press_shift(pointer->position);
             }

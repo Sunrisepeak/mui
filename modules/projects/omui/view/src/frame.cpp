@@ -1316,9 +1316,6 @@ NodeId Runtime::control_at(Point window) const {
 
 NodeId Runtime::hit_test(Point window) const {
     const Impl& d = *impl_;
-    // Where the person sees an element not yet shown at its new place, the press is that element's (showing.cpp).
-    if (!d.held_places.empty())
-        if (const auto there = d.held_at(window)) return *there;
     // Overlays first, top to bottom; a modal one hides what is below it.
     for (auto it = d.overlays.rbegin(); it != d.overlays.rend(); ++it) {
         if (!d.alive(*it) || !d.displayed(*it) || d.windows_own(*it)) continue;

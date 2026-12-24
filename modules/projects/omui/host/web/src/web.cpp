@@ -242,16 +242,21 @@ struct Web::Impl {
     // waited for (WebGPU in a program not linked to), the same list drawn by the reference. A frame with a picture the
     // device alone holds is not drawn that way: the read's failure is told.
     std::expected<const mrender::raster::Surface*, ViewFailure> frame_shown() {
-        if (!gpu) return &frame;
-        if (auto read = read_target(); read) {
-            captured = std::move(*read);
-            return &captured;
-        } else if (!target.valid() || runtime->has_device_pictures()) {
-            return std::unexpected(read.error());
+        // While a design's changes are being shown place by place, the application as it is now, whole, drawn apart.
+        const mrender::DisplayList& whole = runtime->complete_list();
+        const bool apart = &whole != &runtime->display_list();
+        if (!apart) {
+            if (!gpu) return &frame;
+            if (auto read = read_target(); read) {
+                captured = std::move(*read);
+                return &captured;
+            } else if (!target.valid() || runtime->has_device_pictures()) {
+                return std::unexpected(read.error());
+            }
         }
-        captured = mrender::raster::Surface(target_w, target_h);
+        captured = gpu ? mrender::raster::Surface(target_w, target_h) : mrender::raster::Surface(frame.width(), frame.height());
         const mrender::Resources resources{&runtime->images(), glyphs.get()};
-        const mrender::FrameLayer ui_layer{.name = "ui", .list = &runtime->display_list(), .resources = resources, .scale = scale};
+        const mrender::FrameLayer ui_layer{.name = "ui", .list = &whole, .resources = resources, .scale = scale};
         mrender::FrameOptions how;
         how.background = options.background;
         how.external = [this](std::uint64_t number) { return runtime->picture(number); };

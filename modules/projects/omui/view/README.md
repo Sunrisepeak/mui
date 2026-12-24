@@ -38,8 +38,8 @@ The retained and immediate view runtime (plan §3–§5):
   change folds what is left into one transition; changes one after another are never more than `behind` (3 s) late.
   Places that would lie over each other apart — what is added, removed or moved and crosses another — are one beat.
   The runtime does the showing (`follow_design`, `showing.cpp`): each changed node is held by its own motion clock as
-  it was on screen, a press is taken by the element drawn there, and `complete_list` is the newest drawing whole, what
-  captures read.
+  it was on screen, the person's press is taken by the element drawn there, and `complete_list` is the newest drawing
+  whole — what captures read, and where geometry is told from.
 - **pixel parts at slots** (terminal design §9 step ③; [`mlibs.compose`](../../../base/compose),
   a preview, `lower` in the manifest): what only a program that draws pixels
   uses is read where a program's root installed it, so a terminal carries none

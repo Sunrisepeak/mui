@@ -1628,10 +1628,12 @@ static UTest cases{"designer", [] {
     };
 
     "a press is taken by the element drawn under it, on the newest version; one that is gone is not carried out"_test = [] {
-        App app("design-press", press_page(false)), at_once("design-press-at-once", press_page(false));
+        App app("design-press", press_page(false)), at_once("design-press-at-once", press_page(false)),
+            another("design-press-another", press_page(false));
         app.followed();
+        another.followed();
         const Point where = App::middle(app.h->bounds("side/inc"));
-        for (App* each : {&app, &at_once}) {
+        for (App* each : {&app, &at_once, &another}) {
             expect(eq(each->whole(press_page(true)).exit_code().value_or(-1), 0));
             (void)each->h->step();
         }
@@ -1639,10 +1641,14 @@ static UTest cases{"designer", [] {
         expect(app.waiting() >= 1);
         app.h->click(where);
         at_once.h->click(where);
+        another.h->runtime().set_input_actor(Actor{"agent", "ben", {}});
+        another.h->click(where);  // an agent reads the newest, where the line above is
+        another.h->settle();
         app.h->settle();
         at_once.h->settle();
         expect(eq(app.h->text("side/n"), std::string("1 clicks"))) << "the button was drawn there";
         expect(eq(at_once.h->text("side/n"), std::string("0 clicks"))) << "shown at once, the line above it is there";
+        expect(eq(another.h->text("side/n"), std::string("0 clicks"))) << "another participant presses on the newest";
 
         const Point there = App::middle(app.h->bounds("side/inc"));
         expect(eq(app.whole(press_page(true, false), "the count is kept elsewhere now").exit_code().value_or(-1), 0));

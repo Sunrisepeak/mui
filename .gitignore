@@ -7,6 +7,7 @@ compile_commands.json
 .xlings/
 # written from .xlings.json by xlings; that file is the declaration here
 /xlings.toml
+/xlings.lock
 .template-check/
 __pycache__/
 *.pyc

@@ -820,7 +820,7 @@ std::vector<Problem> check_members(const Workspace& workspace) {
 namespace {
 
 // Files no repository takes: what a build writes beside the sources, and a worktree's `.git` file.
-constexpr std::array unplaced_files{std::string_view("mcpp.lock"), std::string_view(".git"), std::string_view("xlings.toml")};
+constexpr std::array unplaced_files{std::string_view("mcpp.lock"), std::string_view(".git"), std::string_view("xlings.toml"), std::string_view("xlings.lock")};
 
 // What the lint knows of a repository beyond the table: its identity's layer and the repositories it declares.
 struct Declared {

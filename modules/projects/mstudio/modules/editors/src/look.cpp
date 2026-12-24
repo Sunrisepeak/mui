@@ -48,7 +48,7 @@ constexpr std::array kind_icons = std::to_array<Pair>({
 // What the designed subjects built in hold: the icon each is known by.
 constexpr std::array subject_icons = std::to_array<Pair>({
     {"asset", "folder"}, {"behavior", "state"}, {"code", "code"}, {"document", "animation"}, {"film", "film"}, {"machine", "state"}, {"part", "box"}, {"replay", "history"},
-    {"rig", "person"},   {"sound", "sound"}, {"timeline", "film"},  {"work", "history"},       {"world", "group"},
+    {"rig", "person"},   {"sound", "sound"}, {"timeline", "film"},  {"view", "picture"},       {"work", "history"}, {"world", "group"},
 });
 
 std::string_view found_in(std::span<const Pair> table, std::string_view word) {

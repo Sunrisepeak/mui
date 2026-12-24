@@ -19,11 +19,36 @@ reexports = ["omui.expr", "omui.view"]  # what its interface re-exports (lint mo
 kind = "runtime"
 agent = { part = "omui.agent" }
 
+# A view's states (VD2): `fixtures/<document>.<state>.fixture.xdef.ts` beside the document.
+[package.metadata.openmui.xdef]
+kinds   = { fixture = 1 }
+modules = { "omui/viewdoc" = ["fixture"] }
+
 [targets.openmui-viewdoc]
 kind = "lib"
 
+[features]
+# The view documents as a designed subject, `view` (meng.agent.design@1) — behind a feature, so that a player that only
+# loads documents carries no design.
+design = { sources = ["src/design/*.cppm", "src/design/*.cpp"] }
+
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
+
+[feature-deps.design]
+meng.agent          = { path = "../../magent", features = ["documents"] }  # the subject, its files and their changes
+"meng.agent.control" = { path = "../../magent/modules/control" }           # the generated catalog's types
+openlifa.openas     = "0.2.8"
+mlibs.ts            = { path = "../../../base/ts" }                        # a document written as a module, and where its values are
+mlibs.json          = { path = "../../../base/json" }
+omui.lang.ts        = { path = "../lang/ts" }                              # what a view module's imports are
+mrender.frame       = { path = "../../mrender/frame" }                     # a document drawn in a state (VD2)
+omui.theme          = { path = "../theme" }
+mrender.vector      = { path = "../../mrender/vector" }                    # … and as a list a window draws
+mrender.raster      = { path = "../../mrender/raster" }
+mrender.text        = { path = "../../mrender/text" }
+mlibs.i18n          = { path = "../../../content/i18n" }                   # a state's language
+mlibs.text          = { path = "../../../content/text" }
 
 [dependencies]
 mcpplibs.os = "0.4.22"  # files and path text (mcpplibs.os.fs)
@@ -32,9 +57,13 @@ omui.view  = { path = "../view" }
 omui.expr  = { path = "../expr" }
 mlibs.utils = { path = "../../../base/utils" }
 
+[test]
+features = ["design"]
+
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
 mcpplibs.mtest = "0.11.7"
+meng.agent.cts = { path = "../../magent/modules/cts" }
 mlibs.math = { path = "../../../base/math" }
 omui.ui.base       = { path = "../components/base" }
 # component_motion_sweep_test: every component from a view document, swept through its motions in the headless host.

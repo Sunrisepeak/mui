@@ -38,6 +38,24 @@ view->reload(new_text);                // in place: signals keep their values
 - **Schema and format.** `view_schema()` is the documents' JSON Schema (draft 2020-12), generated from the registered components and committed as `spec/schema/view.schema.json` (`omui schema`). `format_document` is the one canonical text (`omui fmt`). It is idempotent and keeps every value.
 - **Fuzzed.** Random documents never crash the reader or the runtime. Their diagnostics are one pinned hash on every platform.
 
+## The subject `view`: interfaces designed (feature `design`)
+
+`omui.viewdoc.design` makes a directory's view documents a designed subject (`meng.agent.design@1`), so that a generic editor and an agent design an interface the same way. The documents are the directory's own, its `ui/`'s and its plugins' (`plugins/<name>/ui/`), `.view.xdef.ts` or `.json`.
+
+```cpp
+omui::viewdoc::design::Views views(directory);   // a meng::agent::Subject: serve it, or ask it
+```
+
+**Agent face.** The catalog is `view.ops.xdef.ts`; the tree, properties and pictures are the kernel's own requests.
+
+- Nodes: `<document>`, its elements by `id` as they nest (one without an id by its place), `then`/`else` under an `if`, the body under a `for`, `<document>/signals/<name>`, `…/models/<name>`, `…/props/<name>`.
+- `props`: each property typed by its component's contract, with the request that sets it. An expression, a binding or a message is shown as its text (`unit`), with what it gives now (`<name>.now`). What the module computes says where and takes no write.
+- `view.set`, `.insert`, `.remove`, `.move`, `.edit`: spliced into the author's text, comments kept; a document that would not read is refused at its place; `undo` gives back the bytes. An element put in without an `id` is given one.
+- `preview` with `at` `<document>[/…][@<state>,…]` (`@*`: every fixture), `at` a point, `space` boxes. A state is `fixtures/<document>.<state>.fixture.xdef.{ts,json}` beside the document: `{ theme, language, width, height, scale, signals: {…}, models: {…: [{key, …}]} }` (`import { defineFixture } from "omui/viewdoc"`); `light` and `dark` are there without a file.
+- `drawing(of, time)`: the same as a display list with glyphs as outlines, for a window that draws at its own zoom.
+
+Text is measured by the shaper the program installed (a host does). A language is one for the process: a state's language is asked for while it is drawn and put back after. A document that stops reading keeps its last picture and says why on it.
+
 Observability: the log category `viewdoc`, and the trace spans `viewdoc.load`, `viewdoc.reload` and `viewdoc.define`.
 
 Depends on `omui.core`, `omui.view`, `omui.expr` and `openmui.trace`.

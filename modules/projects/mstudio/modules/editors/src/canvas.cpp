@@ -439,7 +439,7 @@ omui::Element panel_over(const std::string& id, std::string_view side, std::stri
     head.push_back(tool(id + ".close", "close", spoken("area.close"), std::move(close)));
     omui::Element out = omui::column({.id = id, .width = 320, .min_height = 0, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .clip = true, .label = title},
                                      {omui::row({.height = 30, .padding = omui::Edges(omui::Insets{0, 4, 0, 12}), .align = "center", .shrink = 0.0f}, std::move(head)), std::move(body)});
-    out.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop(side, omui::Source(omui::Value(12.0))).prop("top", omui::Source(omui::Value(12.0)))
+    out.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop(std::string(side), omui::Source(omui::Value(12.0))).prop("top", omui::Source(omui::Value(12.0)))
         .prop("max_height", omui::Source(omui::Value(std::string("70%"))));
     return out;
 }

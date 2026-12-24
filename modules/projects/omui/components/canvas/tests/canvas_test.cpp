@@ -299,11 +299,11 @@ UTest cases{"ui.canvas", [] {
         sc.add({.kind = "live", .x = 0, .y = 0, .width = 400, .height = 300, .key = "one"});
         for (const std::string policy : {"kept", "shared"}) {
             Headless h{HeadlessOptions{.size = {800, 600}}};
-            h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .promotion = "always", .live_input = policy, .scene = "live-input", .x = 200, .y = 150, .width = 800, .height = 600})}));
+            h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .live_input = policy, .promotion = "always", .scene = "live-input", .x = 200, .y = 150, .width = 800, .height = 600})}));
             h.settle();
             const auto where = [&] {
                 const auto one = h.tree().node("main/c/one");
-                return one && one->bounds ? *one->bounds : Rect{};
+                return one && one->bounds ? Rect{one->bounds->x, one->bounds->y, one->bounds->width, one->bounds->height} : Rect{};
             };
             const Rect was = where();
             expect(fatal(was.width > 0));

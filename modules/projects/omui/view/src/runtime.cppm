@@ -597,6 +597,25 @@ public:
     };
     void set_design_presentation(DesignPresentation presentation);
     [[nodiscard]] DesignPresentation design_presentation() const noexcept;
+    // A design change the person follows (LD3, D-480, D-485): set before a design edit, what it changes is held as it
+    // was on screen and shown place by place (omui.view:unshown), the application at the newest all along. `change` is
+    // the participant's change number: a new one, their next change.
+    struct Followed {
+        std::string   who;
+        std::uint64_t change = 0;
+    };
+    void follow_design(std::optional<Followed> by);
+    // Of the change followed: these places' words, and their step of a batch (shown in order).
+    void name_unshown(std::span<const std::string> places, std::string_view words, std::uint32_t step);
+    // How many places wait to be shown, and when the oldest was made (now()'s clock).
+    struct Waiting {
+        std::size_t           places = 0;
+        std::optional<double> since;
+    };
+    [[nodiscard]] Waiting unshown() const;
+    void show_newest();  // all of them, as one transition
+    // The drawing of the application as it is now, whole: what a capture takes while places are being shown.
+    [[nodiscard]] const mrender::DisplayList& complete_list() const noexcept;
     // Whether a design edit's presentation moves what is mounted at `slot` (every slot's view, unless said so): a view
     // that reports on the design rather than being part of it — a replay's card and course, a maker's note, the
     // agents' presence — is not presented and keeps its own motion (its caption read as it changes, its course at the

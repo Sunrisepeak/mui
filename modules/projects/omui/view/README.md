@@ -36,6 +36,10 @@ The retained and immediate view runtime (plan §3–§5):
   3.2 s within 80 % of the gap a participant's changes are expected to have (the median of the last five), containers
   first; a place needed (pointed at, pressed) with what is in it and the containers whose placing waits; the next
   change folds what is left into one transition; changes one after another are never more than `behind` (3 s) late.
+  Places that would lie over each other apart — what is added, removed or moved and crosses another — are one beat.
+  The runtime does the showing (`follow_design`, `showing.cpp`): each changed node is held by its own motion clock as
+  it was on screen, a press is taken by the element drawn there, and `complete_list` is the newest drawing whole, what
+  captures read.
 - **pixel parts at slots** (terminal design §9 step ③; [`mlibs.compose`](../../../base/compose),
   a preview, `lower` in the manifest): what only a program that draws pixels
   uses is read where a program's root installed it, so a terminal carries none

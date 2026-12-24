@@ -1280,6 +1280,19 @@ namespace omui {
     };
     void set_design_presentation(DesignPresentation presentation);
     [[nodiscard]] DesignPresentation design_presentation() const noexcept;
+    struct Followed {
+      std::string who;
+      std::uint64_t change = 0;
+    };
+    void follow_design(std::optional<Followed> by);
+    void name_unshown(std::span<const std::string> places, std::string_view words, std::uint32_t step);
+    struct Waiting {
+      std::size_t places = 0;
+      std::optional<double> since;
+    };
+    [[nodiscard]] Waiting unshown() const;
+    void show_newest();
+    [[nodiscard]] const mrender::DisplayList& complete_list() const noexcept;
     void set_slot_presented(std::string_view slot, bool presented);
     [[nodiscard]] bool slot_presented(std::string_view slot) const;
     void set_record_level(RecordLevel level);
@@ -1766,6 +1779,7 @@ namespace omui {
     std::uint64_t change = 0;
     ChangeKind kind = ChangeKind::looks;
     double size = 0;
+    std::uint32_t step = 0;
   };
   enum class Need : std::uint8_t { pointed, pressed };
   struct ShowNow {
@@ -1788,6 +1802,7 @@ namespace omui {
     void needed(std::string_view place, Need how, double now);
     void newest(double now);
     void drop(std::string_view place);
+    void together(std::span<const std::string> places);
     [[nodiscard]] std::vector<ShowNow> tick(double now);
     [[nodiscard]] bool empty() const noexcept;
     [[nodiscard]] std::size_t waiting() const noexcept;

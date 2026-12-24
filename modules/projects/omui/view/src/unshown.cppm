@@ -17,7 +17,8 @@ struct PlaceChange {
     std::string words;         // why, as they said it
     std::uint64_t change = 0;  // which of their changes it came with: a new number, their next one
     ChangeKind kind = ChangeKind::looks;
-    double size = 0;  // of the window it takes, 0 … 1
+    double size = 0;         // of the window it takes, 0 … 1
+    std::uint32_t step = 0;  // of a batch, which: its places are shown before the next step's
 };
 
 // How a place is needed: somebody points at it (or it has the keyboard's focus, is chosen, is being
@@ -55,6 +56,9 @@ public:
     void needed(std::string_view place, Need how, double now);
     void newest(double now);            // all of them now, as one, over catch_up
     void drop(std::string_view place);  // its node is gone: nothing to show
+    // These places are one layout, and are shown together: whichever is due or needed first takes the
+    // others with it. A place keeps what it was already with.
+    void together(std::span<const std::string> places);
     // What starts at `now`.
     [[nodiscard]] std::vector<ShowNow> tick(double now);
 
@@ -71,6 +75,7 @@ private:
     struct Entry {
         PlaceChange change;
         double made = 0, start = 0;
+        std::uint32_t group = 0;  // 0: alone
     };
     struct Participant {
         std::string name;
@@ -82,10 +87,14 @@ private:
     std::vector<Entry> waiting_;
     std::vector<ShowNow> starting_;  // decided, to be handed out at the next tick
     std::vector<Participant> participants_;
+    std::uint32_t groups_ = 0;  // the groups numbered (together)
 
     Participant& participant(const std::string& name);
     [[nodiscard]] double expected_gap(const std::string& name) const;
-    // The entries `which` takes become one transition over `length`.
+    // Which of what waits `which` takes, and what is with them.
+    template <class Which>
+    [[nodiscard]] std::vector<bool> taken(Which&& which) const;
+    // The entries `which` takes, and what is with them, become one transition over `length`.
     template <class Which>
     void fold(Which&& which, double length, std::size_t folded);
     void plan(const std::string& who, double now);  // the beats of what of their change waits

@@ -168,11 +168,33 @@ void Runtime::Impl::input_frame(const FrameInput& input) {
         // prevents a later person's event from borrowing agent authority.
         InvocationScope active(invocation_context, call);
         delivering = true;
+        // A press on what is still drawn where it was is that element's: taken to where it is now for as long as the
+        // press lasts, and delivered there; where that element is gone nothing takes it (showing.cpp). A press or
+        // typing where a change is not yet shown brings it: the act does not wait.
+        std::optional<InputEvent> moved;
+        bool gone = false;
+        if (pointer && pointer->kind == PointerKind::down) {
+            dispatching->shift.reset();
+            if (!held_places.empty()) {
+                if (const auto drawn = held_at(pointer->position); drawn && !alive(*drawn)) gone = true;
+                else dispatching->shift = press_shift(pointer->position);
+            }
+            if (!unshown.empty()) need_at(pointer->position, Need::pressed);
+        } else if (!unshown.empty() && (std::holds_alternative<KeyEvent>(event) || std::holds_alternative<TextEvent>(event)) &&
+                   alive(dispatching->focus)) {
+            unshown.needed(self.path(dispatching->focus), Need::pressed, clock.now().count());
+        }
+        if (pointer && dispatching->shift) {
+            moved = event;
+            Point& there = std::get<PointerEvent>(*moved).position;
+            there = {there.x + dispatching->shift->x, there.y + dispatching->shift->y};
+        }
         batch([&] {
             // A press or a key may open a modal overlay: whose focus it then takes.
             if (std::holds_alternative<KeyEvent>(event) || (pointer && (pointer->kind == PointerKind::down || pointer->kind == PointerKind::up))) note_opener();
-            dispatch(event);
+            if (!gone) dispatch(moved ? *moved : event);
         });
+        if (pointer && (pointer->kind == PointerKind::up || pointer->kind == PointerKind::cancel)) dispatching->shift.reset();
         delivering = false;
         dispatching = &system_input;
     }

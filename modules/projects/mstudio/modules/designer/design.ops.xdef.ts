@@ -29,8 +29,12 @@ export default defineOps({
     {
       name: "design.pace",
       effect: "reversible",
-      summary: "How fast the design steps are seen: their presentation's time scaled (0.25 … 4; 2 is twice as fast, 0.5 slower for a person to follow); the person's own motion level still holds",
-      params: [{ name: "pace", type: "number", doc: "1 as made; 0.25 to 4" }],
+      summary: "How the design's changes are seen: place by place or only the result, their presentation's time scaled (0.25 … 4; 2 is twice as fast), or all of it now; the person's own motion level still holds",
+      params: [
+        { name: "pace", type: "number", doc: "1 as made; 0.25 to 4", optional: true },
+        { name: "show", type: "string", doc: "steps (place by place, at leisure), faster, or result; steps where a window is shown when not said", optional: true },
+        { name: "newest", type: "bool", doc: "what is not shown yet, shown now as one transition", optional: true },
+      ],
       result: "json",
       cost: "instant",
       undo: "design.pace with the pace it answered before",
@@ -148,6 +152,15 @@ export default defineOps({
       result: "json",
       cost: "bounded",
       undo: "design.insert its code again, or design.discard",
+    },
+    {
+      name: "design.steps",
+      effect: "reversible",
+      summary: "Several changes of their own as one request: all tried first — one that does not hold refuses them all, nothing changed — then in effect at once, a commit each",
+      params: [{ name: "steps", type: "json", doc: "[{say?, edit: {path, text} | {path, find, put}, set: {node, props}, insert: {parent, code, index?}, remove: {node}}]: each step one of edit, set, insert or remove" }],
+      result: "json",
+      cost: "bounded",
+      undo: "design.changes.revert its steps, or design.discard",
     },
     {
       name: "design.preview",
@@ -464,8 +477,8 @@ export default defineOps({
     },
     {
       name: "change-in-the-smallest-form",
-      summary: "Set a property, insert a part, remove it: each a step the person can follow",
-      doc: "Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Each step is presented (written in, grown, dissolved) so the person can follow; `design.pace` sets how fast. What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame).",
+      summary: "Set a property, insert a part, remove it: the TypeScript edited where the node was built",
+      doc: "Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Nothing is asked for showing it: what changed is shown to the person place by place (`design.pace` says how). What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame).",
       steps: [
         { op: "design.set", node: "main/title", props: { text: "Your subscription" }, say: "the title, said to the person" },
         { op: "design.insert", parent: "main", code: "text({ id: \"help\", text: \"Help\" })", say: "a line of help" },

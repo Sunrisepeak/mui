@@ -322,6 +322,7 @@ void Runtime::Impl::move_by_morphs() {
     };
 
     // Where each marker's range is this frame.
+    started.clear();
     marker_ranges.assign(markers, {none, none});
     marker_flags.assign(markers, 0);
     marker_stack.clear();
@@ -504,6 +505,7 @@ void Runtime::Impl::move_by_morphs() {
                 n.clock.at_local = t; // rebased source is sampled exactly, even while held
             }
             if (std::ranges::find(morphing, id) == morphing.end()) morphing.push_back(id);
+            if (holding) started.push_back(id);
             touch(dirty_semantics);
         };
         // Removed, leaving by its exit slot's motion: from what was on screen to nothing.
@@ -538,6 +540,9 @@ void Runtime::Impl::move_by_morphs() {
             // Hidden, then drawn again before its ghost had vanished: from where the ghost is.
             std::optional<hanim::visual::Matter> from;
             if (n.ghost && n.morph) from = morphs->snapshot(*n.morph, n.clock.local(t), {}, snapshot_context(static_cast<std::uint32_t>(m)));
+            // A change followed: a node drawn before, only now moving by itself, comes from its drawing.
+            else if (const auto was = holding && !fresh && drawn_before ? previous_range(static_cast<std::uint32_t>(m)) : std::nullopt)
+                from = morphs->extract(previous_list, was->first, was->second, resolver);
             else from = hanim::visual::Matter{};
             n.ghost = false;
             if (spec && into_drawn && !off) start(std::move(from), morphs->extract(list, b, e, resolver), *spec, 0);
@@ -581,7 +586,7 @@ void Runtime::Impl::move_by_morphs() {
         }
         // Changing on and on (a meter, a playhead, a scroll gliding, a camera flying): it moves by itself, shown as it
         // is; a morph is for a change, not for a motion.
-        const bool continuous = t - n.changed_at < 0.05;
+        const bool continuous = !holding && t - n.changed_at < 0.05;
         n.changed_at = t;
         if (continuous && !external_layout) {
             if (n.morph) n.morph.reset(), touch(dirty_semantics);
@@ -648,8 +653,86 @@ void Runtime::Impl::move_by_morphs() {
         n.ghost = true;
         n.drawn = false;  // drawn again later: from nothing
         if (std::ranges::find(morphing, id) == morphing.end()) morphing.push_back(id);
+        if (holding) started.push_back(id);
         touch(dirty_semantics);
     }
+
+    // A change followed (showing.cpp): each node whose own drawing differs is held as it was until its turn; the others
+    // show as they are.
+    if (holding && held_by) {
+        const auto own = [](std::span<const mrender::Command> from, std::size_t b, std::size_t e) {
+            std::uint64_t h = mlibs::hash::Fnv1a::offset;
+            for (std::size_t i = b; i < e; ++i) {
+                if (i != b && std::holds_alternative<mrender::BeginNode>(from[i])) {  // a child's drawing: its own
+                    for (int depth = 0; i < e; ++i) {
+                        if (std::holds_alternative<mrender::BeginNode>(from[i])) ++depth;
+                        else if (std::holds_alternative<mrender::EndNode>(from[i]) && --depth == 0) break;
+                    }
+                    continue;
+                }
+                h = mrender::hash_command(from[i], h);
+            }
+            return h;
+        };
+        // Whether it draws anything of its own: a container that only places has nothing to hold where it was.
+        const auto draws = [](std::span<const mrender::Command> from, std::size_t b, std::size_t e) {
+            for (std::size_t i = b; i < e; ++i) {
+                if (i != b && std::holds_alternative<mrender::BeginNode>(from[i])) {
+                    for (int depth = 0; i < e; ++i) {
+                        if (std::holds_alternative<mrender::BeginNode>(from[i])) ++depth;
+                        else if (std::holds_alternative<mrender::EndNode>(from[i]) && --depth == 0) break;
+                    }
+                    continue;
+                }
+                const mrender::Command& command = from[i];
+                if (std::holds_alternative<mrender::FillRect>(command) || std::holds_alternative<mrender::FillRoundRect>(command) ||
+                    std::holds_alternative<mrender::StrokeRoundRect>(command) || std::holds_alternative<mrender::BoxShadow>(command) ||
+                    std::holds_alternative<mrender::FillPath>(command) || std::holds_alternative<mrender::StrokePath>(command) ||
+                    std::holds_alternative<mrender::DrawImage>(command) || std::holds_alternative<mrender::DrawGlyphs>(command) ||
+                    std::holds_alternative<mrender::ExternalTexture>(command))
+                    return true;
+            }
+            return false;
+        };
+        for (const NodeId id : started) {
+            if (!alive(id) || !at(id).morph) continue;
+            Node& n = at(id);
+            const auto m = static_cast<std::uint32_t>(n.index);
+            const Rect before = m < screens_before.size() && screens_before[m].first == id ? screens_before[m].second : Rect{};
+            const auto was = m < drawn_by.size() && drawn_by[m] == id ? previous_range(m) : std::nullopt;
+            ChangeKind kind = ChangeKind::looks;
+            if (n.exiting || n.ghost) kind = ChangeKind::removed;
+            else if (!was) kind = ChangeKind::added;
+            else if (before == n.screen
+                         ? own(previous_list.commands(), was->first, was->second) == own(cmds, marker_ranges[m].first, marker_ranges[m].second)
+                         : !draws(cmds, marker_ranges[m].first, marker_ranges[m].second)) {
+                n.morph.reset();
+                continue;
+            } else if (!(before == n.screen)) kind = ChangeKind::moved;
+            n.clock = {.at = t, .at_local = n.morph->start(), .rate = 1, .paused = true, .held = true};
+            const std::string path = self.path(id);
+            std::string words;
+            std::uint32_t step = 0;
+            for (std::string_view at = path; !at.empty(); at = at.substr(0, at.rfind('/') == std::string_view::npos ? 0 : at.rfind('/')))
+                if (const auto found = named_places.find(at); found != named_places.end()) {
+                    words = found->second.first, step = found->second.second;
+                    break;
+                }
+            // A place added and not shown yet is still to be added.
+            const auto there = held_places.find(path);
+            const bool pending = there != held_places.end() && unshown.waits(path);
+            const bool to_add = pending && there->second.kind == ChangeKind::added;
+            const Rect seen = pending ? there->second.was : before.width > 0 ? before : n.screen;
+            held_places[path] = {id, seen, held_by->who, words, to_add && kind != ChangeKind::removed ? ChangeKind::added : kind};
+            const Size window = self.size();
+            unshown.changed({.place = path, .who = held_by->who, .words = words, .change = held_by->change, .kind = kind,
+                             .size = window.width > 0 && window.height > 0 ? n.screen.width * n.screen.height / (window.width * window.height) : 0.0,
+                             .step = step},
+                            t);
+        }
+        show_together();
+    }
+    holding = false;
 
     // Morphs at rest are done (kept while a tool holds the time — paused, slowed, sought: it may go back).
     const bool held = time_control.controlled && (time_control.paused || time_control.rate != 1 || time_control.seek);
@@ -676,6 +759,27 @@ void Runtime::Impl::move_by_morphs() {
                 const auto [rb, re] = marker_ranges[at(id).index];
                 if (const auto w = hanim::visual::wrapper_of(cmds, rb, re)) marker_wrapper[at(id).index] = *w;
             }
+        // The drawing without what is held, for captures: the newest, whole, what is leaving left out.
+        if (!held_places.empty()) {
+            complete.clear();
+            complete_history = {};
+            for (std::size_t i = 0; i < cmds.size(); ++i) {
+                if (history_range.second > history_range.first) {
+                    if (i == history_range.first) complete_history.first = complete.size();
+                    if (i == history_range.second) complete_history.second = complete.size();
+                }
+                if (const auto* b = std::get_if<mrender::BeginNode>(&cmds[i]); b && b->node < markers && marker_ranges[b->node].first == i) {
+                    const NodeId id = by_index[b->node];
+                    if (alive(id) && at(id).exiting) {
+                        i = marker_ranges[b->node].second - 1;
+                        continue;
+                    }
+                }
+                complete.append_command(cmds[i]);
+            }
+            if (history_range.second >= cmds.size() && history_range.second > history_range.first)
+                complete_history.second = complete.size();
+        }
         emitted_history_range = {};
         morph_scratch.clear();
         morph_scratch.reserve(cmds.size() + 64);
@@ -878,6 +982,14 @@ void Runtime::present_design(seconds duration) {
     }
     d.design_slots = {update, enter, exit};
     d.design_changes = how.changes;
+    // A change followed: held from the next frame, each node where it was noted here.
+    if (d.following) d.held_by = d.following;
+    if (d.following && !d.hold_armed) {
+        d.hold_armed = true;
+        d.screens_before.assign(d.by_index.size(), {});
+        for (std::size_t m = 0; m < d.by_index.size(); ++m)
+            if (const NodeId id = d.by_index[m]; d.alive(id)) d.screens_before[m] = {id, d.at(id).screen};
+    }
     d.design_until = d.clock.now().count() + duration.count() / pace;
     ++d.motion_gen;  // the slots resolved again as the presentation begins (and once it ends)
     d.touch(dirty_paint);

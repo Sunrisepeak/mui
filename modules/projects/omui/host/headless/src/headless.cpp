@@ -83,6 +83,27 @@ struct Headless::Impl {
         rendered = h;
         have_pixels = true;
     }
+
+    // What a capture takes: the frame, or — while a design's changes are being shown place by place — the application as
+    // it is now, whole, drawn apart (never half shown; Runtime::complete_list).
+    mrender::raster::Surface whole;
+    mrender::CpuFrame        apart;
+    const mrender::raster::Surface& captured() {
+        const mrender::DisplayList& list = runtime->complete_list();
+        if (&list == &runtime->display_list()) {
+            render_now();
+            return surface;
+        }
+        const int w = static_cast<int>(std::lround(options.size.width * options.scale));
+        const int hgt = static_cast<int>(std::lround(options.size.height * options.scale));
+        if (whole.width() != w || whole.height() != hgt) whole = mrender::raster::Surface(w, hgt);
+        const mrender::FrameLayer ui_layer{.name = "ui", .list = &list, .resources = {&runtime->images(), glyphs.get()}, .scale = options.scale};
+        mrender::FrameOptions how;
+        how.background = options.background;
+        how.external = [this](std::uint64_t number) { return runtime->picture(number); };
+        (void)apart.render({&ui_layer, 1}, whole, how);
+        return whole;
+    }
 };
 
 // Defined below, used where a session opens.
@@ -158,8 +179,7 @@ Headless::Headless(HeadlessOptions options) : impl_(std::make_unique<Impl>()) {
             Impl& held = *impl_;
             if (held.options.level < HeadlessLevel::pixels) return std::unexpected(ViewFailure{ViewError::below_level});
             if (!captures) return std::unexpected(ViewFailure{ViewError::no_pixel_capture});
-            held.render_now();
-            auto view = view_of(held.surface, held.options.scale, region);
+            auto view = view_of(held.captured(), held.options.scale, region);
             if (!view) return std::unexpected(view.error());
             return encoded(captures->png(*view));
         };
@@ -449,8 +469,7 @@ std::expected<std::vector<std::uint8_t>, ViewFailure> encoded(std::expected<std:
 std::expected<std::vector<std::uint8_t>, ViewFailure> Headless::png(std::optional<Rect> region) {
     Impl& d = *impl_;
     if (d.options.level < HeadlessLevel::pixels) return std::unexpected(ViewFailure{ViewError::below_level});
-    d.render_now();
-    auto v = view_of(d.surface, d.options.scale, region);
+    auto v = view_of(d.captured(), d.options.scale, region);
     if (!v) return std::unexpected(v.error());
     return encoded(mlibs::image::encode_png(*v));
 }

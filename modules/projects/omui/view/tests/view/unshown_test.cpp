@@ -187,6 +187,30 @@ static UTest cases{
                         }
             };
 
+        "places that are one layout are shown together: whichever is due or needed first takes the others"_test = [] {
+            Unshown list;
+            list.changed(at("main/news", 1, "agent:ada", ChangeKind::added), 0);
+            list.changed(at("main/stop", 1, "agent:ada", ChangeKind::moved), 0);
+            list.changed(at("main/level"), 0);
+            const std::array<std::string, 2> one{"main/stop", "main/news"};
+            list.together(one);
+            const auto starts = run(list, 0, 10);
+            expect(fatal(eq(starts.size(), 2uz)));
+            expect(eq(starts[0].show.places.size(), 2uz)) << "the added and the moved, in one beat";
+            expect(eq(std::string_view(starts[1].show.places[0]), std::string_view("main/level")));
+
+            Unshown pressed;
+            pressed.changed(at("main/level"), 0);
+            pressed.changed(at("main/news", 1, "agent:ada", ChangeKind::added), 0);
+            pressed.changed(at("main/stop", 1, "agent:ada", ChangeKind::moved), 0);
+            pressed.together(one);
+            pressed.needed("main/news", Need::pressed, 0);
+            const auto now = pressed.tick(0);
+            std::size_t brought = 0;
+            for (const ShowNow& show : now)
+                if (std::ranges::find(show.places, "main/stop") != show.places.end()) brought = show.places.size();
+            expect(brought >= 2) << "what was pressed brings what it is one layout with";
+        };
         "newest: all of it, one transition over catch_up"_test = [] {
             Unshown list;
             for (const std::string place : {"main/a", "main/b", "main/c"})

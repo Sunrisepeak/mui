@@ -185,8 +185,8 @@ enum class Side : std::uint8_t { tab, left, right, top, bottom };
 [[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
 // `area` placed beside the area `beside`: with it as a tab, or split on a side, `share` of it (0 … 1). Error: no such area.
 [[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side, double share = 0.5);
-// The area `id` taken out (a tab group or a split left with one takes its place). Error: no such area, or it is
-// its window's last.
+// The area `id` taken out (a tab group or a split left with one takes its place), its room the larger neighbour's.
+// Error: no such area, or it is its window's last.
 [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
 // The divider between two areas beside each other moved: `area`'s side takes `share` (0 to 1) of the room the two have
 // together, every other as large as it was. `beside` "": the one after it in its split, else the one before. The share

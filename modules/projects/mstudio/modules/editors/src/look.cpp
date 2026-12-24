@@ -111,6 +111,11 @@ omui::Element low(omui::Element button, float height, float padding) {
     return button;
 }
 
+omui::Element leaving(omui::Element what, int priority) {
+    what.prop("priority", omui::Source(omui::Value(static_cast<std::int64_t>(priority))));
+    return what;
+}
+
 omui::Element quiet_text(std::string id, omui::Prop<std::string> text) {
     return omui::text({.id = std::move(id), .text = std::move(text), .style = "caption", .color = "text_muted", .wrap = false, .max_lines = 1});
 }

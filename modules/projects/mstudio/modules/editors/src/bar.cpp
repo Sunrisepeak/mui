@@ -55,11 +55,6 @@ omui::Computed<Value> part(Studio& studio, std::string_view name) {
 
 // ── What the bar is made of ──
 
-// It leaves where there is no room for all: of a row, the lowest first.
-Element leaving(Element what, int priority) {
-    what.prop("priority", omui::Source(Value(static_cast<std::int64_t>(priority))));
-    return what;
-}
 // Words beside an icon: they leave before it, the lower `leaves` the sooner.
 Element beside_icon(std::string id, omui::Prop<std::string> words, int leaves, omui::Prop<omui::Fill> color = "text_muted") {
     return leaving(omui::text({.id = std::move(id), .text = std::move(words), .style = "caption", .color = std::move(color), .wrap = false, .max_lines = 1, .selectable = false}), leaves);

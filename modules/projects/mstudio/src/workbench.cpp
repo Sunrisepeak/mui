@@ -163,6 +163,10 @@ std::expected<Area, std::string> take(Layout& layout, std::string_view id) {
     if (!found->parent) return std::unexpected(std::format("`{}` is its window's last area: switch it to another editor instead", id));
     Area area = std::move(node.area);
     LayoutNode& split = *found->parent;
+    // Its room goes to the larger of those beside it — what is worked on, which gave it —, every other as large as it was.
+    const std::size_t at = found->index, last = split.sizes.size() - 1;
+    const std::size_t beside = at == 0 ? 1 : at == last || split.sizes[at - 1] >= split.sizes[at + 1] ? at - 1 : at + 1;
+    split.sizes[beside] += split.sizes[at];
     split.children.erase(split.children.begin() + static_cast<std::ptrdiff_t>(found->index));
     split.sizes.erase(split.sizes.begin() + static_cast<std::ptrdiff_t>(found->index));
     if (split.children.size() == 1) {

@@ -113,6 +113,10 @@ void Playing::seek(double time) {
     keep_state(studio_, area_.id, "time", std::format("{}", time));
 }
 
+namespace {
+omui::Element narrow(omui::Element slider) { return std::move(slider.prop("min_width", omui::Source(omui::Value(48.0)))); }
+}  // namespace
+
 omui::Element Playing::strip(std::vector<omui::Element> more) {
     const std::string id = "preview." + id_of(area_.id) + ".run";
     const auto self = shared_from_this();
@@ -125,20 +129,21 @@ omui::Element Playing::strip(std::vector<omui::Element> more) {
             return out;
         }),
         tool(id + ".last", "last", spoken("preview.last"), [self] { self->seek(self->length_.peek()); }),
-        omui::slider({.id = id + ".moment",
+        narrow(omui::slider({.id = id + ".moment",
                       .label = words("preview.moment", omui::Value{}.set("of", area_.of)),
                       .max = omui::derive([self] { return self->length_.get() > 0 ? self->length_.get() : 600.0; }),
                       .min = 0.0,
                       .step = 1.0 / 60.0,
                       .value = omui::derive([self] { return self->now(); }),
                       .on_changed = [self](double time) { self->seek(time); },
-                      .grow = 1}),
+                      .grow = 1})),
         omui::box({.width = measures::gap}),
-        quiet_text(id + ".time", omui::derive([self] {
-                       return self->length_.get() > 0 ? std::format("{:05.2f} / {:05.2f} s", self->now(), self->length_.get()) : std::format("{:05.2f} s", self->now());
-                   }))};
+        // (Of a strip too narrow for all, how near it is seen leaves first, then the moment in figures.)
+        leaving(quiet_text(id + ".time", omui::derive([self] {
+                               return self->length_.get() > 0 ? std::format("{:05.2f} / {:05.2f} s", self->now(), self->length_.get()) : std::format("{:05.2f} s", self->now());
+                           })), 2)};
     std::ranges::move(more, std::back_inserter(items));
-    return omui::row({.id = id, .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant"}, std::move(items));
+    return omui::row({.id = id, .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant", .overflow = "fold"}, std::move(items));
 }
 
 }  // namespace mstudio::editors

@@ -107,7 +107,7 @@ Element field(FieldOptions options, std::source_location where) {
     if (type == "number" || type == "integer" || type == "duration") {
         const bool integer = type == "integer";
         NumberInputOptions input = number_of(options, options.id, options.label, value.as_double(0), integer, [changed, integer](double number) { changed(number_json(number, integer)); });
-        input.unset = unset;
+        input.unset = unset, input.min_width = 0;
         return number_input(std::move(input));
     }
     if (type == "boolean") {
@@ -133,7 +133,9 @@ Element field(FieldOptions options, std::source_location where) {
         chosen.options = options.values;
         chosen.value = std::string(value.as_string());
         chosen.on_changed = [changed](std::string word) { changed(json_string(word)); };
-        return select(std::move(chosen));
+        Element out = select(std::move(chosen));
+        out.prop("min_width", Source(Value(0.0)));  // as narrow as the panel a field is in
+        return out;
     }
     if (type == "reference") {
         ComboboxOptions chosen{.id = options.id};

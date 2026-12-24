@@ -497,7 +497,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                     return out;
                 }),
                 // How near it is looked at: pressed, the whole of it, or a unit a pixel.
-                low(omui::button({.id = run_id + ".zoom", .text = omui::derive([view] {
+                leaving(low(omui::button({.id = run_id + ".zoom", .text = omui::derive([view] {
                                       const auto at = view.get();
                                       return at ? std::format("{:.0f}%", at->zoom * 100) : words("preview.whole");
                                   }),
@@ -508,7 +508,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                           rest();
                                       },
                                   .description = words("preview.zoom")}),
-                    measures::tool, measures::gap)};
+                    measures::tool, measures::gap), 1)};
         return playing->strip(std::move(more));
     };
     if (near) {

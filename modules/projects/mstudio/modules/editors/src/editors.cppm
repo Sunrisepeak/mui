@@ -753,6 +753,8 @@ constexpr float head = 28, tool = 24, tool_padding = 4, row = 24, gap = 6;
 }
 // A button as low as a bar's, `padding` at its sides.
 [[nodiscard]] omui::Element low(omui::Element button, float height, float padding);
+// It leaves where a row that folds has no room for all: the lowest first.
+[[nodiscard]] omui::Element leaving(omui::Element what, int priority);
 // A small button of an icon alone, `label` what it does.
 [[nodiscard]] omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed, omui::Prop<bool> disabled = false);
 // A line said beside something: small, muted, never wrapped.

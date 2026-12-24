@@ -237,8 +237,11 @@ static UTest cases{"mstudio.workbench", [] {
         const auto& root = bench.workbench->layout().windows[0].root;
         expect(root.children[0].kind == mstudio::LayoutNode::Kind::tabs && root.children[0].active == 1);
         expect(bench.ask(R"({"op":"workbench.area.close","area":"timeline"})").done && root.children[0].kind == mstudio::LayoutNode::Kind::area);
+        const std::vector<double> before = root.sizes;
         expect(bench.ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"properties","side":"right"})").done);
         expect(eq(root.children.size(), std::size_t{4}) && root.sizes.back() == root.sizes[2]) << "a row in a row: one row, the share split";
+        expect(bench.ask(R"({"op":"workbench.area.close","area":"timeline"})").done && root.sizes == before) << "closed, its room is that one's again, the others as they were";
+        expect(before == std::vector<double>{1, 3, 1} && bench.ask(R"({"op":"workbench.area.close","area":"properties"})").done && root.sizes == std::vector<double>{1, 4});
         Desk single;
         (void)single.ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"windows":[{"id":"main","root":{"area":"only","editor":"outline"}}]}}})");
         const auto last = single.ask(R"({"op":"workbench.area.close","area":"only"})");

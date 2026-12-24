@@ -336,7 +336,7 @@ omui::Element activity(Studio& studio, const Area& area) {
                     checked.set(reply.data.empty() ? reply.text : reply.data);
                 };
             };
-            out.push_back(omui::row({.id = base + ".chain", .gap = 6, .align = "center"},
+            out.push_back(omui::row({.id = base + ".chain", .gap = 6, .align = "center", .wrap = "wrap"},
                                     {omui::text({.text = words("activity.head", omui::Value{}.set("count", head["count"].integer().value_or(0)).set("hash", hash.substr(0, 12))),
                                                  .style = "caption", .color = "text_muted", .grow = 1}),
                                      omui::button({.id = base + ".verify", .text = words("activity.verify"), .variant = omui::ButtonVariant::secondary,

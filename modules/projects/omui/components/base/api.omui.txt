@@ -92,6 +92,7 @@ export import :collections;
 export import :entry;
 export import :code;
 export import :reading;
+export import :reviewing;
 export import :inputs;
 export import :navigating;
 export import :showing;
@@ -573,6 +574,7 @@ namespace omui {
     void style(const Theme& theme, mlibs::layout::Style& s) const;
     void paint(PaintContext& ctx) const;
     void paint_over(PaintContext& ctx) const;
+    [[nodiscard]] bool hits_first(Point local, Size size) const;
     bool on_event(EventContext& ctx, const InputEvent& e);
     void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
@@ -1274,6 +1276,7 @@ namespace omui::parts {
     void paint(PaintContext& ctx, Point origin, Color color);
     [[nodiscard]] std::vector<TextLineBox> lines(Point node_at) const;
   };
+  bool give_words(std::string_view of, std::initializer_list<std::pair<std::string_view, std::string_view>> messages);
   void caption(PaintContext& ctx, const std::string& words, Point at, Color color);
   [[nodiscard]] bool plain(const KeyEvent& key) noexcept;
   [[nodiscard]] const KeyEvent* key_down(const InputEvent& e) noexcept;
@@ -1282,7 +1285,7 @@ namespace omui::parts {
   inline constexpr float command_row = 34, command_rows = 8, said_row = 22;
   void palette_style(mlibs::layout::Style& s, bool open, float width, std::size_t commands, bool said);
   float palette_surface(PaintContext& ctx, std::size_t commands, bool said);
-  void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title);
+  void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title, float beside = 0);
   bool move_choice(std::string_view key, std::size_t& chosen, std::size_t count) noexcept;
 }
 == omui.ui.base:path
@@ -1573,6 +1576,44 @@ namespace omui {
     Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
     void paint(PaintContext& ctx) const;
     void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+  };
+}
+== omui.ui.base:reviewing
+namespace omui {
+  struct ReviewTools {
+    std::function<std::expected<Value, std::string>(std::string_view request)> ask;
+    std::function<void(bool held)> hold;
+    std::function<std::string(NodeId element)> built_at;
+    std::string subject = "ui";
+  };
+  [[nodiscard]] Element review_layer(std::string id, Signal<bool> reviewing, ReviewTools tools);
+  struct ReviewMark {
+    std::uint64_t id = 0;
+    std::string at;
+    std::vector<std::string> with;
+    Rect node;
+    std::optional<Rect> part;
+    std::vector<std::vector<Point>> ink;
+    std::string words;
+    std::string asks = "change";
+    [[nodiscard]] bool says() const noexcept;
+  };
+  [[nodiscard]] std::string review_request(const ReviewMark& mark, std::string_view subject, Size window, float scale, std::string_view source);
+  class ReviewLayer {
+    static constexpr std::string_view name = "review_layer";
+    static constexpr bool focusable = true;
+    static constexpr std::string_view cursor = "crosshair";
+    ReviewTools tools;
+    Signal<bool> reviewing;
+    void mount(Services& services, NodeId node);
+    void laid_out();
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    [[nodiscard]] bool hits(Point local, Size size) const;
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<Element> compose();
+    [[nodiscard]] std::span<const ReviewMark> marks() const noexcept;
   };
 }
 == omui.ui.base:select
@@ -2039,9 +2080,10 @@ namespace omui {
     bool password = false;
     std::string placeholder;
     bool readonly = false;
+    bool submit_on_enter = false;
     std::string text;
   };
-  enum class TextBoxProp : std::uint8_t { disabled, label, max_length, multiline, origin, password, placeholder, readonly, text };
+  enum class TextBoxProp : std::uint8_t { disabled, label, max_length, multiline, origin, password, placeholder, readonly, submit_on_enter, text };
   struct TextBoxOptions {
     std::string id;
     Prop<bool> disabled;
@@ -2052,6 +2094,7 @@ namespace omui {
     Prop<bool> password;
     Prop<std::string> placeholder;
     Prop<bool> readonly;
+    Prop<bool> submit_on_enter;
     Prop<std::string> text;
     std::function<void(std::string)> on_changed;
     std::function<void(std::string)> on_submitted;

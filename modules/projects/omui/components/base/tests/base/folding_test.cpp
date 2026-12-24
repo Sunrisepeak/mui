@@ -79,7 +79,7 @@ struct Bar {
     }
 };
 
-UTest cases{"folding", [] {
+static UTest cases{"folding", [] {
     "a window made narrower, a point at a time: in each frame every item is whole, and More is there as soon as one is not"_test = [] {
         Bar bar;
         expect(bar.in("frames") && bar.in("people") && !bar.in("more"));

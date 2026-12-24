@@ -3,6 +3,7 @@ export import :error;
 export import :strip;
 export import :host;
 export import :data;
+export import :kept;
 export import :source;
 == mlibs.ts:data
 namespace mlibs::ts {
@@ -172,6 +173,10 @@ namespace mlibs::ts {
     [[nodiscard]] bool running() const noexcept;
     struct Impl;
   };
+}
+== mlibs.ts:kept
+namespace mlibs::ts {
+  void keep_evaluated(std::filesystem::path directory, std::string made_by);
 }
 == mlibs.ts:source
 namespace mlibs::ts::source {

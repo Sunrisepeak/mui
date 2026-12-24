@@ -1,4 +1,5 @@
 == mstudio.editors
+export import :pictures;
 export import omui.view;
 export import mstudio;
 export import meng.agent.remote;
@@ -35,6 +36,7 @@ namespace mstudio::editors {
     void remove_subject(meng::agent::Subject* subject);
     void share(const Governance& governance);
     [[nodiscard]] std::map<std::string, std::string> sources(std::string_view subject = {…});
+    [[nodiscard]] std::string keeper_of(std::string_view source);
     [[nodiscard]] std::string written_in(std::string_view subject);
     [[nodiscard]] std::optional<meng::agent::SourcePlace> place_of(std::string_view address, std::string_view subject = {…});
     [[nodiscard]] std::uint64_t changes_seen() const;
@@ -45,6 +47,8 @@ namespace mstudio::editors {
     [[nodiscard]] std::string domain(const Area& area) const;
     [[nodiscard]] std::string reads(const Area& area);
     [[nodiscard]] std::vector<std::string> chosen(std::string_view subject = {…});
+    Reply open_editor(std::string_view editor);
+    omui::Signal<std::string> floating = omui::signal(std::string());
     Reply show(std::string_view subject, std::string_view at);
     [[nodiscard]] std::expected<meng::agent::DesignState, std::string> snapshot(std::string_view subject = {…});
     void mark(std::string_view subject = {…});
@@ -53,16 +57,30 @@ namespace mstudio::editors {
     void hold_keys(std::string_view subject, const omui::Value& places);
     [[nodiscard]] std::string person() const;
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale, std::string_view subject = {…}, bool* pending = nullptr);
+    struct Shown {
+      std::shared_ptr<const mrender::raster::Surface> surface;
+      bool whole = false;
+    };
+    [[nodiscard]] std::expected<Shown, std::string> shown(std::string_view view, std::string_view of, double time, double scale, std::string_view subject = {…}, bool moving = false, double rate = 0);
+    [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of, double time, std::string_view subject = {…});
+    [[nodiscard]] std::optional<meng::agent::Design::Extent> said_extent(std::string_view of, std::string_view subject = {…});
+    [[nodiscard]] std::vector<meng::agent::DesignBox> boxes(std::string_view view, std::string_view of, double time, std::string_view subject = {…});
+    void draws_apart(std::vector<std::string> subjects, std::function<std::unique_ptr<PictureSource>()> make, std::filesystem::path kept = {…});
+    [[nodiscard]] bool apart(std::string_view subject = {…}) const;
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
     void leads(std::string_view subject);
-    void draws(std::string_view subject, Drawer drawer);
+    void draws(std::string_view subject, Drawer drawer, std::function<void()> device_leaves = {…});
+    void device_leaves();
     [[nodiscard]] std::expected<Drawing, std::string> drawing(std::string_view of, double time, std::string_view subject = {…});
     omui::Signal<std::string> layout = omui::signal<std::string>("");
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({…});
+    omui::Signal<bool> in_designer = omui::signal(false);
+    std::map<std::string, std::string> on_canvas;
     omui::Signal<std::string> designing = omui::signal<std::string>("");
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({…});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
+    omui::Signal<std::uint64_t> boxes_found = omui::signal<std::uint64_t>(0);
     struct Running {
       std::string subject, document;
       double time = 0;
@@ -85,6 +103,7 @@ namespace mstudio::editors {
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
     omui::Signal<bool> unsaved_stands = omui::signal(false);
+    omui::Signal<bool> on_cpu = omui::signal(false);
     omui::Signal<std::string> followed = omui::signal<std::string>("");
     omui::Signal<std::vector<omui::ParticipantMark>> presence = omui::signal<std::vector<omui::ParticipantMark>>({…});
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
@@ -96,6 +115,7 @@ namespace mstudio::editors {
     void serve(omui::Services& services);
     void unserve();
     void shows_in(omui::Runtime* runtime, std::filesystem::path project = {…});
+    void keys_to(omui::NodeId node);
     [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
     omui::Signal<std::uint64_t> presented = omui::signal<std::uint64_t>(0);
     struct Person {
@@ -123,6 +143,18 @@ namespace mstudio::editors {
     omui::Signal<Told> told = omui::signal(Told{…});
     void tell(Told what);
     void say(std::string why);
+    omui::Signal<omui::Value> status = omui::signal<omui::Value>({…});
+    void read_status(double now);
+    omui::Signal<bool> quiet = omui::signal(true);
+    omui::Signal<std::int64_t> at_it_for = omui::signal<std::int64_t>(0);
+    omui::Signal<bool> reviewing = omui::signal(false);
+    struct Bar {
+      std::string plugin, file, document;
+      bool operator==(const Bar&) const = default;
+    };
+    omui::Signal<Bar> bar_from = omui::signal(Bar{…});
+    omui::Signal<std::string> bar_wrong = omui::signal(std::string());
+    [[nodiscard]] std::pair<bool, double> pictured() const;
     struct Steps {
       std::string back, again;
       bool operator==(const Steps&) const = default;
@@ -145,6 +177,7 @@ namespace mstudio::editors {
     [[nodiscard]] std::shared_ptr<const mrender::raster::Surface> missed_picture(std::string_view of, double time) const;
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
+    void put_rows(const std::string& model, std::vector<omui::Row> rows);
     [[nodiscard]] omui::Element plugin_view(const Area& area);
     struct Impl;
   };
@@ -153,6 +186,11 @@ namespace mstudio::editors {
   void register_components();
   [[nodiscard]] EditorView view_of(std::string_view editor);
   [[nodiscard]] omui::Element outline(Studio& studio, const Area& area);
+  struct Player {
+    std::function<omui::Element()> strip;
+    std::function<void()> toggle;
+  };
+  [[nodiscard]] omui::Element document(Studio& studio, const Area& area, const omui::Signal<double>& near, Player& player);
   [[nodiscard]] omui::Element canvas(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element preview(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element properties(Studio& studio, const Area& area);
@@ -177,7 +215,10 @@ namespace mstudio::editors {
     bool timeline = false, properties = false;
   };
   [[nodiscard]] Layout first_layout(const FirstLayout& with);
-  [[nodiscard]] omui::Element window(Studio& studio);
+  [[nodiscard]] Layout canvas_layout(std::string title);
+  [[nodiscard]] omui::Element window(Studio& studio, bool barred = true);
+  [[nodiscard]] omui::Element bar(Studio& studio);
+  [[nodiscard]] std::string bar_fault(std::string_view document, std::string_view file);
   [[nodiscard]] omui::Element window_of(Studio& studio, std::string_view window);
   struct WindowsHost {
     std::function<std::expected<omui::Runtime*, std::string>(std::string_view window, std::string_view title)> open;
@@ -231,5 +272,6 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {…});
   void load_words();
   void take_words(const PluginHost& plugins);
+  [[nodiscard]] std::uint64_t words_state();
   [[nodiscard]] std::string plugin_editor_name(std::string_view editor);
 }

@@ -17,6 +17,8 @@ namespace mrender::rhi::sdl {
     std::string variable, globs;
   };
   [[nodiscard]] VulkanDriverChoice vulkan_driver_choice(std::span<const std::uint32_t> pci_vendors);
+  [[nodiscard]] std::optional<std::filesystem::path> linked_driver(std::string_view maps, std::span<const std::filesystem::path> homes);
+  [[nodiscard]] std::optional<std::filesystem::path> linked_driver();
   [[nodiscard]] std::vector<std::uint32_t> display_vendors();
   [[nodiscard]] Result<std::unique_ptr<Device>> create(const Options& options = {…});
   class Making {

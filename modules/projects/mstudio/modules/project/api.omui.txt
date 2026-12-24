@@ -14,6 +14,7 @@ namespace mstudio {
     std::vector<std::string> pictured;
     std::function<Unsaved(Plugin& served)> unsaved;
     std::function<void(Plugin& served)> save;
+    std::function<std::vector<std::string>(Plugin& served)> jobs;
     std::function<void(Plugin& served, std::function<double()> now)> clock;
   };
   [[nodiscard]] Manifest domain_manifest(std::string name);
@@ -39,6 +40,7 @@ namespace mstudio {
     std::filesystem::path agreements;
     std::filesystem::path carried;
     std::string document;
+    bool panes = false;
     std::optional<editors::Following::Options> follows;
     std::optional<openas::Actor> person;
     std::optional<Keeping> store;
@@ -133,6 +135,7 @@ namespace mstudio::work {
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     void poll() override;
     [[nodiscard]] bool owes() const;
+    [[nodiscard]] std::vector<std::string> jobs() const;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;

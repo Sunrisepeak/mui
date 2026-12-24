@@ -170,6 +170,7 @@ namespace omui {
     std::function<void(Runtime&)> setup;
     std::function<std::expected<void, std::string>()> opens;
     std::filesystem::path launch_picture;
+    bool transparent_frame = false;
     std::function<void(Runtime&)> teardown;
     std::function<void(Windows&)> windows;
     std::function<bool()> ready;

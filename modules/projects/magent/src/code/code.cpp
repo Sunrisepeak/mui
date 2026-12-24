@@ -890,4 +890,33 @@ std::expected<std::string, std::string> Code::apply(const std::map<std::string, 
 
 std::string Code::state() { return std::format("{:016x}", state_hash()); }
 
+std::expected<std::shared_ptr<const mlibs::json::Document>, std::string> value_of(const mlibs::ts::Export& one) {
+    if (!one.problem.empty()) return std::unexpected(std::format("{}: {}", one.address, one.problem));
+    auto document = mlibs::json::Document::parse(one.data.json, one.address);
+    if (!document) return std::unexpected(document.error().text());
+    return std::make_shared<const mlibs::json::Document>(std::move(*document));
+}
+
+std::expected<const mlibs::ts::Export*, std::string> holder_of(Project& project, std::string_view address, const std::function<bool(std::string_view)>& of_kind) {
+    const Project::Now* const in = project.now();
+    if (!in) return std::unexpected(std::string("this directory is no project with content made in code"));
+    const mlibs::ts::Export* best = nullptr;
+    for (const auto& one : in->contents.exports)
+        if (of_kind(one.data.kind) && (address == one.address || (address.starts_with(one.address) && address.size() > one.address.size() && address[one.address.size()] == '/')))
+            if (!best || one.address.size() > best->address.size()) best = &one;
+    if (!best) return std::unexpected(std::format("no node `{}` here (ask `tree`)", address));
+    return best;
+}
+
+mlibs::xdef::Places places_of(Project& project) {
+    const Project::Now& in = *project.now();
+    return {in.made, in.contents, project.unwritten()};
+}
+
+std::vector<DesignProperty> problem_of(Project& project) {
+    const Project::Now* const in = project.now();
+    if (!in || in->problem.empty()) return {};
+    return {{.name = "problem", .type = ValueType::text, .value = json_text(in->problem), .values = {}, .unit = {}, .minimum = {}, .maximum = {}, .write = {}, .computed = {}}};
+}
+
 }  // namespace meng::agent::documents::code

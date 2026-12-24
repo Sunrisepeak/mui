@@ -260,6 +260,8 @@ namespace mrender::raster {
     void resize(int width, int height);
     [[nodiscard]] std::uint64_t hash() const noexcept;
   };
+  [[nodiscard]] std::string packed(const Surface& picture);
+  [[nodiscard]] std::optional<Surface> unpacked(std::string_view bytes, std::size_t most = std::size_t{…} << 26);
   struct ChangedRegion {
     int x = 0, y = 0, width = 0, height = 0;
     std::uint64_t pixels = 0;

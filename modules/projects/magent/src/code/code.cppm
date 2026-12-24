@@ -15,6 +15,7 @@ import std;
 export import meng.agent;
 export import meng.agent.documents;
 export import mlibs.xdef.tool;
+import mlibs.json;
 
 export namespace meng::agent::documents::code {
 
@@ -123,6 +124,16 @@ private:
 
 // One project a directory, shared by the domains a program opens on it: they evaluate it once, and each reads what
 // another wrote before it is on disk. Kept while one of them holds it.
+// What a project's contents answer alike, whatever they are (a sound, a film). A value of one, as a document; the reason
+// where its module does not read.
+[[nodiscard]] std::expected<std::shared_ptr<const mlibs::json::Document>, std::string> value_of(const mlibs::ts::Export& one);
+// The export of a kind that holds the node at `address`: itself, or the nearest above it.
+[[nodiscard]] std::expected<const mlibs::ts::Export*, std::string> holder_of(Project& project, std::string_view address, const std::function<bool(std::string_view)>& of_kind);
+// Where each value of the contents is written, as they are now (it reads: a `holder_of` succeeded).
+[[nodiscard]] mlibs::xdef::Places places_of(Project& project);
+// The properties of the project's own node (""): what is wrong with it, where something is.
+[[nodiscard]] std::vector<DesignProperty> problem_of(Project& project);
+
 class Projects {
 public:
     [[nodiscard]] std::shared_ptr<Project> of(const std::filesystem::path& directory, std::span<const mlibs::ts::NamedModule> modules);

@@ -82,23 +82,12 @@ std::vector<Inside> inside(const At& at) {
     return out;
 }
 
-std::expected<std::shared_ptr<const mlibs::json::Document>, std::string> read(const Export& one) {
-    if (!one.problem.empty()) return std::unexpected(std::format("{}: {}", one.address, one.problem));
-    auto document = mlibs::json::Document::parse(one.data.json, one.address);
-    if (!document) return std::unexpected(document.error().text());
-    return std::make_shared<const mlibs::json::Document>(std::move(*document));
-}
-
 std::expected<At, std::string> at_of(code::Project& project, std::string_view address) {
-    const code::Project::Now* in = project.now();
-    if (!in) return std::unexpected(std::string("this directory is no project with content made in code"));
-    const Export* best = nullptr;
-    for (const auto& one : in->contents.exports)
-        if (of_sound(one.data.kind) && (address == one.address || (address.starts_with(one.address) && address.size() > one.address.size() && address[one.address.size()] == '/')))
-            if (!best || one.address.size() > best->address.size()) best = &one;
+    const auto holder = code::holder_of(project, address, of_sound);
+    if (!holder) return std::unexpected(holder.error());
+    const Export* const best = *holder;
     const auto missing = [&] { return std::unexpected(std::format("no node `{}` here (ask `tree`)", address)); };
-    if (!best) return missing();
-    auto data = read(*best);
+    auto data = code::value_of(*best);
     if (!data) return std::unexpected(data.error());
     At found{.one = best, .pointer = {}, .data = *data, .kind = std::string(node_kind(best->data.kind))};
     std::string_view rest = address.substr(best->address.size());
@@ -122,7 +111,7 @@ std::expected<At, std::string> at_of(code::Project& project, std::string_view ad
 // The node and property a pointer of a bank's or a piece's value is: the deepest object on its way, then the property.
 agent::Design::Place node_at(const Export& one, std::string_view pointer) {
     agent::Design::Place out{.address = one.address, .property = {}, .reach = {}};
-    const auto data = read(one);
+    const auto data = code::value_of(one);
     if (!data) return out;
     std::size_t taken = 0;
     for (std::size_t from = 0; from < pointer.size();) {
@@ -234,17 +223,11 @@ std::vector<agent::NodeKind> Sounds::kinds() const {
 }
 
 std::expected<std::vector<agent::DesignProperty>, std::string> Sounds::properties(std::string_view address) {
-    std::vector<agent::DesignProperty> out;
-    const code::Project::Now* in = project_->now();
-    if (address.empty()) {
-        if (in && !in->problem.empty())
-            out.push_back({.name = "problem", .type = agent::ValueType::text, .value = agent::json_text(in->problem), .values = {}, .unit = {}, .minimum = {}, .maximum = {}, .write = {}, .computed = {}});
-        return out;
-    }
+    if (address.empty()) return code::problem_of(*project_);
     const auto found = at_of(*project_, address);
     if (!found) return std::unexpected(found.error());
-    in = project_->now();
-    mlibs::xdef::Places places(in->made, in->contents, project_->unwritten());
+    mlibs::xdef::Places places = code::places_of(*project_);
+    std::vector<agent::DesignProperty> out;
     for (const auto& [name, member] : found->value().members()) {
         if (member.is_object() || objects(member)) continue;
         agent::ValueType type = agent::ValueType::json;

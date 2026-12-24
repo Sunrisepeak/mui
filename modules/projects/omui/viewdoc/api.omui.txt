@@ -35,7 +35,7 @@ namespace omui::viewdoc::design {
 namespace omui::viewdoc::design {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_view_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_view_set{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_view_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_view_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_view_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_view_move{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_view_edit{…};
@@ -114,6 +114,7 @@ namespace omui::viewdoc {
     std::string slot;
     std::string pointer;
     std::string built_at;
+    std::string place;
   };
   struct SignalDecl {
     std::string name;
@@ -167,6 +168,8 @@ namespace omui::viewdoc {
     [[nodiscard]] std::size_t errors() const noexcept;
   };
   [[nodiscard]] ReadResult read(std::string_view json, const ReadOptions& options = {…});
+  [[nodiscard]] std::vector<std::string> place_words(std::span<const std::string> ids, bool first);
+  void give_places(Document& document, std::string_view name);
   [[nodiscard]] std::optional<Value> coerce(std::string_view type, const Value& v);
 }
 == omui.viewdoc:instance
@@ -175,6 +178,11 @@ namespace omui::viewdoc {
     std::string file;
     std::function<std::optional<Signal<Value>>(std::string_view name)> provide;
     std::function<std::string(std::string_view name)> model;
+    struct Designed {
+      std::string subject, document;
+    };
+    std::optional<Designed> designed;
+    bool alone = false;
   };
   class View {
     [[nodiscard]] static std::expected<View, std::vector<Diagnostic>> load(Services& services, std::string_view json, LoadOptions options = {…});
@@ -191,6 +199,15 @@ namespace omui::viewdoc {
     [[nodiscard]] std::span<const Diagnostic> warnings() const noexcept;
     struct State;
   };
+  struct PlacedOptions {
+    LoadOptions load;
+    std::vector<std::pair<std::string, Element>> slots;
+    std::vector<std::string> needs;
+    std::optional<std::vector<std::string>> models;
+    std::function<void(const std::vector<Diagnostic>&)> refused;
+  };
+  [[nodiscard]] Element placed(Prop<std::string> document, PlacedOptions options = {…});
+  [[nodiscard]] std::vector<Diagnostic> not_placeable(std::string_view document, const PlacedOptions& options, const Verbs* verbs = nullptr);
   [[nodiscard]] std::expected<const ComponentType*, std::vector<Diagnostic>> define_component(std::string_view json, LoadOptions options = {…});
   [[nodiscard]] std::expected<const ComponentType*, std::vector<Diagnostic>> define_component_file(const std::filesystem::path& file, LoadOptions options = {…});
   [[nodiscard]] Element make(std::string_view type, std::vector<std::pair<std::string, Source>> props = {…}, std::vector<std::pair<std::string, Handler>> handlers = {…}, std::string id = {…});

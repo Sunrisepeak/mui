@@ -15,6 +15,7 @@ namespace omui::theme {
     std::optional<float> weight;
     std::optional<float> line_height;
     std::optional<float> letter_spacing;
+    std::optional<bool> tabular;
     std::optional<std::vector<std::string>> families;
   };
   struct MarkPatch {
@@ -89,6 +90,7 @@ namespace omui::theme {
   [[nodiscard]] std::expected<Theme, ThemeFailure> overlaid(Theme base, const Layer& overlay);
   [[nodiscard]] Library& library();
   std::expected<void, ThemeFailure> apply(Runtime& rt, std::span<const std::string> layers);
+  std::expected<void, ThemeFailure> apply(Runtime& rt, std::span<const std::string> layers, std::string_view scope);
   std::expected<void, ThemeFailure> apply_style(Runtime& rt, std::string_view name, bool crossfade = true);
   std::expected<void, ThemeFailure> apply_style(Runtime& rt, std::string_view name, std::string_view scope, bool crossfade = true);
 }

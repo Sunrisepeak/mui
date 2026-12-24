@@ -39,28 +39,17 @@ struct At {
     [[nodiscard]] Node value() const { return data->root().at(pointer); }
 };
 
-std::expected<std::shared_ptr<const mlibs::json::Document>, std::string> read(const Export& one) {
-    if (!one.problem.empty()) return std::unexpected(std::format("{}: {}", one.address, one.problem));
-    auto document = mlibs::json::Document::parse(one.data.json, one.address);
-    if (!document) return std::unexpected(document.error().text());
-    return std::make_shared<const mlibs::json::Document>(std::move(*document));
-}
-
 const Export* first_film(const code::Project::Now& in) {
     const auto found = std::ranges::find(in.contents.exports, std::string_view("video"), [](const Export& one) { return std::string_view(one.data.kind); });
     return found == in.contents.exports.end() ? nullptr : &*found;
 }
 
 std::expected<At, std::string> at_of(code::Project& project, std::string_view address) {
-    const code::Project::Now* in = project.now();
-    if (!in) return std::unexpected(std::string("this directory is no project with content made in code"));
-    const Export* best = nullptr;
-    for (const auto& one : in->contents.exports)
-        if (one.data.kind == "video" && (address == one.address || (address.starts_with(one.address) && address.size() > one.address.size() && address[one.address.size()] == '/')))
-            if (!best || one.address.size() > best->address.size()) best = &one;
+    const auto holder = code::holder_of(project, address, [](std::string_view kind) { return kind == "video"; });
+    if (!holder) return std::unexpected(holder.error());
+    const Export* const best = *holder;
     const auto missing = [&] { return std::unexpected(std::format("no node `{}` here (ask `tree`)", address)); };
-    if (!best) return missing();
-    auto data = read(*best);
+    auto data = code::value_of(*best);
     if (!data) return std::unexpected(data.error());
     At found{.one = best, .pointer = {}, .kind = "film", .data = *data};
     if (address.size() == best->address.size()) return found;
@@ -420,17 +409,11 @@ std::vector<agent::NodeKind> Films::kinds() const {
 }
 
 std::expected<std::vector<agent::DesignProperty>, std::string> Films::properties(std::string_view address) {
-    std::vector<agent::DesignProperty> out;
-    const code::Project::Now* in = project_->now();
-    if (address.empty()) {
-        if (in && !in->problem.empty())
-            out.push_back({.name = "problem", .type = agent::ValueType::text, .value = agent::json_text(in->problem), .values = {}, .unit = {}, .minimum = {}, .maximum = {}, .write = {}, .computed = {}});
-        return out;
-    }
+    if (address.empty()) return code::problem_of(*project_);
     const auto found = at_of(*project_, address);
     if (!found) return std::unexpected(found.error());
-    in = project_->now();
-    mlibs::xdef::Places places(in->made, in->contents, project_->unwritten());
+    mlibs::xdef::Places places = code::places_of(*project_);
+    std::vector<agent::DesignProperty> out;
     const Node value = found->value();
     const Export& film = *found->one;
     // A member as a property, written where the code writes it; absent ones that may be written, too.
@@ -518,7 +501,7 @@ std::expected<agent::DesignTime, std::string> Films::time(std::string_view addre
     out.duration = static_cast<double>(d.frames) / out.rate;
     const std::string picture = film->address + "/cut";
     if (!d.cut.empty()) out.rows.push_back({.address = picture, .label = "picture", .kind = "picture"});
-    const auto data = read(*film);
+    const auto data = code::value_of(*film);
     double end = 0;
     for (std::size_t index = 0; index < d.cut.size(); ++index) {
         const vid::Shot& shot = d.cut[index];

@@ -147,9 +147,11 @@ namespace hanim::studio {
       bool objects = false;
       bool sharp = false;
       mlibs::rhi::Device* device = nullptr;
+      std::stop_token let_go = {…};
     };
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
     [[nodiscard]] std::expected<void, Problems> draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp = false);
+    void device_leaves();
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
     struct WorldHit {
       std::string node;
@@ -214,6 +216,7 @@ namespace hanim::studio {
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::optional<Extent> extent(std::string_view of) override;
     struct Drawn {
       const mrender::DisplayList* list = nullptr;
       float width = 0, height = 0;
@@ -222,6 +225,7 @@ namespace hanim::studio {
       std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
     };
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
+    void device_leaves();
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignPlacement>, std::string> placements(std::string_view of, double time) override;

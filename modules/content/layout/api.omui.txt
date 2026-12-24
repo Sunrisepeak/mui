@@ -41,6 +41,7 @@ namespace mlibs::layout {
     [[nodiscard]] Rect frame(NodeId node) const;
     [[nodiscard]] Size content_size(NodeId node) const;
     [[nodiscard]] float baseline(NodeId node) const;
+    [[nodiscard]] bool folded(NodeId node) const;
     struct Stats {
       std::size_t layouts = 0;
       std::size_t cache_hits = 0;
@@ -75,7 +76,7 @@ namespace mlibs::layout {
   enum class Wrap : std::uint8_t { no_wrap, wrap, wrap_reverse };
   enum class Justify : std::uint8_t { start, end, center, space_between, space_around, space_evenly };
   enum class Align : std::uint8_t { auto_, start, end, center, stretch, baseline };
-  enum class Overflow : std::uint8_t { visible, clip, scroll };
+  enum class Overflow : std::uint8_t { visible, clip, scroll, fold };
   enum class Contain : std::uint8_t { none, size, inline_size };
   struct Track {
     enum class Kind : std::uint8_t { points, percent, fr, auto_, min_content, max_content, minmax };
@@ -122,6 +123,8 @@ namespace mlibs::layout {
     Length basis;
     Align align_self = Align::auto_;
     Align justify_self = Align::auto_;
+    std::uint8_t priority = 0;
+    bool when_folded = false;
     std::vector<Track> columns;
     std::vector<Track> rows;
     Track auto_rows = Track::automatic();

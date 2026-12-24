@@ -93,6 +93,7 @@ namespace omui::world {
     virtual void set_camera(const Camera& c) = 0;
     virtual void animate_to(const Camera& c) = 0;
     [[nodiscard]] virtual Services& services() = 0;
+    [[nodiscard]] virtual NodeId node() const;
     virtual void redraw() = 0;
     [[nodiscard]] virtual const std::vector<std::string>& selection() const = 0;
     virtual void select(std::vector<std::string> keys) = 0;

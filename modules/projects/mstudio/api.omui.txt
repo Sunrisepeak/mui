@@ -13,6 +13,7 @@ export import :project_catalog;
 export import :replay_design;
 export import :replay_catalog;
 export import :workbench;
+export import :status;
 export import :catalog;
 == mstudio:catalog
 namespace mstudio::catalog {
@@ -33,6 +34,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_view{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_expand{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_collapse{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_designer_enter{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_view_get{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_view_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_role_define{…};
@@ -67,6 +69,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_view{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_expand{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_collapse{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_designer_enter{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_designer_leave{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_editors{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_view_set{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_role_define{…};
@@ -82,10 +86,11 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_enable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_status{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_shared{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
   inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 45> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 48> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -226,6 +231,8 @@ namespace mstudio {
   [[nodiscard]] Area* find_area(Layout& layout, std::string_view id);
   [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string_view snapshot, std::string_view file);
   [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> load_layout(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<LayoutNode, std::vector<mlibs::json::Problem>> designer_layout(std::string_view node);
+  void each_area(LayoutNode& node, const std::function<void(Area&)>& tell);
   [[nodiscard]] std::string write_layout(const Layout& layout);
   struct Personal {
     std::optional<std::string> home;
@@ -268,6 +275,7 @@ namespace mstudio {
     std::string id;
     std::vector<std::string> opens;
     std::string view;
+    std::string layout;
   };
   struct PanelContribution {
     std::string id, view, place;
@@ -278,6 +286,9 @@ namespace mstudio {
   struct WidgetContribution {
     std::string type, view;
   };
+  inline constexpr std::array<std::string_view, 5> bar_places{…};
+  inline constexpr std::array<std::string_view, 8> bar_given{…};
+  inline constexpr std::array<std::string_view, 3> bar_models{…};
   struct Setting {
     std::string name, type;
     std::string value;
@@ -297,6 +308,7 @@ namespace mstudio {
     std::vector<PanelContribution> panels;
     std::vector<CardContribution> cards;
     std::vector<WidgetContribution> widgets;
+    std::string bar;
     std::vector<std::string> importers, exporters;
     std::vector<Setting> settings;
     std::string acts;
@@ -422,6 +434,7 @@ namespace mstudio {
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;
     [[nodiscard]] std::set<std::string, std::less<>> domains() const;
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    [[nodiscard]] std::string branch() const;
     struct Impl;
   };
 }
@@ -485,9 +498,11 @@ namespace mstudio {
 }
 == mstudio:scaffold
 namespace mstudio {
+  enum class Face : std::uint8_t { editor, bar };
   struct PluginTemplate {
     std::string name;
     Role role = Role::view;
+    Face face = Face::editor;
     Tier tier = Tier::script;
     std::string author;
   };
@@ -581,6 +596,10 @@ namespace mstudio {
     struct Impl;
   };
 }
+== mstudio:status
+namespace mstudio {
+  [[nodiscard]] std::string status_of(Workbench& workbench, std::string_view self = {…});
+}
 == mstudio:workbench
 namespace mstudio {
   struct Roles {
@@ -611,6 +630,15 @@ namespace mstudio {
     std::function<Unsaved()> unsaved;
     std::function<void()> save;
   };
+  struct WindowStatus {
+    struct Doing {
+      std::string participant, words, at;
+      double since = 0;
+      bool under_way = false;
+    };
+    std::string runs;
+    std::vector<Doing> doing;
+  };
   struct View {
     std::string area;
     double x = 0, y = 0, zoom = 1;
@@ -620,6 +648,7 @@ namespace mstudio {
     std::vector<std::string> opens;
     std::string plugin;
     bool follows = false;
+    std::string layout{…};
   };
   struct ActsFault {
     std::string pointer, message, hint;
@@ -633,6 +662,11 @@ namespace mstudio {
     void add_editor(EditorType type);
     [[nodiscard]] std::vector<EditorType> editors() const;
     [[nodiscard]] const Layout& layout() const noexcept;
+    struct Designer {
+      std::string editor, of;
+    };
+    [[nodiscard]] std::expected<Designer, std::string> designer_of(std::string_view subject, std::string_view of) const;
+    [[nodiscard]] bool in_designer() const;
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
     [[nodiscard]] std::string selected_in(std::string_view participant) const;
     [[nodiscard]] std::map<std::string, std::vector<std::string>> selections() const;
@@ -642,6 +676,10 @@ namespace mstudio {
     void keep(Keeping keeping);
     void reads_acts(std::function<std::vector<ActsFault>(std::string_view table)> reads);
     void sharing(std::function<std::string()> told);
+    void window_tells(std::function<WindowStatus()> told);
+    void status_tells(std::string member, std::function<std::string()> json);
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> status_told() const;
+    [[nodiscard]] std::optional<WindowStatus> window_status() const;
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     [[nodiscard]] Personal personal() const;
     [[nodiscard]] std::string setting(std::string_view name) const;

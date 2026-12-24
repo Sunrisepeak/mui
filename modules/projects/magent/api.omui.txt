@@ -134,6 +134,10 @@ namespace meng::agent::documents::code {
     [[nodiscard]] Writes* writes() noexcept;
     [[nodiscard]] Replaced& replaced() noexcept;
   };
+  [[nodiscard]] std::expected<std::shared_ptr<const mlibs::json::Document>, std::string> value_of(const mlibs::ts::Export& one);
+  [[nodiscard]] std::expected<const mlibs::ts::Export*, std::string> holder_of(Project& project, std::string_view address, const std::function<bool(std::string_view)>& of_kind);
+  [[nodiscard]] mlibs::xdef::Places places_of(Project& project);
+  [[nodiscard]] std::vector<DesignProperty> problem_of(Project& project);
   class Projects {
     [[nodiscard]] std::shared_ptr<Project> of(const std::filesystem::path& directory, std::span<const mlibs::ts::NamedModule> modules);
   };

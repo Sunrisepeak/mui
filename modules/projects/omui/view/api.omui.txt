@@ -381,6 +381,8 @@ namespace omui {
     virtual hanim::Engine& engine() = 0;
     virtual std::uint64_t after(seconds delay, std::function<void()> fn) = 0;
     virtual std::uint64_t ambient_after(seconds delay, std::function<void()> fn);
+    [[nodiscard]] virtual const Theme* scope_theme(std::string_view name) const;
+    [[nodiscard]] virtual seconds ambient_frame(double hz = 60) const;
     virtual void cancel(std::uint64_t timer) = 0;
   };
   struct PaintPart {
@@ -485,6 +487,7 @@ namespace omui {
     std::size_t (*effect_shapes)(const void*, Size, Rect content, std::span<mrender::EffectShape> out) = nullptr;
     std::optional<WindowArea> (*window_area)(const void*, Point local, Size) = nullptr;
     bool (*hits)(const void*, Point local, Size) = nullptr;
+    bool (*hits_first)(const void*, Point local, Size) = nullptr;
     Value (*shown_at)(const void*, Point local, Size) = nullptr;
     std::optional<std::size_t> (*text_offset)(const void*, Point local) = nullptr;
     std::string_view (*text_of)(const void*) = nullptr;
@@ -695,6 +698,13 @@ namespace omui {
     std::expected<void, std::vector<mlibs::json::Problem>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
     void request(std::vector<mlibs::i18n::Locale> requested);
     void set_fallback(mlibs::i18n::Locale source);
+    class Here {
+      Here(const Languages& of, std::vector<mlibs::i18n::Locale> requested);
+      ~Here();
+      Here(const Here&) = delete;
+      Here& operator=(const Here&) = delete;
+      struct Spoken;
+    };
     [[nodiscard]] std::vector<mlibs::i18n::Locale> requested() const;
     [[nodiscard]] std::vector<mlibs::i18n::Locale> chain() const;
     [[nodiscard]] mlibs::i18n::Translator::Result translate(std::string_view key, const mlibs::i18n::Args& args = {…}) const;
@@ -1190,6 +1200,7 @@ namespace omui {
     [[nodiscard]] bool claimed(std::string_view slot) const;
     void set_slot_insets(std::string_view slot, Insets insets);
     [[nodiscard]] Insets slot_insets(std::string_view slot) const;
+    void set_window_corners(CornerRadii corners);
     [[nodiscard]] NodeId root() const noexcept;
     [[nodiscard]] bool valid(NodeId node) const noexcept;
     [[nodiscard]] NodeId find(std::string_view path) const override;
@@ -1363,8 +1374,9 @@ namespace omui {
     void want_fonts() noexcept;
     [[nodiscard]] bool take_font_request() noexcept;
     void set_scope(std::string_view name, Theme theme, std::vector<EffectRule> rules = {…});
+    void set_scope_by_preference(std::string_view name, std::function<Theme(bool dark)> chosen);
     void remove_scope(std::string_view name);
-    [[nodiscard]] const Theme* scope_theme(std::string_view name) const;
+    [[nodiscard]] const Theme* scope_theme(std::string_view name) const override;
     [[nodiscard]] const std::vector<EffectRule>* scope_rules(std::string_view name) const;
     [[nodiscard]] const Theme& theme_of(NodeId node) const;
     void set_reduce_motion(bool reduce);
@@ -1495,6 +1507,7 @@ namespace omui {
     hanim::Engine& engine() override;
     std::uint64_t after(seconds delay, std::function<void()> fn) override;
     std::uint64_t ambient_after(seconds delay, std::function<void()> fn) override;
+    [[nodiscard]] seconds ambient_frame(double hz = 60) const override;
     void cancel(std::uint64_t timer) override;
     [[nodiscard]] std::optional<Rect> text_input_rect() const noexcept;
     [[nodiscard]] std::string_view cursor() const;
@@ -1589,6 +1602,7 @@ namespace omui {
     float line_height = 1.4f;
     float letter_spacing = 0;
     std::vector<std::string> families{…};
+    bool tabular = false;
   };
   struct ShadowLayer {
     Point offset{…};

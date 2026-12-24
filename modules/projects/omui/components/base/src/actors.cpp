@@ -695,16 +695,28 @@ Color mark_ink(const Theme& theme, const MarkStyle& style, std::size_t hue) {
 Rect within(const PaintContext& ctx, float x, float y, Size size) {
     return {std::clamp(x, 0.0f, std::max(0.0f, ctx.size.width - size.width)), std::clamp(y, 0.0f, std::max(0.0f, ctx.size.height - size.height)), size.width, size.height};
 }
-// How much a pill covers of what it should not: what it names, the names taken, the page's words and its controls.
+// How much a pill covers of what it should not: what it names, the names taken, the page's words and its controls. What
+// the subject lies on — a picture it is a part of — is not covered by a name in it: the name stays there with it, and
+// what of it is outside lies over something else.
 float covers(const PaintContext& ctx, const Rect& pill, const Rect& subject, const std::vector<Rect>* taken, std::span<const Rect> avoid) {
     const Rect origin = ctx.services.bounds(ctx.node);
+    const auto lies_on = [&](const Rect& other) {
+        return other.width * other.height > 4 * subject.width * subject.height && other.x <= subject.x && other.y <= subject.y && other.right() >= subject.right() && other.bottom() >= subject.bottom();
+    };
     float covered = overlap(pill, subject) * 4;
-    for (const Rect& other : avoid) covered += overlap(pill, other);
+    const Rect* ground = nullptr;
+    for (const Rect& other : avoid) {
+        if (!lies_on(other)) covered += overlap(pill, other);
+        else if (!ground || other.width * other.height < ground->width * ground->height) ground = &other;
+    }
+    if (ground) covered += pill.width * pill.height - overlap(pill, *ground);
     if (taken)
         for (const Rect& other : *taken) covered += overlap(pill, other) * 4;
     for (const float x : {0.1f, 0.5f, 0.9f})
-        for (const float y : {0.2f, 0.8f})
-            if (ctx.services.control_at({origin.x + pill.x + pill.width * x, origin.y + pill.y + pill.height * y})) covered += pill.width * pill.height / 6;
+        for (const float y : {0.2f, 0.8f}) {
+            const Point at{pill.x + pill.width * x, pill.y + pill.height * y};
+            if (!(ground && ground->contains(at)) && ctx.services.control_at({origin.x + at.x, origin.y + at.y})) covered += pill.width * pill.height / 6;
+        }
     return covered;
 }
 // Where a pill of a size stands beside `subject`: `first`, where it would rather be, then above, below, right or left of
@@ -1179,7 +1191,7 @@ void AgentPresence::paint_still(PaintContext& ctx, const AgentPresenceState& now
         }
         paint_mark(ctx, one, tag_, &taken, one.named ? page.words() : std::span<const Rect>());
     }
-    paint_card(ctx, now, taken, others);
+    paint_card(ctx, now, taken, others, time, again);
 }
 
 std::vector<ParticipantMark> AgentPresence::uncovered(const AgentPresenceState& now, const Theme& theme) const {
@@ -1300,7 +1312,7 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
     std::erase_if(shown.words, [&](const Shown::Words& one) { return std::ranges::none_of(seen.pieces, [&](const PieceSeen& piece) { return piece.act == one.act && piece.piece->draw == "words"; }); });
     for (const PieceSeen& piece : seen.pieces)
         if (piece.piece->draw == "words" && !piece.words.empty()) paint_words(ctx, now, shown, piece, taken, page);
-    paint_card(ctx, now, taken, others);
+    paint_card(ctx, now, taken, others, time, again);
 }
 
 // What an act came to in words, by where it was done: a colour named is shown, not spelt.
@@ -1461,9 +1473,13 @@ void AgentPresence::paint_piece(PaintContext& ctx, const AgentPresenceState& now
 }
 
 // Waiting for the person, held by them, or handing back to them: a card beside the node. Nothing on it answers (S-10).
-// Only what wants the person takes room over the page (D-469): what one is doing is a few words beside their name.
-void AgentPresence::paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others) const {
-    if (!now.now || now.now->bounds.empty() || !(now.asking || now.taken_over || (now.note && now.note->hands_back))) return;
+// Only what wants the person takes room over the page (D-469): what one is doing is a few words beside their name, and
+// what one leaves behind is there as long as it takes to read; after that it is with what they said.
+void AgentPresence::paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others, double time, double& again) const {
+    constexpr double handed_for = 8;  // seconds
+    const bool hands = now.note && now.note->hands_back && time < now.note->at + handed_for;
+    if (!now.now || now.now->bounds.empty() || !(now.asking || now.taken_over || hands)) return;
+    if (hands) again = std::min(again, now.note->at + handed_for);
     const Theme& th = ctx.theme;
     const Color ink = agent_ink(th, now.hue);
     const Rect self = services().bounds(node());

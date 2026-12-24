@@ -24,7 +24,7 @@ export default defineContract({
       bar: {
         type: "bool",
         default: false,
-        doc: "Its first child is the application's bar: laid out in the title bar's place, instead of the title.",
+        doc: "Its first child is the application's bar: laid out in the title bar's place, instead of the title. The window's own buttons take the colours of the theme scope `bar`, where the application has one.",
       },
       controls: {
         type: "enum",

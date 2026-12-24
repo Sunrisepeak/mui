@@ -56,6 +56,10 @@ struct Desk {
             expect(plugins.discover(bars).empty());
             expect(plugins.enable("ribbon").has_value());
         }
+        // As `mstudio open` has it: the person at the window may do everything here.
+        auto access = std::make_shared<omui::AgentAccess>();
+        access->set_policy({.mode = omui::AgentMode::development, .source = "bar-test"});
+        headless.runtime().set_agent_access(std::move(access));
         editors::add_editors(workbench);
         workbench.status_tells("branch", [] { return std::string("\"main\""); });
         workbench.status_tells("jobs", [this] { return jobs; });
@@ -144,12 +148,36 @@ static UTest cases{"mstudio.bar", [] {
         expect(kinds.size() >= 3u) << "something left, one at a time";
     };
 
+    test("no value that changes moves what stands beside it: a window moving or at rest, its rate of one digit or three, a project saved or not") = [] {
+        Desk desk;
+        constexpr std::array<std::string_view, 9> standing{"workbench.studio", "workbench.save", "workbench.branch", "workbench.undo", "workbench.redo", "workbench.level", "workbench.stop", "workbench.plugins", "workbench.frames"};
+        std::vector<omui::Rect> stood;
+        for (const std::string_view id : standing) stood.push_back(desk.bounds(id));
+        const auto same = [&](std::string_view when) {
+            for (std::size_t each = 0; each < standing.size(); ++each) expect(desk.bounds(standing[each]) == stood[each]) << standing[each] << when;
+        };
+        const auto says = [&](std::string_view frames, std::string_view unsaved) {
+            auto status = omui::parse_json(std::format(R"({{"project":{{"name":"One Dot","unsaved":0}},"activity":null,"people":[],"waiting":0,"review":null,"level":"edit","plugins":{{"active":1,"failed":0,"all":[]}},"window":{{"frames":{}}},"branch":"main","jobs":[]}})", frames));
+            expect(fatal(status.has_value()));
+            desk.studio->status.set(std::move(*status));
+            desk.studio->unsaved.set(unsaved.empty() ? std::optional<mstudio::Unsaved>() : std::optional(mstudio::Unsaved{.files = 1, .why = std::string(unsaved)}));
+            (void)desk.headless.step();
+        };
+        says(R"({"moving":false})", "");
+        same("at rest");
+        for (const int rate : {9, 47, 60, 111, 120, 88}) {
+            says(std::format(R"({{"moving":true,"rate":{},"low":{},"display":120,"work_ms":1.2,"missed":{},"line":"M0 20L100 20"}})", rate, rate, rate % 3), rate % 2 ? "the disk is full" : "");
+            same(std::format("at {} a second", rate));
+            expect(desk.headless.text("workbench.frames.rate") == std::format("{}", rate));
+        }
+    };
+
     test("the middle depends on the window's width alone: whoever comes, whatever is said, it stands where it stood") = [] {
         Desk desk;
         const omui::Rect alone = desk.bounds("workbench.find");
         expect(std::abs((alone.x + alone.right()) / 2 - 640) < 1) << alone.x << alone.right();
         for (const std::string_view actor : {"agent:ada", "agent:bo", "agent:kit", "agent:lin", "agent:mo"}) desk.comes(actor);
-        desk.acts("agent:ada", agent::ActKind::set, "The light of the sun is warmer than it was before, and so is what it falls on", false);
+        desk.acts("agent:ada", agent::ActKind::set, "The light of the sun is warmer than it was before, and so is what it falls on, in the evening as in the morning");
         desk.read();
         const omui::Rect busy = desk.bounds("workbench.find");
         expect(busy.x == alone.x && busy.width == alone.width) << busy.x << busy.width;
@@ -224,6 +252,7 @@ static UTest cases{"mstudio.bar", [] {
         expect(desk.shows("ribbon.now") && !desk.runtime().valid(desk.node("workbench.find")) && desk.shows("workbench.stop")) << "its own middle, the program's stop where it places it";
         expect(desk.node("workbench.mui") == she && desk.bounds("workbench.mui") == at && desk.bounds("ribbon.project").x >= at.right()) << "she stands where she stood, and it keeps clear of her";
         expect(desk.press("ribbon.now") && desk.studio->finding.peek()) << "its middle opens the palette";
+        expect(desk.headless.save_png(pictures() / "palette.png").has_value());
         desk.studio->finding.set(false);
         desk.headless.settle();
         expect(desk.headless.save_png(pictures() / "ribbon.png").has_value());
@@ -253,7 +282,7 @@ static UTest cases{"mstudio.bar", [] {
         const omui::NodeId now = desk.node("ribbon.now");
         write("max_width: 420", "max_width: 300");
         expect(desk.bounds("ribbon.now").width == 300.0f && desk.node("ribbon.now") == now) << desk.bounds("ribbon.now").width;
-        write("type: \"more\", id: \"ribbon.end.more\"", "type: \"mor\", id: \"ribbon.end.more\"");
+        write("({ type: \"more\", id: at(id)", "({ type: \"mor\", id: at(id)");
         expect(desk.shows("ribbon.now") && desk.bounds("ribbon.now").width == 300.0f) << "what stood before stays";
         expect(desk.studio->bar_wrong.peek().contains("mor")) << desk.studio->bar_wrong.peek();
         write("max_width: 420", "max_width: 420");
@@ -310,7 +339,7 @@ static UTest cases{"mstudio.bar", [] {
         desk.comes("agent:bo", "ground/house");
         desk.comes("agent:kit");
         desk.acts("agent:kit", agent::ActKind::say, "Shall the music start earlier?");
-        desk.acts("agent:ada", agent::ActKind::set, "The light of the sun is warmer", false);
+        desk.acts("agent:ada", agent::ActKind::set, "The light of the sun is warmer");
         desk.read();
         for (const std::string_view look : {"light", "dark"}) {
             expect(desk.studio->ask(std::format(R"({{"op":"workbench.settings.set","name":"window.appearance","value":"{}"}})", look)).done);

@@ -101,6 +101,8 @@ export interface TextStyle {
     letter_spacing?: number;
     /** First preferred. */
     families?: string[];
+    /** Every digit as wide as another: a number that changes moves nothing beside it. */
+    tabular?: boolean;
 }
 export interface ShadowLayer {
     x?: number;

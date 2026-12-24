@@ -349,7 +349,8 @@ UTest cases{"mstudio.project", [] {
         const auto pixels = [&] {
             mlibs::hash::Fnv1a hash;
             const auto& drawn = headless.pixels();
-            for (int y = 0; y < drawn.height(); ++y) hash.bytes(std::as_bytes(std::span(drawn.row(y), static_cast<std::size_t>(drawn.width()))));
+            // (Under the bar: that says who did what last, and what may be done again.)
+            for (int y = static_cast<int>(headless.bounds("workbench.bar").bottom()); y < drawn.height(); ++y) hash.bytes(std::as_bytes(std::span(drawn.row(y), static_cast<std::size_t>(drawn.width()))));
             return hash.value();
         };
         const auto before = pixels();

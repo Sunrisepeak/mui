@@ -921,6 +921,7 @@ static UTest when_the_person_last_said_anything{"the person's devices say when t
         (void)rt.frame({seconds(0), {}});
         const Sided* seen = rt.component<Sided>(rt.find("main/sided"));
         expect(fatal(seen != nullptr));
+        for (int frame = 0; frame < 4; ++frame) (void)rt.frame({seconds(0.5), {}});  // at rest
         const int before = seen->drawn;
         for (int x = 30; x < 110; x += 10) (void)rt.frame({seconds(0.01), {PointerEvent{.position = {static_cast<float>(x), 150}}}});
         expect(seen->told == 8 && seen->drawn == before) << seen->told << seen->drawn - before;

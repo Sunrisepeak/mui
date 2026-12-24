@@ -731,7 +731,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
     // without them, its entry — with a line more, which still loads.
     if (manifest && manifest->tier == Tier::script) {
         const auto cases = cases_of(directory, manifest->name);
-        const std::string path = cases ? mcpplibs::os::fs::generic_utf8(cases->filename()) : manifest->entry;
+        // Its cases; without them its code, else what it shows.
+        const std::string path = cases ? mcpplibs::os::fs::generic_utf8(cases->filename()) : !manifest->entry.empty() ? manifest->entry : !manifest->bar.empty() ? manifest->bar : manifest->editors.empty() ? std::string() : manifest->editors.front().view;
         const std::string text = mcpplibs::os::fs::read(directory / mcpplibs::os::fs::from_utf8(path)).value_or("");
         agent::cts::DesignProbe files{.make = [directory, provided]() -> std::unique_ptr<agent::DesignSubject> { return std::make_unique<HostedDesign>(directory, true, provided); },
                                       .address = path,

@@ -1,6 +1,6 @@
 // mstudio.editors: Mui (editors.cppm's `mui`), the mark of Meng Studio at the start of its window's bar — the brand's
-// figure (site/brand/mascot.sprite.xdef.json), her head of sixteen pixels by sixteen, each a vector square. She looks to
-// where the person's pointer is, by a pixel, and past the window's edge to where it left; under it she is glad; when
+// figure (site/brand/mascot.sprite.xdef.json), her head drawn for this size: twelve pixels by twelve, each a vector
+// square of whole pixels of the display, so that she is as sharp as the icons beside her. She looks to where the person's pointer is, by a pixel, and past the window's edge to where it left; under it she is glad; when
 // nobody has done anything for a minute she sleeps. She is drawn again when that changes, never because the pointer
 // moved; how one look becomes the next is the parts' motion, as any component's.
 module mstudio.editors;
@@ -19,22 +19,21 @@ using omui::Point;
 using omui::Rect;
 using omui::Size;
 
-constexpr int    cells = 16;
+constexpr int    cells = 12;
+constexpr float  drawn_at = 5.0f / 6;  // of her side, to the nearest whole pixel of the display a cell
 constexpr double awake_for = 60;  // seconds after the last thing anyone did
 
-// Her head without her eyes, awake and asleep: '.' nothing, o outline, b body, l body in light, k blush.
+// Her head without her eyes, awake and asleep: '.' nothing, o outline, b body, k blush.
 using Face = std::array<std::string_view, cells>;
-constexpr Face awake{"................", "...o........o...", "..oko......oko..", "..obko....okbo..", ".obbbooooooobbbo", ".obbbbbbbbbbbbbo", "obblbbbbbbbbblbo", "obbbbbbbbbbbbbbo",
-                     "obbbbbbbbbbbbbbo", "obkbbbobbobbbkbo", "obbbbbboobbbbbbo", ".obbbbbbbbbbbbo.", ".obbbbbbbbbbbbo.", "..oobbbbbbbboo..", "....oooooooo....", "................"};
-constexpr Face asleep{"................", "................", "................", "................", "................", "...o.........o..", "..oko.......oko.", ".obbbooooooobbbo",
-                      "obbbbbbbbbbbbbbo", "obbbbbbbbbbbbbbo", "obkbbbobbobbbkbo", "obbbbbboobbbbbbo", ".obbbbbbbbbbbbbo", "..oobbbbbbbbbbo.", "....oooooooooo..", "................"};
+constexpr Face awake{".o........o.", "oko......oko", "obbo....obbo", "obbboooobbbo", "obbbbbbbbbbo", "obbbbbbbbbbo", "obbbbbbbbbbo", "obbbbbbbbbbo", "okbbbbbbbbko", "obbbboobbbbo", ".obbbbbbbbo.", "..oooooooo.."};
+constexpr Face asleep{"............", "............", ".o........o.", "oko......oko", "obbboooobbbo", "obbbbbbbbbbo", "obbbbbbbbbbo", "obbbbbbbbbbo", "okbbbbbbbbko", "obbbboobbbbo", ".obbbbbbbbo.", "..oooooooo.."};
 // Her colours over a light window and over a dark one, as the brand's palettes have them.
 struct Colours {
-    std::uint32_t outline, body, light, blush;
+    std::uint32_t outline, body, blush;
 };
-constexpr Colours by_day{0x1e1b4b, 0x4f46e5, 0x818cf8, 0xf9a8d4}, by_night{0x05060a, 0x8b85ff, 0xb4b0ff, 0xf9a8d4};
+constexpr Colours by_day{0x1e1b4b, 0x4f46e5, 0xf9a8d4}, by_night{0x05060a, 0x8b85ff, 0xf9a8d4};
 
-// The cells of a face `drawn` says, as one path in a square of sixteen: a run of them in a row one box.
+// The cells of a face `drawn` says, as one path in a square of twelve: a run of them in a row one box.
 mrender::Path path_of(const Face& face, std::string_view drawn) {
     mrender::Path out;
     for (int row = 0; row < cells; ++row)
@@ -50,8 +49,8 @@ mrender::Path path_of(const Face& face, std::string_view drawn) {
 
 // A face's layers from the back: all of it in the outline's colour, then the body, so that no seam shows between two.
 struct Layers {
-    mrender::Path whole, body, light, blush;
-    explicit Layers(const Face& face) : whole(path_of(face, "oblk")), body(path_of(face, "blk")), light(path_of(face, "l")), blush(path_of(face, "k")) {}
+    mrender::Path whole, body, blush;
+    explicit Layers(const Face& face) : whole(path_of(face, "obk")), body(path_of(face, "bk")), blush(path_of(face, "k")) {}
 };
 
 struct Mui {
@@ -104,31 +103,33 @@ struct Mui {
         static const Layers up(awake), lying(asleep);
         const Layers& face = mood == Mood::asleep ? lying : up;
         const Colours& colours = ctx.theme.dark ? by_night : by_day;
-        const Rect all{0, 0, ctx.size.width, ctx.size.height};
+        // As many whole pixels of the display to each of hers as come nearest her size, from a whole one on.
+        const float scale = ctx.services.pixel_scale(), side = std::min(ctx.size.width, ctx.size.height);
+        const float cell_side = std::clamp(std::round(side * drawn_at * scale / cells), 1.0f, std::max(1.0f, std::floor(side * scale / cells))) / scale;
+        const Rect node_at = ctx.services.bounds(ctx.node);
+        const auto whole = [scale](float from, float inside) { return std::round((from + inside) * scale) / scale - from; };
+        const Rect all{whole(node_at.x, (ctx.size.width - cells * cell_side) / 2), whole(node_at.y, (ctx.size.height - cells * cell_side) / 2), cells * cell_side, cells * cell_side};
         const auto ink = [](std::uint32_t hex) { return mrender::Paint::solid(omui::Color::hex(hex)); };
         const auto put = [&](const mrender::Path& path, std::uint32_t hex) { ctx.list.fill_path(path, mrender::FillRule::nonzero, ink(hex)); };
         ctx.list.push_transform(omui::parts::fitted({0, 0, cells, cells}, all));
         ctx.part({.role = "head", .id = "head", .allocation = {0, 0, cells, cells}}, [&] {
             put(face.whole, colours.outline);
             put(face.body, colours.body);
-            put(face.light, colours.light);
             put(face.blush, colours.blush);
         });
         const auto cell = [&](float x, float y, float width, float height, std::uint32_t hex) { ctx.list.fill_rect({x, y, width, height}, omui::Color::hex(hex)); };
-        for (const auto& [side, at] : {std::pair{std::string_view("left"), 3.0f}, std::pair{std::string_view("right"), 11.0f}}) {
-            const float x = at + (mood == Mood::awake ? static_cast<float>(across) : 0), y = 7 + (mood == Mood::awake ? static_cast<float>(down) : 0);
-            ctx.part({.role = "eye", .id = side, .allocation = {x, y, 2, 2}}, [&] {
+        for (const auto& [which, at] : {std::pair{std::string_view("left"), 3.0f}, std::pair{std::string_view("right"), 7.0f}}) {
+            const float x = at + (mood == Mood::awake ? static_cast<float>(across) : 0), y = 5 + (mood == Mood::awake ? static_cast<float>(down) : 0);
+            ctx.part({.role = "eye", .id = which, .allocation = {x, y, 2, 2}}, [&] {
                 switch (mood) {
                     case Mood::awake:
                         cell(x, y, 2, 2, colours.outline);
                         cell(x + 1, y, 1, 1, 0xffffff);
                         break;
-                    case Mood::glad:  // an arch
-                        cell(x + 1, y, 1, 1, colours.outline);
-                        cell(x, y + 1, 1, 1, colours.outline);
-                        cell(x + 2, y + 1, 1, 1, colours.outline);
+                    case Mood::glad:  // an arch, its middle over its ends
+                        for (const auto& [beside, row] : {std::pair{0.0f, 6.0f}, std::pair{1.0f, 5.0f}, std::pair{2.0f, 6.0f}}) cell(at - (which == "left" ? 1 : 0) + beside, row, 1, 1, colours.outline);
                         break;
-                    case Mood::asleep: cell(side == "left" ? 3.0f : 10.0f, 9, 2, 1, colours.outline); break;
+                    case Mood::asleep: cell(at, 7, 2, 1, colours.outline); break;
                 }
             });
         }

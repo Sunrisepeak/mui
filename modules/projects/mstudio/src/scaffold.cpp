@@ -29,6 +29,15 @@ std::string filled(std::string_view text, const std::vector<std::pair<std::strin
     return out;
 }
 
+// A place left without a value in what was filled: a template's own mistake, said rather than written into a file.
+std::optional<std::string> left_open(std::string_view text) {
+    for (auto at = text.find("{{"); at != std::string_view::npos; at = text.find("{{", at + 2)) {
+        const auto end = text.find_first_not_of("abcdefghijklmnopqrstuvwxyz_", at + 2);
+        if (end != std::string_view::npos && end > at + 2 && text.substr(end, 2) == "}}") return std::string(text.substr(at, end + 2 - at));
+    }
+    return std::nullopt;
+}
+
 constexpr std::string_view manifest_text = R"ts(// {{name}}: a script plugin, as `mstudio plugin new` wrote it — notes kept by key{{about}}. `mstudio plugin check`
 // runs it through Meng Studio's suite (mstudio.plugin.cts); `mstudio plugin dev` serves it, its changes at once.
 import { definePlugin } from "mstudio/define";
@@ -84,11 +93,16 @@ export default definePlugin({
 constexpr std::string_view bar_view_text = R"ts(// The bar over the window: a view document (openmui's), forty points tall. It is given what there is to show (signals the
 // window provides) and has the window's own items to place (slots); the room at its ends is the window's buttons' and Mui's.
 // A row that folds shows what has room for it, whole: the lowest `priority` leaves first, 0 never; `more` lists what left.
+// What it looks like while it is designed: fixtures/{{id}}.default.fixture.xdef.ts.
 import { defineView } from "openmui/define";
 
-const room = (end: "start" | "end") => ({ type: "box", props: { width: { expr: `room.${end}` }, shrink: 0 } });
+const at = (name: string) => `{{id}}.${name}`; // each element by a name of its own
+const icon = (id: string, name: string, props = {}) => ({ type: "icon", id: at(id), props: { name, color: "text_muted", ...props } });
+const words = (id: string, text: unknown, props = {}) => ({ type: "text", id: at(id), props: { text, style: "caption", wrap: false, max_lines: 1, ...props } });
+const place = (slot: string, priority = 0) => ({ type: "row", id: at(slot), props: { align: "center", shrink: 0, overflow: "fold", priority }, children: [{ slot }] });
+const room = (end: "start" | "end") => ({ type: "box", id: at(`room_${end}`), props: { width: { expr: `room.${end}` }, shrink: 0 } });
+const more = (id: string) => ({ type: "more", id: at(id), props: { label: { tr: "{{name}}.more" } } });
 const side = { height: "100%", grow: 1, basis: 0, min_width: 0, align: "center", gap: 2, overflow: "fold" };
-const place = (slot: string, priority = 0) => ({ type: "row", id: `{{id}}.${slot}`, props: { align: "center", shrink: 0, overflow: "fold", priority }, children: [{ slot }] });
 
 export default defineView({
   omui: "0.1",
@@ -109,47 +123,72 @@ export default defineView({
         // What this is: the project, and the person's last step.
         {
           type: "row",
-          id: "{{id}}.start",
+          id: at("start"),
           props: side,
           children: [
             room("start"),
             {
               type: "tool_button",
-              id: "{{id}}.project",
+              id: at("project"),
               props: { label: { expr: "project.kept == '' ? project.title : project.title + ' · ' + project.kept" }, shrink: 1, min_width: 48 },
               on: { activated: [{ verb: "studio.save" }] },
-              children: [{ type: "text", props: { text: { expr: "project.title" }, style: "label", wrap: false, max_lines: 1, min_width: 0 } }],
+              children: [words("title", { expr: "project.title" }, { style: "label", min_width: 0 })],
             },
             {
               type: "tool_button",
-              id: "{{id}}.undo",
+              id: at("undo"),
               props: { priority: 5, label: { expr: "steps.back == '' ? tr('{{name}}.undo_none') : tr('{{name}}.undo', {'what': steps.back})" }, disabled: { expr: "steps.back == ''" } },
               on: { activated: [{ verb: "studio.undo" }] },
-              children: [{ type: "icon", props: { name: "undo" } }],
+              children: [icon("undo.icon", "undo", { color: { expr: "steps.back == '' ? 'text_disabled' : 'text_muted'" } })],
             },
-            { type: "more", id: "{{id}}.start.more", props: { label: { tr: "{{name}}.more" } } },
+            more("start.more"),
           ],
         },
         // What goes on, and the way to everything.
         {
           type: "tool_button",
-          id: "{{id}}.now",
+          id: at("now"),
           props: { width: "28%", min_width: 160, max_width: 420, shrink: 0, label: { tr: "{{name}}.find" } },
           on: { activated: [{ verb: "studio.find" }] },
           children: [
-            { type: "icon", props: { name: "search", size: 14 } },
-            { type: "text", props: { text: { expr: "now.who == '' ? tr('{{name}}.find') : now.words" }, style: "caption", wrap: false, max_lines: 1, grow: 1, min_width: 0 } },
-            { type: "text", props: { text: { expr: "keys.find" }, style: "caption", color: "text_disabled", wrap: false, priority: 1 } },
+            icon("find", "search", { size: 14 }),
+            words("doing", { expr: "now.who == '' ? tr('{{name}}.find') : now.words" }, { grow: 1, min_width: 0 }),
+            words("find.keys", { expr: "keys.find" }, { color: "text_disabled", priority: 1 }),
           ],
         },
         // Who is here and what they may: the window's own items.
         {
           type: "row",
-          id: "{{id}}.end",
+          id: at("end"),
           props: { ...side, justify: "end" },
-          children: [place("people"), place("waiting"), place("level", 21), place("review", 20), place("stop"), { type: "more", id: "{{id}}.end.more", props: { label: { tr: "{{name}}.more" } } }, room("end")],
+          children: [place("people"), place("waiting"), place("level", 21), place("review", 20), place("stop"), more("end.more"), room("end")],
         },
       ],
+    },
+  },
+});
+)ts";
+
+constexpr std::string_view bar_fixture_text = R"ts(// The bar as it is looked at while it is designed: a project open, an agent at work, a step to take back. Another file
+// beside this one (`{{id}}.<state>.fixture.xdef.ts`) is another state; all stand side by side in the preview of `{{id}}@*`.
+import { defineFixture } from "omui/viewdoc";
+
+export default defineFixture({
+  width: 1280,
+  height: 40,
+  theme: ["neutral_bar", "compact"],
+  signals: {
+    room: { start: 38, end: 0 },
+    project: { title: "One Dot", kept: "", tone: "", shared: "" },
+    now: { who: "agent:ada", name: "ada", number: 1, words: "Light the ridge from the left", mine: false, seconds: 4 },
+    busy: true,
+    steps: { back: "Move the camera", again: "" },
+    keys: { find: "Ctrl+K", save: "Ctrl+S", undo: "Ctrl+Z", redo: "Ctrl+Shift+Z" },
+    status: {
+      branch: "main",
+      plugins: { active: 12, failed: 0, all: [] },
+      jobs: [],
+      window: { frames: { moving: true, rate: 120, low: 118, work_ms: 1.4, missed: 0, line: "M0 20L10 18L20 22L30 20L40 19L50 21L60 20L70 23L80 20L90 19L100 20" }, nodes: { all: 183, painted: 41 }, drawn_by: "GPU" },
     },
   },
 });
@@ -326,6 +365,7 @@ std::expected<std::vector<TemplateFile>, std::string> plugin_template(const Plug
         {"name", ask.name},
         {"namespace", space},
         {"id", id},
+        {"view", view},
         {"title", title},
         {"role", std::string(role_name(ask.role))},
         {"about", domain ? std::string(", a domain whose design the generic editors read") : face ? std::string(", with an editor of its own") : std::string()},
@@ -340,18 +380,22 @@ std::expected<std::vector<TemplateFile>, std::string> plugin_template(const Plug
         {"listed", domain ? std::string("{ key: \"first\", text: \"Hello\" }, { key: \"welcome\", text: \"Welcome\" }") : std::string("{ key: \"first\", text: \"Hello\" }")},
         {"first_listed", domain ? std::string("{ key: \"welcome\", text: \"Welcome\" }") : std::string()},
     };
+    std::vector<TemplateFile> out;
+    const auto put = [&](std::string_view path, std::string_view text) { out.push_back({.path = mcpplibs::os::fs::from_utf8(path), .text = filled(text, values)}); };
     if (ask.face == Face::bar) {
         if (ask.role != Role::view) return std::unexpected(std::format("a bar is a view, not a {}: --role view", role_name(ask.role)));
-        return std::vector<TemplateFile>{{.path = std::format("{}.plugin.xdef.ts", ask.name), .text = filled(bar_manifest_text, values)},
-                                         {.path = mcpplibs::os::fs::from_utf8(view), .text = filled(bar_view_text, values)}};
+        put(std::format("{}.plugin.xdef.ts", ask.name), bar_manifest_text);
+        put(view, bar_view_text);
+        put(std::format("ui/fixtures/{}.default.fixture.xdef.ts", id), bar_fixture_text);
+    } else {
+        put(std::format("{}.plugin.xdef.ts", ask.name), manifest_text);
+        put(std::format("{}.ops.xdef.ts", ask.name), catalog_text);
+        put("main.ts", main_text);
+        put(std::format("{}.cases.xdef.ts", ask.name), cases_text);
+        if (face) put(view, view_text);
     }
-    std::vector<TemplateFile> out{
-        {.path = std::format("{}.plugin.xdef.ts", ask.name), .text = filled(manifest_text, values)},
-        {.path = std::format("{}.ops.xdef.ts", ask.name), .text = filled(catalog_text, values)},
-        {.path = "main.ts", .text = filled(main_text, values)},
-        {.path = std::format("{}.cases.xdef.ts", ask.name), .text = filled(cases_text, values)},
-    };
-    if (face) out.push_back({.path = mcpplibs::os::fs::from_utf8(view), .text = filled(view_text, values)});
+    for (const TemplateFile& file : out)
+        if (const auto open = left_open(file.text)) return std::unexpected(std::format("the template of {} names `{}`, which has no value", mcpplibs::os::fs::generic_utf8(file.path), *open));
     return out;
 }
 

@@ -233,6 +233,7 @@ std::vector<Element> WindowFrame::compose() {
     if (const auto& build = window().tools(); build && titled()) {
         Element tools = row({.id = "tools", .height = Dim(h), .padding = Edges(0.0f, 8.0f), .gap = 4.0f, .align = "center"}, {build()});
         tools.prop("role", Source{Value("toolbar"), {}, {}});
+        tools.prop("theme_scope", Source{Value("bar"), {}, {}});  // an application's own colours for its bar, where it has such a scope
         tools.prop("label", tr("window.tools"));
         tools.prop("position", Source{Value("absolute"), {}, {}});
         tools.prop("top", Source{Value(static_cast<double>(i)), {}, {}});
@@ -264,6 +265,7 @@ std::vector<Element> WindowFrame::compose() {
     // macOS's order at the start: close, minimize, maximize.
     if (start) std::ranges::rotate(buttons, buttons.end() - 1);
     Element bar = row({.id = "controls", .height = Dim(h), .gap = circles ? traffic_gap : 0.0f, .align = "center"}, std::move(buttons));
+    bar.prop("theme_scope", Source{Value("bar"), {}, {}});
     bar.prop("position", Source{Value("absolute"), {}, {}});
     bar.prop("top", Source{Value(static_cast<double>(i)), {}, {}});
     bar.prop(start ? "left" : "right", Source{Value(static_cast<double>(i + (circles ? edge_inset : 0))), {}, {}});

@@ -25,8 +25,9 @@ using omui::Value;
 constexpr float       tall = 40;       // the bar, a system's title bar's height
 constexpr float       beside = 26;     // the one place in its middle
 constexpr float       face_side = 22;
-constexpr float       mark_side = 32;  // Mui, two points a pixel of hers
-constexpr float       mark_at = 6;     // from what the window's own takes at the start
+constexpr float       box_side = 28;   // what an icon stands in, Mui too
+constexpr float       mark_side = 24;  // Mui in it: she is drawn at about 20 of them, in whole pixels
+constexpr float       mark_at = 8;     // from what the window's own takes at the start
 constexpr std::size_t most_faces = 3;  // the rest a number: a bar is no list of people
 constexpr std::size_t most_rows = 8;   // of a card
 constexpr float       card_width = 300;
@@ -62,6 +63,13 @@ Element leaving(Element what, int priority) {
 // Words beside an icon: they leave before it, the lower `leaves` the sooner.
 Element beside_icon(std::string id, omui::Prop<std::string> words, int leaves, omui::Prop<omui::Fill> color = "text_muted") {
     return leaving(omui::text({.id = std::move(id), .text = std::move(words), .style = "caption", .color = std::move(color), .wrap = false, .max_lines = 1, .selectable = false}), leaves);
+}
+// A number that changes where it stands: its digits all as wide as one another, in the room its longest takes from the
+// start, so that nothing beside it moves.
+Element number_beside(std::string id, omui::Prop<std::string> words, std::size_t digits, int leaves, omui::Prop<omui::Fill> color = "text_muted") {
+    Element out = omui::text({.id = std::move(id), .align = "end", .text = std::move(words), .style = "figures", .color = std::move(color), .wrap = false, .max_lines = 1, .selectable = false});
+    out.prop("min_width", omui::Source(Value(7.0 * static_cast<double>(digits))));
+    return leaving(std::move(out), leaves);
 }
 Element icon_of(std::string_view name, omui::Prop<std::string> color = "text_muted", double side = 16) {
     return omui::icon({.color = std::move(color), .name = std::string(name), .size = side});
@@ -140,8 +148,12 @@ Element project_of(Studio& studio) {
     Element button = omui::tool_button({.id = "workbench.save",
                                         .label = omui::derive([says] { return says("kept").empty() ? says("title") : std::format("{} · {}", says("title"), says("kept")); }),
                                         .on_activated = [&studio] { (void)save(studio); }},
-                                       {std::move(name), omui::when([says] { return !says("tone").empty(); },
-                                                                    [says] { return omui::box({.width = 6, .height = 6, .shrink = 0.0f, .background = omui::derive([says] { return says("tone"); }), .radius = 3}); })});
+                                       {omui::stack({.min_width = 0, .shrink = 1.0f}, {std::move(name), omui::when([says] { return !says("tone").empty(); }, [says] {
+                                                                                           // At the name's corner, in no one's way: what stands beside it stays.
+                                                                                           Element dot = omui::box({.width = 6, .height = 6, .background = omui::derive([says] { return says("tone"); }), .radius = 3});
+                                                                                           dot.prop("position", omui::Source(Value("absolute"))).prop("right", omui::Source(Value(-6.0))).prop("top", omui::Source(Value(-1.0)));
+                                                                                           return dot;
+                                                                                       })})});
     button.prop("shrink", omui::Source(Value(1.0))).prop("min_width", omui::Source(Value(0.0)));
     return omui::row({.id = "workbench.project", .min_width = 48, .align = "center", .shrink = 1.0f},
                      {std::move(button),
@@ -222,7 +234,7 @@ Element face_of(const Value& one, float side) {
     if (waits || count_at(one, {"unread"}) > 0) {
         const float wide = waits ? 9 : 7;
         Element dot = omui::box({.width = wide, .height = wide, .background = waits ? "warning" : "accent", .border_color = "surface_variant", .border_width = 1.5f, .radius = wide / 2});
-        dot.prop("position", omui::Source(Value("absolute"))).prop("right", omui::Source(Value(-2.0))).prop("top", omui::Source(Value(-2.0)));
+        dot.prop("position", omui::Source(Value("absolute"))).prop("left", omui::Source(Value(-2.0))).prop("top", omui::Source(Value(-2.0)));  // (the next face covers the other corner)
         shows.push_back(std::move(dot));
     }
     return omui::stack({.width = side, .height = side, .shrink = 0.0f}, std::move(shows));
@@ -412,7 +424,7 @@ Element plugins_item(Studio& studio) {
                         .card = [&studio] { return plugins_card(studio); },
                         .pressed = [&studio] { (void)studio.ask(R"({"op":"workbench.area.open","editor":"plugins","side":"right"})"); }},
                        {icon_of("plug", omui::Prop<std::string>(omui::derive([failed] { return failed() ? std::string("danger") : std::string("text_muted"); }))),
-                        beside_icon("workbench.plugins.count", omui::derive([plugins] { return std::format("{}", count_at(plugins.get(), {"active"})); }), 2)});
+                        number_beside("workbench.plugins.count", omui::derive([plugins] { return std::format("{}", count_at(plugins.get(), {"active"})); }), 2, 2)});
 }
 
 // The branch the project's history is on; a press opens its commits. None: the program that opened it tells of none.
@@ -450,8 +462,8 @@ Element jobs_item(Studio& studio) {
 }
 
 // The last frames as a line, the display's own interval at its middle.
-Element line_of(const std::function<std::string()>& points, float width, float height) {
-    return omui::path({.d = omui::derive(points), .stroke = "accent", .stroke_width = 4.0, .view_box = "0 0 100 40", .width = width, .height = height});
+Element line_of(const std::function<std::string()>& points, float width, float height, omui::Prop<std::string> color = "accent") {
+    return omui::path({.d = omui::derive(points), .stroke = std::move(color), .stroke_width = 4.0, .view_box = "0 0 100 40", .width = width, .height = height});
 }
 
 Element frames_card(Studio& studio) {
@@ -478,10 +490,11 @@ Element frames_item(Studio& studio) {
     return item({.id = "workbench.frames",
                         .label = omui::derive([frames, moving] { return moving() ? words("bar.rate", Value{}.set("rate", at(frames.get(), {"rate"}).as_double())) : words("bar.still"); }),
                         .card = [&studio] { return omui::column({}, {omui::dynamic([&studio] { return std::vector<Element>{frames_card(studio)}; })}); }},
-                       {omui::when(moving, [frames] { return line_of([frames] { return text_at(frames.get(), {"line"}); }, 34, 14); },
-                                   [&studio] { return icon_of("pulse", omui::Prop<std::string>(omui::derive([&studio] { return studio.on_cpu.get() ? std::string("warning") : std::string("text_disabled"); }))); }),
-                        beside_icon("workbench.frames.rate", omui::derive([frames, moving] { return moving() ? std::format("{}", at(frames.get(), {"rate"}).as_int()) : std::string(); }), 1,
-                                    omui::derive([frames] { return at(frames.get(), {"missed"}).as_int() > 0 ? std::string("warning") : std::string("text_muted"); }))});
+                       // As wide at rest as while something moves: a level line, and none drawn.
+                       {line_of([frames, moving] { return moving() ? text_at(frames.get(), {"line"}) : std::string("M0 20L100 20"); }, 34, 14,
+                                omui::derive([&studio, moving] { return moving() ? std::string("accent") : studio.on_cpu.get() ? std::string("warning") : std::string("text_disabled"); })),
+                        number_beside("workbench.frames.rate", omui::derive([frames, moving] { return std::format("{}", moving() ? at(frames.get(), {"rate"}).as_int() : 0); }), 3, 1,
+                                      omui::derive([moving] { return moving() ? std::string("text_muted") : std::string("text_disabled"); }))});
 }
 
 // ── Mui, and what is on her card ──
@@ -553,10 +566,10 @@ Element mark_of(Studio& studio) {
                                        {omui::stack({.width = mark_side, .height = mark_side, .shrink = 0.0f},
                                                     {mui("workbench.mui", omui::Prop<bool>(omui::derive([busy] { return busy.get(); })), mark_side), omui::when([tells] { return tells.get(); }, [] {
                                                          Element dot = omui::box({.width = 9, .height = 9, .background = "warning", .border_color = "surface_variant", .border_width = 1.5f, .radius = 4.5f});
-                                                         dot.prop("position", omui::Source(Value("absolute"))).prop("right", omui::Source(Value(-1.0))).prop("bottom", omui::Source(Value(1.0)));
+                                                         dot.prop("position", omui::Source(Value("absolute"))).prop("right", omui::Source(Value(-3.0))).prop("bottom", omui::Source(Value(-2.0)));
                                                          return dot;
                                                      })})});
-    button.prop("padding", omui::Source(Value(0.0))).prop("height", omui::Source(Value(static_cast<double>(mark_side + 4))));
+    button.prop("padding", omui::Prop<omui::Edges>(omui::Edges(0, (box_side - mark_side) / 2)).source());
     Element out = omui::row({.height = tall, .align = "center"}, {std::move(button), omui::popover({.id = "workbench.studio.card", .arrow = false, .label = "Meng Studio", .open = open},
                                                                                                      {omui::when([open] { return open.get(); }, [&studio, open] {
                                                                                                          return omui::column({}, {omui::dynamic([&studio, open] {
@@ -582,7 +595,7 @@ Element side(std::string_view at, std::string justify, std::vector<Element> hold
 }
 // What is taken at an end: the window's own buttons and corners, and at its start Mui.
 double taken(std::string_view at_end) {
-    return at(omui::window().bar_room.get(), {at_end}).as_double() + (at_end == "start" ? mark_at + mark_side + 4 : 6);
+    return at(omui::window().bar_room.get(), {at_end}).as_double() + (at_end == "start" ? mark_at + box_side + 2 : 6);
 }
 Element room(std::string_view at_end) {
     Element out = omui::box({.shrink = 0.0f});
@@ -680,10 +693,13 @@ Element bar(Studio& studio) {
         const bool own = whose.get().empty();
         return omui::untracked([&] { return std::vector<Element>{own ? own_bar(studio) : plugins_bar(studio)}; });
     });
-    // What a bar draws stays in it, and Mui is over that.
+    // The line between what the window says and what is worked on.
+    Element seam = omui::box({.width = mlibs::layout::pct(100), .height = 1, .background = "seam"});
+    seam.prop("position", omui::Source(Value("absolute"))).prop("left", omui::Source(Value(0.0))).prop("bottom", omui::Source(Value(0.0)));
+    // What a bar draws stays in it, in the bar's own colours, and Mui is over that.
     Element out = omui::stack({.id = "workbench.bar", .height = tall, .shrink = 0.0f, .background = "surface_variant", .clip = true},
-                              {omui::column({.width = mlibs::layout::pct(100), .height = tall, .align = "stretch"}, {std::move(shown)}), mark_of(studio)});
-    out.prop("window_area", omui::Source(Value("drag")));
+                              {omui::column({.width = mlibs::layout::pct(100), .height = tall, .align = "stretch"}, {std::move(shown)}), std::move(seam), mark_of(studio)});
+    out.prop("window_area", omui::Source(Value("drag"))).prop("theme_scope", omui::Source(Value("bar")));
     return out;
 }
 

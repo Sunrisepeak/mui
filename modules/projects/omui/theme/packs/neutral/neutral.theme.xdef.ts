@@ -66,4 +66,57 @@ export default defineTheme({
     doc: "Neutral, light or dark as the person prefers.",
     scheme: { light: "neutral_light", dark: "neutral_dark" },
   },
+
+  // The bar over a tool's window in colours of its own (a theme scope): ink with the accent's blue in it over greys
+  // without a hue, so that what the window says and what is worked on are told apart at a glance. `seam` is the line
+  // between them.
+  neutral_bar_light: {
+    doc: "Neutral's bar over a light window: ink, light letters.",
+    extends: "neutral_dark",
+
+    colors: {
+      background: "#191735",
+      surface: "#2e2b56",
+      surface_variant: "#221f42",
+      surface_pressed: "#3b3869",
+      text: "#f3f2fd",
+      text_muted: "#b5b2d9",
+      text_disabled: "#6f6c9c",
+      border: "#3a3764",
+      border_strong: "#55518c",
+      accent: "#a5a8ff",
+      accent_hover: "#b8baff",
+      accent_pressed: "#9094fb",
+      on_accent: "#191735",
+      accent_subtle: "#3d3a78",
+      bar: "#221f42",
+      tab_lens: "#46427c",
+      track: "#46427c",
+      tooltip: "#f3f2fd",
+      on_tooltip: "#191735",
+      ghost: "#d5d3f0",
+      seam: "#5b5fef",
+    },
+  },
+
+  neutral_bar_dark: {
+    doc: "Neutral's bar over a dark window: the same ink, lighter than the work below it.",
+    extends: "neutral_bar_light",
+
+    colors: {
+      background: "#211e44",
+      surface: "#3a3670",
+      surface_variant: "#2c2958",
+      surface_pressed: "#48448a",
+      border: "#48447f",
+      border_strong: "#625da6",
+      bar: "#2c2958",
+      seam: "#6d71f5",
+    },
+  },
+
+  neutral_bar: {
+    doc: "Neutral's bar, over a light or a dark window as the person prefers.",
+    scheme: { light: "neutral_bar_light", dark: "neutral_bar_dark" },
+  },
 });

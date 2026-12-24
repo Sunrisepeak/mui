@@ -149,7 +149,7 @@ static UTest cases{"mstudio.shown", [] {
         expect(was != underlined && underlined != ringed && ringed != washed);
         expect(ringed == as_ring.shows_an_act()) << "the project's over the plugin's";
         expect(washed == as_wash.shows_an_act()) << "the person's over both";
-        expect(persons.headless.save_png(scratch() / "persons.png").has_value());
+        expect(persons.headless.save_png(scratch() / "persons.png").has_value() && as_wash.headless.save_png(scratch() / "as-wash.png").has_value());
     };
 
     test("laid as it changes: a project's file written, the person's table set and taken back, a plugin switched off") = [] {

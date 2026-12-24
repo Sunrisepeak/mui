@@ -518,6 +518,7 @@ void Studio::share(const Governance& governance) {
     impl_->governance = governance;
     if (const auto& acts = impl_->workbench->governance().acts) impl_->hears = acts->on_act([](const meng::agent::Act&) {});
     impl_->stale = true;  // made again with the governance's books before the next request
+    status_said_.clear();
     refresh();
 }
 
@@ -1105,6 +1106,12 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         else people.set(people_in(impl_->workbench->governance(), impl_->self()));
         if (const Governance& now = impl_->workbench->governance(); now.clock) minute.set(static_cast<std::int64_t>(now.clock() / 60));
     });
+    // How far agents go, what waits, who came: on the bar with the change, not at its next reading.
+    if (status_said_.empty() || operation.starts_with("workbench.")) {
+        const Governance& rule = impl_->workbench->governance();
+        status_read_ = -1;
+        read_status(rule.clock ? rule.clock() : 0);
+    }
     impl_->along.go(*this);
     impl_->dress();
 }

@@ -12,6 +12,7 @@ import omui.semantic;
 import mrender.vector;
 import mrender.raster;
 import mrender.text;
+import meng.agent;
 import mlibs.testing;
 import mcpplibs.mtest;
 

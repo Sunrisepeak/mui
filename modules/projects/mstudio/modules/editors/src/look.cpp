@@ -66,6 +66,9 @@ std::expected<void, std::string> set_appearance(omui::Runtime& runtime, std::str
     const std::string_view theme = appearance == "light" ? "neutral_light" : appearance == "dark" ? "neutral_dark" : "neutral";
     const std::vector<std::string> layers{std::string(theme), "compact"};
     if (const auto put = omui::theme::apply(runtime, layers); !put) return std::unexpected(put.error().text());
+    // The bar over the window in its own (the theme scope `bar`): what the window says, told from what is worked on.
+    const std::vector<std::string> over{std::string(appearance == "light" ? "neutral_bar_light" : appearance == "dark" ? "neutral_bar_dark" : "neutral_bar"), "compact"};
+    if (const auto put = omui::theme::apply(runtime, over, "bar"); !put) return std::unexpected(put.error().text());
     return {};
 }
 

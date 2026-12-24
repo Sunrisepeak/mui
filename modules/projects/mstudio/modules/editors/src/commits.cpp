@@ -201,11 +201,12 @@ omui::Element commits(Studio& studio, const Area& area) {
              // The commit shown: its changes against its first parent, a source a block — the lines before and after.
              const std::string id = (*selected)["id"].text().value_or("");
              const bool first = (*selected)["parents"].size() == 0;
-             std::vector<omui::Element> changes{omui::row(
-                 {.gap = 6, .align = "center"},
-                 {omui::text({.text = words("commits.shown", omui::Value{}.set("id", short_id(id)).set("message", (*selected)["message"].text().value_or(""))), .style = "label",
-                              .grow = 1}),
-                  omui::button({.id = base + ".see",
+             // (What can be done with it under its words, on as many lines as a panel's width takes.)
+             std::vector<omui::Element> changes;
+             changes.push_back(omui::text({.text = words("commits.shown", omui::Value{}.set("id", short_id(id)).set("message", (*selected)["message"].text().value_or(""))), .style = "label"}));
+             changes.push_back(omui::row(
+                 {.id = base + ".at", .gap = 6, .align = "center", .wrap = "wrap"},
+                 {omui::button({.id = base + ".see",
                                 .text = words("commits.see"),
                                 .variant = omui::ButtonVariant::secondary,
                                 .on_activated = [act, verb, id] { (void)act(std::format(R"({{"op":"{}.switch","to":{}}})", verb, mlibs::quote::json(id))); }}),
@@ -221,7 +222,7 @@ omui::Element commits(Studio& studio, const Area& area) {
                                 .on_activated = [act, verb, id, name] {
                                     if (act(std::format(R"({{"op":"{}.branch","name":{},"at":{}}})", verb, mlibs::quote::json(name.peek()), mlibs::quote::json(id))))
                                         name.set(std::string());
-                                }})})};
+                                }})}));
              if (first) {
                  changes.push_back(said(words("commits.first", omui::Value{}.set("count", static_cast<std::int64_t>((*selected)["files"].size()))), base + ".diff.first"));
              } else if (const auto diff = data_of(studio.look(std::format(R"({{"op":"{}.diff","from":{},"to":{}}})", verb, mlibs::quote::json(id + "~1"), mlibs::quote::json(id))))) {

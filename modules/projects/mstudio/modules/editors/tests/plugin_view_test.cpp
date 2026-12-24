@@ -161,6 +161,8 @@ static UTest cases{"mstudio.editors.plugin", [] {
         // The oldest seen: the file as it was; a branch made there by name.
         expect(fatal(window.press(std::format("commits.log.commit.{}", oldest))));
         expect(window.text("commits.log.diff.first").contains("The first commit")) << window.text("commits.log.diff.first");
+        for (const omui::LookProblem& problem : window.headless.runtime().look_problems())
+            expect(problem.kind != "outside" || !problem.node.contains("commits.log")) << problem.node << problem.fact;
         expect(fatal(window.press("commits.log.see")));
         expect(mcpplibs::os::fs::read(file).value_or("") == first_text) << "its state seen: the file as committed first";
         expect(window.headless.runtime().perform(window.node("commits.log.name"), "set_value", omui::Value{}.set("value", std::string("variant"))));

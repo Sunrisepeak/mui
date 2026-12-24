@@ -209,6 +209,24 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.headless.save_png(pictures() / "window.png").has_value());
     };
 
+    test("every panel as wide as it is opened: nothing in it lies past its edge, where no one could press it") = [] {
+        Desk desk;
+        desk.govern(governed());
+        desk.headless.runtime().resize({1280, 800}, 1);
+        desk.headless.settle();
+        for (const mstudio::EditorType& editor : desk.workbench.editors()) {
+            if (editor.share >= 0.5) continue;
+            const std::string side = editor.share < 0.3 ? "right" : "bottom";
+            expect(fatal(desk.studio->ask(std::format(R"({{"op":"workbench.area.open","editor":"{}","side":"{}","beside":"preview","id":"held"}})", editor.id, side)).done)) << editor.id;
+            desk.headless.settle();
+            expect(desk.bounds("area.held").width > 0) << editor.id;
+            for (const omui::LookProblem& problem : desk.headless.runtime().look_problems())
+                expect(problem.kind != "outside") << editor.id << problem.node << problem.fact;
+            expect(fatal(desk.studio->ask(R"({"op":"workbench.area.close","area":"held"})").done));
+            desk.headless.settle();
+        }
+    };
+
     test("an area's head: over the whole window and back, split, another editor in its place, closed; each the request an agent sends") = [] {
         Desk desk;
         const auto areas = [&] {

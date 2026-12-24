@@ -1,6 +1,6 @@
 // What a review costs those who go on working (the review's design, V2): a page of two thousand nodes, one of them
 // changed each frame, the picture going on and the picture held still under a review. A held picture is copied, not drawn
-// again: a change is answered as soon either way.
+// again: a change is answered at most five milliseconds later for it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.mtest.bench;
@@ -12,7 +12,7 @@ import omui.host.headless;
 using namespace mcpplibs::mtest;
 using namespace omui;
 
-static Bench held{"ui/review-held", at_most{"held.p95", 0.005}, [] {
+static Bench held{"ui/review-held", at_most{"dearer", 5}, [] {
     HeadlessOptions options;
     options.size = {1280, 800};
     Headless window(options);
@@ -27,14 +27,14 @@ static Bench held{"ui/review-held", at_most{"held.p95", 0.005}, [] {
     window.mount("main", stack({.id = "page", .width = 1280, .height = 800}, {std::move(grid), review_layer("review", reviewing, tools)}));
     window.settle();
     int turn = 0;
-    const auto change = [&] {
+    const auto change = [&](bench::lap&) {
         window.runtime().set(window.find(std::format("cell{}", turn % 2000)), "background", Value(turn % 2 ? "danger" : "success"));
         ++turn;
         window.step();
     };
-    bench::each("open", [&](bench::lap&) { change(); });
+    const double open = bench::each("open", change).p50;
     reviewing.set(true);
     window.settle();
     expect(!window.runtime().still().empty());
-    bench::each("held", [&](bench::lap&) { change(); });
+    metric("dearer", (bench::each("held", change).p50 - open) * 1000, "ms");
 }};

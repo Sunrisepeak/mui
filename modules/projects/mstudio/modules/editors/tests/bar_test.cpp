@@ -177,7 +177,7 @@ static UTest cases{"mstudio.bar", [] {
         expect(!desk.runtime().valid(desk.node("workbench.review.count")));
         for (const std::string_view request : {R"({"op":"review.begin"})", R"({"op":"annotate","subject":"poster","at":"sky/sun","text":"warmer","asks":"change"})", R"({"op":"review.leave"})"}) {
             const auto reply = desk.studio->ask(request);
-            expect(reply.kind != agent::Reply::Kind::error) << request << reply.text;
+            expect(reply.done) << request << reply.text;
         }
         desk.read();
         expect(fatal(desk.runtime().valid(desk.node("workbench.review.count")))) << desk.status();

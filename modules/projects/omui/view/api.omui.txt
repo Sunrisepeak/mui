@@ -144,6 +144,7 @@ export import :runtime;
 export import :primitives;
 export import :immediate;
 export import :glyphs;
+export import :unshown;
 export import :i18n;
 export import :window;
 == omui.view:component
@@ -325,6 +326,8 @@ namespace omui {
     virtual void select_text(NodeId, std::size_t, std::size_t);
     [[nodiscard]] virtual NodeId control_at(Point window) const = 0;
     [[nodiscard]] virtual Size content_size(NodeId node) const = 0;
+    [[nodiscard]] virtual bool folded(NodeId node) const = 0;
+    [[nodiscard]] virtual bool pressable(NodeId node) const = 0;
     [[nodiscard]] virtual Insets content_insets(NodeId node) const = 0;
     [[nodiscard]] virtual NodeState state(NodeId node) const = 0;
     virtual void emit(NodeId node, std::string_view event, const Value& args) = 0;
@@ -846,6 +849,9 @@ namespace omui {
     std::string shadow;
     Prop<float> opacity, translate_x, translate_y, scale, rotation;
     bool clip = false;
+    std::string overflow;
+    int priority = 0;
+    bool when_folded = false;
     Prop<bool> visible, disabled;
     std::string label;
     std::string description;
@@ -1435,6 +1441,8 @@ namespace omui {
     void clear_text_selection();
     [[nodiscard]] Rect screen_bounds(NodeId node) const;
     [[nodiscard]] Size content_size(NodeId node) const override;
+    [[nodiscard]] bool folded(NodeId node) const override;
+    [[nodiscard]] bool pressable(NodeId node) const override;
     [[nodiscard]] Insets content_insets(NodeId node) const override;
     [[nodiscard]] NodeState state(NodeId node) const override;
     void emit(NodeId node, std::string_view event, const Value& args) override;
@@ -1747,6 +1755,46 @@ namespace omui {
   [[nodiscard]] std::optional<MotionSpec> parse_motion(const Value& v, const Theme& theme);
   [[nodiscard]] std::optional<std::vector<MotionSpec>> parse_motions(const Value& v, const Theme& theme);
   void paint_shadow(mrender::DisplayList& list, const Rect& box, const CornerRadii& radii, const ShadowToken& shadow, float opacity = 1, Color object = Color::transparent());
+}
+== omui.view:unshown
+namespace omui {
+  enum class ChangeKind : std::uint8_t { added, removed, moved, words, looks };
+  struct PlaceChange {
+    std::string place;
+    std::string who;
+    std::string words;
+    std::uint64_t change = 0;
+    ChangeKind kind = ChangeKind::looks;
+    double size = 0;
+  };
+  enum class Need : std::uint8_t { pointed, pressed };
+  struct ShowNow {
+    std::vector<std::string> places;
+    double length = 0;
+    std::size_t folded = 0;
+  };
+  struct ShowPolicy {
+    double behind = 3;
+    double catch_up = 1;
+    double first_gap = 8;
+    double used = 0.8;
+    double beat_least = 1.2, beat_most = 3.2;
+    double pressed = 0.2;
+    double folded = 1;
+  };
+  class Unshown {
+    ShowPolicy policy;
+    void changed(PlaceChange change, double now);
+    void needed(std::string_view place, Need how, double now);
+    void newest(double now);
+    void drop(std::string_view place);
+    [[nodiscard]] std::vector<ShowNow> tick(double now);
+    [[nodiscard]] bool empty() const noexcept;
+    [[nodiscard]] std::size_t waiting() const noexcept;
+    [[nodiscard]] bool waits(std::string_view place) const noexcept;
+    [[nodiscard]] std::optional<double> since() const noexcept;
+  };
+  [[nodiscard]] double seen_length(double size) noexcept;
 }
 == omui.view:window
 namespace omui {

@@ -31,6 +31,11 @@ The retained and immediate view runtime (plan §3–§5):
   Reduced transitions use their short default spatial interpolation; off and
   system reduced motion also retire already-held morphs. Timing, render styles
   and image effects remain separate controls;
+- **places not shown yet** (`:unshown`, D-480, D-485): `Unshown` is the list of places a design changed that the
+  person has not been shown, and when each is shown — no runtime, no clock of its own. At leisure, beats of 1.2 to
+  3.2 s within 80 % of the gap a participant's changes are expected to have (the median of the last five), containers
+  first; a place needed (pointed at, pressed) with what is in it and the containers whose placing waits; the next
+  change folds what is left into one transition; changes one after another are never more than `behind` (3 s) late.
 - **pixel parts at slots** (terminal design §9 step ③; [`mlibs.compose`](../../../base/compose),
   a preview, `lower` in the manifest): what only a program that draws pixels
   uses is read where a program's root installed it, so a terminal carries none

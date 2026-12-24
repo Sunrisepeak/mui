@@ -19,5 +19,6 @@ export import :runtime;
 export import :primitives;
 export import :immediate;
 export import :glyphs;
+export import :unshown;
 export import :i18n;
 export import :window;

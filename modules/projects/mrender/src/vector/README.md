@@ -147,18 +147,10 @@ Fidelity, measured (tests/bench/competitors): Skia drawing mrender's SVG of each
 
 ## Independent boundary and compatibility
 
-This substantial rendering feature is independently consumed by Hanim, text,
-UI hosts and native tools. It owns DisplayList, paints, resources, damage and
-CPU/GPU rendering, and records GPU passes through the shared graph. Its separate
-manifest keeps this feature and shader generation out of graph-only users; its
-internal passes, paints and individual effects stay source modules in this one
-package. It does not require the optional dynamic effect loader or desktop CTS.
-
-Use `import mrender.vector;` and `mrender`. Old
-`mrender.vector`/`omui::render` imports are same-package forwards with the
-same type and effect-registry identities. The `openmui_effect.slang` template
-name, effect IDs and `*.effect.xdef.ts` format stay unchanged. The embedded
-template and shader partitions now belong to `mrender.vector.api`.
+Hanim, text, the hosts and the tools draw through it. It owns the resources, damage and the CPU and GPU renderers, and
+records its GPU passes through the shared [render graph](../../modules/graph). It is the feature `vector` of the package
+`mrender`, on by default; the shaders are compiled only with it. It needs neither the effect loader
+([mrender.effect](../../modules/effect)) nor the conformance suites.
 
 The built-in `opacity` image filter exposes `amount` in 0..1 (default 1).
 CPU and GPU use the existing premultiplied-byte scaling helpers; no independent
@@ -177,7 +169,7 @@ cover endpoints, intermediate amounts and fractional/high DPI.
 
 ## Pictures on bones (feature `sprite`)
 
-Pictures on bones in two dimensions, the feature `sprite` (`src/sprite/`, module `mrender.sprite`; `features = ["sprite"]`). Its first part is 2D skinning — a picture's region laid on a bone as a grid of cells, each corner going over to the next bones along across their joints. It makes corners, texture coordinates and triangles; `mrender.vector`'s `draw_mesh` draws them.
+Pictures on bones in two dimensions, the feature `sprite` (`src/vector/sprite/`, module `mrender.sprite`; `features = ["sprite"]`). Its first part is 2D skinning — a picture's region laid on a bone as a grid of cells, each corner going over to the next bones along across their joints. It makes corners, texture coordinates and triangles; `mrender.vector`'s `draw_mesh` draws them.
 
 ```cpp
 import mrender.sprite;
@@ -211,5 +203,5 @@ A library: a function of a region, its grid and the bones' places. It has no sta
 - **On a device**: the corners are made on the CPU each frame and drawn as a textured mesh.
 
 ```sh
-mcpp test -p mrender.vector sprite_test
+mcpp test -p mrender sprite_test
 ```

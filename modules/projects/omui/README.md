@@ -40,11 +40,11 @@ Every application is a subject `ui` at its agent endpoint ([omui.agent](modules/
 
 ## Packages
 
-Thirty-six library and tool packages, by group (with them: two size samples, a plugin sample, eleven examples, two component works); one row a package with its label is [docs/packages.md](docs/packages.md).
+Thirty-four library and tool packages, by group (with them: two size samples, a plugin sample, eleven examples, two component works); one row a package with its label is [docs/packages.md](docs/packages.md).
 
 | Group | Packages |
 |---|---|
-| The tree and views | [core](src/core), [semantic](src/semantic), [view](src/view), [viewdoc](modules/viewdoc), [expr](modules/expr), [theme](modules/theme) |
+| The tree and views | the root package `omui.core` ([src](src): signals and input, the view, the semantic tree), [viewdoc](modules/viewdoc), [expr](modules/expr), [theme](modules/theme) |
 | Components | [components](modules/components): `omui.ui.base`, `ui.canvas`, `ui.markdown`, `ui.timeline` |
 | Scripts | [lang](modules/lang): `omui.lang`, `lang.js`, `lang.ts` (TypeScript over the C ABI); [native](modules/native) modules; [abi](modules/abi) (`openmui.h`) |
 | Hosts | [host](modules/host): headless, SDL3 (and its GPU path), Web, terminal, Android |

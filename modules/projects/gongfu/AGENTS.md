@@ -4,7 +4,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 
 ## What this repository is
 
-- A fighting-game framework, layer 3, labelled experimental (D-199). The core (`modules/gongfu`) depends on the standard library alone; presentation and the studio use mlibs, mrender and hanim. It depends on neither meng nor omui; the fighting work in the showcase composes them.
+- A fighting-game framework, layer 3, labelled experimental (D-199). The core (`src/`, the root package) depends on the standard library alone; presentation and the studio use mlibs, mrender and hanim. It depends on neither meng nor omui; the fighting work in the showcase composes them.
 - In 0.1.0 its members are verified and closed, not extended (D-256).
 
 ## Rules of this repository

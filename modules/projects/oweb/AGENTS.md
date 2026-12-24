@@ -5,7 +5,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 ## What this repository is
 
 - A site framework on omui, layer 4, beside the game layer: neither knows the other (D-275). It depends on omui and mlibs; nothing of meng, Meng Studio or a work.
-- One product with its command (`oweb`); its duties are directories of `modules/oweb/src/` (D-99); `templates/docs` is the documents template and its sample.
+- One product with its command (`oweb`); its duties are directories of `src/` (D-99); `templates/docs` is the documents template and its sample.
 
 ## Rules of this repository
 

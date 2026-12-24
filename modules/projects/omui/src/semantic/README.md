@@ -67,4 +67,4 @@ technology read it (spec §3 and §9, `openmui.tree@0.1`):
   tree's digest; `Player` replays them on a fresh runtime, step by step or to
   the end, and reports any disagreement.
 
-Depends on `omui.core`, `omui.view` and `openmui.session`.
+A feature of the package `omui.core`, on by default; it stands on the view and `meng.agent.session`.

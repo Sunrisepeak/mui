@@ -17,14 +17,14 @@ CPU 与 GPU 同源、支持 Web 的通用渲染引擎，像素可供 Agent 审�
 
 ```toml
 [dependencies]
-mrender.vector = { git = "https://github.com/meng-engine/mrender", rev = "…" }  # 列车所记录的提交
+mrender = { git = "https://github.com/meng-engine/mrender", rev = "…" }  # 列车所记录的提交
 ```
 
 ## 包
 
 | 分组 | 包 |
 |---|---|
-| 2D | [display](src/display)、[raster](src/raster)、[vector](src/vector)、[text](modules/text)、[effect](modules/effect) |
+| 2D | 主包 `mrender`（[src](src)：绘制列表、CPU 光栅、矢量渲染器）、[text](modules/text)、[effect](modules/effect) |
 | 帧 | [graph](modules/graph)、[frame](modules/frame)、[film](modules/film)（由光组成的画面：逐个时刻曝光，再显影） |
 | 终端、3D | [cells](modules/cells)；[scene](modules/scene)、[mesh](modules/mesh)、[particle](modules/particle)、[asset](modules/asset)（glTF 2.0） |
 | 设备 | [rhi](modules/rhi)（SDL_GPU、WebGPU、WebGL2）、[cts](modules/cts)（渲染契约的套件） |

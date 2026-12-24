@@ -1,14 +1,12 @@
 # omui's packages
 
-One row a package, with its label (`maturity`, D-189). Each package's README is beside its sources. The repository is three parts: the framework, the component library (`components/`, `omui.ui.*`) and the component works (`gallery/`); components and works use only the framework's public interface, and the framework depends on neither.
+One row a package, with its label (`maturity`, D-189). Each package's README is beside its sources. The repository is three parts: the framework, the component library (`modules/components/`, `omui.ui.*`) and the component works (`gallery/`); components and works use only the framework's public interface, and the framework depends on neither.
 
 ## The framework
 
 | Package | Label | What it is |
 |---|---|---|
-| [omui.core](../src/core) | stable | Signals, verbs, input events, JSON, diagnostics, tasks; who may do what (openas) |
-| [omui.semantic](../src/semantic) | stable | The semantic tree: snapshots, deltas, queries, actions, waits, checks, recording and replay |
-| [omui.view](../src/view) | stable | The retained view runtime: elements, components, theme tokens, frames, input, actions, windows |
+| [omui.core](../src) | stable | The runtime, the root package: signals, verbs, input events, tasks and who may do what ([omui.core](../src/core)) always; by default the retained view runtime ([omui.view](../src/view): elements, theme tokens, frames, actions, windows) and the semantic tree ([omui.semantic](../src/semantic): snapshots, queries, waits, checks, recording and replay) |
 | [omui.viewdoc](../modules/viewdoc) | stable | View documents: checking, loading, reloading, component documents, the schema |
 | [omui.expr](../modules/expr) | stable | Expressions: a CEL-compatible parser, printer and evaluator for bindings |
 | [omui.theme](../modules/theme) | stable | Themes as data (`*.theme.xdef.ts`); the default, compact and style packs inside it |

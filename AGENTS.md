@@ -9,11 +9,11 @@
 | 身份 | 是什么 | 位置（目标） |
 |---|---|---|
 | `openmui` | UI 规范（OpenLifa 标准，`openmui.spec`） | `spec/`（子模块） |
-| `omui` | 用一棵语义树同时驱动像素、强动画、无障碍、Agent 和测试的 UI 框架（动画由 hanim 提供） | `modules/projects/omui`（含 `components/`、`lang/`、`sdk/`、`templates/`） |
+| `omui` | 用一棵语义树同时驱动像素、强动画、无障碍、Agent 和测试的 UI 框架（动画由 hanim 提供） | `modules/projects/omui`（主包在 `src/`：运行时、视图、语义树；`modules/` 含 `components/`、`lang/`、`sdk/`；`apps/`） |
 | `hanim` | 可组合、Agent 原生的高级动画引擎，同一套能力支撑 UI 动画、视频和游戏动画；**唯一的通用动画能力归属** | `modules/projects/hanim` |
 | `mrender` | CPU 与 GPU 同源、支持 Web 的通用渲染引擎，像素可供 Agent 审查（D-276；原内部代号 xrender，0.1.0 的 FE0 一次改完） | `modules/projects/mrender` |
 | `magent`（D-326） | 系统中每个程序都以主体接入的 Agent 内核：一份操作目录同时作为命令行、MCP 与协议提供，由 openas 判定；包用系统的命名空间（`meng.agent`、`meng.agent.control`、`meng.agent.cts`） | `modules/projects/magent` |
-| `meng`（D-234） | 人和 Agent 地位对等地开发与游玩的 Agent 原生游戏引擎系统（对外叫 meng／meng engine，原内部代号 xengine，实施方案 A8 一次改完）；omui 是它的 UI 框架并可独立使用；也容纳暂时不好分类、还不够独立的领域能力 | `modules/projects/meng`：`kernel/`（UI 之下的引擎内核：模拟、媒体）与 `game/`（UI 之上的游戏层） |
+| `meng`（D-234） | 人和 Agent 地位对等地开发与游玩的 Agent 原生游戏引擎系统（对外叫 meng／meng engine，原内部代号 xengine，实施方案 A8 一次改完）；omui 是它的 UI 框架并可独立使用；也容纳暂时不好分类、还不够独立的领域能力 | `modules/projects/meng/modules`：`kernel/`（UI 之下的引擎内核：模拟、媒体）与 `game/`（UI 之上的游戏层） |
 | `oweb`（D-275） | 基于 omui 的静态站点框架：一页与多页、文档、官网；人看到的页面与 Agent 读到的文档出自同一棵语义树（0.1.0 的 ST8 立项） | `modules/projects/oweb`（目标） |
 | `gongfu` | 确定性、可回滚、角色即数据的格斗游戏框架 | `modules/projects/gongfu` |
 | `mlibs` | 与领域无关的通用库、**纯抽象接口**（如 `mlibs.rhi`）和通用工具链（如 `mlibs.shader`） | `modules/{base,gfx,content}` |
@@ -105,7 +105,7 @@
 ## 5. 工程与包
 
 - **`omui` 命令行是 omui 应用唯一的顶级入口**（D-150、D-153）：new、dev、run、build、test、package、依赖、辅助工具、Agent 接入都经由它，底层是 mcpp 和 mtest；omui 专属的构建步骤都是 mcpp 插件（`mcpp/`），所以直接用 mcpp 构建结果一致。开发模式下由宿主进程持有窗口，应用是渲染输出目标（D-154）。
-- 工程文件只有 `mcpp.toml`；构建、测试、打包都用 mcpp，工具经 xlings 安装。带命名空间的依赖写成点分键（`nlohmann.json = "3.12.0"`）；只有父包和子包同时出现时，子包的键加引号（不加引号 TOML 会把它读成父包内联表里的键，子包被忽略），其余一律不加（多余的引号 mcpp 2026.11.8.1 起会警告）。`mcpp.lock` 不提交（已在 `.gitignore`）。根 `mcpp.toml` 只有 `[workspace]` 和工作区的工具环境 `[xlings.workspace]`（工具按需声明，例如 esbuild 写成 `when = "run"`，CI 不再单独安装），SDK 伞包是 omui 的 `sdk/`（`import omui;`）；`mcpp/` 只放构建插件；omui 的程序入口（播放器、共享运行时的启动器）在 `modules/projects/omui/entry/`；开发宿主是 Meng Studio 的 `mstudio-devhost`（D-316）。
+- 工程文件只有 `mcpp.toml`；构建、测试、打包都用 mcpp，工具经 xlings 安装。带命名空间的依赖写成点分键（`nlohmann.json = "3.12.0"`）；只有父包和子包同时出现时，子包的键加引号（不加引号 TOML 会把它读成父包内联表里的键，子包被忽略），其余一律不加（多余的引号 mcpp 2026.11.8.1 起会警告）。`mcpp.lock` 不提交（已在 `.gitignore`）。根 `mcpp.toml` 只有 `[workspace]` 和工作区的工具环境 `[xlings.workspace]`（工具按需声明，例如 esbuild 写成 `when = "run"`，CI 不再单独安装），SDK 伞包是 omui 的 `modules/sdk/`（`import omui;`）；`mcpp/` 只放构建插件；omui 的程序入口（播放器、共享运行时的启动器）在 `modules/projects/omui/apps/`；开发宿主是 Meng Studio 的 `mstudio-devhost`（D-316）。
 - **按库／产品边界建包，不按文件拆包**（D-99）：内部职责放在所属包的 `src/<职责>/`，用 feature 选择。只有形成可独立复用的库、要单独发布，或确实需要依赖／平台／许可／构建阶段隔离时，才新建包，并在 README 写明理由。与领域无关的小工具放 `mlibs.utils`；与领域相关的小块放回所属包。成员之间只通过声明的 `path` 依赖引用。
 - **库已有的能力就依赖，不重写**（D-56）：先用已发布、有人在用的 `mcpplibs.*` 包（命令行 `mcpplibs.cmdline`、平台 `mcpplibs.os` 等），再用 mcpp-index 里的知名库（nlohmann/json、toml++ 等），两者都没有的才自己实现。第三方库一律以模块方式使用（mwrap，D-83、D-355，lint `thirdparty`）：源码不包含第三方头文件（平台 SDK 与编译器内建头文件除外，限 `native/` 分区）；成员不直接写 `compat.*`，构建开关是 wrap 的 feature；缺的模块按 mwrap 的规范加入集合包 `mcpplibs/mwrap` 或作为独立的 `<库>-m` 仓库，一个库一个 wrap；上游先发布，再在本仓库引用；不用 GPL／AGPL（动态链接也不行），LGPL 只能作为可选插件动态链接，MPL 不修改即可用；默认选免版税的格式。
 - **本地构建、测试等任何重负载不得占用超过本机 90% 的 CPU 或内存**，避免机器卡顿、卡死：经 `mlibs-devtools govern` 运行（`mcpp run mlibs-devtools -p tools/devtools -- govern -- mcpp test -p …`），它按核数和内存把并发编译数限制在 90% 以内（`MCPP_JOBS`，并按进程树暂停超出的编译器与链接器），并以低 CPU／IO 优先级执行；同时跑两个构建时各给 `--jobs`，合计不超过这一份额；自己启动的并行任务（多个构建、测试、后台循环）合计也不得超过这一上限。

@@ -18,18 +18,18 @@ A general-purpose renderer whose CPU and GPU paths share one source, the Web amo
 
 ```toml
 [dependencies]
-mrender.vector = { git = "https://github.com/meng-engine/mrender", rev = "…" }  # the commit the train names
+mrender = { git = "https://github.com/meng-engine/mrender", rev = "…" }  # the commit the train names
 ```
 
 ## Packages
 
 | Group | Packages |
 |---|---|
-| 2D | [display](src/display), [raster](src/raster), [vector](src/vector), [text](modules/text), [effect](modules/effect) |
+| 2D | the root package `mrender` ([src](src): the display list, the CPU rasteriser, the vector renderer), [text](modules/text), [effect](modules/effect) |
 | The frame | [graph](modules/graph), [frame](modules/frame), [film](modules/film) (a picture made of light: instants exposed, then developed) |
 | Terminal, 3D | [cells](modules/cells); [scene](modules/scene), [mesh](modules/mesh), [overlay](modules/overlay) (the viewport's grid, handles and outlines), [particle](modules/particle), [asset](modules/asset) (glTF 2.0) |
 | Devices | [rhi](modules/rhi) (SDL_GPU, WebGPU, WebGL2), [cts](modules/cts) (the render contract's suite) |
-| Programs, tools | [tool](apps/mrender) (the command `mrender`), [tools](tools) (`mrender-devtools`) |
+| Programs, tools | [apps](apps) (the command `mrender`), [tools](tools) (`mrender-devtools`) |
 
 One row a package: [docs/packages.md](docs/packages.md).
 

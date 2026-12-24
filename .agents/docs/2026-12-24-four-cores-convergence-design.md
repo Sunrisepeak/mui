@@ -262,7 +262,7 @@ CH1 ─► CH2 ─► CP2        CR2 ─► CH5        CE3 ─► CE5
 | D-465 | 要反复调的界面、动效、镜头与配色写成数据；C++ 只留机制 |
 | D-466 | 影片的构图与镜头给出由对象算出的事实与建议，不给分，不拦截 |
 | D-467 | 台账与声明带日期；超过 14 天的标待重测，不作现状引用 |
-| D-468（已确认，2026-12-24） | 每个项目的 `src/` 只有一个包，即主包，根下的 `mcpp.toml` 同时是工作空间与主包的清单；带自己清单的包都在 `modules/`（库）或 `apps/`（给用户的程序），仓库自己的开发工具在 `tools/`。omui 的主包由 `core`、`view`、`semantic` 合成，mrender 的由 `display`、`raster`、`vector` 合成，`graph` 归 `modules/`；模块名不变 |
+| D-468（已确认，2026-12-24） | 每个项目的 `src/` 只有一个包，即主包，根下的 `mcpp.toml` 同时是工作空间与主包的清单；带自己清单的包都在 `modules/`（库）或 `apps/`（给用户的程序），仓库自己的开发工具在 `tools/`。omui 的主包由 `core`、`view`、`semantic` 合成，mrender 的由 `display`、`raster`、`vector` 合成，`graph` 归 `modules/`；模块名不变。实施：omui 的主包名为 `omui.core`（`omui` 是 SDK 的模块），`view`、`semantic` 是默认打开的功能；mrender 的主包名为 `mrender`，绘制列表与 CPU 光栅固定在内，`vector` 是默认打开的功能。gongfu、oweb、meng 同时对齐；各项目在本仓库的目录与导出后的仓库一一对应 |
 
 ## 10. 请 review 的
 

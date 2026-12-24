@@ -46,7 +46,7 @@ ui.column({.padding = 24, .gap = 12}, [&] {
 
 | 组 | 包 |
 |---|---|
-| 树与视图 | [core](src/core)、[semantic](src/semantic)、[view](src/view)、[viewdoc](modules/viewdoc)、[expr](modules/expr)、[theme](modules/theme) |
+| 树与视图 | 主包 `omui.core`（[src](src)：信号与输入、视图、语义树）、[viewdoc](modules/viewdoc)、[expr](modules/expr)、[theme](modules/theme) |
 | 组件 | [components](modules/components)：`omui.ui.base`、`ui.canvas`、`ui.markdown`、`ui.timeline` |
 | 脚本 | [lang](modules/lang)：`omui.lang`、`lang.js`、`lang.ts`（经 C ABI 的 TypeScript）；[native](modules/native) 模块；[abi](modules/abi)（`openmui.h`） |
 | 宿主 | [host](modules/host)：无头、SDL3（及其 GPU 路径）、Web、终端、Android |

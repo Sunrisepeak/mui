@@ -5,7 +5,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 ## What this repository is
 
 - The UI framework, layer 3: windows, input and UI are omui's; pixels are mrender's, motion is hanim's. It is meng's UI framework and stands on its own; it never depends on a game layer, oweb, Meng Studio or a work.
-- Three parts: the framework (`modules/`, `tools/`), the component library (`components/`, `omui.ui.*`) and the component works (`gallery/`). Components and works use only the framework's public interface; the framework depends on neither.
+- Three parts: the framework (`src/`, its root package; `modules/`, `apps/`, `tools/`), the component library (`modules/components/`, `omui.ui.*`) and the component works (`gallery/`). Components and works use only the framework's public interface; the framework depends on neither.
 
 ## Rules of this repository
 
@@ -26,7 +26,7 @@ Run through the governor (90% of the machine at most): `omui-devtools govern -- 
 |---|---|
 | The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run omui-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run omui-devtools -p tools/devtools -- lint`; `lint --self-test` |
-| A package's tests | `omui-devtools govern -- mcpp test -p omui.view` |
+| A package's tests | `omui-devtools govern -- mcpp test -p omui.core` |
 | Every member | `omui-devtools govern -- mcpp test --workspace --profile ci --exclude omui.reflect` (reflection: GCC 16 alone) |
 | Acceptance steps | `omui-devtools check <step>` (size, takeover, doors, templates, …); `omui-devtools atspi` for the screen reader |
 | Surfaces and pages | `omui-devtools api -p <member> --check`; `omui-devtools docs --check`; `omui-devtools media --check` |

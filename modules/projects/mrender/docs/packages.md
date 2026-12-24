@@ -4,13 +4,13 @@ One row a package, with its label (`[package.metadata.openmui] maturity`, D-189)
 
 | Package | Label | What it is |
 |---|---|---|
-| [mrender.display](../src/display) | stable | The display list as plain data, without a renderer: what draws into a list, or reads one into cells, takes these types alone |
-| [mrender.raster](../src/raster) | stable | The deterministic CPU rasteriser: paths, strokes, gradients, images, clips, layers, blend modes, shadows |
-| [mrender.vector](../src/vector) | stable | 2D vector rendering: the display list's CPU reference renderer and its GPU renderer; pictures on bones in 2D (feature `sprite`) |
+| [mrender](../src) | stable | Drawing in two dimensions, the root package: the display list ([mrender.display](../src/display)) and the deterministic CPU rasteriser ([mrender.raster](../src/raster)) always; by default the list's CPU reference renderer and its GPU renderer ([mrender.vector](../src/vector)); pictures on bones (feature `sprite`) |
 | [mrender.text](../modules/text) | stable | mlibs.text's glyphs rasterised and cached, its paragraphs painted |
 | [mrender.effect](../modules/effect) | stable | A program's own pixel effects (`*.effect.xdef.ts` and Slang), loaded and reloaded while it runs |
 | [mrender.graph](../modules/graph) | stable | The render graph and the texture pool ([render-graph.md](render-graph.md)) |
 | [mrender.frame](../modules/frame) | stable | The frame's entry: layers composed into a target, captured, and traced from a pixel to what drew it; the frame as an agent's subject |
+| [mrender.film](../modules/film) | preview | A picture made of light: a world, points and planes exposed at a shutter's instants, then developed |
+| [mrender.overlay](../modules/overlay) | preview | What a viewport lays over a scene: the grid, handles, outlines; its device pass `mrender.overlay.gpu` |
 | [mrender.cells](../modules/cells) | preview | A display list as a terminal's character cells: frames as values, text baselines, ANSI output of what changed |
 | [mrender.scene](../modules/scene) | preview | What there is to draw in 3D and what a view of it sees: instances and lights by stable id, a change list, deterministic culling, sorting and batching; no device |
 | [mrender.mesh](../modules/mesh) | preview | Meshes drawn, the CPU reference: colour, depth, normal, velocity and an id buffer down to the triangle |

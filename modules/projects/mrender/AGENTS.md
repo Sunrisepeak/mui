@@ -25,7 +25,7 @@ Run through the governor (90% of the machine at most): `mrender-devtools govern 
 |---|---|
 | The repositories below, beside it (after a clone, and when its manifests take new commits) | `mcpp run mrender-devtools -p tools/devtools -- lower` |
 | Lint (last line `lint: 0 problem(s)`) | `mcpp run mrender-devtools -p tools/devtools -- lint`; `lint --self-test` |
-| A package's tests | `mrender-devtools govern -- mcpp test -p mrender.vector` |
+| A package's tests | `mrender-devtools govern -- mcpp test -p mrender` |
 | Device tests as CI runs them | `mrender-devtools gpu -- mcpp test -p mrender.mesh.gpu.cts` (lavapipe; `--real` for this machine's GPU) |
 | Every member | `mrender-devtools govern -- mcpp test --workspace --profile ci` |
 | Exported surfaces, generated pages | `mrender-devtools api -p <member> --check`; `mrender-devtools docs --check` |

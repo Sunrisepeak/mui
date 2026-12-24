@@ -202,7 +202,8 @@ static UTest cases{"gen", [] {
         for (const auto& pkg : std::filesystem::directory_iterator(root, ec)) {
             const std::string name = mcpplibs::os::fs::generic_utf8(pkg.path().filename());
             const auto file = pkg.path() / (name + ".theme.xdef.ts");
-            if (!std::filesystem::exists(file)) continue;
+            // A pack with no committed file is embedded by its package's build (omui.build), current by itself.
+            if (!std::filesystem::exists(file) || !std::filesystem::exists(pkg.path() / "src" / "generated" / (name + "_theme.cppm"))) continue;
             ++seen;
             // What the module evaluates to, as the package carries it.
             const auto snapshot = gen::snapshot(file);

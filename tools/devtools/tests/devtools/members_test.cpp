@@ -29,8 +29,8 @@ std::vector<ws::Member> workspace() {
     return {
         {paths[0], {}},
         {paths[1], ws::uses_of(paths[1], "[dependencies]\nmlibs.math = { path = \"../math\" }\n", paths)},
-        {paths[2], ws::uses_of(paths[2], "[dependencies]\nmlibs.geom = { path = \"../../../base/geom\" }\n[dev-dependencies]\nmlibs.math = { path = \"../../../base/math\" }\n", paths)},
-        {paths[3], ws::uses_of(paths[3], "[dependencies]\nmrender.mesh = { path = \"..\" }\nother = { path = \"../../../../elsewhere\" }\n", paths)},
+        {paths[2], ws::uses_of(paths[2], "[dependencies]\nmlibs.geom = { path = \"../../../../base/geom\" }\n[dev-dependencies]\nmlibs.math = { path = \"../../../../base/math\" }\n", paths)},
+        {paths[3], ws::uses_of(paths[3], "[dependencies]\nmrender.mesh = { path = \"..\" }\nother = { path = \"../../../../../../elsewhere\" }\n", paths)},
         {paths[4], ws::uses_of(paths[4], "[dependencies]\n\"mrender.mesh.gpu\" = { path = \"../../../modules/projects/mrender/modules/mesh/gpu\" }\n", paths)},
     };
 }

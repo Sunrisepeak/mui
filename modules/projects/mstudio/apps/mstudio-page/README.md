@@ -18,8 +18,8 @@ mcpp run mstudio-page -p modules/projects/mstudio/apps/mstudio-page    # the sam
 The state of the store is the bar's and an agent's (`workbench.saved`: how many files are not kept yet, and why
 one was not; `workbench.save` writes now). What a page closed loses is what was not kept yet, each file whole.
 
-**Size.** The program is split by what its first screen runs (`omui-devtools page split`): 7,702,529 B (2.35 MiB compressed)
-before the workbench is there, 14,085,578 B (4.57 MiB) after its first frame, with every domain, the designers and QuickJS
+**Size.** The program is split by what its first screen runs (`omui-devtools page split`): 7,850,304 B (2.40 MiB compressed)
+before the workbench is there, 13,971,331 B (4.53 MiB) after its first frame, with every domain, the designers and QuickJS
 (2026-12-24). A function of the second half called before it has come brings it in. Each half is held by
 [size.budget.xdef.json](size.budget.xdef.json).
 

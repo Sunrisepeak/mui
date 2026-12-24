@@ -27,9 +27,8 @@ mlibs::text::FontCollection& fonts() {
     return collection;
 }
 
-constexpr int rate = 60;                                       // frames a second
+constexpr int smooth = 60, sampled = 5;                        // frames a second; of a long session
 constexpr double still_at_most = 2, placed_at_most = 0.1;      // F1, F2 (seconds)
-constexpr int placed_frames = static_cast<int>(placed_at_most * rate);
 
 // Between one agent's changes, in seconds: as recorded on 2026-12-24, three agents designing Meng Studio's bar (those of
 // forty at most).
@@ -88,7 +87,8 @@ int inked(const mrender::raster::Surface& picture, Color ink, Rect area) {
     return count;
 }
 
-Measured measure(std::span<const Said> script, double ends, bool less_motion) {
+Measured measure(std::span<const Said> script, double ends, bool less_motion, int rate = smooth) {
+    const int placed_frames = static_cast<int>(placed_at_most * rate);
     register_base_components();
     Headless window(HeadlessOptions{.size = {640, 400}, .fonts = &fonts(), .reduce_motion = less_motion});
     Runtime& runtime = window.runtime();
@@ -134,6 +134,7 @@ Measured measure(std::span<const Said> script, double ends, bool less_motion) {
         out.placed += std::format("{}{} {:.0f} ms", out.placed.empty() ? "" : ", ", one.name, took * 1000);
         out.slowest = std::max(out.slowest, took);
     };
+    const seconds begins = runtime.now();
     for (int frame = 0; frame < static_cast<int>(ends * rate); ++frame) {
         for (; next < script.size() && frame >= static_cast<int>(script[next].at * rate); ++next) {
             const Said& said = script[next];
@@ -144,7 +145,7 @@ Measured measure(std::span<const Said> script, double ends, bool less_motion) {
             if (here[said.by] < 0) here[said.by] = frame;
             waited.push_back({said.name, said.by, frame, {box.x - 24, box.y - 24, box.width + 48, box.height + 48}});
         }
-        (void)window.step();
+        (void)window.step({}, begins + seconds((frame + 1.0) / rate));
         ada.poll();
         bo.poll();
         const mrender::raster::Surface& picture = window.pixels();
@@ -199,7 +200,7 @@ static UTest cases{"ui.base.followable", [] {
     "F1: with a participant at work the picture never stands still for over two seconds"_test = [] {
         const Measured& run = measured(false);
         expect(run.refused.empty()) << run.refused;
-        expect(run.working >= 8 * rate) << "at work through the eight seconds of nothing: " << run.working << " frames";
+        expect(run.working >= 8 * smooth) << "at work through the eight seconds of nothing: " << run.working << " frames";
         expect(run.still <= still_at_most) << "stood still " << run.still << " s from " << run.still_from << " s";
     };
 
@@ -218,7 +219,7 @@ static UTest cases{"ui.base.followable", [] {
 
     "F10: changes alone, as far apart as an agent's were: a tenth of the session stands still at most"_test = [] {
         for (const bool less_motion : {false, true}) {
-            const Measured run = measure(changes_alone, changes_alone.back().at + 1, less_motion);
+            const Measured run = measure(changes_alone, changes_alone.back().at + 1, less_motion, sampled);
             std::println("    a session of {:.0f} s{}: {:.1f} % of it stood still over {} s", changes_alone.back().at - changes_alone.front().at, less_motion ? ", less motion" : "",
                          100 * run.stood, still_at_most);
             expect(run.refused.empty()) << run.refused;
@@ -230,6 +231,6 @@ static UTest cases{"ui.base.followable", [] {
         const Measured& run = measured(true);
         expect(run.refused.empty()) << run.refused;
         expect(run.still <= still_at_most) << "stood still " << run.still << " s from " << run.still_from << " s";
-        expect(run.changed <= 3 * run.working / rate) << run.changed << " pictures in " << run.working << " frames at work: something moves";
+        expect(run.changed <= 3 * run.working / smooth) << run.changed << " pictures in " << run.working << " frames at work: something moves";
     };
 }};

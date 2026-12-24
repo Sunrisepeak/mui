@@ -1760,10 +1760,11 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.press("canvas.preview.about.close"));
         expect(!(desk.bounds("canvas.preview.about").width > 0));
         // Its name dragged: where the hand let go it lies from now on, a card of the layout; again, that card moved.
-        const auto drag = [&](omui::Point from, float x, float y, omui::PointerKind end = omui::PointerKind::up) {
+        const auto drag = [&](omui::Point from, float x, float y, omui::PointerKind end = omui::PointerKind::up, bool rests = false) {
             desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = from}});
             desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = from, .button = omui::MouseButton::left, .buttons = 1}});
             desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {from.x + x / 2, from.y + y / 2}, .buttons = 1}});
+            if (rests) desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {from.x + x, from.y + y}, .buttons = 1}}), (void)desk.headless.advance(omui::seconds(0.3));
             desk.headless.step({omui::PointerEvent{.kind = end, .position = {from.x + x, from.y + y}, .button = omui::MouseButton::left}});
             desk.headless.settle();
         };
@@ -1778,7 +1779,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(mstudio::write_layout(desk.workbench.layout()) == before && near(seen(poster).x, drawn.x + 40)) << "a drag taken away moves nothing";
         // The ground dragged: the view goes with the hand, and is kept once it stands.
         drawn = seen(poster);
-        drag({whole.x + 12, whole.bottom() - 12}, 50, -30);
+        drag({whole.x + 12, whole.bottom() - 12}, 50, -30, omui::PointerKind::up, true);  // (let go at rest: no fling)
         desk.headless.advance(omui::seconds(1.5)), desk.headless.settle();
         expect(near(seen(poster).x, drawn.x + 50) && near(seen(poster).y, drawn.y - 30)) << seen(poster).x - drawn.x;
         expect(near(canvas().zoom, zoom)) << canvas().zoom << zoom;

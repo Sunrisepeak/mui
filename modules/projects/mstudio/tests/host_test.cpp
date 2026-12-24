@@ -97,6 +97,36 @@ static UTest cases{"mstudio.host", [] {
         expect(told == std::vector<std::string>{"enabled poster", "activated poster", "deactivated poster", "disabled poster"}) << told.size();
     };
 
+    "a designer has an interface of its own: the nearest that opens a node is entered in the canvas's place, and left"_test = [] {
+        mstudio::PluginHost host;
+        host.add_builtin(manifest("poster"), [](const mstudio::Manifest&) { return std::make_unique<PosterPlugin>(); });
+        expect(fatal(host.enable("poster").has_value()));
+        auto read = mstudio::read_layout(R"({"$format":"workbench@1","workbench":{"home":"canvas","windows":[{"id":"main","title":"P","root":{"area":"canvas","editor":"canvas"}}]}})", "layout");
+        expect(fatal(read.has_value()));
+        mstudio::Workbench workbench{*read, host};
+        for (const std::string_view editor : {"canvas", "properties"}) workbench.add_editor({.id = std::string(editor), .opens = {"design"}, .plugin = {}, .follows = false});
+        workbench.add_editor({.id = "pen", .opens = {"shape"}, .plugin = {}, .follows = false});  // a tool of the canvas
+        workbench.add_editor({.id = "layers", .opens = {"layer"}, .plugin = {}, .follows = false,
+                              .layout = R"({"split":"row","sizes":[3,1],"children":[{"area":"layers","editor":"layers","of":"@"},{"area":"properties","editor":"properties"}]})"});
+        const auto found = workbench.designer_of("poster", "sky/sun");
+        expect(fatal(found.has_value())) << (found ? "" : found.error());
+        expect(eq(found->editor, std::string("layers")) && eq(found->of, std::string("sky"))) << found->editor << found->of;
+        expect(!workbench.designer_of("poster", "sky/none").has_value() && !workbench.designer_of("nobody", "sky").has_value());
+        agent::SubjectSession session({&workbench});
+        const std::string before = mstudio::write_layout(workbench.layout());
+        expect(!workbench.in_designer());
+        const std::string entered = asked(session, R"({"op":"workbench.designer.enter","subject":"poster","of":"sky/sun"})");
+        expect(workbench.in_designer()) << entered;
+        const auto areas = mstudio::areas_of(workbench.layout());
+        expect(fatal(eq(areas.size(), std::size_t{2})));
+        expect(areas[0]->editor == "layers" && areas[0]->of == "sky" && areas[0]->subject == "poster" && areas[1]->editor == "properties" && areas[1]->of.empty());
+        (void)asked(session, R"({"op":"workbench.designer.leave"})");
+        expect(!workbench.in_designer() && mstudio::write_layout(workbench.layout()) == before);
+        // A tool has no interface to enter; a layout that does not read is a problem of the manifest, at its place.
+        expect(asked(session, R"({"op":"workbench.designer.enter","subject":"poster","of":"sky/sun","editor":"pen"})").contains("a tool of the canvas"));
+        expect(!mstudio::designer_layout(R"({"split":"row","children":[]})").has_value());
+    };
+
     "a built-in subject's answer given later arrives at a pump with no further request, one owed until then"_test = [] {
         mstudio::PluginHost host;
         host.add_builtin(manifest("poster"), [](const mstudio::Manifest&) { return std::make_unique<SlowPlugin>(); });

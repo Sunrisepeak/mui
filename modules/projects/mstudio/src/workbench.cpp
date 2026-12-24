@@ -933,7 +933,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             impl.layout = std::move(next);
             return wrong(to_text(problems));
         }
-        return looked(std::format("\"editor\":{},\"of\":{},\"subject\":{}", json_text(type->id), json_text(entered), json_text(subject)), R"({"op":"workbench.designer.leave"})");
+        return looked(std::format("\"editor\":{},\"of\":{},\"subject\":{}", json_text(type->id), json_text(entered), json_text(subject)), std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before));
     }
     if (operation == "workbench.designer.leave") {
         if (impl.layout.windows.empty() || impl.project.windows.empty()) return wrong("the layout has no window");

@@ -34,7 +34,9 @@ struct Reach {
 // because another waits. Edits and seats never meet: a seat does not hold the design, an edit does not hold play.
 // A review's hold (D-482; meng.agent:annotations) is what a mark keeps others off: the part and all inside it, for
 // whom the mark's state says, until it says otherwise — it neither ends nor is renewed — and an edit meets it.
-enum class ClaimKind : std::uint8_t { edit, seat, review };
+// Where one is working (D-488): what an edit or an intent marks as its maker's, for a while after its last act there.
+// It is seen by all and meets nothing: no one is refused for it.
+enum class ClaimKind : std::uint8_t { edit, seat, review, work };
 
 struct Claim {
     std::string part;             // the part's path

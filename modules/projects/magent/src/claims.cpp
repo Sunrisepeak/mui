@@ -22,6 +22,7 @@ bool shared(double start, double end, double other_start, double other_end) noex
 // Two claims meet: the same part (itself, or the same property), or one's subtree holding the other's part — where
 // their reaches overlap.
 bool meet(const Claim& one, const ClaimRequest& other) {
+    if (one.kind == ClaimKind::work || other.kind == ClaimKind::work) return false;
     const bool against_review = one.kind == ClaimKind::review && other.kind == ClaimKind::edit;
     if (one.kind != other.kind && !against_review) return false;
     if (one.kind == ClaimKind::seat) return one.part == other.part;  // a seat is the whole part
@@ -147,7 +148,8 @@ std::vector<Claim> Claims::held(double now) const {
 
 std::optional<Claim> Claims::over(std::string_view part, std::string_view actor, double now, const Reach& reach) const {
     for (const Claim& held : held_)
-        if (held.until > now && held.kind != ClaimKind::seat && held.actor != actor && (held.part == part || (held.subtree && within(part, held.part))) &&
+        if (held.until > now && held.kind != ClaimKind::seat && held.kind != ClaimKind::work && held.actor != actor &&
+            (held.part == part || (held.subtree && within(part, held.part))) &&
             overlap(held.reach, reach) && !(held.kind == ClaimKind::review && participant_of(held.actor) == participant_of(actor)))
             return held;
     return std::nullopt;

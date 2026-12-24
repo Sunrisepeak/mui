@@ -57,6 +57,11 @@ private:
         [[nodiscard]] std::map<std::string, std::string> texts() override { return sources.texts(); }
         std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
         [[nodiscard]] std::string state() override { return sources.tree_hash(); }
+        // Two branches' sources merged by their places (omui.lang.ts:places), by lines where one does
+        // not read.
+        [[nodiscard]] std::optional<std::expected<meng::agent::Merged, std::string>> merge(
+            const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours,
+            const std::map<std::string, std::string>& theirs) override;
 
     private:
         DesignSources& sources;

@@ -279,7 +279,7 @@ export default defineOps({
     {
       name: "ui.claims",
       effect: "read",
-      summary: "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long",
+      summary: "Every part held now (D-160): the node, the property, whether inside it too, who holds it, what for, and for how long — and where each agent works now (`kind` \"working\", D-488: a place it changed or said it is about to, for 30 s; no one is refused for it)",
       result: "json",
     },
     {

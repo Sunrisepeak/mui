@@ -145,6 +145,8 @@ static UTest cases{"mstudio.shown", [] {
         // What each window draws is what the same motion put on the theme by hand draws.
         Window as_ring("as-ring", {.theme = R"({"poster.set":{"pieces":[{"draw":"ring","lasts":1,"stays":2}]}})"});
         Window as_wash("as-wash", {.theme = std::string(persons_acts)});
+        // (A setting of theirs there too: the bar says a step can be taken back, and each participant's colour is by who came first.)
+        expect(as_wash.studio->ask(R"({"op":"workbench.settings.set","name":"window.appearance","value":"light"})").done);
         const std::uint64_t was = plain.shows_an_act(), underlined = plugins_own.shows_an_act(), ringed = projects.shows_an_act(), washed = persons.shows_an_act();
         expect(was != underlined && underlined != ringed && ringed != washed);
         expect(ringed == as_ring.shows_an_act()) << "the project's over the plugin's";

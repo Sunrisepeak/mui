@@ -211,6 +211,15 @@ omui::Element window(Studio& studio, bool barred) {
         return out;
     }));
     rows.push_back(notices(studio));
+    // What is in the window reviewed on a layer over it, under the bar: a mark is the person's request, as any.
+    omui::ReviewTools tools;
+    tools.ask = [&studio](std::string_view request) -> std::expected<omui::Value, std::string> {
+        const Studio::Reply reply = studio.ask(request);
+        if (!reply.done) return std::unexpected(reply.text.empty() ? reply.code : reply.text);
+        auto data = omui::parse_json(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data));
+        return data ? std::move(*data) : omui::Value{omui::Value::Map{}};
+    };
+    rows.push_back(omui::review_layer("workbench.review", studio.reviewing, std::move(tools)));
     omui::Element whole = omui::column({.id = "workbench.window", .grow = 1, .background = "background"}, std::move(rows));
     // The window's keys run its commands; one that wants something said is asked for in the palette.
     return omui::command_keys({.id = "workbench", .keymap = studio.command_set(), .set = studio.command_set(),

@@ -13,6 +13,7 @@ export namespace mstudio {
 //   { "project": { "name", "where"?, "unsaved", "why"? },
 //     "activity": { "who", "name", "number", "kind", "subject", "at", "words", "since", "under_way" } | null,
 //     "people": [ { "participant", "name", "number", "person", "subject", "at", "level", "waiting", "unread", "since" } ], "waiting": 1,
+//     "review": { "making", "marks", "done", "asked" } | null,
 //     "level": "edit" | null, "plugins": { "active", "failed", "all": [ { "name", "summary", "state", "why"?, "longest_ms"?, "calls"? } ] },
 //     "window": { … } | null }
 // `number`: the one a participant came as here, whose colour is theirs everywhere. `unread`: how much of what they said the person has not read. `since` is on the workbench's clock, in seconds: when it was last so, not how long ago (nothing changes as time goes by).

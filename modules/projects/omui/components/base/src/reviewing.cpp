@@ -1,0 +1,466 @@
+module omui.ui.base;
+
+import std;
+import mlibs.quote;
+import omui.core;
+import omui.view;
+import :reviewing;
+
+namespace omui {
+
+namespace {
+
+constexpr float moved_enough = 4;    // a press that moves less is one
+constexpr float step_of_line = 1.5f;  // points nearer than this to the last add nothing to a line
+constexpr float badge = 18, bubble_width = 280;
+constexpr std::size_t most_beside = 8;
+
+constexpr std::array<std::string_view, 3> asks_words{"change", "question", "keep"};
+
+// What a mark asks is its colour and the sign in its badge, so that neither says it alone.
+Color tone_of(const Theme& theme, std::string_view asks) { return theme.color(asks == "keep" ? "success" : asks == "question" ? "warning" : "accent"); }
+
+Rect united(const Rect& one, const Rect& other) {
+    const float x = std::min(one.x, other.x), y = std::min(one.y, other.y);
+    return {x, y, std::max(one.right(), other.right()) - x, std::max(one.bottom(), other.bottom()) - y};
+}
+Rect between(Point one, Point other) { return {std::min(one.x, other.x), std::min(one.y, other.y), std::abs(one.x - other.x), std::abs(one.y - other.y)}; }
+bool holds(const Rect& outer, const Rect& inner) {
+    constexpr float slack = 1;
+    return inner.x >= outer.x - slack && inner.y >= outer.y - slack && inner.right() <= outer.right() + slack && inner.bottom() <= outer.bottom() + slack;
+}
+
+Rect bounds_of(std::span<const std::vector<Point>> lines) {
+    std::optional<Rect> out;
+    for (const auto& points : lines)
+        for (const Point& at : points) out = out ? united(*out, {at.x, at.y, 0, 0}) : Rect{at.x, at.y, 0, 0};
+    return out.value_or(Rect{});
+}
+
+// The words the layer says, in the languages the framework speaks.
+constexpr std::string_view review_en = R"({"$format": "messages@1", "messages": {"review": {
+  "reviewing": "Reviewing the design", "how": "Press an element, frame a part of it, or draw", "count": ".input {$count :number}\n.match $count\none {{{$count} mark}}\n* {{{$count} marks}}",
+  "whole": "What is said of the whole", "pen": "Draw (P)", "submit": "Hand over", "leave": "Leave", "nothing": "Nothing is marked yet",
+  "mark": "Mark {$number}", "what": "What should be here", "asks": "What it asks", "change": "Change", "question": "Question", "keep": "Keep", "drop": "Take the mark out"}}})";
+constexpr std::string_view review_zh_hans = R"({"$format": "messages@1", "messages": {"review": {
+  "reviewing": "正在评审", "how": "按下一个元素，框出一块，或直接画", "count": "{$count} 处标记",
+  "whole": "对整体的意见", "pen": "画（P）", "submit": "提交", "leave": "离开", "nothing": "还没有标记",
+  "mark": "标记 {$number}", "what": "这里应当怎样", "asks": "要什么", "change": "要改", "question": "有疑问", "keep": "保持不变", "drop": "去掉这处标记"}}})";
+constexpr std::string_view review_zh_hant = R"({"$format": "messages@1", "messages": {"review": {
+  "reviewing": "正在評審", "how": "按下一個元素，框出一塊，或直接畫", "count": "{$count} 處標記",
+  "whole": "對整體的意見", "pen": "畫（P）", "submit": "提交", "leave": "離開", "nothing": "還沒有標記",
+  "mark": "標記 {$number}", "what": "這裡應當怎樣", "asks": "要什麼", "change": "要改", "question": "有疑問", "keep": "保持不變", "drop": "去掉這處標記"}}})";
+
+std::string word(std::string_view key, const Value& args = {}) {
+    static const bool given = parts::give_words("review", {{"en", review_en}, {"zh-Hans", review_zh_hans}, {"zh-Hant", review_zh_hant}});
+    (void)given;
+    return translate(std::format("review.{}", key), args);
+}
+
+}  // namespace
+
+std::string review_request(const ReviewMark& mark, std::string_view subject, Size window, float scale, std::string_view source) {
+    using mlibs::quote::json;
+    const auto across = [&](float x) { return mark.node.width > 0 ? (x - mark.node.x) / mark.node.width : 0.0f; };
+    const auto down = [&](float y) { return mark.node.height > 0 ? (y - mark.node.y) / mark.node.height : 0.0f; };
+    std::string out = mark.id ? std::format(R"({{"op":"annotate","id":{})", mark.id) : std::format(R"({{"op":"annotate","subject":{},"at":{})", json(subject), json(mark.at));
+    out += std::format(R"(,"text":{},"asks":{})", json(mark.words), json(mark.asks));
+    if (mark.part)
+        out += std::format(R"(,"box":[{:.4f},{:.4f},{:.4f},{:.4f}])", across(mark.part->x), down(mark.part->y), mark.node.width > 0 ? mark.part->width / mark.node.width : 0.0f,
+                           mark.node.height > 0 ? mark.part->height / mark.node.height : 0.0f);
+    if (!mark.ink.empty()) {
+        out += R"(,"ink":[)";
+        for (std::size_t line = 0; line < mark.ink.size(); ++line) {
+            out += line ? ",[" : "[";
+            for (std::size_t point = 0; point < mark.ink[line].size(); ++point)
+                out += std::format("{}{:.4f},{:.4f}", point ? "," : "", across(mark.ink[line][point].x), down(mark.ink[line][point].y));
+            out += "]";
+        }
+        out += "]";
+    }
+    if (!mark.with.empty()) {
+        out += R"(,"with":[)";
+        for (std::size_t index = 0; index < mark.with.size(); ++index) out += (index ? "," : "") + json(mark.with[index]);
+        out += "]";
+    }
+    out += std::format(R"(,"seen":{{"size":[{:.0f},{:.0f}],"scale":{:.3g})", window.width, window.height, scale);
+    if (!source.empty()) out += std::format(R"(,"source":{})", json(source));
+    return out + "}}";
+}
+
+Element review_layer(std::string id, Signal<bool> reviewing, ReviewTools tools) {
+    return when([reviewing] { return reviewing.get(); }, [id = std::move(id), reviewing, tools = std::move(tools)] {
+        Element out;
+        out.type = &component_type<ReviewLayer>();
+        out.id = id;
+        out.configure = [reviewing, tools](void* instance) {
+            auto& layer = *static_cast<ReviewLayer*>(instance);
+            layer.tools = tools;
+            layer.reviewing = reviewing;
+        };
+        return out;
+    });
+}
+
+void ReviewLayer::mount(Services& services, NodeId node) {
+    services_ = &services;
+    node_ = node;
+}
+
+// Once it stands in the window: the review begun and the keys its own; and the words of a mark, once their box is there.
+void ReviewLayer::laid_out() {
+    if (!std::exchange(begun_, true)) {
+        if (tools.hold) tools.hold(true);
+        if (tools.ask)
+            if (const auto done = tools.ask(R"({"op":"review.begin"})"); !done) refused_.set(done.error());
+        services_->focus(node_);
+    }
+    if (writes_)
+        if (const NodeId words = services_->find(services_->path(node_) + "/says/words"); services_->valid(words)) writes_ = false, services_->focus(words);
+}
+
+void ReviewLayer::style(const Theme&, mlibs::layout::Style& s) const {
+    s.position = mlibs::layout::Position::absolute;
+    s.inset = {mlibs::layout::pt(0), mlibs::layout::pt(0), mlibs::layout::pt(0), mlibs::layout::pt(0)};
+}
+
+Point ReviewLayer::origin() const {
+    const Rect own = services_->bounds(node_);
+    return {own.x, own.y};
+}
+
+bool ReviewLayer::hits(Point, Size) const { return !asking_; }
+
+bool ReviewLayer::ours(NodeId node) const {
+    for (NodeId up = node; services_->valid(up); up = services_->parent(up))
+        if (up == node_) return true;
+    return false;
+}
+
+// The nearest element with a name of its own: one the design's source names, so one an agent finds.
+NodeId ReviewLayer::named(NodeId node) const {
+    for (NodeId up = node; services_->valid(up); up = services_->parent(up)) {
+        const std::string path = services_->path(up);
+        const std::string_view last = std::string_view(path).substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
+        if (!last.empty() && !last.contains('#') && !last.contains(':')) return up;
+    }
+    return node;
+}
+
+NodeId ReviewLayer::under(Point window) const {
+    asking_ = true;
+    const NodeId there = services_->hit_test(window);
+    asking_ = false;
+    return services_->valid(there) && !ours(there) ? named(there) : NodeId{};
+}
+
+NodeId ReviewLayer::around(const Rect& window) const {
+    NodeId element = under(window.center());
+    while (services_->valid(element) && !holds(services_->bounds(element), window)) {
+        const NodeId above = services_->parent(element);
+        if (!services_->valid(above)) break;
+        element = named(above);
+    }
+    return element;
+}
+
+// ── Marks ──
+
+ReviewMark& ReviewLayer::begin(NodeId element) {
+    marks_.push_back({.id = 0, .at = services_->path(element), .with = {}, .node = services_->bounds(element), .part = {}, .ink = {}, .words = {}});
+    count_.set(static_cast<std::int64_t>(marks_.size()));
+    choose(marks_.size() - 1);
+    return marks_.back();
+}
+
+void ReviewLayer::press(NodeId element, bool also) {
+    if (!services_->valid(element)) return;
+    const std::string path = services_->path(element);
+    if (also && chosen_ && marks_[*chosen_].at != path) {
+        std::vector<std::string>& with = marks_[*chosen_].with;
+        if (const auto had = std::ranges::find(with, path); had != with.end()) with.erase(had);
+        else if (with.size() < most_beside) with.push_back(path);
+        services_->invalidate_paint(node_);
+        return;
+    }
+    // One already marked whole is that mark again.
+    if (const auto had = std::ranges::find_if(marks_, [&](const ReviewMark& mark) { return mark.at == path && !mark.part && mark.ink.empty(); }); had != marks_.end())
+        return choose(static_cast<std::size_t>(had - marks_.begin()));
+    (void)begin(element);
+}
+
+void ReviewLayer::frame(const Rect& window) {
+    const NodeId element = around(window);
+    if (!services_->valid(element)) return;
+    ReviewMark& mark = begin(element);
+    mark.part = window;
+    // The elements framed, the outermost of them.
+    const std::function<void(NodeId)> gather = [&](NodeId from) {
+        for (const NodeId child : services_->children(from)) {
+            const Rect box = services_->bounds(child);
+            if (box.width <= 0 || box.height <= 0 || ours(child) || mark.with.size() >= most_beside) continue;
+            if (holds(window, box) && named(child) == child) mark.with.push_back(services_->path(child));
+            else gather(child);
+        }
+    };
+    gather(element);
+}
+
+void ReviewLayer::line(std::vector<Point> points) {
+    if (points.size() < 2) return;
+    const std::vector<std::vector<Point>> one{std::move(points)};
+    const Rect box = bounds_of(one);
+    // Beside or over the mark at hand it is that mark's; else a mark of its own at what it is drawn on.
+    if (chosen_) {
+        const ReviewMark& at_hand = marks_[*chosen_];
+        const Rect near = united(at_hand.node, at_hand.ink.empty() ? at_hand.node : bounds_of(at_hand.ink));
+        if (Rect{near.x - 24, near.y - 24, near.width + 48, near.height + 48}.contains(box.center())) {
+            marks_[*chosen_].ink.push_back(one.front());
+            services_->invalidate_paint(node_);
+            return;
+        }
+    }
+    const NodeId element = around(box);
+    if (services_->valid(element)) begin(element).ink.push_back(one.front());
+}
+
+void ReviewLayer::choose(std::optional<std::size_t> mark) {
+    if (chosen_ && chosen_ != mark && *chosen_ < marks_.size()) {
+        // What says nothing was a press and no mark.
+        const std::size_t left = *chosen_;
+        if (marks_[left].says()) keep(left);
+        else {
+            marks_.erase(marks_.begin() + static_cast<std::ptrdiff_t>(left));
+            if (mark && *mark > left) --*mark;
+        }
+    }
+    chosen_ = mark;
+    writes_ = mark.has_value();
+    count_.set(static_cast<std::int64_t>(marks_.size()));
+    services_->recompose(node_);
+    services_->invalidate_paint(node_);
+}
+
+void ReviewLayer::keep(std::size_t index) {
+    ReviewMark& mark = marks_[index];
+    if (!tools.ask || !mark.says()) return;
+    const NodeId element = services_->find(mark.at);
+    const Rect whole = services_->bounds(services_->parent(node_));
+    const auto done = tools.ask(review_request(mark, tools.subject, {whole.width, whole.height}, services_->pixel_scale(), services_->valid(element) && tools.built_at ? tools.built_at(element) : std::string()));
+    if (!done) return refused_.set(done.error());
+    refused_.set("");
+    if (const Value* id = done->get("id"); id && !mark.id) mark.id = static_cast<std::uint64_t>(id->as_int());
+}
+
+void ReviewLayer::drop(std::size_t index) {
+    if (const std::uint64_t id = marks_[index].id; id && tools.ask) (void)tools.ask(std::format(R"({{"op":"annotate","id":{},"remove":true}})", id));
+    marks_.erase(marks_.begin() + static_cast<std::ptrdiff_t>(index));
+    chosen_.reset();
+    choose(std::nullopt);
+    services_->focus(node_);
+}
+
+void ReviewLayer::hand_over() {
+    choose(std::nullopt);
+    if (marks_.empty() && whole_.empty()) return refused_.set(word("nothing"));
+    if (tools.ask)
+        if (const auto done = tools.ask(std::format(R"({{"op":"review.submit","words":{}}})", mlibs::quote::json(whole_))); !done) return refused_.set(done.error());
+    if (tools.hold) tools.hold(false);
+    reviewing.set(false);
+}
+
+void ReviewLayer::leave() {
+    choose(std::nullopt);
+    if (tools.ask) (void)tools.ask(R"({"op":"review.leave"})");
+    if (tools.hold) tools.hold(false);
+    reviewing.set(false);
+}
+
+// ── What the person does ──
+
+// By keys alone: out of an element and into it, and along those beside it.
+void ReviewLayer::walk(Key key) {
+    NodeId at = services_->valid(hovered_) ? hovered_ : under(services_->bounds(node_).center());
+    if (!services_->valid(at)) return;
+    const auto beside = [&](NodeId parent) {
+        std::vector<NodeId> out;
+        for (const NodeId child : services_->children(parent))
+            if (const Rect box = services_->bounds(child); box.width > 0 && box.height > 0 && !ours(child)) out.push_back(child);
+        return out;
+    };
+    if (key == Key::up) {
+        if (const NodeId above = services_->parent(at); services_->valid(above)) at = named(above);
+    } else if (key == Key::down) {
+        if (const auto inside = beside(at); !inside.empty()) at = inside.front();
+    } else if (const auto along = beside(services_->parent(at)); !along.empty()) {
+        const auto own = std::ranges::find(along, at);
+        const std::size_t index = own == along.end() ? 0 : static_cast<std::size_t>(own - along.begin());
+        at = along[(index + (key == Key::right ? 1 : along.size() - 1)) % along.size()];
+    }
+    hovered_ = at;
+    services_->invalidate_paint(node_);
+}
+
+bool ReviewLayer::on_event(EventContext& ctx, const InputEvent& e) {
+    if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
+        const bool chord = key->mods.has(Modifier::ctrl) || key->mods.has(Modifier::meta);
+        if (key->key == Key::enter && chord) return hand_over(), true;
+        if (key->key == Key::escape) return chosen_ ? choose(std::nullopt) : leave(), true;
+        if (ctx.services.state(node_).focused) {
+            if (key->key == Key::up || key->key == Key::down || key->key == Key::left || key->key == Key::right) return walk(key->key), true;
+            if (key->key == Key::enter) return press(hovered_, key->mods.has(Modifier::shift)), true;
+            if (key->key == Key::p && !chord) return pen_.set(!pen_.peek()), true;
+            if ((key->key == Key::delete_ || key->key == Key::backspace) && chosen_) return drop(*chosen_), true;
+        }
+        return false;
+    }
+    const auto* pointer = std::get_if<PointerEvent>(&e);
+    if (!pointer) return false;
+    switch (pointer->kind) {
+        case PointerKind::move:
+            if (!from_) {
+                if (const NodeId over = under(pointer->position); !(over == hovered_)) hovered_ = over, ctx.repaint();
+                return true;
+            }
+            if (pen_.peek()) {
+                if (drawn_.empty() || std::hypot(pointer->position.x - drawn_.back().x, pointer->position.y - drawn_.back().y) >= step_of_line) drawn_.push_back(pointer->position);
+            } else if (framed_ || std::hypot(pointer->position.x - from_->x, pointer->position.y - from_->y) >= moved_enough) framed_ = between(*from_, pointer->position);
+            ctx.repaint();
+            return true;
+        case PointerKind::down:
+            if (pointer->type == PointerType::mouse && pointer->button != MouseButton::left) return true;
+            from_ = pointer->position;
+            drawn_.clear();
+            if (pen_.peek()) drawn_.push_back(pointer->position);
+            ctx.services.capture_pointer(node_);
+            ctx.services.focus(node_);
+            return true;
+        case PointerKind::up: {
+            if (!from_) return true;
+            ctx.services.release_pointer();
+            const std::optional<Rect> box = std::exchange(framed_, std::nullopt);
+            const Point at = *std::exchange(from_, std::nullopt);
+            if (pen_.peek()) line(std::exchange(drawn_, {}));
+            else if (box) frame(*box);
+            else press(under(at), pointer->mods.has(Modifier::shift));
+            ctx.repaint();
+            return true;
+        }
+        case PointerKind::cancel: from_.reset(), framed_.reset(), drawn_.clear(), ctx.repaint(); return true;
+        case PointerKind::leave: hovered_ = {}, ctx.repaint(); return true;
+        default: return true;
+    }
+}
+
+// ── What it draws ──
+
+void ReviewLayer::paint(PaintContext& ctx) const {
+    const Theme& theme = ctx.theme;
+    const Point own = origin();
+    const auto here = [&](const Rect& window) { return Rect{window.x - own.x, window.y - own.y, window.width, window.height}; };
+    const auto outline = [&](const Rect& box, Color color, float width) {
+        ctx.list.stroke_round_rect({box.x - 1, box.y - 1, box.width + 2, box.height + 2}, CornerRadii::all(3), width, mrender::Paint::solid(color));
+    };
+    const auto stroke = [&](const std::vector<Point>& points, Color color) {
+        if (points.size() < 2) return;
+        mrender::Path path;
+        path.move_to({points[0].x - own.x, points[0].y - own.y});
+        // Through the middles of its steps, each point pulling: a hand's line without corners.
+        for (std::size_t index = 1; index + 1 < points.size(); ++index) {
+            const Point middle{(points[index].x + points[index + 1].x) / 2 - own.x, (points[index].y + points[index + 1].y) / 2 - own.y};
+            path.quad_to({points[index].x - own.x, points[index].y - own.y}, middle);
+        }
+        path.line_to({points.back().x - own.x, points.back().y - own.y});
+        mrender::StrokeStyle style;
+        style.width = 3, style.cap = mrender::LineCap::round, style.join = mrender::LineJoin::round;
+        ctx.list.stroke_path(path, style, mrender::Paint::solid(color));
+    };
+    if (services_->valid(hovered_) && !from_) outline(here(services_->bounds(hovered_)), theme.color("accent").with_alpha(0.6f), 1.5f);
+    for (std::size_t index = 0; index < marks_.size(); ++index) {
+        const ReviewMark& mark = marks_[index];
+        const Color tone = tone_of(theme, mark.asks);
+        const Rect box = here(mark.part.value_or(mark.node));
+        ctx.list.fill_round_rect(box, CornerRadii::all(3), mrender::Paint::solid(tone.with_alpha(chosen_ == index ? 0.12f : 0.06f)));
+        outline(box, tone, chosen_ == index ? 2.0f : 1.5f);
+        for (const std::string& other : mark.with)
+            if (const NodeId node = services_->find(other); services_->valid(node)) outline(here(services_->bounds(node)), tone.with_alpha(0.7f), 1);
+        for (const auto& points : mark.ink) stroke(points, tone);
+        const Rect sign{std::clamp(box.x - badge / 2, 2.0f, std::max(2.0f, ctx.size.width - badge - 2)), std::clamp(box.y - badge / 2, 2.0f, std::max(2.0f, ctx.size.height - badge - 2)), badge, badge};
+        ctx.list.fill_round_rect(sign, CornerRadii::all(badge / 2), mrender::Paint::solid(tone));
+        parts::Label number;
+        number.set_style("caption");
+        number.set_text(std::format("{}{}", index + 1, mark.asks == "question" ? "?" : mark.asks == "keep" ? "=" : ""));
+        const Color ink = theme.color("on_accent");
+        const Size size = number.measure(ctx.services, ink);
+        number.paint(ctx, {sign.x + (badge - size.width) / 2, sign.y + (badge - size.height) / 2}, ink);
+    }
+    if (framed_) outline(here(*framed_), theme.color("accent"), 1.5f);
+    if (!drawn_.empty()) stroke(drawn_, theme.color("accent"));
+}
+
+void ReviewLayer::semantics(SemanticsContext&, spec::SemanticNode& node) const {
+    node.role = spec::Role::group;
+    node.name = word("reviewing");
+    std::string said;
+    for (std::size_t index = 0; index < marks_.size(); ++index) said += std::format("{}{}. {} {}: {}", said.empty() ? "" : "; ", index + 1, marks_[index].asks, marks_[index].at, marks_[index].words);
+    node.description = std::move(said);
+}
+
+Element ReviewLayer::strip() {
+    const auto counted = [count = count_] {
+        const std::int64_t marks = count.get();
+        return marks == 0 ? word("how") : word("count", Value{}.set("count", marks));
+    };
+    Element out = row({.id = "strip", .padding = Edges(8, 10), .gap = 10, .align = "center", .background = "surface", .border_color = "border", .border_width = 1, .radius = 12, .shadow = "lg", .label = word("reviewing")},
+                      {icon({.color = "accent", .name = "review", .size = 18.0}), text({.id = "count", .text = derive(counted), .style = "caption", .wrap = false}),
+                       text_box({.id = "whole", .label = word("whole"), .placeholder = word("whole"), .on_changed = [this](std::string words) { whole_ = std::move(words); },
+                                 .on_submitted = [this](std::string) { hand_over(); }, .width = 260}),
+                       tool_button({.id = "pen", .label = word("pen"), .selected = pen_, .on_activated = [this] { pen_.set(!pen_.peek()); }}, {icon({.name = "pen", .size = 16.0})}),
+                       when([refused = refused_] { return !refused.get().empty(); }, [refused = refused_] { return text({.id = "refused", .text = derive([refused] { return refused.get(); }), .style = "caption", .color = "danger", .max_lines = 2, .max_width = 220}); }),
+                       button({.id = "leave", .text = word("leave"), .variant = ButtonVariant::ghost, .on_activated = [this] { leave(); }}),
+                       button({.id = "submit", .text = word("submit"), .variant = ButtonVariant::primary, .on_activated = [this] { hand_over(); }})});
+    Element foot = row({.id = "foot", .justify = "center"}, {std::move(out)});
+    foot.prop("position", Source(Value("absolute"))).prop("left", Source(Value(0.0))).prop("right", Source(Value(0.0))).prop("bottom", Source(Value(16.0)));
+    foot.prop("pointer_events", Source(Value("children")));
+    return foot;
+}
+
+Element ReviewLayer::bubble(std::size_t index) {
+    const ReviewMark& mark = marks_[index];
+    const Rect whole = services_->bounds(node_);
+    const Rect box = mark.part.value_or(mark.ink.empty() ? mark.node : united(mark.node, bounds_of(mark.ink)));
+    // Beside what it marks, never over it: under it, else over it, within the window.
+    constexpr float tall = 150;
+    const float left = std::clamp(box.x - whole.x, 8.0f, std::max(8.0f, whole.width - bubble_width - 8));
+    const float below = box.bottom() - whole.y + 10;
+    const float top = below + tall <= whole.height - 72 ? below : std::max(8.0f, box.y - whole.y - tall - 10);
+    std::vector<std::string> labels{word("change"), word("question"), word("keep")};
+    Element out = column({.id = "says", .width = bubble_width, .padding = Edges(10), .gap = 8, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .label = word("mark", Value{}.set("number", static_cast<std::int64_t>(index + 1)))},
+                         {text_box({.id = "words", .label = word("what"), .multiline = true, .placeholder = word("what"), .text = mark.words,
+                                    .on_changed =
+                                        [this, index](std::string words) {
+                                            if (index < marks_.size()) marks_[index].words = std::move(words);
+                                        },
+                                    .on_submitted = [this](std::string) { choose(std::nullopt), services_->focus(node_); }}),
+                          row({.gap = 8, .align = "center"},
+                              {segmented({.id = "asks", .label = word("asks"), .labels = std::move(labels), .options = std::vector<std::string>(asks_words.begin(), asks_words.end()), .value = mark.asks,
+                                          .on_changed =
+                                              [this, index](std::string asks) {
+                                                  if (index >= marks_.size()) return;
+                                                  marks_[index].asks = std::move(asks);
+                                                  services_->invalidate_paint(node_);
+                                              }}),
+                               spacer(), tool_button({.id = "drop", .label = word("drop"), .on_activated = [this, index] { if (index < marks_.size()) drop(index); }}, {icon({.name = "close", .size = 16.0})})})});
+    out.key = std::format("{}", mark.at);
+    out.prop("position", Source(Value("absolute"))).prop("left", Source(Value(static_cast<double>(left)))).prop("top", Source(Value(static_cast<double>(top))));
+    return out;
+}
+
+std::vector<Element> ReviewLayer::compose() {
+    std::vector<Element> out;
+    out.push_back(strip());
+    if (chosen_ && *chosen_ < marks_.size()) out.push_back(bubble(*chosen_));
+    return out;
+}
+
+}  // namespace omui

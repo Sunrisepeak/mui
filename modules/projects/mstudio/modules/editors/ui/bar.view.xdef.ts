@@ -53,6 +53,7 @@ export default defineView({
             place("people"),
             place("waiting"),
             place("level", 21),
+            place("review", 20),
             place("stop"),
             { type: "box", props: { width: 1, height: 16, shrink: 0, background: "border_strong" } },
             place("items"),

@@ -355,6 +355,8 @@ public:
     // while someone is at something, for how many whole seconds (0: nobody is).
     omui::Signal<bool> quiet = omui::signal(true);
     omui::Signal<std::int64_t> at_it_for = omui::signal<std::int64_t>(0);
+    // Whether the person reviews what is in the window: the layer over it is there, its marks handed over at once.
+    omui::Signal<bool> reviewing = omui::signal(false);
     // The view document of the bar (`bar`): the one carried, until it is designed here.
     omui::Signal<std::string> bar_document = omui::signal(std::string(bar_view));
     // Whether every picture shown now is whole, and how long the slowest of them took (seconds).

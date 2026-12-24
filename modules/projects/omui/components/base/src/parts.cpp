@@ -3,6 +3,7 @@ module omui.ui.base;
 import std;
 import omui.core;
 import omui.view;
+import mlibs.log;
 import mrender.text;
 
 namespace omui::parts {
@@ -325,6 +326,14 @@ std::optional<Point> arrow_direction(Key key) noexcept {
         case Key::down: return Point{0, 1};
         default: return std::nullopt;
     }
+}
+
+bool give_words(std::string_view of, std::initializer_list<std::pair<std::string_view, std::string_view>> messages) {
+    for (const auto& [tag, json] : messages)
+        if (const auto locale = mlibs::i18n::Locale::parse(tag))
+            if (const auto read = languages().add_messages(*locale, json, std::format("omui.ui.base.{}.{}.messages.xdef.json", of, tag)); !read)
+                for (const auto& problem : read.error()) mlibs::log::warn("{}", problem.text());
+    return true;
 }
 
 void caption(PaintContext& ctx, const std::string& words, Point at, Color color) {

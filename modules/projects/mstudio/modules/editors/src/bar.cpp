@@ -373,6 +373,31 @@ Element stop_item(Studio& studio) {
     return item({.id = "workbench.stop", .label = spoken("window.stop"), .pressed = [&studio] { (void)studio.ask(R"({"op":"workbench.stop"})"); }}, {icon_of("stop")});
 }
 
+// A design looked at as it stands, marked and handed over at once: pressed, the layer is over the window; what was
+// handed over shows how far it is, and where someone asks back.
+Element review_item(Studio& studio) {
+    const auto review = part(studio, "review");
+    const auto said = [&studio, review] {
+        const Value now = review.get();
+        if (studio.reviewing.get()) return words("bar.review_making");
+        if (count_at(now, {"asked"})) return words("bar.review_asked", Value{}.set("count", static_cast<double>(count_at(now, {"asked"}))));
+        if (count_at(now, {"marks"})) return words("bar.review_done", Value{}.set("done", static_cast<double>(count_at(now, {"done"}))).set("marks", static_cast<double>(count_at(now, {"marks"}))));
+        return words("bar.review");
+    };
+    Element icon = icon_of("review", omui::Prop<std::string>(omui::derive([&studio, review] {
+        return studio.reviewing.get() ? std::string("accent") : count_at(review.get(), {"asked"}) ? std::string("warning") : std::string("text_muted");
+    })), 17);
+    return omui::row({.align = "center", .shrink = 0.0f, .overflow = "fold"},
+                     {omui::tool_button({.id = "workbench.review.open", .label = omui::derive(said), .selected = studio.reviewing, .on_activated = [&studio] { studio.reviewing.set(!studio.reviewing.peek()); }},
+                                        {std::move(icon), omui::when([review] { return count_at(review.get(), {"marks"}) > 0; }, [review] {
+                                             return beside_icon("workbench.review.count", omui::derive([review] {
+                                                                    const Value now = review.get();
+                                                                    return at(now, {"making"}).as_bool() ? std::format("{}", count_at(now, {"marks"})) : std::format("{}/{}", count_at(now, {"done"}), count_at(now, {"marks"}));
+                                                                }), 4);
+                                         })}),
+                      omui::tooltip({.text = omui::derive(said)})});
+}
+
 // ── What is in use, and how it runs ──
 
 Element plugins_card(Studio& studio) {
@@ -454,7 +479,7 @@ Element bar(Studio& studio) {
     // The room the window's own buttons and corners take at its ends.
     options.load.provide = [](std::string_view name) -> std::optional<omui::Signal<Value>> { return name == "room" ? std::optional(omui::window().bar_room) : std::nullopt; };
     options.slots = {{"studio", studio_of(studio)}, {"project", project_of(studio)}, {"undo", step_of(studio, "undo", "Mod+Z", &Studio::Steps::back)}, {"redo", step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again)},
-                     {"now", now_of(studio)}, {"people", people_item(studio)}, {"waiting", waiting_item(studio)}, {"level", level_item(studio)}, {"stop", stop_item(studio)}, {"items", items_of(studio)}};
+                     {"now", now_of(studio)}, {"people", people_item(studio)}, {"waiting", waiting_item(studio)}, {"level", level_item(studio)}, {"review", review_item(studio)}, {"stop", stop_item(studio)}, {"items", items_of(studio)}};
     options.needs = {"project", "now", "people", "waiting", "level", "stop"};
     return omui::viewdoc::placed(studio.bar_document, std::move(options));
 }

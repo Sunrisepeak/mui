@@ -1,0 +1,102 @@
+// omui.ui.base:reviewing — a design reviewed on a picture held still (D-482): the person presses an element, frames a
+// part of one or draws on it, says what should change, asks about it or wants it kept, and hands all of it over at once.
+// The layer over the window only gathers what the kernel keeps: each mark is an annotation at its node's address, its
+// box and lines in fractions of the node's own (meng.agent:annotations), so it stays at the node however the design goes
+// on, and an agent finds it without a picture. Nothing of it is part of the design, and nobody's work waits for it.
+export module omui.ui.base:reviewing;
+
+import std;
+import omui.core;
+import omui.view;
+import :parts;
+
+export namespace omui {
+
+// What the layer asks of the window it is over.
+struct ReviewTools {
+    // A request as the person's: its data, or why it was not done.
+    std::function<std::expected<Value, std::string>(std::string_view request)> ask;
+    // The picture held still from now on (true) or let go again; none: it goes on under the marks.
+    std::function<void(bool held)> hold;
+    // The source line that built an element (`app/bar.ts:58`); none: not known.
+    std::function<std::string(NodeId element)> built_at;
+    std::string subject = "ui";  // whose nodes are marked
+};
+
+// The layer: there while `reviewing` is on; handed over or left, it turns that off. It fills what it is placed in.
+[[nodiscard]] Element review_layer(std::string id, Signal<bool> reviewing, ReviewTools tools);
+
+// One mark as it stands on the layer, in window coordinates.
+struct ReviewMark {
+    std::uint64_t                   id = 0;  // the annotation's; 0: not put down yet
+    std::string                     at;      // its node
+    std::vector<std::string>        with;    // the other nodes it is about
+    Rect                            node;    // its node's box as it was marked
+    std::optional<Rect>             part;    // of it; none: the node itself
+    std::vector<std::vector<Point>> ink;     // lines drawn
+    std::string                     words;
+    std::string                     asks = "change";  // change, question, keep
+
+    // Whether there is anything to hand over: an element alone, with not a word, is none yet.
+    [[nodiscard]] bool says() const noexcept { return !words.empty() || !ink.empty() || asks == "keep"; }
+};
+// The request that puts it down, or says it again once it has an id.
+[[nodiscard]] std::string review_request(const ReviewMark& mark, std::string_view subject, Size window, float scale, std::string_view source);
+
+class ReviewLayer {
+public:
+    static constexpr std::string_view name = "review_layer";
+    static constexpr bool             focusable = true;
+    static constexpr std::string_view cursor = "crosshair";
+
+    // Given once, before it mounts.
+    ReviewTools  tools;
+    Signal<bool> reviewing;
+
+    void mount(Services& services, NodeId node);
+    void laid_out();
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    [[nodiscard]] bool hits(Point local, Size size) const;
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<Element> compose();
+
+    [[nodiscard]] std::span<const ReviewMark> marks() const noexcept { return marks_; }
+
+private:
+    [[nodiscard]] Point origin() const;            // of the layer, in the window
+    [[nodiscard]] NodeId under(Point window) const;  // the element there: the nearest with a name of its own
+    [[nodiscard]] NodeId named(NodeId node) const;
+    [[nodiscard]] bool   ours(NodeId node) const;    // of the layer
+    [[nodiscard]] NodeId around(const Rect& window) const;  // the smallest element that holds a box
+    void  press(NodeId element, bool also);
+    void  frame(const Rect& window);
+    void  line(std::vector<Point> points);
+    ReviewMark& begin(NodeId element);
+    void  choose(std::optional<std::size_t> mark);
+    void  keep(std::size_t mark);     // put down, or said again
+    void  drop(std::size_t mark);
+    void  hand_over();
+    void  leave();
+    void  walk(Key key);
+    [[nodiscard]] Element strip();
+    [[nodiscard]] Element bubble(std::size_t mark);
+
+    Services*                  services_ = nullptr;
+    NodeId                     node_{};
+    std::vector<ReviewMark>    marks_;
+    std::optional<std::size_t> chosen_;
+    NodeId                     hovered_{};
+    std::optional<Point>       from_;       // where a press began
+    std::vector<Point>         drawn_;      // the line under way
+    std::optional<Rect>        framed_;     // the box under way
+    Signal<bool>               pen_ = signal(false);
+    Signal<std::int64_t>       count_ = signal(std::int64_t{0});
+    Signal<std::string>        refused_ = signal("");
+    std::string                whole_;      // what is said of the whole
+    bool                       begun_ = false, writes_ = false;  // … its words' box to be focused
+    mutable bool               asking_ = false;  // what lies beneath is asked for: the layer is not there
+};
+
+}  // namespace omui

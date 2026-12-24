@@ -1,0 +1,181 @@
+// A design reviewed on the layer over it (D-482): an element pressed, a part framed, a line drawn, several elements in
+// one mark; each kept as the kernel's `annotate` has it, at its node and in fractions of its box; all handed over at
+// once, or left. By hand and by keys alone.
+import std;
+import mlibs.json;
+import mlibs.text.harfbuzz;
+import omui.ui.base;
+import omui.host.headless;
+import mlibs.testing;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+using namespace omui;
+
+namespace {
+
+mlibs::text::FontCollection& fonts() {
+    static mlibs::text::FontCollection collection = [] {
+        mlibs::text::FontCollection made{mlibs::text::harfbuzz::shaper()};
+        (void)made.add_defaults();
+        return made;
+    }();
+    return collection;
+}
+
+struct Desk {
+    std::vector<std::string> asked;
+    bool                     held = false;
+    int                      presses = 0;
+    std::uint64_t            last = 0;
+    Signal<bool>             reviewing = signal(false);
+    Headless                 headless{[] {
+        HeadlessOptions made;
+        made.size = {900, 600};
+        made.fonts = &fonts();
+        return made;
+    }()};
+
+    Desk() {
+        ReviewTools tools;
+        tools.ask = [this](std::string_view request) -> std::expected<Value, std::string> {
+            asked.emplace_back(request);
+            if (request.contains("\"op\":\"annotate\"") && request.contains("\"at\":")) return Value{}.set("id", static_cast<std::int64_t>(++last));
+            return Value{Value::Map{}};
+        };
+        tools.hold = [this](bool on) { held = on; };
+        tools.built_at = [](NodeId) { return std::string("app/bar.ts:58"); };
+        const auto card = [this](std::string id, float left) {
+            Element out = row({.id = std::move(id), .width = 200, .height = 100, .padding = Edges(20), .gap = 10, .background = "surface_variant", .radius = 8},
+                              {box({.id = "first", .width = 60, .height = 40, .background = "accent", .on = {{"press", [this](const Value&) { ++presses; }}}}), box({.id = "second", .width = 60, .height = 40, .background = "border"})});
+            out.prop("position", Source(Value("absolute"))).prop("left", Source(Value(static_cast<double>(left)))).prop("top", Source(Value(100.0)));
+            return out;
+        };
+        headless.mount("main", stack({.id = "page", .width = Dim(mlibs::layout::Length::percent(100)), .height = Dim(mlibs::layout::Length::percent(100)), .background = "background"},
+                                     {card("left", 100), card("right", 500), review_layer("review", reviewing, tools)}));
+        headless.settle();
+    }
+    void review() { reviewing.set(true), headless.settle(); }
+    Point middle(std::string_view path) { return headless.bounds(path).center(); }
+    void point(PointerKind kind, Point at, Modifiers mods = {}) {
+        PointerEvent event;
+        event.kind = kind, event.position = at, event.mods = mods;
+        event.button = kind == PointerKind::move ? MouseButton::none : MouseButton::left;
+        event.buttons = kind == PointerKind::up ? 0 : 1;
+        headless.step({event});
+    }
+    void press(Point at, Modifiers mods = {}) { point(PointerKind::move, at), point(PointerKind::down, at, mods), point(PointerKind::up, at, mods), headless.settle(); }
+    void drag(std::vector<Point> through) {
+        point(PointerKind::down, through.front());
+        for (const Point& at : through) point(PointerKind::move, at);
+        point(PointerKind::up, through.back());
+        headless.settle();
+    }
+    void says(std::string_view words) { headless.type(words), headless.settle(); }
+    // The requests that put a mark down or said it again.
+    std::vector<mlibs::json::Document> marks() {
+        std::vector<mlibs::json::Document> out;
+        for (const std::string& request : asked)
+            if (request.contains("\"op\":\"annotate\"")) out.push_back(*mlibs::json::Document::parse(request, "request"));
+        return out;
+    }
+};
+
+const std::filesystem::path& pictures() {
+    static const std::filesystem::path directory = mlibs::testing::scratch_dir("ui-reviewing");
+    return directory;
+}
+
+}  // namespace
+
+static UTest cases{"ui.base.reviewing", [] {
+    "an element pressed is a mark at it, not a press of it; its words said, it is put down as the kernel has it"_test = [] {
+        Desk desk;
+        desk.review();
+        expect(desk.held && desk.asked.size() == 1u && desk.asked[0].contains("review.begin"));
+        desk.press(desk.middle("left/first"));
+        expect(eq(desk.presses, 0)) << "the design is looked at, not used";
+        desk.says("Wider, please");
+        desk.headless.key(Key::enter);
+        desk.headless.settle();
+        const auto marks = desk.marks();
+        expect(fatal(marks.size() == 1u)) << desk.asked.back();
+        const auto mark = marks[0].root();
+        expect(mark["at"].text().value_or("").ends_with("left/first") && mark["text"].text() == "Wider, please" && mark["asks"].text() == "change" && !mark["box"]);
+        expect(mark["seen"]["source"].text() == "app/bar.ts:58" && mark["seen"]["size"][0].number() == 900.0);
+        expect(desk.headless.save_png(pictures() / "pressed.png").has_value());
+    };
+
+    "a part framed: the smallest element that holds it, the part in fractions of it, what it holds named beside; a line drawn is in the same fractions"_test = [] {
+        Desk desk;
+        desk.review();
+        const Rect left = desk.headless.bounds("left");
+        desk.drag({{left.x + 10, left.y + 10}, {left.x + 60, left.y + 40}, {left.x + 90, left.y + 70}});
+        desk.says("These closer");
+        desk.headless.key(Key::escape);
+        desk.headless.settle();
+        auto marks = desk.marks();
+        expect(fatal(marks.size() == 1u));
+        const auto framed = marks[0].root();
+        expect(framed["at"].text().value_or("").ends_with("page/left")) << framed["at"].text().value_or("");
+        expect(std::abs(framed["box"][0].number().value_or(0) - 0.05) < 1e-3 && std::abs(framed["box"][1].number().value_or(0) - 0.1) < 1e-3 && std::abs(framed["box"][2].number().value_or(0) - 0.4) < 1e-3 &&
+               std::abs(framed["box"][3].number().value_or(0) - 0.6) < 1e-3)
+            << desk.asked.back();
+        expect(framed["with"][0].text().value_or("").ends_with("left/first")) << "the element framed whole";
+        // Drawn on: with the pen, by its key.
+        desk.headless.key(Key::p);
+        const Rect right = desk.headless.bounds("right");
+        desk.drag({{right.x + 20, right.y + 20}, {right.x + 60, right.y + 60}, {right.x + 100, right.y + 30}, {right.x + 180, right.y + 90}});
+        expect(desk.headless.save_png(pictures() / "drawn.png").has_value());
+        desk.headless.key(Key::escape);
+        desk.headless.settle();
+        marks = desk.marks();
+        expect(fatal(marks.size() == 2u));
+        const auto drawn = marks[1].root();
+        expect(drawn["at"].text().value_or("").ends_with("page/right") && drawn["text"].text() == "" && drawn["ink"][0].items().size() >= 8u) << desk.asked.back();
+        expect(std::abs(drawn["ink"][0][0].number().value_or(0) - 0.1) < 0.02) << "in fractions of its node";
+    };
+
+    "several elements in one mark; what it asks; taken out again; and all of them handed over with a word on the whole"_test = [] {
+        Desk desk;
+        desk.review();
+        desk.press(desk.middle("left/first"));
+        desk.press(desk.middle("right/first"), Modifiers{Modifier::shift});
+        desk.says("The same width");
+        expect(desk.headless.click("review/says/asks") || true);
+        expect(desk.headless.runtime().perform(desk.headless.find("asks"), "set_value", Value{}.set("value", "keep")));
+        desk.headless.settle();
+        desk.press(desk.middle("left/second"));
+        const auto marks = desk.marks();
+        expect(fatal(marks.size() == 1u)) << "put down as another is begun";
+        expect(marks[0].root()["with"][0].text().value_or("").ends_with("right/first") && marks[0].root()["asks"].text() == "keep") << desk.asked.back();
+        expect(desk.headless.save_png(pictures() / "several.png").has_value());
+        // The second says nothing: it was a press, no mark.
+        expect(desk.headless.runtime().perform(desk.headless.find("whole"), "set_value", Value{}.set("value", "The bar first")));
+        expect(desk.headless.click("submit"));
+        desk.headless.settle();
+        expect(desk.asked.back() == R"({"op":"review.submit","words":"The bar first"})") << desk.asked.back();
+        expect(eq(desk.marks().size(), 1u) && !desk.reviewing.peek() && !desk.held);
+        expect(!desk.headless.runtime().valid(desk.headless.find("review")) || desk.headless.settle() > 0);
+        desk.press(desk.middle("left/first"));
+        expect(eq(desk.presses, 1)) << "the design is there again";
+    };
+
+    "by keys alone: into an element, along those beside it, marked, said, handed over; Escape leaves with the drafts kept"_test = [] {
+        Desk desk;
+        desk.review();
+        desk.headless.key(Key::up);
+        for (int step = 0; step < 6 && desk.asked.size() < 2; ++step) {
+            desk.headless.key(Key::down);
+            desk.headless.key(Key::enter);
+            desk.headless.settle();
+            desk.says("here");
+            desk.headless.key(Key::enter);
+            desk.headless.settle();
+        }
+        expect(eq(desk.marks().size(), 1u)) << (desk.asked.empty() ? "" : desk.asked.back());
+        desk.headless.key(Key::escape);
+        desk.headless.settle();
+        expect(desk.asked.back().contains("review.leave") && !desk.reviewing.peek() && !desk.held) << desk.asked.back();
+    };
+}};

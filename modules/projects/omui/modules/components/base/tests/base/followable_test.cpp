@@ -2,12 +2,14 @@
 // with the presence layer over it, and a piece of work made of the agent's own requests — what it is about to do, eight
 // seconds of nothing, a change of looks alone, another agent's change, four seconds. Read from the pictures: how long
 // one stood still while a participant was at work (F1), how long from a request to the mark at its place (F2), and the
-// frames in which a participant that is here had no mark (F3).
+// frames in which a participant that is here had no mark (F3). And a session of changes alone, nothing said between
+// them, as far apart as an agent's were: how much of it stood still (F10).
 import std;
 import mlibs.text.harfbuzz;
 import mlibs.hash;
 import omui.ui.base;
 import omui.agent;
+import meng.agent;
 import omui.host.headless;
 import mcpplibs.mtest;
 
@@ -29,6 +31,32 @@ constexpr int rate = 60;                                       // frames a secon
 constexpr double still_at_most = 2, placed_at_most = 0.1;      // F1, F2 (seconds)
 constexpr int placed_frames = static_cast<int>(placed_at_most * rate);
 
+// Between one agent's changes, in seconds: as recorded on 2026-12-24, three agents designing Meng Studio's bar (those of
+// forty at most).
+constexpr std::array<double, 6> recorded_gaps{15, 21, 27, 6, 27, 8};
+constexpr double still_share = 0.1;  // F10
+
+struct Said {
+    double           at;
+    int              by;
+    std::string_view name, request, place;
+};
+constexpr std::string_view looks = R"({"op":"ui.invoke","verb":"design.set"})";
+constexpr std::array<Said, 3> said_first{{
+    {0.5, 0, "intend", R"({"op":"ui.intend","text":"Tidy the settings","node":"main/body/list"})", "main/body/list"},
+    {8.5, 0, "looks", looks, "main/body/swatch"},
+    {9.5, 1, "another", R"({"op":"ui.act","node":"main/body/volume","action":"set_value","args":{"value":70}})", "main/body/volume"},
+}};
+constexpr auto changes_alone = [] {
+    std::array<Said, recorded_gaps.size() + 1> out{};
+    double at = 0.5;
+    for (std::size_t each = 0; each < out.size(); ++each) {
+        out[each] = {at, 0, "change", looks, "main/body/swatch"};
+        if (each < recorded_gaps.size()) at += recorded_gaps[each];
+    }
+    return out;
+}();
+
 struct Measured {
     double      still = 0, still_from = 0;  // the longest stretch at work in which the picture did not change
     int         working = 0, changed = 0;   // frames at work, and those of them that differ from the one before
@@ -37,6 +65,7 @@ struct Measured {
     std::array<int, 2>    unmarked{};       // frames in which ada, bo, here, had no mark
     std::array<double, 2> unmarked_from{-1, -1};
     std::string refused;                    // requests that did not run
+    double      stood = 0;                  // from the first request to the last, the share in stretches over two seconds
 };
 
 // Pixels of the picture within `area` that are `ink` over white, at a third of its strength or more.
@@ -59,15 +88,18 @@ int inked(const mrender::raster::Surface& picture, Color ink, Rect area) {
     return count;
 }
 
-Measured measure(bool less_motion) {
+Measured measure(std::span<const Said> script, double ends, bool less_motion) {
     register_base_components();
     Headless window(HeadlessOptions{.size = {640, 400}, .fonts = &fonts(), .reduce_motion = less_motion});
     Runtime& runtime = window.runtime();
     auto volume = signal(40.0);
     auto warm = signal(false);
-    // The designer's verb as it answers (D-149): a commit, nothing added, changed or removed, and where the line draws.
+    // The designer's verb as it answers (D-149): a commit, nothing added, changed or removed, and where the line draws;
+    // the place is its maker's for half a minute (D-488).
     (void)runtime.verbs().add({"design.set", "Set a property", Effect::reversible, "set", {}}, [&](const Value&) -> VerbResult {
-        warm.set(true);
+        warm.set(!warm.get());
+        if (const auto by = runtime.current_invocation())
+            (void)runtime.claim({.part = "main/body/swatch", .intent = "A warmer swatch", .seconds = 30, .kind = meng::agent::ClaimKind::work}, by->actor);
         Value changes;
         changes.set("added", Value(Value::List{})).set("changed", Value(Value::List{})).set("removed", Value(Value::List{}));
         return Value{}.set("commit", "c1").set("changes", changes).set("node", "main/body/swatch");
@@ -84,24 +116,13 @@ Measured measure(bool less_motion) {
     window.settle();
 
     agent::ProcessSession ada{runtime, {.default_actor = "agent:ada"}}, bo{runtime, {.default_actor = "agent:bo"}};
-    struct Said {
-        double                 at;
-        int                    by;
-        std::string_view       name, request, place;
-    };
-    constexpr std::array<Said, 3> script{{
-        {0.5, 0, "intend", R"({"op":"ui.intend","text":"Tidy the settings","node":"main/body/list"})", "main/body/list"},
-        {8.5, 0, "looks", R"({"op":"ui.invoke","verb":"design.set"})", "main/body/swatch"},
-        {9.5, 1, "another", R"({"op":"ui.act","node":"main/body/volume","action":"set_value","args":{"value":70}})", "main/body/volume"},
-    }};
-    constexpr double ends = 13.5;
     constexpr std::array<std::string_view, 2> names{"agent:ada", "agent:bo"};
     const Rect all{0, 0, 640, 400};
 
     Measured out;
     std::size_t next = 0;
     std::uint64_t before = 0;
-    int stood = 0;
+    int stood = 0, unmoved = 0, over = 0;  // frames the picture has not changed in; those over two seconds, in all
     std::array<int, 2> here{-1, -1};  // the frame each came at
     struct Waited {
         std::string_view name;
@@ -136,6 +157,9 @@ Measured measure(bool less_motion) {
         }
         stood = working && now == before ? stood + 1 : 0;
         if (static_cast<double>(stood) / rate > out.still) out.still = static_cast<double>(stood) / rate, out.still_from = static_cast<double>(frame - stood) / rate;
+        const bool in_session = frame >= static_cast<int>(script.front().at * rate) && frame < static_cast<int>(script.back().at * rate);
+        unmoved = in_session && now == before ? unmoved + 1 : 0;
+        over += unmoved > still_at_most * rate;
         before = now;
         // Each one's colour as the layer gives it now (its `hue`): not fixed by who came first.
         const std::vector<AgentPresenceState> present = agent_presence_states(runtime, "agent:");
@@ -157,6 +181,7 @@ Measured measure(bool less_motion) {
         out.placed += std::format("{}{} never", out.placed.empty() ? "" : ", ", one.name);
         out.slowest = ends;
     }
+    out.stood = static_cast<double>(over) / rate / (script.back().at - script.front().at);
     std::println("    followable{}: still {:.2f} s from {:.2f} s; at work {:.2f} s, {} frames of it changed; placed: {}; unmarked: ada {} from {:.2f} s, bo {} from {:.2f} s",
                  less_motion ? " (less motion)" : "", out.still, out.still_from, static_cast<double>(out.working) / rate, out.changed, out.placed, out.unmarked[0],
                  out.unmarked_from[0], out.unmarked[1], out.unmarked_from[1]);
@@ -164,7 +189,7 @@ Measured measure(bool less_motion) {
 }
 
 const Measured& measured(bool less_motion) {
-    static const Measured moving = measure(false), still = measure(true);
+    static const Measured moving = measure(said_first, 13.5, false), still = measure(said_first, 13.5, true);
     return less_motion ? still : moving;
 }
 
@@ -189,6 +214,16 @@ static UTest cases{"ui.base.followable", [] {
         const Measured& run = measured(false);
         expect(run.unmarked[0] == 0 && run.unmarked[1] == 0)
             << "ada without a mark in " << run.unmarked[0] << " frames from " << run.unmarked_from[0] << " s, bo in " << run.unmarked[1] << " from " << run.unmarked_from[1] << " s";
+    };
+
+    "F10: changes alone, as far apart as an agent's were: a tenth of the session stands still at most"_test = [] {
+        for (const bool less_motion : {false, true}) {
+            const Measured run = measure(changes_alone, changes_alone.back().at + 1, less_motion);
+            std::println("    a session of {:.0f} s{}: {:.1f} % of it stood still over {} s", changes_alone.back().at - changes_alone.front().at, less_motion ? ", less motion" : "",
+                         100 * run.stood, still_at_most);
+            expect(run.refused.empty()) << run.refused;
+            expect(run.stood <= still_share) << run.stood;
+        }
     };
 
     "F1 with less motion: met by the words that count, not by motion"_test = [] {

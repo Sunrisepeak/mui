@@ -796,10 +796,30 @@ std::string brief(std::string_view words, int most) {
     return std::string(words);
 }
 
-// What one is doing, in a few words beside their name (D-470): what they said they are about to do, for as long as they
-// are at it, and how long that is; what they did, or the action's own word, for a moment. `again`: when it is another.
 constexpr double said_for = 4, given_up = 600;  // seconds
-bool at_it(const AgentPresenceState& now, double time) { return now.note && now.note->under_way && time < now.note->at + given_up; }
+
+// The piece of work one is at: what they said they are about to do, until it is done; else what they changed, for as
+// long as the place is theirs (D-488: half a minute from the last change) — no one knows more of one who thinks than
+// where, what for, and how long since (D-486). None where it waits for a person's answer or gave the work back.
+struct Work {
+    double           since = 0;   // when they said it, or last did something
+    double           until = 0;   // at most
+    std::string_view words;
+};
+std::optional<Work> work_of(const AgentPresenceState& now, double time) {
+    if (now.note && now.note->under_way)
+        return time < now.note->at + given_up ? std::optional<Work>({now.note->at, now.note->at + given_up, now.note->text}) : std::nullopt;
+    const meng::agent::Claim* held = nullptr;
+    for (const meng::agent::Claim& one : now.claims)
+        if (one.kind == meng::agent::ClaimKind::work && one.until > time && (!held || one.until > held->until)) held = &one;
+    if (!held || now.asking) return std::nullopt;
+    const double did = std::max(held->since, now.now ? now.now->at : 0);
+    if (now.note && now.note->hands_back && now.note->at >= did) return std::nullopt;
+    return Work{did, held->until, held->intent};
+}
+
+// What one is doing, in a few words beside their name (D-470): the work they are at and how long that is; what they
+// did, or the action's own word, for a moment. `again`: when it is another.
 // `counted_after`: from when the seconds are said, where the ring does not already show that it goes on.
 std::string doing_words(const AgentPresenceState& now, double time, double& again, double counted_after = 5) {
     constexpr int most = 34;  // columns
@@ -807,15 +827,17 @@ std::string doing_words(const AgentPresenceState& now, double time, double& agai
         if (time < due) again = std::min(again, due);
         return time < due;
     };
-    if (now.note && !now.note->hands_back) {
-        if (at_it(now, time)) {
-            const double spent = time - now.note->at;
-            again = std::min(again, now.note->at + std::max(counted_after, std::floor(spent) + 1));
-            return spent < counted_after ? brief(now.note->text, most) : std::format("{} · {:.0f} s", brief(now.note->text, most), std::floor(spent));
-        }
-        if (until(now.note->at + said_for)) return brief(now.note->text, most);
-    }
-    return now.now && !now.now->action.empty() && until(now.now->at + said_for) ? now.now->action : std::string();
+    // What they did a moment ago: said, else the action's own word.
+    std::string did;
+    if (now.note && !now.note->hands_back && !now.note->under_way && until(now.note->at + said_for)) did = brief(now.note->text, most);
+    else if (now.now && !now.now->action.empty() && until(now.now->at + said_for)) did = now.now->action;
+    const std::optional<Work> work = work_of(now, time);
+    if (!work) return did;
+    const double spent = time - work->since;
+    again = std::min({again, work->until, work->since + std::max(counted_after, std::floor(spent) + 1)});
+    std::string words = (now.note && now.note->under_way) || did.empty() ? brief(work->words, most) : std::move(did);
+    if (spent < counted_after) return words;
+    return words.empty() ? std::format("{:.0f} s", std::floor(spent)) : std::format("{} · {:.0f} s", words, std::floor(spent));
 }
 
 // The ring round the pointer of one at work: it breathes, on the clock of their work (as drawn once where nothing moves).
@@ -1199,7 +1221,7 @@ void AgentPresence::paint_still(PaintContext& ctx, const AgentPresenceState& now
         one.box = local(one.box);
         if (one.kind == MarkKind::pointer) {
             one.doing = doing_words(now, time, again, 1);  // nothing moves: the seconds say it goes on
-            if (at_it(now, time)) one.rested = 0, paint_work(ctx.list, ink, one.box.center(), 0, 1);
+            if (work_of(now, time)) one.rested = 0, paint_work(ctx.list, ink, one.box.center(), 0, 1);
         }
         paint_mark(ctx, one, tag_, &taken, one.named ? page.words() : std::span<const Rect>());
     }
@@ -1266,7 +1288,7 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
                 if (travel.trail == "line" || travel.trail == "both") paint_trail(ctx.list, seen.trail, ink, travel.width, there);
             });
         // At rest it becomes a dot at a place, and leaves a whole thing to the corners round it. One at work is not at rest.
-        const bool working = at_it(now, time);
+        const std::optional<Work> working = work_of(now, time);
         const float gone = style.stay > 0 && !working ? static_cast<float>(std::clamp((time - seen.since - style.stay) / 0.2, 0.0, 1.0)) : 0.0f;
         const bool whole = pointed && (pointed->box.width > 0 || pointed->box.height > 0) && seen.at && seen.at->at == pointed->address && seen.at->subject == pointed->subject;
         const Rect figure{at.x - style.figure.hot.x, at.y - style.figure.hot.y, style.figure.box.width, style.figure.box.height};
@@ -1285,7 +1307,7 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
             shown.cornered.reset();
         }
         if (working && !seen.under_way) {
-            ctx.part({.role = "pointer", .id = std::format("{}|work", now.actor), .allocation = {at.x - 14, at.y - 14, 28, 28}}, [&] { paint_work(ctx.list, ink, at, time - now.note->at, there); });
+            ctx.part({.role = "pointer", .id = std::format("{}|work", now.actor), .allocation = {at.x - 14, at.y - 14, 28, 28}}, [&] { paint_work(ctx.list, ink, at, time - working->since, there); });
             again = std::min(again, time + services().ambient_frame(30).count());
         }
         if (!whole || gone < 1)

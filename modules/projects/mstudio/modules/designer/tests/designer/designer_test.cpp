@@ -172,6 +172,69 @@ std::string plans_page(std::string_view title, std::string_view sub) {
                        title, sub);
 }
 
+// Five lines, each saying `word` and its number.
+std::string lines_page(std::string_view word, int lines = 5) {
+    std::string children;
+    for (int i = 1; i <= lines; ++i)
+        children += std::format("{}\n  {{\"type\": \"text\", \"id\": \"l{}\", \"props\": {{\"text\": \"{} {}\"}}}}", i > 1 ? "," : "", i, word, i);
+    return std::format("{{\"omui\": \"0.1\", \"view\": {{\"root\": {{\"type\": \"column\", \"children\": [{}]}}}}}}\n", children);
+}
+
+// A button that counts and what it counted; `news`: a line above them; `button` false: the button taken away.
+std::string press_page(bool news, bool button = true) {
+    return std::format(R"j({{"omui": "0.1", "view": {{"signals": {{"count": {{"type": "int"}}}}, "root": {{"type": "column", "children": [
+  {}{}{{"type": "text", "id": "n", "props": {{"text": {{"expr": "format('{{}} clicks', count)"}}}}}}]}}}}}}
+)j",
+                       news ? R"j({"type": "text", "id": "news", "props": {"text": "news of the day"}}, )j" : "",
+                       button ? R"j({"type": "button", "id": "inc", "props": {"text": "+1"}, "on": {"activated": [{"set": "count", "expr": "count + 1"}]}}, )j" : "");
+}
+
+// The application in development mode over its own sources, a window of 320 by 240 with no screen.
+struct App {
+    player::Manifest                 manifest;
+    std::unique_ptr<Headless>        h;
+    std::unique_ptr<player::Player>  p;
+
+    App(std::string_view name, const std::string& page, Size size = {320, 240}) {
+        const auto dir = scratch_dir(name);
+        write(dir / "logic" / "side.stub", page);
+        manifest.id = "org.omui.design-shown";
+        manifest.base = dir;
+        manifest.scripts = {{"stub", "logic/side.stub"}};
+        h = std::make_unique<Headless>(HeadlessOptions{.size = size});
+        p = std::make_unique<player::Player>(h->runtime(), manifest, std::vector<player::Language>{stub()},
+                                             player::PlayerOptions{.design = true, .twin = stub_twins(manifest)});
+        expect(p->start().has_value());
+        h->settle();
+    }
+    Envelope verb(std::string_view name, Value args = Value(Value::Map{})) {
+        Invocation call;
+        call.args = std::move(args);
+        call.actor = {"agent", "ada", {}};
+        return h->runtime().verbs().invoke(name, call);
+    }
+    Envelope whole(const std::string& text, std::string_view say = "") {
+        return verb("design.edit", Value{}.set("path", "logic/side.stub").set("text", text).set("say", say));
+    }
+    void followed() { expect(verb("design.pace", Value{}.set("show", "steps")).exit_code().value_or(-1) == 0); }
+    std::size_t waiting() { return h->runtime().unshown().places; }
+    // The window's pixels across the node's rows.
+    std::vector<std::uint8_t> band(Rect of) {
+        const auto& picture = h->pixels();
+        const auto row = static_cast<std::size_t>(picture.width()) * 4;
+        const auto all = picture.bytes();
+        const auto from = row * static_cast<std::size_t>(of.y), to = row * static_cast<std::size_t>(of.y + of.height);
+        return {all.begin() + static_cast<std::ptrdiff_t>(from), all.begin() + static_cast<std::ptrdiff_t>(std::min(to, all.size()))};
+    }
+    static Point middle(Rect of) { return {of.x + of.width / 2, of.y + of.height / 2}; }
+    // Where an agent is told a node is.
+    std::string told(std::string_view id) {
+        const auto node = h->tree().node(id);
+        if (!node || !node->bounds) return "not placed";
+        return std::format("{} {} {} {}", node->bounds->x, node->bounds->y, node->bounds->width, node->bounds->height);
+    }
+};
+
 }  // namespace
 
 static UTest cases{"designer", [] {
@@ -1562,5 +1625,158 @@ static UTest cases{"designer", [] {
         expect(eq(name_of(h, "main/n"), std::string("0 clicks")));
         const auto replayed = as_agent(h, "design.replay", Value{}.set("name", "one-click"));
         expect(eq(replayed.exit_code().value_or(-1), 0) && replayed.ndjson().contains("\"held\":1") && replayed.ndjson().contains("\"of\":1")) << replayed.ndjson();
+    };
+    "a change followed is shown place by place: what an agent is answered and what it captures are as if shown at once (F9)"_test = [] {
+        App at_once("design-at-once", lines_page("before")), followed("design-followed", lines_page("before"));
+        followed.followed();
+        const Envelope plain = at_once.whole(lines_page("after", 6)), shown = followed.whole(lines_page("after", 6));
+        expect(eq(plain.exit_code().value_or(-1), 0) && eq(shown.exit_code().value_or(-1), 0)) << plain.ndjson() << shown.ndjson();
+        // All but the times: how long it took, and the commit's name, which is of its text with the time in it.
+        const auto but_times = [](const Envelope& answer) {
+            Value data = *answer.data_value();
+            data.set("took_ms", 0).set("commit", "");
+            return data.json();
+        };
+        expect(eq(but_times(plain), but_times(shown)));
+        (void)at_once.h->step();
+        (void)followed.h->step();
+        expect(eq(at_once.waiting(), std::size_t{0}));
+        expect(followed.waiting() >= 4) << followed.waiting();
+        (void)at_once.h->advance(seconds(1));  // its added line written in
+        (void)followed.h->step();
+        const auto captured = [](App& app) { return app.h->png().value_or(std::vector<std::uint8_t>{}); };
+        expect(captured(at_once) == captured(followed)) << "a capture is the newest, whole";
+        for (const std::string_view id : {"side/l5", "side/l6"}) expect(eq(followed.told(id), at_once.told(id))) << id;
+        const Rect last = at_once.h->bounds("side/l5");
+        expect(followed.band(last) != at_once.band(last)) << "the person still sees it as it was";
+        const Value changes = *followed.verb("design.changes").data_value();
+        expect(changes.get("unshown") && changes.get("unshown")->get("places")->as_int() >= 4) << changes.json();
+        (void)followed.h->advance(seconds(10));
+        expect(eq(followed.waiting(), std::size_t{0}));
+        const Rect whole{0, 0, 320, 240};
+        expect(followed.band(whole) == at_once.band(whole)) << "and at the end both show the same";
+    };
+
+    "a place the person points at is there within 1.2 s, one pressed within 0.2 s; what nobody needs waits its turn (F8)"_test = [] {
+        App at_once("design-need-at-once", lines_page("before")), alone("design-need-alone", lines_page("before")),
+            pointed("design-need-pointed", lines_page("before")), pressed("design-need-pressed", lines_page("before"));
+        for (App* app : {&alone, &pointed, &pressed}) app->followed();
+        for (App* app : {&at_once, &alone, &pointed, &pressed}) {
+            (void)app->whole(lines_page("after"));
+            (void)app->h->step();
+        }
+        const Rect last = pointed.h->bounds("side/l5");
+        pointed.h->move(App::middle(last));
+        (void)alone.h->step();
+        (void)pointed.h->advance(seconds(1.2));
+        (void)alone.h->advance(seconds(1.2));
+        (void)at_once.h->advance(seconds(1.2));
+        expect(pointed.band(last) == at_once.band(last)) << "pointed at";
+        expect(alone.band(last) != at_once.band(last)) << "nobody there: it waits";
+        pressed.h->click(App::middle(last));
+        (void)pressed.h->advance(seconds(0.2));
+        expect(pressed.band(last) == at_once.band(last)) << "pressed";
+        (void)alone.h->advance(seconds(10));
+        expect(eq(alone.waiting(), std::size_t{0}));
+        expect(alone.verb("design.pace", Value{}.set("newest", true)).exit_code().value_or(-1) == 0);
+    };
+
+    "newest now: all that waits is one transition, within a second"_test = [] {
+        App app("design-newest", lines_page("before")), at_once("design-newest-at-once", lines_page("before"));
+        app.followed();
+        (void)app.whole(lines_page("after"));
+        (void)at_once.whole(lines_page("after"));
+        (void)app.h->step();
+        expect(app.waiting() >= 4);
+        expect(app.verb("design.pace", Value{}.set("newest", true)).exit_code().value_or(-1) == 0);
+        (void)app.h->advance(seconds(1.1));
+        (void)at_once.h->advance(seconds(1.1));
+        expect(eq(app.waiting(), std::size_t{0}));
+        const Rect whole{0, 0, 320, 240};
+        expect(app.band(whole) == at_once.band(whole));
+    };
+
+    "a press is taken by the element drawn under it, on the newest version; one that is gone is not carried out"_test = [] {
+        App app("design-press", press_page(false)), at_once("design-press-at-once", press_page(false)),
+            another("design-press-another", press_page(false));
+        app.followed();
+        another.followed();
+        const Point where = App::middle(app.h->bounds("side/inc"));
+        for (App* each : {&app, &at_once, &another}) {
+            expect(eq(each->whole(press_page(true)).exit_code().value_or(-1), 0));
+            (void)each->h->step();
+        }
+        expect(App::middle(at_once.h->bounds("side/inc")).y > where.y + 8) << at_once.told("side/inc") << where.y << app.told("side/inc");
+        expect(app.waiting() >= 1);
+        app.h->click(where);
+        at_once.h->click(where);
+        another.h->runtime().set_input_actor(Actor{"agent", "ben", {}});
+        another.h->click(where);  // an agent reads the newest, where the line above is
+        another.h->settle();
+        app.h->settle();
+        at_once.h->settle();
+        expect(eq(app.h->text("side/n"), std::string("1 clicks"))) << "the button was drawn there";
+        expect(eq(at_once.h->text("side/n"), std::string("0 clicks"))) << "shown at once, the line above it is there";
+        expect(eq(another.h->text("side/n"), std::string("0 clicks"))) << "another participant presses on the newest";
+
+        const Point there = App::middle(app.h->bounds("side/inc"));
+        expect(eq(app.whole(press_page(true, false), "the count is kept elsewhere now").exit_code().value_or(-1), 0));
+        (void)app.h->step();
+        const std::string before = app.h->text("side/n");
+        app.h->click(there);
+        app.h->settle();
+        expect(eq(app.h->text("side/n"), before)) << "nothing is carried out";
+        expect(std::ranges::any_of(app.h->runtime().agent_notes(),
+                                   [](const AgentNote& note) { return note.text == "the count is kept elsewhere now"; }))
+            << "and it says why, where it was";
+    };
+
+    "design.steps: all tried first, one that does not hold refuses all; then a commit each (D-471)"_test = [] {
+        App app("design-steps", lines_page("before"));
+        app.followed();
+        const auto stretch = [](std::string_view say, std::string_view find, std::string_view put) {
+            return Value{}.set("say", say).set("edit", Value{}.set("path", "logic/side.stub").set("find", find).set("put", put));
+        };
+        const std::string before = app.p->text("logic/side.stub").value_or("");
+        const Envelope refused = app.verb("design.steps", Value{}.set("steps", Value(Value::List{stretch("first", "before 1", "one"),
+                                                                                                stretch("second", "not there", "two")})));
+        expect(refused.exit_code().value_or(-1) != 0 && refused.ndjson().contains("step 2")) << refused.ndjson();
+        expect(eq(app.p->text("logic/side.stub").value_or(""), before)) << "nothing was changed";
+        const Envelope done = app.verb("design.steps", Value{}.set("steps", Value(Value::List{stretch("first", "before 1", "one"),
+                                                                                             stretch("second", "before 2", "two")})));
+        expect(fatal(eq(done.exit_code().value_or(-1), 0))) << done.ndjson();
+        expect(eq(done.data_value()->get("steps")->list()->size(), std::size_t{2})) << done.ndjson();
+        expect(app.p->text("logic/side.stub").value_or("").contains("one") && app.h->text("side/l2") == "two");
+        const Value changes = *app.verb("design.changes").data_value();
+        expect(fatal(eq(changes.get("steps")->list()->size(), std::size_t{2}))) << changes.json();
+        const Value& one = changes.get("steps")->list()->front();
+        expect(one.get("say")->as_string() == "first" && !one.get("commit")->is_null()) << one.json();
+    };
+
+    "a frame with 200 places waiting and none of them moving costs under 0.2 ms; a moving beat is measured"_test = [] {
+        App app("design-many", lines_page("before", 200), {320, 6000});  // all of them on screen
+        app.followed();
+        // The middle one of `count` frames, in milliseconds.
+        const auto frame = [&](int count) {
+            std::vector<double> times;
+            for (int i = 0; i < count; ++i) {
+                const auto from = std::chrono::steady_clock::now();
+                (void)app.h->step();
+                times.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count());
+            }
+            std::ranges::sort(times);
+            return times[times.size() / 2];
+        };
+        const double rest = frame(30);
+        (void)app.whole(lines_page("after", 200));
+        (void)app.h->step();
+        const double moving = frame(15);
+        (void)app.h->advance(seconds(0.5));  // the first beat done, the next a second off
+        const std::size_t waited = app.waiting();
+        const double waiting = frame(15);
+        std::println("a frame at rest {:.3f} ms, with {} places waiting {:.3f} ms, while the first beat of them moves {:.3f} ms", rest, waited,
+                     waiting, moving);
+        expect(waited >= 100) << waited;
+        expect(waiting <= 0.2) << waiting;
     };
 }};

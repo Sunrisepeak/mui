@@ -178,6 +178,16 @@ private:
                                  }});
     }
 
+    // Showing (LD3, D-480, D-485): a design change is followed by the person where a window is shown, or where
+    // design.pace says so — the application at the newest at once, the picture place by place (omui.view:unshown).
+    std::string                  seeing;            // "steps", "faster" or "result"; empty: steps where a window is shown
+    std::uint64_t                changes_made = 0;  // the participants' changes numbered
+    std::optional<std::uint32_t> step_of;           // a batch's step being made
+    std::optional<Value>         saying;            // … and its words
+    [[nodiscard]] bool followed() const {
+        return seeing != "result" && (!seeing.empty() || (window().host() && window().shown()));
+    }
+
     // Each source's net lines in and out against its file: what a person sees in a diff of the files.
     struct Net {
         std::string             path;
@@ -214,11 +224,29 @@ private:
     // as `words` say.
     std::expected<Value, Failure> edit_source(const std::string& path, std::string_view text, std::string_view words) {
         const std::string before = player.text(path).value_or(std::string());
+        // Followed (LD3): what it changes is held as it is on screen and shown place by place.
+        const bool follow = followed();
+        const Runtime::DesignPresentation presentation = rt.design_presentation();
+        if (follow) {
+            if (!step_of) ++changes_made;  // a batch is one change
+            rt.follow_design(Runtime::Followed{participant(), changes_made});
+            rt.set_design_presentation({presentation.kind, presentation.pace * (seeing == "faster" ? 2 : 1), true});
+        }
         auto done = player.edit(path, text);
+        if (follow) rt.set_design_presentation(presentation), rt.follow_design(std::nullopt);
         if (!done) return done;
         const auto by = rt.current_invocation();
-        const Value* say = by ? by->args.get("say") : nullptr;
+        const Value* say = saying ? &*saying : by ? by->args.get("say") : nullptr;
         const std::string said(say && say->type() == Value::Type::text && !say->as_string().empty() ? say->as_string() : words);
+        if (follow) {
+            std::vector<std::string> places;
+            if (const Value* changes = done->get("changes"))
+                for (const std::string_view kind : {"changed", "added", "removed"})
+                    if (const Value* list = changes->get(kind); list && list->list())
+                        for (const Value& node : *list->list())
+                            if (const Value* id = node.get("id")) places.emplace_back(id->as_string());
+            rt.name_unshown(places, said, step_of.value_or(0));
+        }
         const std::string after = player.text(path).value_or(std::string()), who = participant();
         known.changed(who, path, before, after, places_between(before, after), said, rt.now().count(), writing_whole);
         const Value* node = done->get("node");
@@ -578,7 +606,8 @@ private:
         const auto by = rt.current_invocation();
         const Value* changes = done->get("changes");
         // What the step does in its maker's words (`say`), else what it did, mechanically.
-        if (const Value* say = by ? by->args.get("say") : nullptr; say && say->type() == Value::Type::text && !say->as_string().empty())
+        if (const Value* say = saying ? &*saying : by ? by->args.get("say") : nullptr;
+            say && say->type() == Value::Type::text && !say->as_string().empty())
             what = std::string(say->as_string());
         auto commit = history.commit(design_texts(), intent.empty() ? what : std::format("{} — {}", intent, what),
                                      by ? by->actor.text() : std::string("person"), agent::tree_hash(tree), std::nullopt,
@@ -587,7 +616,7 @@ private:
         stepped(commit ? commit->id : std::string(), what);
         held.see();  // the branch's last commit, the step's
         refresh_timeline();
-        mark(done->get("changes"), by ? by->actor.text() : std::string("person"), what);
+        if (!followed()) mark(done->get("changes"), by ? by->actor.text() : std::string("person"), what);  // else as it is shown
         return done;
     }
 
@@ -1491,44 +1520,251 @@ private:
         std::string path;
         std::uint32_t line = 0, column = 0;
     };
-    std::expected<Place, std::string> place_of(std::string_view node) const {
-        const NodeId id = rt.reveal(node);
-        if (!rt.valid(id)) return std::unexpected(std::format("no node `{}`", node));
+    std::expected<Place, std::string> place_of(std::string_view node) const { return place_of(node, rt, player); }
+    std::expected<Place, std::string> place_of(std::string_view node, Runtime& at, Player& in) const {
+        const NodeId id = at.reveal(node);
+        if (!at.valid(id)) return std::unexpected(std::format("no node `{}`", node));
         // file:line:column, the file as the script ran it
-        const std::string_view built = rt.built_at(id);
+        const std::string_view built = at.built_at(id);
         const auto column_at = built.rfind(':'), line_at = column_at == std::string_view::npos ? column_at : built.rfind(':', column_at - 1);
         if (line_at == std::string_view::npos) return std::unexpected(std::format("`{}` was not built by a script (or not in development mode)", node));
         const std::string_view file = built.substr(0, line_at);
-        Place place{player.source_name(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(file.data()), file.size())))};
+        Place place{in.source_name(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(file.data()), file.size())))};
         (void)std::from_chars(built.data() + line_at + 1, built.data() + column_at, place.line);
         (void)std::from_chars(built.data() + column_at + 1, built.data() + built.size(), place.column);
         return place;
     }
 
-    // A structured operation on the builder call that built `node`: the new
-    // text its language's editor makes, run as design.edit runs it, and
-    // answered with the lines it changed.
-    VerbResult structured(std::string_view node, const std::function<std::expected<std::string, Failure>(const Language&, std::string_view, const Place&)>& change) {
-        auto place = place_of(node);
+    // What a structured operation makes of the call that built a node, by its language's editor.
+    using Rewrite = std::function<std::expected<std::string, Failure>(const Language&, std::string_view, const Place&)>;
+    static Rewrite setting(Value properties) {
+        return [properties](const Language& language, std::string_view text, const Place& place) -> std::expected<std::string, Failure> {
+            if (!language.edit.set) return std::unexpected(std::format("{} has no structured edits: use design.edit", language.name));
+            std::string now(text);
+            for (const auto& [name, value] : *properties.map()) {
+                const std::string code = value.json();
+                auto next = language.edit.set(now, place.line, place.column, name,
+                                              value.type() == Value::Type::null ? std::nullopt : std::optional<std::string_view>(code));
+                if (!next) return next;
+                now = std::move(*next);
+            }
+            return now;
+        };
+    }
+    static Rewrite inserting(std::string code, std::optional<std::size_t> index) {
+        return [code, index](const Language& language, std::string_view text, const Place& place) -> std::expected<std::string, Failure> {
+            if (!language.edit.insert) return std::unexpected(std::format("{} has no structured edits: use design.edit", language.name));
+            return language.edit.insert(text, place.line, place.column, code, index);
+        };
+    }
+    static Rewrite removing() {
+        return [](const Language& language, std::string_view text, const Place& place) -> std::expected<std::string, Failure> {
+            if (!language.edit.remove) return std::unexpected(std::format("{} has no structured edits: use design.edit", language.name));
+            return language.edit.remove(text, place.line, place.column);
+        };
+    }
+    // The source that built `node`, rewritten: its path and new text.
+    std::expected<std::pair<std::string, std::string>, Failure> rewritten(std::string_view node, const Rewrite& change, Runtime& at,
+                                                                          Player& in) {
+        auto place = place_of(node, at, in);
         if (!place) return std::unexpected(place.error());
-        const Language* language = player.language_of(place->path);
+        const Language* language = in.language_of(place->path);
         if (!language) return std::unexpected(std::format("`{}` was built by {}, which is not one of the application's sources", node, place->path));
-        const auto text = player.text(place->path);
+        const auto text = in.text(place->path);
         if (!text) return std::unexpected(std::format("{} cannot be read", place->path));
         auto changed = change(*language, *text, *place);
         if (!changed) return std::unexpected(Failure{changed.error().kind, std::format("{}:{}: {}", place->path, place->line, changed.error().message)});
+        return std::pair{place->path, std::move(*changed)};
+    }
+    // A structured operation: placed (D-488), run as design.edit runs it, and answered with the lines it changed.
+    VerbResult structured(std::string_view node, const Rewrite& change) {
+        auto made = rewritten(node, change, rt, player);
+        if (!made) return std::unexpected(made.error());
+        const auto& [path, changed] = *made;
+        const std::string text = player.text(path).value_or(std::string());
         const auto by = rt.current_invocation();
         const std::string who = participant();
-        const auto made = known.upon(who, place->path, *text, places_between(*text, *changed), by_person(who) || (by && truthy(by->args.get("over"))), rt.now().count());
-        if (!made) return std::unexpected(stale(made.error()));
-        if (auto allowed = may_write(place->path, *text, *changed); !allowed) return std::unexpected(allowed.error());
-        auto done = edit_source(place->path, *changed, std::format("changed {}", node));
+        const auto placed = known.upon(who, path, text, places_between(text, changed), by_person(who) || (by && truthy(by->args.get("over"))),
+                                       rt.now().count());
+        if (!placed) return std::unexpected(stale(placed.error()));
+        if (auto allowed = may_write(path, text, changed); !allowed) return std::unexpected(allowed.error());
+        auto done = edit_source(path, changed, std::format("changed {}", node));
         if (!done) return std::unexpected(done.error());
-        done->set("path", place->path).set("source", changed_lines(*text, *changed));
-        insisted(*done, place->path, *changed, *made);
+        done->set("path", path).set("source", changed_lines(text, changed));
+        insisted(*done, path, changed, *placed);
         return done;
     }
 
+    // design.edit, and a batch's edit step: the text placed among what others changed (D-488), tried where two made it,
+    // and run.
+    VerbResult edit_text(const Value& args, const std::string& what) {
+        const std::string path(args.get("path") ? args.get("path")->as_string() : "");
+        const std::optional<std::string> there = player.text(path);
+        const std::string before = there.value_or(std::string());
+        // The whole new text, or one stretch of the script there is.
+        const Value *text = args.get("text"), *find = args.get("find"), *put = args.get("put");
+        std::string after;
+        std::optional<std::string> sent;  // a whole text, as it was sent
+        bool merged = false;
+        std::vector<Texts::Clash> over_others;
+        if (find || put) {
+            const auto words = [](const Value* value) { return value && value->type() == Value::Type::text; };
+            if (!words(find) || !words(put) || !there) return std::unexpected(std::string("`find` and `put`, both strings, change one stretch of the script at `path`, which is there"));
+            auto made = meng::agent::with_stretch(before, find->as_string(), put->as_string());
+            if (!made) return std::unexpected(std::format("`{}`: {}", path, made.error()));
+            after = std::move(*made);
+        } else if (text && text->type() == Value::Type::text) {
+            after = text->as_string();
+            // Made from a text that is another by now: merged by lines, or refused; nothing of another's written over.
+            if (there) {
+                const Value* from = args.get("from");
+                const std::string who = participant();
+                auto over = known.over(who, path, after,
+                                       from && from->type() == Value::Type::text && !from->as_string().empty() ? std::optional(from->as_string()) : std::nullopt, before,
+                                       by_person(who) || truthy(args.get("over")), rt.now().count());
+                if (!over) return std::unexpected(stale(over.error()));
+                sent = std::move(after);
+                after = std::move(over->text);
+                merged = over->merged;
+                over_others = std::move(over->insisted);
+            }
+        } else {
+            return std::unexpected(std::string("the new text is `text`, a string — or one stretch of it, `find` and `put`"));
+        }
+        if (there) {
+            if (auto allowed = may_write(path, before, after); !allowed) return std::unexpected(allowed.error());
+        }
+        if (merged) {
+            if (auto tried = merged_holds(path, *sent, after); !tried) return std::unexpected(tried.error());
+        }
+        writing_whole = sent.has_value();
+        auto done = step(edit_source(path, after, std::format("edited {}", path)), what.empty() ? std::format("edit {}", path) : what);
+        writing_whole = false;
+        if (!done && merged) {
+            const auto other = known.another(participant(), path);
+            done.error().message = std::format("`{}`: merged with {}'s change: {}", path, other ? other->who : std::string("another"), done.error().message);
+        }
+        if (!done) return done;
+        insisted(*done, path, after, over_others);
+        // What the asker has now: what it sent (merged, the running text is another, which it has not read).
+        if (sent) known.had(participant(), path, *sent);
+        done->set("source", changed_lines(before, after));
+        done->set("hash", meng::agent::source_hash(player.text(path).value_or(std::string())));
+        if (merged) done->set("merged", true);
+        return done;
+    }
+
+    static std::string word_of(const Value* from, std::string_view key) {
+        const Value* v = from ? from->get(key) : nullptr;
+        return v && v->type() == Value::Type::text ? std::string(v->as_string()) : std::string();
+    }
+    // What a step that is a structured operation changes, and how; none: it is not one.
+    static std::optional<std::expected<std::pair<std::string, Rewrite>, Failure>> rewrite_of(const Value& one) {
+        if (const Value* set = one.get("set")) {
+            const Value* props = set->get("props");
+            if (!props || !props->map() || props->map()->empty()) return std::unexpected(Failure{std::string("a set is {node, props}")});
+            return std::pair{word_of(set, "node"), setting(*props)};
+        }
+        if (const Value* insert = one.get("insert")) {
+            std::optional<std::size_t> index;
+            if (const Value* i = insert->get("index"); i && i->is_number() && i->as_double() >= 0) index = static_cast<std::size_t>(i->as_double());
+            return std::pair{word_of(insert, "parent"), inserting(word_of(insert, "code"), index)};
+        }
+        if (const Value* remove = one.get("remove")) return std::pair{word_of(remove, "node"), removing()};
+        return std::nullopt;
+    }
+    // One step of design.steps as a source's new text, against the application `in` as it is now; `whole`: an edit that
+    // sends a text whole, which is merged as design.edit merges it.
+    std::expected<std::pair<std::string, std::string>, Failure> composed(const Value& one, bool insist, bool& whole, Runtime& at, Player& in) {
+        whole = false;
+        if (const Value* edit = one.get("edit")) {
+            const std::string path = word_of(edit, "path");
+            const auto there = in.text(path);
+            if (const Value* text = edit->get("text"); text && text->type() == Value::Type::text) {
+                whole = true;
+                const std::string sent(text->as_string());
+                if (!there) return std::pair{path, sent};
+                const std::string from = word_of(edit, "from");
+                auto over = known.over(participant(), path, sent, from.empty() ? std::nullopt : std::optional<std::string_view>(from), *there,
+                                       insist || truthy(edit->get("over")), rt.now().count());
+                if (!over) return std::unexpected(stale(over.error()));
+                if (over->merged)
+                    if (auto tried = merged_holds(path, sent, over->text); !tried) return std::unexpected(tried.error());
+                return std::pair{path, std::move(over->text)};
+            }
+            const Value *find = edit->get("find"), *put = edit->get("put");
+            if (!there || !find || !put) return std::unexpected(Failure{std::string("an edit is {path, text}, or {path, find, put} of a script there is")});
+            auto made = meng::agent::with_stretch(*there, find->as_string(), put->as_string());
+            if (!made) return std::unexpected(Failure{std::format("`{}`: {}", path, made.error())});
+            return std::pair{path, std::move(*made)};
+        }
+        if (auto operation = rewrite_of(one)) {
+            if (!*operation) return std::unexpected(operation->error());
+            return rewritten((*operation)->first, (*operation)->second, at, in);
+        }
+        return std::unexpected(Failure{std::string("a step is one of edit, set, insert or remove")});
+    }
+
+    // design.steps (LD3, D-471): all tried in a twin and placed first — one that does not hold refuses all, nothing
+    // changed — then all in effect at once, each the write its own verb makes and a commit each, shown step by step.
+    VerbResult steps_made(const Value& args) {
+        const Value* given = args.get("steps");
+        if (!given || !given->list() || given->list()->empty())
+            return std::unexpected(std::string("design.steps takes `steps`: a list of {say?, edit | set | insert | remove}"));
+        const std::string who = participant();
+        const bool insist = by_person(who) || truthy(args.get("over"));
+        auto made = twin(true);
+        if (!made) return std::unexpected(made.error());
+        Twin& tried = **made;
+        for (const Player::Source& source : player.sources())
+            if (const auto now = player.text(source.path); now && tried.player().text(source.path) != now)
+                if (auto done = tried.player().edit(source.path, *now); !done) return std::unexpected(done.error());
+        const auto refused = [](std::size_t step, const Failure& why) {
+            return std::unexpected(Failure{why.kind, std::format("step {}: {}", step, why.message), "nothing was changed"});
+        };
+        std::map<std::string, bool> changed;  // path → a step sends it whole, its placing already asked
+        const std::size_t count = given->list()->size();
+        for (std::size_t k = 0; k < count; ++k) {
+            bool whole = false;
+            auto next = composed((*given->list())[k], insist, whole, tried.runtime(), tried.player());
+            if (!next) return refused(k + 1, next.error());
+            if (auto done = tried.player().edit(next->first, next->second); !done) return refused(k + 1, done.error());
+            changed[next->first] |= whole;
+        }
+        // What the batch as a whole writes, over what runs: no place another changed or holds.
+        for (const auto& [path, whole] : changed) {
+            const auto now = player.text(path), after = tried.player().text(path);
+            if (!now || !after || *now == *after) continue;
+            if (!whole)
+                if (auto placed = known.upon(who, path, *now, places_between(*now, *after), insist, rt.now().count()); !placed)
+                    return std::unexpected(stale(placed.error()));
+            if (auto allowed = may_write(path, *now, *after); !allowed) return std::unexpected(allowed.error());
+        }
+        ++changes_made;
+        Value::List out;
+        for (std::size_t k = 0; k < count; ++k) {
+            const Value& one = (*given->list())[k];
+            const Value* say = one.get("say");
+            saying = say ? *say : Value(std::string());
+            step_of = static_cast<std::uint32_t>(k + 1);
+            const std::string what = std::format("step {} of {}", k + 1, count);
+            VerbResult done = std::unexpected(std::string());
+            if (const Value* edit = one.get("edit")) {
+                Value with = *edit;
+                if (insist) with.set("over", true);
+                done = edit_text(with, what);
+            } else if (auto operation = rewrite_of(one); operation && *operation) {
+                done = step(structured((*operation)->first, (*operation)->second), what);
+            }
+            step_of.reset();
+            saying.reset();
+            if (!done)
+                return std::unexpected(Failure{done.error().kind, std::format("step {}: {}", k + 1, done.error().message),
+                                               k == 0 ? std::string("nothing was changed") : std::format("the {} steps before it are in effect", k)});
+            out.push_back(std::move(*done));
+        }
+        return Value{}.set("steps", Value(std::move(out))).set("unshown", static_cast<double>(rt.unshown().places));
+    }
 
     void verbs() {
         // Each verb as Live Design's catalog declares it (design.ops.xdef.ts);
@@ -1612,81 +1848,13 @@ private:
             for (const NodeId id : built) nodes.push_back(Value{}.set("node", rt.path(id)).set("built_at", std::string(rt.built_at(id))));
             return Value{}.set("path", path).set("line", static_cast<double>(wanted)).set("nodes", Value(std::move(nodes)));
         });
-        add("design.edit", [this](const Value& args) -> VerbResult {
-            const std::string path(args.get("path") ? args.get("path")->as_string() : "");
-            const std::optional<std::string> there = player.text(path);
-            const std::string before = there.value_or(std::string());
-            // The whole new text, or one stretch of the script there is.
-            const Value *text = args.get("text"), *find = args.get("find"), *put = args.get("put");
-            std::string after;
-            std::optional<std::string> sent;  // a whole text, as it was sent
-            bool merged = false;
-            std::vector<Texts::Clash> over_others;
-            if (find || put) {
-                const auto words = [](const Value* value) { return value && value->type() == Value::Type::text; };
-                if (!words(find) || !words(put) || !there) return std::unexpected(std::string("`find` and `put`, both strings, change one stretch of the script at `path`, which is there"));
-                auto made = meng::agent::with_stretch(before, find->as_string(), put->as_string());
-                if (!made) return std::unexpected(std::format("`{}`: {}", path, made.error()));
-                after = std::move(*made);
-            } else if (text && text->type() == Value::Type::text) {
-                after = text->as_string();
-                // Made from a text that is another by now: merged by lines, or refused; nothing of another's written over.
-                if (there) {
-                    const Value* from = args.get("from");
-                    const std::string who = participant();
-                    auto over = known.over(who, path, after,
-                                           from && from->type() == Value::Type::text && !from->as_string().empty() ? std::optional(from->as_string()) : std::nullopt, before,
-                                           by_person(who) || truthy(args.get("over")), rt.now().count());
-                    if (!over) return std::unexpected(stale(over.error()));
-                    sent = std::move(after);
-                    after = std::move(over->text);
-                    merged = over->merged;
-                    over_others = std::move(over->insisted);
-                }
-            } else {
-                return std::unexpected(std::string("the new text is `text`, a string — or one stretch of it, `find` and `put`"));
-            }
-            if (there) {
-                if (auto allowed = may_write(path, before, after); !allowed) return std::unexpected(allowed.error());
-            }
-            if (merged) {
-                if (auto tried = merged_holds(path, *sent, after); !tried) return std::unexpected(tried.error());
-            }
-            writing_whole = sent.has_value();
-            auto done = step(edit_source(path, after, std::format("edited {}", path)), std::format("edit {}", path));
-            writing_whole = false;
-            if (!done && merged) {
-                const auto other = known.another(participant(), path);
-                done.error().message = std::format("`{}`: merged with {}'s change: {}", path, other ? other->who : std::string("another"), done.error().message);
-            }
-            if (!done) return done;
-            insisted(*done, path, after, over_others);
-            // What the asker has now: what it sent (merged, the running text is another, which it has not read).
-            if (sent) known.had(participant(), path, *sent);
-            done->set("source", changed_lines(before, after));
-            done->set("hash", meng::agent::source_hash(player.text(path).value_or(std::string())));
-            if (merged) done->set("merged", true);
-            return done;
-        });
+        add("design.edit", [this](const Value& args) -> VerbResult { return edit_text(args, {}); });
         add("design.set", [this](const Value& args) -> VerbResult {
             const Value* properties = args.get("props");
             if (!properties || !properties->map() || properties->map()->empty())
                 return std::unexpected(std::string("design.set takes `node` and `props`: {name: value} (null takes one out)"));
             const std::string node(args.get("node") ? args.get("node")->as_string() : "");
-            return step(structured(node,
-                              [&](const Language& language, std::string_view text, const Place& place) -> std::expected<std::string, Failure> {
-                                  if (!language.edit.set) return std::unexpected(std::format("{} has no structured edits: use design.edit", language.name));
-                                  std::string now(text);
-                                  for (const auto& [name, value] : *properties->map()) {
-                                      const std::string code = value.json();
-                                      auto next = language.edit.set(now, place.line, place.column, name,
-                                                                    value.type() == Value::Type::null ? std::nullopt : std::optional<std::string_view>(code));
-                                      if (!next) return next;
-                                      now = std::move(*next);
-                                  }
-                                  return now;
-                              }),
-                        std::format("{}: {}", node, [&] {
+            return step(structured(node, setting(*properties)), std::format("{}: {}", node, [&] {
                             std::string said;
                             for (const auto& [name, value] : *properties->map()) said += std::format("{}{} = {}", said.empty() ? "" : ", ", name, value.json());
                             return said;
@@ -1699,22 +1867,13 @@ private:
             std::optional<std::size_t> index;
             if (const Value* at = args.get("index"); at && at->is_number() && at->as_double() >= 0) index = static_cast<std::size_t>(at->as_double());
             const std::string parent(args.get("parent") ? args.get("parent")->as_string() : "");
-            return step(structured(parent,
-                              [&](const Language& language, std::string_view text, const Place& place) -> std::expected<std::string, Failure> {
-                                  if (!language.edit.insert) return std::unexpected(std::format("{} has no structured edits: use design.edit", language.name));
-                                  return language.edit.insert(text, place.line, place.column, code->as_string(), index);
-                              }),
-                        std::format("insert into {}", parent));
+            return step(structured(parent, inserting(std::string(code->as_string()), index)), std::format("insert into {}", parent));
         });
         add("design.remove", [this](const Value& args) -> VerbResult {
             const std::string node(args.get("node") ? args.get("node")->as_string() : "");
-            return step(structured(node,
-                              [&](const Language& language, std::string_view text, const Place& place) -> std::expected<std::string, Failure> {
-                                  if (!language.edit.remove) return std::unexpected(std::format("{} has no structured edits: use design.edit", language.name));
-                                  return language.edit.remove(text, place.line, place.column);
-                              }),
-                        std::format("remove {}", node));
+            return step(structured(node, removing()), std::format("remove {}", node));
         });
+        add("design.steps", [this](const Value& args) -> VerbResult { return steps_made(args); });
         add("design.begin", [this](const Value& args) -> VerbResult {
             intent = std::string(args.get("intent") ? args.get("intent")->as_string() : "");
             if (intent.empty()) return std::unexpected(std::string("design.begin says what the session is for: `intent`"));
@@ -1762,13 +1921,26 @@ private:
         });
         // How fast the steps are seen (W14 step 4): every presentation's time, scaled.
         add("design.pace", [this](const Value& args) -> VerbResult {
-            const Value* given = args.get("pace");
-            if (!given || !given->is_number() || !std::isfinite(given->as_double()) || given->as_double() < 0.25 || given->as_double() > 4)
-                return std::unexpected(std::string("pace is a number from 0.25 to 4 (1 as made; 2 twice as fast)"));
+            const Value *given = args.get("pace"), *show = args.get("show"), *newest = args.get("newest");
             const double before = pace;
-            pace = given->as_double();
-            rt.set_design_presentation({Runtime::DesignPresentation::Kind::edit, pace});
-            return Value{}.set("pace", pace).set("before", before);
+            if (given) {
+                if (!given->is_number() || !std::isfinite(given->as_double()) || given->as_double() < 0.25 || given->as_double() > 4)
+                    return std::unexpected(std::string("pace is a number from 0.25 to 4 (1 as made; 2 twice as fast)"));
+                pace = given->as_double();
+                rt.set_design_presentation({Runtime::DesignPresentation::Kind::edit, pace});
+            }
+            if (show) {
+                const std::string_view how = show->as_string();
+                if (how != "steps" && how != "faster" && how != "result") return std::unexpected(std::string("show is steps, faster or result"));
+                seeing = how;
+            }
+            if ((newest && newest->as_bool()) || seeing == "result") rt.show_newest();
+            const Runtime::Waiting waiting = rt.unshown();
+            return Value{}
+                .set("pace", pace)
+                .set("before", before)
+                .set("show", followed() ? (seeing.empty() ? std::string("steps") : seeing) : std::string("result"))
+                .set("unshown", static_cast<double>(waiting.places));
         });
         // Live Design's history (D-151): states of the design as commits on branches, under .omui/design/.
         held.add_to(add);
@@ -1936,7 +2108,11 @@ private:
                 files.push_back(Value{}.set("path", net.path).set("added", static_cast<std::int64_t>(net.counts.added)).set("removed", static_cast<std::int64_t>(net.counts.removed)));
                 added += net.counts.added, removed += net.counts.removed;
             }
+            const Runtime::Waiting waiting = rt.unshown();  // for the bar: places not shown yet, and since when
+            Value unshown = Value{}.set("places", static_cast<double>(waiting.places));
+            if (waiting.since) unshown.set("since_s", rt.now().count() - *waiting.since);
             return Value{}
+                .set("unshown", std::move(unshown))
                 .set("steps", Value(std::move(listed)))
                 .set("total", static_cast<std::int64_t>(matching.size()))
                 .set("files", Value(std::move(files)))

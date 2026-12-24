@@ -1365,11 +1365,21 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
             if (!capture) return std::unexpected(capture.error());
             return std::move(capture->svg);
         });
-    // The frame on screen as PNG, cut to a region: the runtime's capture_png and the agent's capture.
+    // The frame on screen as PNG, cut to a region: the runtime's capture_png and the agent's capture. While a design's
+    // changes are being shown place by place, the application as it is now, whole, drawn apart on the CPU
+    // (Runtime::complete_list): never half shown.
     const auto shown_png = [&d, captures](Rect region) -> std::expected<std::vector<std::uint8_t>, ViewFailure> {
         if (!captures) return std::unexpected(ViewFailure{ViewError::no_pixel_capture});
         // The frame on screen, cut to the region (logical pixels).
-        auto shown_frame = d.pixels();
+        const mrender::DisplayList& whole = d.runtime->complete_list();
+        auto shown_frame = &whole == &d.runtime->display_list() ? d.pixels() : [&] {
+            const float scale = d.runtime->scale();
+            mrender::raster::Surface apart(static_cast<int>(std::lround(d.runtime->size().width * scale)),
+                                           static_cast<int>(std::lround(d.runtime->size().height * scale)));
+            const mrender::RowSpan all{0, apart.height()};
+            d.draw_rows(whole, scale, apart, std::span(&all, 1), false);
+            return std::expected<mrender::raster::Surface, ViewFailure>(std::move(apart));
+        }();
         if (!shown_frame) return std::unexpected(shown_frame.error());
         const mrender::raster::Surface& f = *shown_frame;
         const PixelRect r = mlibs::geom::snap(region, d.runtime->scale());

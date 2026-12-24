@@ -122,7 +122,7 @@ FrameOutput Runtime::frame(const FrameInput& input) {
     const bool changed_since = !d.dirty_regions.empty() || (d.dirty & (dirty_paint | dirty_layout | dirty_tree));
     const bool leaves = std::ranges::any_of(d.removing, [&](NodeId one) { return d.has_left(one); });
     const bool more = !d.animating.empty() || moving_morph || d.frame_requested || changed_since || leaves || d.fading.has_value() ||
-                      d.options.debug.hud || !d.flashes.empty();
+                      d.options.debug.hud || !d.flashes.empty() || !d.unshown.empty();
     // What frames are wanted for from now on (D-70).
     {
         // Input that moves something (a drag, the wheel, a touch) keeps the
@@ -135,6 +135,7 @@ FrameOutput Runtime::frame(const FrameInput& input) {
         FrameDemand want;
         if (!d.animating.empty() || moving_morph || d.fading) want = merge(want, FrameDemand::fastest("animation"));
         if (d.now() < d.input_until) want = merge(want, FrameDemand::fastest("input"));
+        if (!d.unshown.empty() && want.idle()) want = merge(want, FrameDemand{0, 30, 30, "showing"});  // places waiting
         for (const auto& [token, lease] : d.leases) want = merge(want, lease);
         // A timer: as often as it is due (a caret's blink), at most 60 a second.
         if (const auto next = next_timer(); next && want.idle()) {
@@ -1168,7 +1169,12 @@ void Runtime::Impl::collect_presentation() {
     presentation_clip_stack.assign(1, -1);
     presentation_opacity.assign(1, 1);
     presentation_clip_count = 0;
-    const auto commands = list.commands();
+    // While a design's changes are shown place by place, where things are is the newest, as read by anybody: from the
+    // drawing without what is held (showing.cpp), not from the picture.
+    const bool lagging = !held_places.empty() && complete.size() != 0;
+    if (lagging) find_drawn();
+    const auto commands = (lagging ? complete : list).commands();
+    const auto history = lagging ? complete_history : history_range;
     bool changed = false;
     auto add_clip = [&](PresentationClip clip) {
         clip.parent = presentation_clip_stack.back();
@@ -1180,7 +1186,7 @@ void Runtime::Impl::collect_presentation() {
         presentation_clip_stack.push_back(static_cast<int>(index));
     };
     for (std::size_t i = 0; i < commands.size(); ++i) {
-        if (history_range.second > history_range.first && i == history_range.first) { i = history_range.second - 1; continue; }
+        if (history.second > history.first && i == history.first) { i = history.second - 1; continue; }
         const auto& command = commands[i];
         if (const auto* t = std::get_if<mrender::PushTransform>(&command)) presentation_transforms.push_back(presentation_transforms.back() * t->transform);
         else if (std::holds_alternative<mrender::PopTransform>(command)) { if (presentation_transforms.size() > 1) presentation_transforms.pop_back(); }

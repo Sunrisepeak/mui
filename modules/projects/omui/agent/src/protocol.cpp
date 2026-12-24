@@ -1725,7 +1725,7 @@ std::expected<VectorCapture, ViewFailure> vector_capture(const Runtime& runtime,
     options.encode_png = [](std::span<const std::uint8_t> rgba, int width, int height) {
         return mlibs::image::encode_png({rgba.data(), width, height, width * 4, mlibs::image::Alpha::premultiplied});
     };
-    auto picture = mrender::svg::write(runtime.display_list(), resources, options);
+    auto picture = mrender::svg::write(runtime.complete_list(), resources, options);  // never half shown
     if (!picture) return std::unexpected(ViewFailure{ViewError::capture_failed, std::format("{}", picture.error())});
     VectorCapture out{std::move(picture->text), {}};
     for (const auto& island : picture->report.islands) out.islands.push_back({std::string(mrender::svg::describe(island.why)), island.bounds});

@@ -66,6 +66,7 @@ std::vector<Plugin> plugins() {
          [](Runtime::Impl& d, pl::Context&) {
              d.queue.drain();
              d.run_timers();
+             d.advance_showing();
          }, 300},
         {"input", "the frame's input events: hit testing, handlers, actions", {input_port(), tree()}, {tree()},
          [](Runtime::Impl& d, pl::Context& c) {

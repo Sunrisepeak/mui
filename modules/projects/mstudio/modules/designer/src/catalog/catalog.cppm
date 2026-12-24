@@ -7,7 +7,7 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::designer::ops::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "7725\0" "" R"words(what the session is doing: "a subscription settings page"1 as made; 0.25 to 4the newest so many steps (50 when absent)one participant's only: "agent:ada"the step's `id` (design.changes)false closes it (opens when absent)a node's id: where it was builta script or module, as design.sources names ita line of it, from 1: the nodes built therea script or a module it imports, as design.sources names itits whole new textin place of `text`: one stretch of it, there exactly once, put anew by `put` (its line breaks are kept)what stands where `find` waswith `text`: the `hash` of the text it was made from (design.sources, or an answer); without it, the text the caller last hadput it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)a node a script built{name: value} as its contract names them (snapshot, design.api); null takes one output it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)the node whose builder call gets the childthe element: text({ id: "help", text: "Help" })before the child at this index (last when absent)put it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)a node a script builtput it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)[{path, text}]: sources and their whole new textsone source (with text)its whole new textthe design now beside the preview, each half the window, rather than the preview half seen over itwhat the variants answer: "how the plan cards look"2 to 6 of {name, edits: [{path, text}]}a variant on the boardwhose commits (the one designed on when absent)where the frames and the description go (.omui/design/film/<branch>)frames a second, 1 … 60 (30; the script's when it says)a step's time on screen where the script does not say, 0.2 … 10 (1.5)the film's script, edited (.omui/design/film/<branch>.film.xdef.json)film a replay instead (replay@1, as design.history.export writes it and the subject `replay` edits it): played by the Replayer the page plays it with, in a twin of the application as it ships, so each frame is the page's at that moment; the frames go beside it (<name>.film) unless `out` sayswhose commits (the one designed on when absent)the timeline (.omui/design/film/<branch>.show.timeline.xdef.json)the director's rules, direction@1 (<branch>.direction.xdef.json beside the steps when there is one)the film's script, edited (.omui/design/film/<branch>.film.xdef.json)measure a replay's steps instead (replay@1, as a release ships it); the timeline is written beside itwith `replay`: each step's time on screen made its beat's length, written back into the replay (what a page playing it goes by)false puts it away (shown by default)see this commit (an id, a tag, a branch, name~n)go this many commits back (negative) or forward in timemake pictures for the latest twelve commits without onewhose commits (the one designed on when absent)at most this many (50)what this state of the design isletters, digits, - _ . /a branch, a tag, a commit (an id, or a name~n)a branch, a tag or a commit (an id, or name~n)drop changes not committeda commit: an id, a tag, a branch, or name~n (HEAD~2: two commits back)a commit (HEAD when absent)a commit (what runs now when absent)a branch (or a commit)the commit the texts were made from (the head when the participant left)each source's path to its text: the state made offline, wholethe branch's last word (`edits` when absent)letters, digits, - _ . /a commitwhose commits (the one designed on when absent)the file (.omui/design/<branch>.replay.xdef.json)a step's time on screen where the script does not say, 0.2 … 10 (1.5)the film's script, edited (.omui/design/film/<branch>.film.xdef.json)the expectation in the person's wordsthe nodes it means: {"id": "save", "state": "disabled"}they must not be there{act: {node, action, args?}, node, measure: height|width|x|y, within_ms: [least, most], overshoot: 0.1}the scenario's name, no patha scenario design.save_scenario savedBegin with `design.begin`, saying what the session is for: from then every step is a commit of the design's history that says it, and the person sees the agent's presence.`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Each step is presented (written in, grown, dissolved) so the person can follow; `design.pace` sets how fast. What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame).A change is put in by place — a property of a component, an item of a list, a definition — so what others changed elsewhere stays, in the same line or the same list. Where another changed the same place since you read it, nothing is written and the answer says who, from what to what, when and why: leave it, send the change again with `over: true` (they are told), or ask the person. `ui.claims` shows where each is working and `ui.claim` holds a part for a while; an answer's `told` says what was put over yours, or that a definition you use changed. A text two made together runs first in a stand-in: it must run and keep what each expects (`design.expect`).`design.expect` writes down what is wanted as a fact that can be checked: a query that holds, or how something moves, measured in a twin. `design.check` reads each against the interface as it is now. Report facts ("springs 18 %, more than 10 %"), propose the fix, and apply it when the person agrees.`design.handover` when the person wants to try it. When they are done, `design.check` again, and keep their demonstration as a test with `design.save_scenario`; `design.replay` plays it.The history is used instead of undoing by hand: commit, branch to try another way, switch, diff, merge, revert (a new commit: nothing is lost) and tag. `design.timeline` shows the person the history as one picture they can press or drag through, and the agent moves through it the same way. `design.history` lists the commits and `design.history.diff` shows what a step changed. `design.film` makes the history a captioned film (`mstudio design film`), and `mstudio design sync` carries it into git.`design.commit` writes the edits to the files, the TypeScript being the one source; `design.discard` drops them instead.One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are.lint motion)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "8168\0" "" R"words(what the session is doing: "a subscription settings page"1 as made; 0.25 to 4steps (place by place, at leisure), faster, or result; steps where a window is shown when not saidwhat is not shown yet, shown now as one transitionthe newest so many steps (50 when absent)one participant's only: "agent:ada"the step's `id` (design.changes)false closes it (opens when absent)a node's id: where it was builta script or module, as design.sources names ita line of it, from 1: the nodes built therea script or a module it imports, as design.sources names itits whole new textin place of `text`: one stretch of it, there exactly once, put anew by `put` (its line breaks are kept)what stands where `find` waswith `text`: the `hash` of the text it was made from (design.sources, or an answer); without it, the text the caller last hadput it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)a node a script built{name: value} as its contract names them (snapshot, design.api); null takes one output it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)the node whose builder call gets the childthe element: text({ id: "help", text: "Help" })before the child at this index (last when absent)put it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)a node a script builtput it in also where another changed the same place since you read it (they are told)what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)[{say?, edit: {path, text, from?} | {path, find, put}, set: {node, props}, insert: {parent, code, index?}, remove: {node}}]: each step one of edit, set, insert or remove, written as its own verb writes itput them in also where another changed the same places since you read them (they are told)[{path, text}]: sources and their whole new textsone source (with text)its whole new textthe design now beside the preview, each half the window, rather than the preview half seen over itwhat the variants answer: "how the plan cards look"2 to 6 of {name, edits: [{path, text}]}a variant on the boardwhose commits (the one designed on when absent)where the frames and the description go (.omui/design/film/<branch>)frames a second, 1 … 60 (30; the script's when it says)a step's time on screen where the script does not say, 0.2 … 10 (1.5)the film's script, edited (.omui/design/film/<branch>.film.xdef.json)film a replay instead (replay@1, as design.history.export writes it and the subject `replay` edits it): played by the Replayer the page plays it with, in a twin of the application as it ships, so each frame is the page's at that moment; the frames go beside it (<name>.film) unless `out` sayswhose commits (the one designed on when absent)the timeline (.omui/design/film/<branch>.show.timeline.xdef.json)the director's rules, direction@1 (<branch>.direction.xdef.json beside the steps when there is one)the film's script, edited (.omui/design/film/<branch>.film.xdef.json)measure a replay's steps instead (replay@1, as a release ships it); the timeline is written beside itwith `replay`: each step's time on screen made its beat's length, written back into the replay (what a page playing it goes by)false puts it away (shown by default)see this commit (an id, a tag, a branch, name~n)go this many commits back (negative) or forward in timemake pictures for the latest twelve commits without onewhose commits (the one designed on when absent)at most this many (50)what this state of the design isletters, digits, - _ . /a branch, a tag, a commit (an id, or a name~n)a branch, a tag or a commit (an id, or name~n)drop changes not committeda commit: an id, a tag, a branch, or name~n (HEAD~2: two commits back)a commit (HEAD when absent)a commit (what runs now when absent)a branch (or a commit)the commit the texts were made from (the head when the participant left)each source's path to its text: the state made offline, wholethe branch's last word (`edits` when absent)letters, digits, - _ . /a commitwhose commits (the one designed on when absent)the file (.omui/design/<branch>.replay.xdef.json)a step's time on screen where the script does not say, 0.2 … 10 (1.5)the film's script, edited (.omui/design/film/<branch>.film.xdef.json)the expectation in the person's wordsthe nodes it means: {"id": "save", "state": "disabled"}they must not be there{act: {node, action, args?}, node, measure: height|width|x|y, within_ms: [least, most], overshoot: 0.1}the scenario's name, no patha scenario design.save_scenario savedBegin with `design.begin`, saying what the session is for: from then every step is a commit of the design's history that says it, and the person sees the agent's presence.`design.sources` says what runs now, and `design.api` (or `describe` with `api: true`, the same as `omui api`; `omui check` type-checks against it) what there is to write with. What to change is found from what was seen: `design.locate` maps a node to the line that built it, and a line to its nodes.Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Nothing is asked for showing it: what changed is shown to the person place by place (`design.pace` says how). What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame).A change is put in by place — a property of a component, an item of a list, a definition — so what others changed elsewhere stays, in the same line or the same list. Where another changed the same place since you read it, nothing is written and the answer says who, from what to what, when and why: leave it, send the change again with `over: true` (they are told), or ask the person. `ui.claims` shows where each is working and `ui.claim` holds a part for a while; an answer's `told` says what was put over yours, or that a definition you use changed. A text two made together runs first in a stand-in: it must run and keep what each expects (`design.expect`).`design.expect` writes down what is wanted as a fact that can be checked: a query that holds, or how something moves, measured in a twin. `design.check` reads each against the interface as it is now. Report facts ("springs 18 %, more than 10 %"), propose the fix, and apply it when the person agrees.`design.handover` when the person wants to try it. When they are done, `design.check` again, and keep their demonstration as a test with `design.save_scenario`; `design.replay` plays it.The history is used instead of undoing by hand: commit, branch to try another way, switch, diff, merge, revert (a new commit: nothing is lost) and tag. `design.timeline` shows the person the history as one picture they can press or drag through, and the agent moves through it the same way. `design.history` lists the commits and `design.history.diff` shows what a step changed. `design.film` makes the history a captioned film (`mstudio design film`), and `mstudio design sync` carries it into git.`design.commit` writes the edits to the files, the TypeScript being the one source; `design.discard` drops them instead.One owner of motion (hanim, D-93): a component that animates itself cannot be interrupted, reversed, slowed for less motion or played back as the others are.lint motion)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace mstudio::designer::ops::carried
 
@@ -16,138 +16,144 @@ export namespace mstudio::designer::ops {
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_begin{{
     {"intent", "string", std::string_view{carried::words + 0, 57}, false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_pace{{
-    {"pace", "number", std::string_view{carried::words + 57, 20}, false},
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_pace{{
+    {"pace", "number", std::string_view{carried::words + 57, 20}, true},
+    {"show", "string", std::string_view{carried::words + 77, 98}, true},
+    {"newest", "bool", std::string_view{carried::words + 175, 50}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_changes{{
-    {"limit", "integer", std::string_view{carried::words + 77, 41}, true},
-    {"actor", "string", std::string_view{carried::words + 118, 35}, true},
+    {"limit", "integer", std::string_view{carried::words + 225, 41}, true},
+    {"actor", "string", std::string_view{carried::words + 266, 35}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_changes_revert{{
-    {"step", "integer", std::string_view{carried::words + 153, 32}, false},
+    {"step", "integer", std::string_view{carried::words + 301, 32}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_changes_window{{
-    {"open", "boolean", std::string_view{carried::words + 185, 35}, true},
+    {"open", "boolean", std::string_view{carried::words + 333, 35}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_locate{{
-    {"node", "node", std::string_view{carried::words + 220, 31}, true},
-    {"path", "string", std::string_view{carried::words + 251, 46}, true},
-    {"line", "integer", std::string_view{carried::words + 297, 43}, true},
+    {"node", "node", std::string_view{carried::words + 368, 31}, true},
+    {"path", "string", std::string_view{carried::words + 399, 46}, true},
+    {"line", "integer", std::string_view{carried::words + 445, 43}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_design_edit{{
-    {"path", "string", std::string_view{carried::words + 340, 59}, false},
-    {"text", "string", std::string_view{carried::words + 399, 18}, true},
-    {"find", "string", std::string_view{carried::words + 417, 103}, true},
-    {"put", "string", std::string_view{carried::words + 520, 28}, true},
-    {"from", "string", std::string_view{carried::words + 548, 125}, true},
-    {"over", "bool", std::string_view{carried::words + 673, 85}, true},
-    {"say", "string", std::string_view{carried::words + 758, 131}, true},
+    {"path", "string", std::string_view{carried::words + 488, 59}, false},
+    {"text", "string", std::string_view{carried::words + 547, 18}, true},
+    {"find", "string", std::string_view{carried::words + 565, 103}, true},
+    {"put", "string", std::string_view{carried::words + 668, 28}, true},
+    {"from", "string", std::string_view{carried::words + 696, 125}, true},
+    {"over", "bool", std::string_view{carried::words + 821, 85}, true},
+    {"say", "string", std::string_view{carried::words + 906, 131}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_set{{
-    {"node", "node", std::string_view{carried::words + 889, 21}, false},
-    {"props", "json", std::string_view{carried::words + 910, 83}, false},
-    {"over", "bool", std::string_view{carried::words + 993, 85}, true},
-    {"say", "string", std::string_view{carried::words + 1078, 131}, true},
+    {"node", "node", std::string_view{carried::words + 1037, 21}, false},
+    {"props", "json", std::string_view{carried::words + 1058, 83}, false},
+    {"over", "bool", std::string_view{carried::words + 1141, 85}, true},
+    {"say", "string", std::string_view{carried::words + 1226, 131}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_design_insert{{
-    {"parent", "node", std::string_view{carried::words + 1209, 42}, false},
-    {"code", "string", std::string_view{carried::words + 1251, 47}, false},
-    {"index", "integer", std::string_view{carried::words + 1298, 49}, true},
-    {"over", "bool", std::string_view{carried::words + 1347, 85}, true},
-    {"say", "string", std::string_view{carried::words + 1432, 131}, true},
+    {"parent", "node", std::string_view{carried::words + 1357, 42}, false},
+    {"code", "string", std::string_view{carried::words + 1399, 47}, false},
+    {"index", "integer", std::string_view{carried::words + 1446, 49}, true},
+    {"over", "bool", std::string_view{carried::words + 1495, 85}, true},
+    {"say", "string", std::string_view{carried::words + 1580, 131}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_design_remove{{
-    {"node", "node", std::string_view{carried::words + 1563, 21}, false},
-    {"over", "bool", std::string_view{carried::words + 1584, 85}, true},
-    {"say", "string", std::string_view{carried::words + 1669, 131}, true},
+    {"node", "node", std::string_view{carried::words + 1711, 21}, false},
+    {"over", "bool", std::string_view{carried::words + 1732, 85}, true},
+    {"say", "string", std::string_view{carried::words + 1817, 131}, true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_steps{{
+    {"steps", "json", std::string_view{carried::words + 1948, 204}, false},
+    {"over", "bool", std::string_view{carried::words + 2152, 90}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_preview{{
-    {"edits", "json", std::string_view{carried::words + 1800, 49}, true},
-    {"path", "string", std::string_view{carried::words + 1849, 22}, true},
-    {"text", "string", std::string_view{carried::words + 1871, 18}, true},
-    {"split", "bool", std::string_view{carried::words + 1889, 98}, true},
+    {"edits", "json", std::string_view{carried::words + 2242, 49}, true},
+    {"path", "string", std::string_view{carried::words + 2291, 22}, true},
+    {"text", "string", std::string_view{carried::words + 2313, 18}, true},
+    {"split", "bool", std::string_view{carried::words + 2331, 98}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_variants{{
-    {"brief", "string", std::string_view{carried::words + 1987, 51}, false},
-    {"variants", "json", std::string_view{carried::words + 2038, 39}, false},
+    {"brief", "string", std::string_view{carried::words + 2429, 51}, false},
+    {"variants", "json", std::string_view{carried::words + 2480, 39}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_variants_pick{{
-    {"name", "string", std::string_view{carried::words + 2077, 22}, false},
+    {"name", "string", std::string_view{carried::words + 2519, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_design_film{{
-    {"branch", "string", std::string_view{carried::words + 2099, 47}, true},
-    {"out", "path", std::string_view{carried::words + 2146, 68}, true},
-    {"fps", "integer", std::string_view{carried::words + 2214, 57}, true},
-    {"seconds", "number", std::string_view{carried::words + 2271, 71}, true},
-    {"script", "path", std::string_view{carried::words + 2342, 69}, true},
-    {"replay", "path", std::string_view{carried::words + 2411, 292}, true},
+    {"branch", "string", std::string_view{carried::words + 2541, 47}, true},
+    {"out", "path", std::string_view{carried::words + 2588, 68}, true},
+    {"fps", "integer", std::string_view{carried::words + 2656, 57}, true},
+    {"seconds", "number", std::string_view{carried::words + 2713, 71}, true},
+    {"script", "path", std::string_view{carried::words + 2784, 69}, true},
+    {"replay", "path", std::string_view{carried::words + 2853, 292}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_design_show{{
-    {"branch", "string", std::string_view{carried::words + 2703, 47}, true},
-    {"out", "path", std::string_view{carried::words + 2750, 65}, true},
-    {"direction", "path", std::string_view{carried::words + 2815, 99}, true},
-    {"script", "path", std::string_view{carried::words + 2914, 69}, true},
-    {"replay", "path", std::string_view{carried::words + 2983, 101}, true},
-    {"pace", "bool", std::string_view{carried::words + 3084, 127}, true},
+    {"branch", "string", std::string_view{carried::words + 3145, 47}, true},
+    {"out", "path", std::string_view{carried::words + 3192, 65}, true},
+    {"direction", "path", std::string_view{carried::words + 3257, 99}, true},
+    {"script", "path", std::string_view{carried::words + 3356, 69}, true},
+    {"replay", "path", std::string_view{carried::words + 3425, 101}, true},
+    {"pace", "bool", std::string_view{carried::words + 3526, 127}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_timeline{{
-    {"show", "bool", std::string_view{carried::words + 3211, 37}, true},
-    {"at", "string", std::string_view{carried::words + 3248, 48}, true},
-    {"step", "integer", std::string_view{carried::words + 3296, 55}, true},
-    {"pictures", "bool", std::string_view{carried::words + 3351, 55}, true},
+    {"show", "bool", std::string_view{carried::words + 3653, 37}, true},
+    {"at", "string", std::string_view{carried::words + 3690, 48}, true},
+    {"step", "integer", std::string_view{carried::words + 3738, 55}, true},
+    {"pictures", "bool", std::string_view{carried::words + 3793, 55}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history{{
-    {"branch", "string", std::string_view{carried::words + 3406, 47}, true},
-    {"limit", "integer", std::string_view{carried::words + 3453, 22}, true},
+    {"branch", "string", std::string_view{carried::words + 3848, 47}, true},
+    {"limit", "integer", std::string_view{carried::words + 3895, 22}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_history_commit{{
-    {"message", "string", std::string_view{carried::words + 3475, 32}, false},
+    {"message", "string", std::string_view{carried::words + 3917, 32}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_branch{{
-    {"name", "string", std::string_view{carried::words + 3507, 24}, false},
-    {"at", "string", std::string_view{carried::words + 3531, 46}, true},
+    {"name", "string", std::string_view{carried::words + 3949, 24}, false},
+    {"at", "string", std::string_view{carried::words + 3973, 46}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_switch{{
-    {"to", "string", std::string_view{carried::words + 3577, 46}, false},
-    {"force", "bool", std::string_view{carried::words + 3623, 26}, true},
+    {"to", "string", std::string_view{carried::words + 4019, 46}, false},
+    {"force", "bool", std::string_view{carried::words + 4065, 26}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_history_revert{{
-    {"to", "string", std::string_view{carried::words + 3649, 70}, false},
+    {"to", "string", std::string_view{carried::words + 4091, 70}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_diff{{
-    {"from", "string", std::string_view{carried::words + 3719, 27}, true},
-    {"to", "string", std::string_view{carried::words + 3746, 36}, true},
+    {"from", "string", std::string_view{carried::words + 4161, 27}, true},
+    {"to", "string", std::string_view{carried::words + 4188, 36}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_history_merge{{
-    {"from", "string", std::string_view{carried::words + 3782, 22}, false},
+    {"from", "string", std::string_view{carried::words + 4224, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_history_offer{{
-    {"base", "string", std::string_view{carried::words + 3804, 72}, false},
-    {"texts", "json", std::string_view{carried::words + 3876, 61}, false},
-    {"name", "string", std::string_view{carried::words + 3937, 44}, true},
+    {"base", "string", std::string_view{carried::words + 4246, 72}, false},
+    {"texts", "json", std::string_view{carried::words + 4318, 61}, false},
+    {"name", "string", std::string_view{carried::words + 4379, 44}, true},
     {"message", "string", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_design_history_tag{{
-    {"name", "string", std::string_view{carried::words + 3981, 24}, false},
-    {"at", "string", std::string_view{carried::words + 4005, 8}, true},
+    {"name", "string", std::string_view{carried::words + 4423, 24}, false},
+    {"at", "string", std::string_view{carried::words + 4447, 8}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_history_export{{
-    {"branch", "string", std::string_view{carried::words + 4013, 47}, true},
-    {"out", "path", std::string_view{carried::words + 4060, 49}, true},
-    {"seconds", "number", std::string_view{carried::words + 4109, 71}, true},
-    {"script", "path", std::string_view{carried::words + 4180, 69}, true},
+    {"branch", "string", std::string_view{carried::words + 4455, 47}, true},
+    {"out", "path", std::string_view{carried::words + 4502, 49}, true},
+    {"seconds", "number", std::string_view{carried::words + 4551, 71}, true},
+    {"script", "path", std::string_view{carried::words + 4622, 69}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_design_expect{{
-    {"say", "string", std::string_view{carried::words + 4249, 37}, true},
-    {"query", "json", std::string_view{carried::words + 4286, 55}, true},
-    {"absent", "bool", std::string_view{carried::words + 4341, 22}, true},
-    {"motion", "json", std::string_view{carried::words + 4363, 103}, true},
+    {"say", "string", std::string_view{carried::words + 4691, 37}, true},
+    {"query", "json", std::string_view{carried::words + 4728, 55}, true},
+    {"absent", "bool", std::string_view{carried::words + 4783, 22}, true},
+    {"motion", "json", std::string_view{carried::words + 4805, 103}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_save_scenario{{
-    {"name", "string", std::string_view{carried::words + 4466, 28}, false},
+    {"name", "string", std::string_view{carried::words + 4908, 28}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_design_replay{{
-    {"name", "string", std::string_view{carried::words + 4494, 37}, false},
+    {"name", "string", std::string_view{carried::words + 4936, 37}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_design_begin{{
     "{\"op\":\"design.begin\",\"intent\":\"a subscription settings page\"}",
@@ -205,9 +211,9 @@ inline constexpr std::array<meng::agent::control::Way, 1> next_design_history_of
 }};
 
 // Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 38> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 39> catalog{{
     {{"design.begin", openas::Effect::reversible, false}, "Begins a design session with what it is for: the intent shown by your presence, the state it begins from kept as a commit, and every step after (each edit, set, insert, remove is a commit of its own) saying it", parameters_design_begin, "json", meng::agent::control::Cost::bounded, "none: it only names what follows; design.history.revert takes the steps back", false, false, false, examples_design_begin},
-    {{"design.pace", openas::Effect::reversible, false}, "How fast the design steps are seen: their presentation's time scaled (0.25 … 4; 2 is twice as fast, 0.5 slower for a person to follow); the person's own motion level still holds", parameters_design_pace, "json", meng::agent::control::Cost::instant, "design.pace with the pace it answered before", false, false, false, {}},
+    {{"design.pace", openas::Effect::reversible, false}, "How the design's changes are seen: place by place or only the result, their presentation's time scaled (0.25 … 4; 2 is twice as fast), or all of it now; the person's own motion level still holds", parameters_design_pace, "json", meng::agent::control::Cost::instant, "design.pace with the pace it answered before", false, false, false, {}},
     {{"design.sources", openas::Effect::read, false}, "The scripts the application is made of: each one's path, language, the text it runs now (edited, or its file's) and that text's `hash`, and the modules they import", {}, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_design_sources},
     {{"design.changes", openas::Effect::read, false}, "What the design changed since its files were last written (design.commit, design.discard or a save begin it anew), oldest first: each step's `id`, who, in what words, which file and line, how many lines in and out, its `hunks`, the node it is seen at, when and its commit; and each file's net lines against what is on disk", parameters_design_changes, "json", meng::agent::control::Cost::bounded, "", false, false, false, {}},
     {{"design.changes.revert", openas::Effect::reversible, false}, "Takes one step of design.changes back, what came after it kept, as a step of its own; refused (`stale`) where later steps changed the same lines", parameters_design_changes_revert, "json", meng::agent::control::Cost::bounded, "design.changes.revert the step it made, or design.discard", false, false, false, {}},
@@ -218,6 +224,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 38> catalog{{
     {{"design.set", openas::Effect::reversible, false}, "Sets properties of a node by editing the builder call that built it (design.locate): each value written where the property is, or added to its object — the rest of the source as it was — then run as design.edit runs an edit: the semantic changes, and the lines it changed", parameters_design_set, "json", meng::agent::control::Cost::bounded, "design.set with the values before, or design.discard", false, false, false, examples_design_set},
     {{"design.insert", openas::Effect::reversible, false}, "Adds an element, written as the script's language writes it, among the children of a node's builder call (at an index, or last), laid out as its siblings are; run as design.edit runs an edit", parameters_design_insert, "json", meng::agent::control::Cost::bounded, "design.remove the node it added, or design.discard", false, false, false, examples_design_insert},
     {{"design.remove", openas::Effect::reversible, false}, "Takes a node's builder call out of the list of children it is in (with its comma, and its line when it had one); run as design.edit runs an edit. A node built outside a list (a function's result, a condition) is refused: edit the code around it", parameters_design_remove, "json", meng::agent::control::Cost::bounded, "design.insert its code again, or design.discard", false, false, false, examples_design_remove},
+    {{"design.steps", openas::Effect::reversible, false}, "Several changes of their own as one request: all tried first — one that does not hold refuses them all, nothing changed — then in effect at once, a commit each", parameters_design_steps, "json", meng::agent::control::Cost::bounded, "design.changes.revert its steps, or design.discard", false, false, false, {}},
     {{"design.preview", openas::Effect::reversible, false}, "Shows what edits would make, without making them: the application again in an unseen stand-in running the new texts, its picture laid half seen over what the person sees, with the semantic changes it would bring; design.preview.accept makes it a step, design.preview.reject lets it go. For one structural change that is the person's to decide (`split` puts it side by side); the person accepts or rejects", parameters_design_preview, "json", meng::agent::control::Cost::heavy, "design.preview.reject", false, false, false, {}},
     {{"design.preview.accept", openas::Effect::reversible, false}, "The preview shown made real: its texts run at once, as a step of the design (a commit)", {}, "json", meng::agent::control::Cost::bounded, "design.history.revert to HEAD~1", false, false, false, {}},
     {{"design.preview.reject", openas::Effect::reversible, false}, "The preview shown let go: nothing changed", {}, "json", meng::agent::control::Cost::instant, "design.preview again", false, false, false, {}},
@@ -282,18 +289,18 @@ inline constexpr std::array<std::string_view, 1> steps_finish_the_design{{
     "{\"op\":\"design.commit\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 8> guide_tasks{{
-    {"begin-a-design", "Begin a session, saying what it is for", steps_begin_a_design, std::string_view{carried::words + 4531, 171}},
-    {"read-before-writing", "Read what runs now and what there is to write with, then find the line that built a node", steps_read_before_writing, std::string_view{carried::words + 4702, 300}},
-    {"change-in-the-smallest-form", "Set a property, insert a part, remove it: each a step the person can follow", steps_change_in_the_smallest_form, std::string_view{carried::words + 5002, 785}},
-    {"design-beside-others", "Several design at once: each change is put in by its place, and nothing of another's is written over unsaid", steps_design_beside_others, std::string_view{carried::words + 5787, 665}},
-    {"write-down-what-is-wanted", "Keep what the person expects as facts that can be checked, then check them", steps_write_down_what_is_wanted, std::string_view{carried::words + 6452, 300}},
-    {"hand-over-and-keep-the-test", "Hand the floor to the person, check again, and keep their demonstration as a test", steps_hand_over_and_keep_the_test, std::string_view{carried::words + 6752, 186}},
-    {"use-the-history", "Read the history and what a step changed, and show the person the design in time", steps_use_the_history, std::string_view{carried::words + 6938, 499}},
-    {"finish-the-design", "Write the edits to the files", steps_finish_the_design, std::string_view{carried::words + 7437, 120}},
+    {"begin-a-design", "Begin a session, saying what it is for", steps_begin_a_design, std::string_view{carried::words + 4973, 171}},
+    {"read-before-writing", "Read what runs now and what there is to write with, then find the line that built a node", steps_read_before_writing, std::string_view{carried::words + 5144, 300}},
+    {"change-in-the-smallest-form", "Set a property, insert a part, remove it: the TypeScript edited where the node was built", steps_change_in_the_smallest_form, std::string_view{carried::words + 5444, 786}},
+    {"design-beside-others", "Several design at once: each change is put in by its place, and nothing of another's is written over unsaid", steps_design_beside_others, std::string_view{carried::words + 6230, 665}},
+    {"write-down-what-is-wanted", "Keep what the person expects as facts that can be checked, then check them", steps_write_down_what_is_wanted, std::string_view{carried::words + 6895, 300}},
+    {"hand-over-and-keep-the-test", "Hand the floor to the person, check again, and keep their demonstration as a test", steps_hand_over_and_keep_the_test, std::string_view{carried::words + 7195, 186}},
+    {"use-the-history", "Read the history and what a step changed, and show the person the design in time", steps_use_the_history, std::string_view{carried::words + 7381, 499}},
+    {"finish-the-design", "Write the edits to the files", steps_finish_the_design, std::string_view{carried::words + 7880, 120}},
 }};
 inline constexpr std::array<std::string_view, 2> applies_components_draw_states{{"design.edit", "design.insert", }};
 inline constexpr std::array<meng::agent::control::Rule, 1> guide_rules{{
-    {"components-draw-states", "A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe.", std::string_view{carried::words + 7557, 157}, applies_components_draw_states, std::string_view{carried::words + 7714, 11}, "", ""},
+    {"components-draw-states", "A component draws states, never motion: how a change moves is the node's motion slot and the style pack's recipe.", std::string_view{carried::words + 8000, 157}, applies_components_draw_states, std::string_view{carried::words + 8157, 11}, "", ""},
 }};
 inline constexpr meng::agent::control::Guide guide{"Design a running application live: its sources and API, edits run at once with their state kept, expectations checked, the person's turn kept as a test, edits written back to the TypeScript sources. With Meng Studio in the project, `omui dev` starts its development player and the application is its own designer (D-149): over MCP each operation is a `design_*` tool of `mstudio mcp`, over the protocol `invoke` with the verb, and `mstudio agent <verb> <app>` from a command line.", guide_tasks, guide_rules};
 }  // namespace mstudio::designer::ops
@@ -301,7 +308,7 @@ inline constexpr meng::agent::control::Guide guide{"Design a running application
 // The listing (design.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::designer::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36917\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "38051\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "design",
@@ -310,8 +317,8 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36917\0" "" R"li
     {"name": "design.begin", "description": "Begins a design session with what it is for: the intent shown by your presence, the state it begins from kept as a commit, and every step after (each edit, set, insert, remove is a commit of its own) saying it", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: it only names what follows; design.history.revert takes the steps back", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"design.begin","intent":"a subscription settings page"}],
      "inputSchema": {"type": "object", "properties": {"intent": {"type": "string", "description": "what the session is doing: \"a subscription settings page\""}}, "required": ["intent"]}},
-    {"name": "design.pace", "description": "How fast the design steps are seen: their presentation's time scaled (0.25 … 4; 2 is twice as fast, 0.5 slower for a person to follow); the person's own motion level still holds", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "design.pace with the pace it answered before", "undoable": false, "cancellable": false, "result": "json",
-     "inputSchema": {"type": "object", "properties": {"pace": {"type": "number", "description": "1 as made; 0.25 to 4"}}, "required": ["pace"]}},
+    {"name": "design.pace", "description": "How the design's changes are seen: place by place or only the result, their presentation's time scaled (0.25 … 4; 2 is twice as fast), or all of it now; the person's own motion level still holds", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "design.pace with the pace it answered before", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {"pace": {"type": "number", "description": "1 as made; 0.25 to 4"}, "show": {"type": "string", "description": "steps (place by place, at leisure), faster, or result; steps where a window is shown when not said"}, "newest": {"type": "boolean", "description": "what is not shown yet, shown now as one transition"}}, "required": []}},
     {"name": "design.sources", "description": "The scripts the application is made of: each one's path, language, the text it runs now (edited, or its file's) and that text's `hash`, and the modules they import", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"design.sources"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
@@ -338,6 +345,8 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36917\0" "" R"li
     {"name": "design.remove", "description": "Takes a node's builder call out of the list of children it is in (with its comma, and its line when it had one); run as design.edit runs an edit. A node built outside a list (a function's result, a condition) is refused: edit the code around it", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "design.insert its code again, or design.discard", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"design.remove","node":"main/help","say":"the help line, not wanted"}],
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a node (its id): a node a script built"}, "over": {"type": "boolean", "description": "put it in also where another changed the same place since you read it (they are told)"}, "say": {"type": "string", "description": "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)"}}, "required": ["node"]}},
+    {"name": "design.steps", "description": "Several changes of their own as one request: all tried first — one that does not hold refuses them all, nothing changed — then in effect at once, a commit each", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "design.changes.revert its steps, or design.discard", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {"steps": {"description": "[{say?, edit: {path, text, from?} | {path, find, put}, set: {node, props}, insert: {parent, code, index?}, remove: {node}}]: each step one of edit, set, insert or remove, written as its own verb writes it"}, "over": {"type": "boolean", "description": "put them in also where another changed the same places since you read them (they are told)"}}, "required": ["steps"]}},
     {"name": "design.preview", "description": "Shows what edits would make, without making them: the application again in an unseen stand-in running the new texts, its picture laid half seen over what the person sees, with the semantic changes it would bring; design.preview.accept makes it a step, design.preview.reject lets it go. For one structural change that is the person's to decide (`split` puts it side by side); the person accepts or rejects", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "design.preview.reject", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"edits": {"description": "[{path, text}]: sources and their whole new texts"}, "path": {"type": "string", "description": "one source (with text)"}, "text": {"type": "string", "description": "its whole new text"}, "split": {"type": "boolean", "description": "the design now beside the preview, each half the window, rather than the preview half seen over it"}}, "required": []}},
     {"name": "design.preview.accept", "description": "The preview shown made real: its texts run at once, as a step of the design (a commit)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "design.history.revert to HEAD~1", "undoable": false, "cancellable": false, "result": "json",
@@ -412,7 +421,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36917\0" "" R"li
       {"op":"design.api"},
       {"op":"design.locate","node":"main/title"}
     ]},
-    {"name": "change-in-the-smallest-form", "summary": "Set a property, insert a part, remove it: each a step the person can follow", "doc": "Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Each step is presented (written in, grown, dissolved) so the person can follow; `design.pace` sets how fast. What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame).", "steps": [
+    {"name": "change-in-the-smallest-form", "summary": "Set a property, insert a part, remove it: the TypeScript edited where the node was built", "doc": "Change in the smallest form that says it: `design.set`, `design.insert` and `design.remove` act on one node and edit the TypeScript where the node was built, laid out like the code around it; `design.edit` with a whole text is for a change that is structural or a node that was not built in a list of children. A text that does not run is refused with its way out, and nothing changes. Nothing is asked for showing it: what changed is shown to the person place by place (`design.pace` says how). What each verb did is in its answer: the semantic changes, the time and the lines it changed. The pixels after are `ui.capture`'s, by the same renderer as on screen, and an edit is on screen the frame after its answer (omui's designer slot suite, omui.player.cts, case designer.edit.frame).", "steps": [
       {"op":"design.set","node":"main/title","props":{"text":"Your subscription"},"say":"the title, said to the person"},
       {"op":"design.insert","parent":"main","code":"text({ id: \"help\", text: \"Help\" })","say":"a line of help"},
       {"op":"design.remove","node":"main/help","say":"the help line, not wanted"}
@@ -448,5 +457,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "36917\0" "" R"li
 }  // namespace mstudio::designer::ops::carried
 
 export namespace mstudio::designer::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 36917};
+inline constexpr std::string_view listing{carried::listing + 23, 38051};
 }  // namespace mstudio::designer::ops

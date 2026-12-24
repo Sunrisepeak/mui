@@ -24,6 +24,7 @@ import :theme;
 import :model;
 import :component;
 import :runtime;
+import :unshown;
 import mrender.text;
 
 namespace omui {  // names this file uses unqualified, from their owner
@@ -576,6 +577,7 @@ struct Runtime::Impl {
         NodeId        file_over;  // what files dragged from the system are over now
         NodeId        locked;     // the node the pointer is kept to
         bool          held = false;  // a pointer is held
+        std::optional<Point> shift;  // a press on what a change has not shown yet: from where it is seen to where it is
         std::uint64_t press = 0;     // the press under way, or the last one (pointer_gesture)
         Point         pressed_at;    // where the press began: moved further than a click's slop, it was a drag
         std::uint64_t long_press = 0;  // the timer by which a touch held still asks for a context menu
@@ -751,6 +753,30 @@ struct Runtime::Impl {
     std::array<MotionSpec, 3>   design_slots;
     MotionSpec                  design_grow;  // what a design step adds that holds others: it grows (W14 step 4)
     Runtime::DesignPresentation design_presentation;
+    // Places a design changed and not yet shown (omui.view:unshown; showing.cpp).
+    struct HeldPlace {
+        NodeId      node;
+        Rect        was;  // where it was on screen before the change
+        std::string who, words;
+        ChangeKind  kind = ChangeKind::looks;
+        Rect        drawn = was;  // where it is in the picture now (collect_presentation)
+    };
+    std::optional<Runtime::Followed>                      following, held_by;  // whose change; whose is held
+    bool                                                  hold_armed = false, holding = false;  // a change followed: the next frame's
+    Unshown                                               unshown;
+    std::map<std::string, HeldPlace, std::less<>>         held_places;  // by path: waiting, or playing
+    std::map<std::string, std::pair<std::string, std::uint32_t>, std::less<>> named_places;  // path → words, step
+    std::vector<std::pair<NodeId, Rect>>                  screens_before;  // by node index, before the change
+    std::vector<NodeId>                                   started;         // the morphs this pass started
+    mrender::DisplayList                                  complete;        // the drawing without what is held
+    std::pair<std::size_t, std::size_t>                   complete_history{};  // … and its history's range
+    void advance_showing();                                 // each frame: what is needed, what starts
+    void show_together();                                   // which places would lie over each other apart
+    void release_due(double t);                             // what starts at `t` moves from then
+    void find_drawn();                                      // where each held place is in the picture
+    [[nodiscard]] std::optional<Point> press_shift(Point window) const;  // to the newest place of what is drawn there
+    void need_at(Point window, Need how);                   // the deepest waiting place there
+    [[nodiscard]] std::optional<NodeId> held_at(Point window) const;  // the element drawn there, not the newest
     RecordLevel                 record_level = RecordLevel::errors;
     std::deque<InteractionRecord> recorded;
     std::size_t                 record_capacity = 4096;

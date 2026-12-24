@@ -531,14 +531,6 @@ static UTest cases{"designer", [] {
         const Value newest = changes(Value{}.set("limit", 1));
         expect(steps(newest).size() == 1 && steps(newest)[0].get("who")->as_string() == "agent:ben" && newest.get("total")->as_int() == 2) << newest.json();
 
-        // Taking back writes as an edit does: not at a place another holds.
-        const std::string place(one.get("node")->as_string());
-        expect(h.runtime().claim({.part = place, .intent = "the header's words", .seconds = 60}, {"agent", "ben", {}}).has_value()) << place;
-        const std::string as_it_was = running();
-        const Envelope held = as("cal", "design.changes.revert", Value{}.set("step", *one.get("id")));
-        expect(!ok(held) && held.ndjson().contains("the header's words") && eq(running(), as_it_was)) << held.ndjson();
-        expect(h.runtime().release_claim(place, "", {"agent", "ben", {}}));
-
         // Ada's step taken back: ben's change stays, and the taking back is a step.
         const Envelope back = as("cal", "design.changes.revert", Value{}.set("step", *one.get("id")));
         expect(ok(back)) << back.ndjson();

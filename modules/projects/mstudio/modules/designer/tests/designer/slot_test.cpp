@@ -216,6 +216,12 @@ mount("main", column({ gap: 8 }, [
 
         // A definition another changes: whoever works at a place that uses it is told.
         expect(ok(as("ada", "design.set", set("main/bar/save", "grow", 1))));
+        // Taking back writes as an edit does: not at a place another holds.
+        const omui::Envelope made = as("ada", "design.changes", omui::Value{}.set("actor", "agent:ada").set("limit", 1));
+        expect(fatal(made.data_value() && made.data_value()->get("steps") && made.data_value()->get("steps")->list() && !made.data_value()->get("steps")->list()->empty())) << made.ndjson();
+        const std::string grown = text_of();
+        const omui::Envelope kept = as("ben", "design.changes.revert", omui::Value{}.set("step", *made.data_value()->get("steps")->list()->back().get("id")));
+        expect(!ok(kept) && kept.ndjson().contains("holds") && kept.ndjson().contains("relabelling") && eq(text_of(), grown)) << kept.ndjson();
         const std::string read = text_of();
         expect(ok(as("ben", "design.edit", whole(changed(read, "accent: string = \"Save\"", "accent: string = \"Store\"")).set("over", true))));
         const omui::Envelope news = as("ada", "design.changes", omui::Value(omui::Value::Map{}));

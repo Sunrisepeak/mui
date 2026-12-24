@@ -145,6 +145,7 @@ namespace hanim::studio {
     struct Drawing {
       float scale = 1;
       bool objects = false;
+      bool unlit = false;
       bool sharp = false;
       mlibs::rhi::Device* device = nullptr;
       std::stop_token let_go = {…};
@@ -169,6 +170,7 @@ namespace hanim::studio {
       Placement world{…};
     };
     [[nodiscard]] std::expected<std::vector<NodePlace>, Problems> world_nodes(seconds time);
+    [[nodiscard]] std::expected<mlibs::geom::ClusteredMesh, std::string> form_of(std::string_view node, seconds time);
     struct CharacterState {
       struct Joint {
         std::string name, parent;
@@ -229,6 +231,7 @@ namespace hanim::studio {
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignPlacement>, std::string> placements(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<meng::agent::DesignForm, std::string> form(std::string_view at, double time) override;
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;

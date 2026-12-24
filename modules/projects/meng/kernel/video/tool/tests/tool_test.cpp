@@ -79,6 +79,10 @@ static UTest cases{"video.tool", [] {
         const auto dir = scratch_dir("video-kinds");
         tool::Sources sources;
         sources.kinds.emplace("flat", flat());
+        auto reel = flat();
+        reel.extent = [](const vid::Description&, const std::filesystem::path&) -> std::expected<tool::Source::Extent, tool::Source::Refused> { return tool::Source::Extent{.seconds = 2}; };
+        reel.ends = true;
+        sources.kinds.emplace("reel", std::move(reel));
         tool::Video video(std::move(sources));
         agent::SubjectSession session({&video});
         const auto checked = [&](std::string_view from) {
@@ -99,6 +103,13 @@ static UTest cases{"video.tool", [] {
             << answered.data->root()["data"].dump();
         answered = checked("{\"flat\": \"#204080\"}");
         expect(eq(answered.code, 1) && answered.error.contains("say the shot's `seconds`")) << answered.error;
+        // One that ends is not asked for more than it has, said before a frame is drawn.
+        answered = checked("{\"reel\": \"r\", \"start\": 0.5, \"seconds\": 2}");
+        expect(fatal(eq(answered.code, 1)));
+        problem = answered["problems"][0];
+        expect(problem["at"].text() == "/video/from/cut/0/seconds" && problem["hint"].text() == "seconds: 1.500") << answered.data->root()["data"].dump();
+        answered = checked("{\"reel\": \"r\", \"start\": 0.5, \"seconds\": 1.5}");
+        expect(eq(answered.code, 0)) << answered.error;
         answered = checked("{\"animation\": \"a.animation.xdef.json\", \"seconds\": 1}");
         expect(eq(answered.code, 1) && answered.error.contains("meng")) << "whose they are and the way out: " << answered.error;
         answered = checked("{\"flat\": \"#204080\", \"seconds\": 1}");

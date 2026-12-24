@@ -596,6 +596,7 @@ vid::tool::Source work_source() {
     };
     const auto kept = std::make_shared<Kept>();
     Source source;
+    source.ends = true;
     source.extent = [](const vid::Description& shot, const fs::path& base) -> std::expected<Source::Extent, Source::Refused> {
         const auto asked = asked_of(shot, base);
         if (!asked) return std::unexpected(asked.error());

@@ -620,6 +620,7 @@ struct Studio::Data {
     }
     // The world of a document with no look of its own at `time`, exposed on the film of `device` (none: the CPU's): where its
     // nodes stand then, seen from the camera.
+    std::vector<mrender::mesh::Material> unlit_materials;  // of a picture asked only for who drew it
     std::expected<mrender::film::Film*, Problems> expose_world(seconds time, int width, int height, mlibs::rhi::Device* device, bool unlit = false) {
         if (!stage) return std::unexpected(Problems{{"/world", "the document has no world: its plane is `display`'s"}});
         if (!world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
@@ -631,8 +632,14 @@ struct Studio::Data {
             const auto view = seen_by(*shot, width, height);
             mrender::mesh::Options options = drawn_with(point_of(linear_of(document.background)));
             // (Who drew a pixel is its middle's, whatever reaches it there.)
-            if (unlit) options.samples = 1, options.shadows = false, options.reflection_rays = 0;
-            return (*on)->expose({.options = options, .world = world_for(view, height)});
+            mrender::film::World world = world_for(view, height);
+            if (unlit) {
+                options.samples = 1, options.shadows = false, options.reflection_rays = 0;
+                unlit_materials.assign(world.materials.begin(), world.materials.end());
+                for (mrender::mesh::Material& each : unlit_materials) each.unlit = true;
+                world.materials = unlit_materials;
+            }
+            return (*on)->expose({.options = options, .world = world});
         });
         if (!exposed) return std::unexpected(Problems{{"/world", exposed.error()}});
         return on;
@@ -1664,6 +1671,37 @@ std::optional<Studio::WorldHit> Studio::world_at(int x, int y) const {
         if (bound.part == found->second)
             if (const auto* state = d.applied.source(bound.node)) hit.channels = state->channels;
     return hit;
+}
+
+Studio::Drawn Studio::drawn(int width, int height) const {
+    const Data& d = *data_;
+    Drawn out;
+    out.objects.resize(d.document.objects.size());
+    const auto widen = [](std::optional<Extent>& extent, int x, int y) {
+        if (!extent) extent = Extent{x, y, x, y};
+        extent->left = std::min(extent->left, x), extent->top = std::min(extent->top, y), extent->right = std::max(extent->right, x), extent->bottom = std::max(extent->bottom, y);
+    };
+    const mrender::mesh::Targets* const targets = d.composed_last && d.stage ? d.film.targets() : nullptr;
+    std::vector<std::optional<Extent>> draws(targets ? targets->draws.size() : 0);  // by the draw first: a name is found once
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            if (!d.composed_last) {
+                if (const std::uint32_t node = d.renderer.object_at(x, y, width); node != 0 && node <= out.objects.size()) widen(out.objects[node - 1], x, y);
+                continue;
+            }
+            const auto source = d.composed.at(x, y);
+            if (source.object == 0) continue;
+            if (source.layer == 1 && source.object <= out.objects.size()) widen(out.objects[source.object - 1], x, y);
+            else if (source.layer == 0 && source.object <= draws.size()) widen(draws[source.object - 1], x, y);
+        }
+    for (std::size_t index = 0; index < draws.size(); ++index) {
+        if (!draws[index]) continue;
+        const auto found = d.stage->node_of.find(targets->draws[index].id);
+        if (found == d.stage->node_of.end()) continue;
+        std::optional<Extent>& node = out.nodes[found->second];
+        widen(node, draws[index]->left, draws[index]->top), widen(node, draws[index]->right, draws[index]->bottom);
+    }
+    return out;
 }
 
 std::expected<std::vector<Studio::CloudBox>, Problems> Studio::cloud_boxes(seconds time, int width, int height) {

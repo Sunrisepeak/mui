@@ -1166,6 +1166,8 @@ namespace omui {
     std::string label;
     std::size_t steps = 1;
     bool barrier = false;
+    std::string by = {…};
+    double at = 0;
   };
   struct History {
     std::string scope;

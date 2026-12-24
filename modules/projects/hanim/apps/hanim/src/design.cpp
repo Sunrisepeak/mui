@@ -1244,23 +1244,12 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
     const int width = std::max(1, static_cast<int>(std::ceil(document.width))), height = std::max(1, static_cast<int>(std::ceil(document.height)));
     mrender::raster::Surface surface(width, height);
     if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true, .unlit = true}); !drawn) return std::unexpected(to_text(drawn.error()));
-    struct Extent {
-        int left = std::numeric_limits<int>::max(), top = std::numeric_limits<int>::max(), right = -1, bottom = -1;
-    };
-    std::vector<Extent> extents(document.objects.size());
     // The world's nodes drawn under the plane: their boxes too, by name (moved in three dimensions, not by hand here).
-    std::map<std::string, Extent, std::less<>> nodes;
-    const auto widen = [](Extent& extent, int x, int y) {
-        extent.left = std::min(extent.left, x), extent.top = std::min(extent.top, y), extent.right = std::max(extent.right, x), extent.bottom = std::max(extent.bottom, y);
+    auto [extents, nodes] = (*studio)->drawn(width, height);
+    const auto widen = [](std::optional<Studio::Extent>& extent, int x, int y) {
+        if (!extent) extent = Studio::Extent{x, y, x, y};
+        extent->left = std::min(extent->left, x), extent->top = std::min(extent->top, y), extent->right = std::max(extent->right, x), extent->bottom = std::max(extent->bottom, y);
     };
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x) {
-            if (const auto object = (*studio)->object_at(x, y, width)) {
-                if (*object < extents.size()) widen(extents[*object], x, y);
-            } else if (document.world) {
-                if (const auto hit = (*studio)->world_at(x, y)) widen(nodes[hit->node], x, y);
-            }
-        }
     // A cloud's points draw no node's pixels: its box is where they are.
     if (document.world) {
         const auto clouds = (*studio)->cloud_boxes(seconds(time), width, height);
@@ -1275,10 +1264,10 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
     for (const auto& [node, extent] : nodes)
         out.push_back({.address = std::format("{}/world/{}", split_address.document, node),
                        .label = node,
-                       .x = static_cast<double>(extent.left),
-                       .y = static_cast<double>(extent.top),
-                       .width = static_cast<double>(extent.right - extent.left + 1),
-                       .height = static_cast<double>(extent.bottom - extent.top + 1),
+                       .x = static_cast<double>(extent->left),
+                       .y = static_cast<double>(extent->top),
+                       .width = static_cast<double>(extent->right - extent->left + 1),
+                       .height = static_cast<double>(extent->bottom - extent->top + 1),
                        .moves = {},
                        .sizes = {}});
     // In a document made in code, what code computes is not moved by hand (`properties` says where it is computed).
@@ -1287,8 +1276,8 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
     if (in)
         if (auto read = held_->text_of(split_address.document)) text = std::move(*read);
     for (std::size_t index = 0; index < extents.size(); ++index) {
-        const Extent& extent = extents[index];
-        if (extent.right < 0) continue;  // nothing of it drawn now
+        if (!extents[index]) continue;  // nothing of it drawn now
+        const Studio::Extent& extent = *extents[index];
         const std::string& id = document.objects[index].id;
         agent::DesignBox box{.address = std::format("{}/objects/{}", split_address.document, id),
                              .label = id,

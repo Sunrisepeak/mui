@@ -34,4 +34,4 @@ The 3D viewport in a real window — at rest, hovered, pressed, dragged part of 
 
 - A node is added as a unit box, sphere or cylinder. A glTF file, a surface and the axes are added in the source, and are then moved, turned and sized here.
 - A node is taken out through its kind's `remove` in the outline, not here.
-- A glTF file's node is drawn as a box of its size: the viewport is given each node's form, not the file's meshes. The document's picture on the canvas shows it as it is.
+- A node is shown by its own form in one colour: a glTF file's textures are seen in the document's picture on the canvas, not here.

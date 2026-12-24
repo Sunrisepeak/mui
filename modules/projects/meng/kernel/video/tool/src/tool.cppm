@@ -32,6 +32,7 @@ struct Source {
     std::function<std::expected<Extent, Refused>(const Description& shot, const std::filesystem::path& base)> extent;
     // Its frames at the description's size and rate, asked for in order from `first`.
     std::function<std::expected<std::unique_ptr<FrameSource>, Refused>(const Description& shot, const std::filesystem::path& base, std::int64_t first)> frames;
+    bool ends = false;   // it has no frame past its own length: a shot that asks for more is refused where it says so
     bool ahead = false;  // a shot's frames may be opened on another thread while another source draws
     // What draws them — "auto", "gpu" or "cpu" —, chosen before the first is asked for, or why not (none: the CPU alone);
     // and what did, once they are drawn: the device's name or "cpu", and why no device where one was to be had.

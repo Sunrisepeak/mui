@@ -12,6 +12,7 @@ namespace mstudio::editors {
     std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
   };
   using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
+  class Playing;
   class Studio {
     Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains, openas::Actor person = {…});
     ~Studio();
@@ -82,6 +83,7 @@ namespace mstudio::editors {
     omui::Signal<std::string> layout = omui::signal<std::string>("");
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({…});
     omui::Signal<bool> in_designer = omui::signal(false);
+    std::weak_ptr<Playing> entered;
     std::map<std::string, std::string> on_canvas;
     omui::Signal<std::string> designing = omui::signal<std::string>("");
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({…});

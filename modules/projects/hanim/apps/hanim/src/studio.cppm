@@ -148,6 +148,16 @@ public:
         std::vector<std::string> channels;
     };
     [[nodiscard]] std::optional<WorldHit> world_at(int x, int y) const;
+    // … and where each of them was drawn, in a picture of `width` × `height`: the outermost pixels of every object (none:
+    // nothing of it drawn), and of every node of the world that drew one.
+    struct Extent {
+        int left = 0, top = 0, right = 0, bottom = 0;  // each inside
+    };
+    struct Drawn {
+        std::vector<std::optional<Extent>>                        objects;
+        std::map<std::string, std::optional<Extent>, std::less<>> nodes;
+    };
+    [[nodiscard]] Drawn drawn(int width, int height) const;
     // The world's clouds at `time` as the camera sees them in a picture of `width` × `height`: each one's node and the
     // box of the points it draws there (one that draws none is left out).
     struct CloudBox {

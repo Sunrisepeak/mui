@@ -709,6 +709,7 @@ namespace meng::agent {
     std::uint64_t batch = 0;
     bool undone = false;
     bool reviewed = false;
+    double at = 0;
   };
   [[nodiscard]] std::string json_of(const Delta& delta);
   struct Pending {
@@ -906,6 +907,10 @@ namespace meng::agent {
     bool sharp = false;
     bool pending = false;
   };
+  struct DesignForm {
+    std::string format = "omsh";
+    std::string bytes;
+  };
   struct DesignState {
     struct Node {
       std::string kind, parent;
@@ -961,6 +966,7 @@ namespace meng::agent {
     [[nodiscard]] virtual std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time);
     [[nodiscard]] virtual std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time);
+    [[nodiscard]] virtual std::expected<DesignForm, std::string> form(std::string_view at, double time);
     [[nodiscard]] virtual std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts);
     [[nodiscard]] virtual std::expected<std::vector<DesignAsset>, std::string> assets();
   };
@@ -1432,6 +1438,7 @@ namespace meng::agent {
     [[nodiscard]] std::expected<SourcePlace, std::string> source_of(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<DesignForm, std::string> form(std::string_view at, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;
   };
   int serve(Session& session, std::istream& in, std::ostream& out);

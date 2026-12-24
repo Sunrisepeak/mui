@@ -170,7 +170,15 @@ std::expected<void, int> read_sources(Loaded& l, Record& report, std::ostream& o
         vid::Description alone = l.d;
         alone.cut.clear(), alone.from = vid::FramesFrom::source, alone.kind = shot.kind, alone.source = shot.source, alone.with = shot.with;
         const auto extent = ask(alone, index);
-        if (!extent || shot.seconds > 0) continue;
+        if (!extent) continue;
+        if (shot.seconds > 0) {
+            const auto found = sources.kinds.find(shot.kind);
+            const double left = extent->seconds - shot.start, frame = 1 / l.d.fps.fps();
+            if (found != sources.kinds.end() && found->second.ends && extent->seconds > 0 && shot.seconds > left + frame / 2)
+                problems.push_back(placed(l, index, "seconds", std::format("{}: {:.3f} s of it asked from {:.3f}, and it is {:.3f} s long", vid::source_name(shot.kind, shot.source), shot.seconds, shot.start, extent->seconds),
+                                          left > 0 ? std::format("seconds: {:.3f}", left) : std::string()));
+            continue;
+        }
         if (!(extent->seconds > 0)) {
             problems.push_back(placed(l, index, shot.kind, std::format("say the shot's `seconds`: the length of `{}` is not known here", shot.kind), "seconds: 4"));
             continue;

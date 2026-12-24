@@ -5,7 +5,7 @@ import { home } from "./shots/home";
 import { closes, landed, opens } from "./shots/making";
 import { bank } from "./sounds";
 
-const TITLE = 3.8, PARTS = 30.1, WHOLE = 8, HOME = 4.5, CLOSES = 3.2, OVER = 0.4;
+const TITLE = 3.8, PARTS = 29, WHOLE = 8, HOME = 4.5, CLOSES = 3.2, OVER = 0.4;
 const whole = TITLE + PARTS - OVER, end = whole + WHOLE + HOME;
 /** The window they worked in, at a size its words are read at. */
 const seen = { size: [1280, 720] as [number, number], scale: 1.5 };

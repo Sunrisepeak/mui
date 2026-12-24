@@ -21,6 +21,7 @@ namespace omui::viewport {
     std::string id, name;
     std::optional<Builtin> builtin = Builtin::box;
     std::optional<Given> given;
+    std::string named;
     std::uint32_t mesh = 0;
     std::optional<std::uint32_t> material;
     Vec3 colour{…};
@@ -67,6 +68,8 @@ namespace omui {
     std::span<const mrender::mesh::Texture* const> textures;
     mrender::mesh::Options options;
   };
+  using ShapeGiver = std::function<std::shared_ptr<const mlibs::geom::Shape>(std::string_view name)>;
+  void give_shapes(const Services& services, ShapeGiver giver);
   class SceneViewport : public SceneViewportContract<SceneViewport> {
     static constexpr bool focusable = true;
     SceneViewport();

@@ -104,7 +104,7 @@ namespace mstudio::catalog {
 namespace mstudio {
   inline constexpr std::string_view define_name = "mstudio/define";
   [[nodiscard]] std::string define_module();
-  [[nodiscard]] std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind);
+  [[nodiscard]] std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind, mlibs::ts::DataOptions beside = {…});
 }
 == mstudio:host
 namespace mstudio {

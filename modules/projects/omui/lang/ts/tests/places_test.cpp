@@ -1,0 +1,201 @@
+// A source by its places (omui.lang.ts:places, D-488): what two texts differ in, and three merged —
+// two neighbours of a list, two properties of one call, a definition; a component moved while
+// another changes inside it; one place changed both ways.
+import std;
+import mcpplibs.mtest;
+import omui.lang.ts;
+
+using namespace mcpplibs::mtest;
+namespace ts = omui::lang::ts;
+
+namespace {
+
+constexpr std::string_view page = R"ts(import { column, row, text, button, mount } from "openmui";
+const accent = "#3366ff";  // the theme's
+function title(): string { return "Settings" }
+
+mount("main", column({ id: "page", gap: 8 }, [
+  text({ id: "title", text: title() }),
+  row({ id: "bar" }, [button({ id: "save", text: "Save" }), button({ id: "cancel", text: "Cancel" })]),
+  column({ id: "card", padding: 4 }, [
+    text({ id: "note", text: "Note", color: accent }),
+    text({ id: "hint", text: "Hint" }),
+  ]),
+]));
+)ts";
+
+std::string with(std::string text, std::string_view find, std::string_view put) {
+    const auto at = text.find(find);
+    expect(at != std::string::npos) << find;
+    if (at != std::string::npos)
+        text.replace(at, find.size(), put);
+    return text;
+}
+std::string page_with(std::string_view find, std::string_view put) {
+    return with(std::string(page), find, put);
+}
+
+std::string said(const std::vector<ts::PlaceChange>& changes) {
+    constexpr std::array<std::string_view, 4> names{"changed", "added", "removed", "moved"};
+    std::string out;
+    for (const ts::PlaceChange& change : changes)
+        out += std::format("{}{} {}", out.empty() ? "" : "; ",
+                           names[static_cast<std::size_t>(change.edit)], change.place.said());
+    return out;
+}
+
+std::string changes_of(std::string_view after) {
+    const auto changes = ts::place_changes(page, after);
+    expect(changes.has_value());
+    return changes ? said(*changes) : std::string();
+}
+
+// Both changes made from `page`, put together: what comes out, "" where they meet.
+std::string both(const std::string& mine, const std::string& theirs) {
+    const auto merged = ts::merge_places(page, mine, theirs);
+    expect(merged.has_value());
+    if (!merged)
+        return {};
+    for (const ts::PlaceConflict& conflict : merged->conflicts)
+        expect(false) << conflict.place.said() << conflict.base << conflict.mine << conflict.theirs;
+    return merged->text;
+}
+
+std::string met(const std::string& mine, const std::string& theirs) {
+    const auto merged = ts::merge_places(page, mine, theirs);
+    expect(merged.has_value());
+    if (!merged)
+        return {};
+    std::string out;
+    for (const ts::PlaceConflict& conflict : merged->conflicts)
+        out += std::format("{}{}", out.empty() ? "" : "; ", conflict.place.said());
+    return out;
+}
+
+}  // namespace
+
+UTest cases{"lang.ts.places", [] {
+    "a change is at its place: a property of a component, a definition, an item"_test = [] {
+        expect(eq(changes_of(page_with(R"(text: "Save")", R"(text: "Keep")")),
+                  std::string("changed `save`.text")));
+        expect(eq(changes_of(page_with("#3366ff", "#ff0000")), std::string("changed `accent`")));
+        expect(eq(changes_of(page_with(R"("Settings")", R"("Options")")),
+                  std::string("changed `title`")));
+        expect(eq(changes_of(page_with(R"(, color: accent)", "")),
+                  std::string("removed `note`.color")));
+        expect(eq(changes_of(page_with(R"(    text({ id: "hint", text: "Hint" }),
+)",
+                                       "")),
+                  std::string("removed `hint`")));
+        expect(eq(changes_of(std::string(page)), std::string()));
+        // Indentation alone is no change.
+        expect(eq(changes_of(page_with("  text({ id: \"title\"", "      text({ id: \"title\"")),
+                  std::string()));
+    };
+
+    "two neighbours of one line, two properties of one call: two places, both kept"_test = [] {
+        const std::string mine = page_with(R"(text: "Save")", R"(text: "Keep")"),
+                          theirs = page_with(R"(text: "Cancel")", R"(text: "Back")");
+        const std::string merged = both(mine, theirs);
+        expect(merged.contains(R"(text: "Keep")") && merged.contains(R"(text: "Back")")) << merged;
+        const std::string props = both(page_with(R"(gap: 8)", R"(gap: 12)"),
+                                       page_with(R"(gap: 8 })", R"(gap: 8, padding: 2 })"));
+        expect(props.contains(R"(column({ id: "page", gap: 12, padding: 2 }, [)")) << props;
+    };
+
+    "two put items into one list: both, each where its writer put it; the rest byte for byte"_test =
+        [] {
+            const std::string mine = page_with(
+                R"(    text({ id: "hint", text: "Hint" }),
+)",
+                R"(    text({ id: "hint", text: "Hint" }),
+    text({ id: "last", text: "Last" }),
+)");
+            const std::string theirs = page_with(
+                R"(    text({ id: "note")", R"(    text({ id: "first", text: "First" }),
+    text({ id: "note")");
+            const std::string merged = both(mine, theirs);
+            const auto first = merged.find("\"first\""), hint = merged.find("\"hint\""),
+                       last = merged.find("\"last\"");
+            expect(first < hint && hint < last && last != std::string::npos) << merged;
+            expect(merged.contains("const accent = \"#3366ff\";  // the theme's\n")) << merged;
+        };
+
+    "one place changed both ways is told, with all three; `over` puts mine's there"_test = [] {
+        const std::string mine = page_with(R"(text: "Save")", R"(text: "Keep")"),
+                          theirs = page_with(R"(text: "Save")", R"(text: "Store")");
+        const auto merged = ts::merge_places(page, mine, theirs);
+        expect(merged && merged->conflicts.size() == 1u);
+        if (!merged || merged->conflicts.size() != 1)
+            return;
+        const ts::PlaceConflict& conflict = merged->conflicts.front();
+        expect(eq(conflict.place.said(), std::string("`save`.text")));
+        expect(eq(conflict.base, std::string(R"(text: "Save")")));
+        expect(eq(conflict.mine, std::string(R"(text: "Keep")")));
+        expect(eq(conflict.theirs, std::string(R"(text: "Store")")));
+        expect(eq(merged->text, theirs)) << "theirs kept";
+        const auto over = ts::merge_places(page, mine, theirs, true);
+        expect(over && over->conflicts.size() == 1u && eq(over->text, mine));
+    };
+
+    "a component moved while another changes inside it: moved, with the change"_test = [] {
+        const std::string moved = with(page_with(R"(    text({ id: "note", text: "Note", color: accent }),
+)",
+                                                 ""),
+                                       R"(row({ id: "bar" }, [)",
+                                       R"(row({ id: "bar" }, [text({ id: "note", text: "Note", color: accent }), )");
+        const std::string changed = page_with(R"(text: "Note")", R"(text: "A note")");
+        for (const std::string& merged : {both(moved, changed), both(changed, moved)}) {
+            expect(merged.contains(R"(row({ id: "bar" }, [text({ id: "note", text: "A note")"))
+                << merged;
+            expect(merged.find("\"note\"") == merged.rfind("\"note\"")) << merged;
+        }
+        expect(eq(changes_of(moved), std::string("moved `note`")));
+    };
+
+    "one taken out while another changes inside it is told, either way round"_test = [] {
+        const std::string gone = page_with(R"(    text({ id: "hint", text: "Hint" }),
+)",
+                                           ""),
+                          changed = page_with(R"(text: "Hint")", R"(text: "A hint")");
+        expect(eq(met(gone, changed), std::string("`hint`")));
+        expect(eq(met(changed, gone), std::string("`hint`")));
+        const auto kept = ts::merge_places(page, gone, changed);
+        expect(kept && kept->text.contains("A hint")) << "nothing of theirs is taken out unasked";
+    };
+
+    "sixty changes by two, turn about, at components of a file of 500 lines: all there"_test = [] {
+        std::string base = "import { column, text, mount } from \"openmui\";\nmount(\"main\", column({ id: \"all\" }, [\n";
+        for (int index = 0; index < 500; ++index)
+            base += std::format("  text({{ id: \"t{}\", text: \"line {}\" }}),\n", index, index);
+        base += "]));\n";
+        std::string running = base;
+        std::array<std::string, 2> had{base, base};  // what each last wrote or read
+        double slowest = 0;
+        for (int turn = 0; turn < 60; ++turn) {
+            const int writer = turn % 2, at = turn * 7 % 500;
+            // Its change is made on what it had: the other's since are not in it.
+            std::string mine = with(had[writer], std::format("\"line {}\"", at),
+                                    std::format("\"changed {}\"", at));
+            const auto start = std::chrono::steady_clock::now();
+            const auto merged = ts::merge_places(had[writer], mine, running);
+            slowest = std::max(slowest, std::chrono::duration<double, std::milli>(
+                                            std::chrono::steady_clock::now() - start)
+                                            .count());
+            expect(fatal(merged.has_value()));
+            expect(merged->conflicts.empty()) << turn;
+            running = merged->text;
+            had[writer] = std::move(mine);
+        }
+        for (int turn = 0; turn < 60; ++turn)
+            expect(running.contains(std::format("\"changed {}\"", turn * 7 % 500))) << turn;
+        std::println("merge of a 500-line file, slowest of 60: {:.2f} ms", slowest);
+    };
+
+    "a text that does not read is left to the lines"_test = [] {
+        const std::string broken = page_with("]));", "]);");
+        expect(!ts::place_changes(page, broken).has_value());
+        expect(!ts::merge_places(page, broken, page).has_value());
+        expect(!ts::place_text(broken, "accent").has_value());
+    };
+}};

@@ -76,6 +76,11 @@ std::vector<Lying> documents(Studio& studio) {
     std::vector<Lying> out;
     for (const std::string& subject : studio.designs()) {
         if (subject == "work") continue;  // records of what was done, not what is made
+        // One that is a single picture is that; else each document of it that has one.
+        if (const auto whole = studio.extent({}, 0, subject); whole && whole->width > 0 && whole->height > 0) {
+            out.push_back({.name = subject, .subject = subject, .of = {}, .editor = "preview", .card = {}, .document = true, .at = {0, 0, whole->width, whole->height}});
+            continue;
+        }
         const auto answer = studio.ask(std::format(R"({{"op":"tree","subject":{},"depth":1,"limit":400}})", json(subject)));
         const auto tree = mlibs::json::Document::parse(answer.data.empty() ? std::string_view("{}") : std::string_view(answer.data), "tree");
         if (!answer.done || !tree) continue;
@@ -93,7 +98,7 @@ std::vector<Lying> documents(Studio& studio) {
     return out;
 }
 
-std::string key_of(const Lying& one) { return one.document ? id_of(std::format("{}.{}", one.subject, one.of)) : id_of(one.card); }
+std::string key_of(const Lying& one) { return !one.document ? id_of(one.card) : one.of.empty() ? id_of(one.subject) : id_of(std::format("{}.{}", one.subject, one.of)); }
 
 // What lies there now: the project's documents and the layout's cards, each where it is.
 void Held::lay() {
@@ -357,7 +362,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                              if (const auto held = weak.lock()) held->moved({.x = x, .y = y, .zoom = zoom});
                                          }});
     // (What lies on it is as large as it is: not what the canvas is made as large as.)
-    ground.prop("grow", omui::Source(omui::Value(1.0))).prop("min_width", omui::Source(omui::Value(0.0))).prop("min_height", omui::Source(omui::Value(0.0)));
+    ground.prop("grow", omui::Source(omui::Value(1.0))).prop("basis", omui::Source(omui::Value(0.0))).prop("min_width", omui::Source(omui::Value(0.0))).prop("min_height", omui::Source(omui::Value(0.0)));
     const auto nearer = [weak = std::weak_ptr(held)](double factor) {
         const auto held = weak.lock();
         if (!held || !held->host) return;
@@ -376,7 +381,7 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                                    }}),
                                      tool(id + ".nearer", "plus", spoken("canvas.nearer"), [nearer] { nearer(1.25); })});
     tools.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("right", omui::Source(omui::Value(12.0))).prop("bottom", omui::Source(omui::Value(12.0)));
-    return omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
+    omui::Element whole = omui::box({.id = id, .min_width = 0, .min_height = 0, .grow = 1, .clip = true, .label = words("canvas.label")},
                      {std::move(ground), std::move(tools),
                       // What is chosen, by its properties, over the canvas for as long as something is.
                       omui::when([&studio] { return !studio.selection.get().empty(); }, [&studio, id] {
@@ -396,6 +401,8 @@ omui::Element canvas(Studio& studio, const Area& area) {
                           none.prop("position", omui::Source(omui::Value(std::string("absolute")))).prop("left", omui::Source(omui::Value(16.0))).prop("top", omui::Source(omui::Value(16.0)));
                           return none;
                       })});
+    whole.prop("basis", omui::Source(omui::Value(0.0)));
+    return whole;
 }
 
 }  // namespace mstudio::editors

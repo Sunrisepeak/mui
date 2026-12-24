@@ -1023,6 +1023,7 @@ public:
     hanim::Engine& engine() override;
     std::uint64_t after(seconds delay, std::function<void()> fn) override;
     std::uint64_t ambient_after(seconds delay, std::function<void()> fn) override;
+    [[nodiscard]] seconds ambient_frame(double hz = 60) const override;
     void cancel(std::uint64_t timer) override;
 
     // The text-input request of the last frame (hosts show the IME there).

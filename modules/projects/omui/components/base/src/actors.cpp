@@ -1127,7 +1127,7 @@ void AgentPresence::paint(PaintContext& ctx) const {
         shown.acts.point(pointed, since);
         seen[index] = &shown.acts.at(now, {.theme = &ctx.theme, .participant = one.actor, .role = one.role, .level = rank < followed ? level : std::max(level, ActsLevel::pointer), .pace = props.pace}, where);
         moving = moving || seen[index]->moving;
-        again = std::min({again, seen[index]->next, seen[index]->goes_on ? now + 1.0 / 60 : again});
+        again = std::min({again, seen[index]->next, seen[index]->goes_on ? now + services().ambient_frame().count() : again});
     }
     for (std::size_t index = 0; index < all.size(); ++index) {
         Shown& shown = shown_[all[index].actor];
@@ -1274,7 +1274,7 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
         }
         if (working && !seen.under_way) {
             ctx.part({.role = "pointer", .id = std::format("{}|work", now.actor), .allocation = {at.x - 14, at.y - 14, 28, 28}}, [&] { paint_work(ctx.list, ink, at, time - now.note->at, there); });
-            again = std::min(again, time + 1.0 / 30);
+            again = std::min(again, time + services().ambient_frame(30).count());
         }
         if (!whole || gone < 1)
             ctx.part({.role = "pointer", .id = now.actor, .allocation = figure},

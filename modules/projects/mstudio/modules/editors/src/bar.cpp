@@ -466,6 +466,15 @@ Element line_of(const std::function<std::string()>& points, float width, float h
     return omui::path({.d = omui::derive(points), .stroke = std::move(color), .stroke_width = 4.0, .view_box = "0 0 100 40", .width = width, .height = height});
 }
 
+// How many frames are asked for, and what for: a sign that breathes takes sixty a second where the display gives twice
+// that, and none is slow for it.
+std::string asked_for(double rate, std::string_view why) {
+    if (rate <= 0) return words("bar.still");
+    constexpr std::array<std::string_view, 4> known{"animation", "input", "showing", "timer"};
+    const bool named = std::ranges::contains(known, why);
+    return std::format("{} · {}", words("bar.rate", Value{}.set("rate", rate)), words(std::format("bar.for_{}", named ? why : std::string_view("other"))));
+}
+
 Element frames_card(Studio& studio) {
     const Value window = studio.status.get().get("window") ? *studio.status.get().get("window") : Value{};
     const auto number = [&](std::initializer_list<std::string_view> names) { return at(window, names).as_double(); };
@@ -473,6 +482,7 @@ Element frames_card(Studio& studio) {
     std::vector<Element> rows;
     if (moving) {
         rows.push_back(line_of([line = text_at(window, {"frames", "line"})] { return line; }, card_width, 48));
+        rows.push_back(fact("bar.asked", asked_for(number({"frames", "asked"}), text_at(window, {"frames", "why"}))));
         rows.push_back(fact("bar.slowest", words("bar.rate", Value{}.set("rate", number({"frames", "low"})))));
         rows.push_back(fact("bar.work", words("bar.ms", Value{}.set("ms", number({"frames", "work_ms"})))));
         rows.push_back(fact("bar.missed", std::format("{}", count_at(window, {"frames", "missed"})), count_at(window, {"frames", "missed"}) ? "warning" : "text"));

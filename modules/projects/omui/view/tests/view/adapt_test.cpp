@@ -125,6 +125,18 @@ static UTest cases{"view.adapt", [] {
         expect(pacing.steady.missed == 3u && pacing.steady.missed_in_a_row == 3u && pacing.steady.low1.has_value()) << pacing.steady.text();
         show(1000.0 / 120), show(400);  // let go: the gap after it is no frame's
         expect(rt.frame_pacing().steady.missed == 3u);
+        // Two motions, the last frame of each asking for one more, which shows nothing: the rest between them is no
+        // interval, and the second is a stretch of its own.
+        for (int motion = 0; motion < 2; ++motion) {
+            {
+                const FrameDemandLease asked = rt.demand_frames(FrameDemand::fastest("camera"));
+                for (int frame = 0; frame < 100; ++frame) show(1000.0 / 120);
+            }
+            at += 1.0 / 120;
+            rt.frame({.time = seconds(at), .display_hz = 120});
+            at += 1.4;
+        }
+        expect(rt.frame_pacing().steady.missed == 3u && rt.frame_pacing().missed_at_start == 2u && rt.frame_pacing().stretches == 3u) << rt.frame_pacing().steady.text() << rt.frame_pacing().stretches;
         const std::vector<SlowFrame> slow = rt.slow_frames();
         expect(fatal(slow.size() == 16u));
         expect(slow[0].missed == 3u && slow[0].cost_ms == 31 && slow[0].reason == "camera" && std::abs(slow[0].interval_ms - 4 * 1000.0 / 120) < 0.01) << slow[0].reason << " " << slow[0].interval_ms;

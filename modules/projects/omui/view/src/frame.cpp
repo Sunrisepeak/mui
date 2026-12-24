@@ -46,6 +46,7 @@ FrameOutput Runtime::frame(const FrameInput& input) {
     if (input.time) d.clock.set(*input.time);
     else if (d.clock.kind() == hanim::ClockKind::interactive) d.clock.begin_frame(input.present_at.value_or(started));
     d.shown.now = d.clock.now();
+    d.watch.begin();
     d.apply_time_control();
     // The frame as given, for a replay (W12): kept only at full, the last 2^20.
     if (d.record_level == RecordLevel::full) {
@@ -146,6 +147,7 @@ FrameOutput Runtime::frame(const FrameInput& input) {
             }
         }
         d.demand = std::move(want);
+        d.watch.full = FrameWatch::at_full(frame_interval(d.demand, d.display_hz), d.display_hz);
         mlibs::trace::count("frame.demand_hz", d.demand.idle() ? 0.0 : std::min(d.demand.wanted(), 1000.0), "frame.pacing");
     }
     // Bindings that ran since the last frame count toward this one.
@@ -346,6 +348,11 @@ std::uint64_t Runtime::ambient_after(seconds delay, std::function<void()> fn) {
     const std::uint64_t token = after(delay, std::move(fn));
     impl_->timers.back().ambient = true;
     return token;
+}
+
+seconds Runtime::ambient_frame(double hz) const {
+    const double refresh = impl_->display_hz > 0 ? 1.0 / impl_->display_hz : 0;
+    return seconds(std::max(1.0 / hz, refresh) - refresh / 2);
 }
 
 void Runtime::cancel(std::uint64_t timer) {
@@ -833,8 +840,7 @@ void Runtime::Impl::paint() {
     // A breath goes on (spec M-7): its next frame at the display's pace, 60 a second at most. Ambient: hosts wake for
     // it, a settle does not wait for it; nothing breathing, no frame asked for.
     if (!breathing.empty() && !breath_timer) {
-        const double hz = display_hz > 0 ? std::min(display_hz, 60.0) : 60.0;
-        breath_timer = self.ambient_after(seconds(1.0 / hz), [this] {
+        breath_timer = self.ambient_after(self.ambient_frame(), [this] {
             breath_timer = 0;
             touch(dirty_paint);
         });

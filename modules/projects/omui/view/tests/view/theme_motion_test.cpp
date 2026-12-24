@@ -183,6 +183,17 @@ static UTest cases{"view.theme_motion", [] {
         const auto still = drawn(true);
         expect(std::ranges::all_of(still, [&](const Rect& r) { return near(r.width, 100.0f); })) << "reduced motion: at rest";
     };
+    "a breath on a display of 120 refreshes a second, its frames woken a little early or late: drawn at each of its sixty turns"_test = [] {
+        mlibs::text::FontCollection fonts{mlibs::text::harfbuzz::shaper()};
+        Runtime runtime{options(fonts, false)};
+        auto o = box({.id = "o", .width = 100, .height = 50, .background = "accent"});
+        o.prop("motion", Source(Value{}.set("ambient", "breathe")));
+        runtime.mount("main", column({.width = 260, .height = 100, .padding = 25}, {std::move(o)}));
+        std::size_t drawn = 0;
+        for (int turn = 0; turn < 120; ++turn)
+            drawn += runtime.frame({.time = seconds(1 + turn / 60.0 + (turn % 3 - 1) * 0.0015), .display_hz = 120}).repainted;
+        expect(drawn == 120u) << drawn;
+    };
 
     "the representations' recipes carry their operations to the morph"_test = [] {
         const auto library = default_motion_library();

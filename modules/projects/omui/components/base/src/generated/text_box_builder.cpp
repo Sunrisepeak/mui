@@ -21,6 +21,7 @@ Element text_box(TextBoxOptions o, std::source_location where) {
     e.prop("password", o.password);
     e.prop("placeholder", o.placeholder);
     e.prop("readonly", o.readonly);
+    e.prop("submit_on_enter", o.submit_on_enter);
     e.prop("text", o.text);
     if (o.on_changed) e.on("changed", [f = std::move(o.on_changed)]([[maybe_unused]] const Value& a) { f(ValueOf<std::string>::from((a.get("text") ? *a.get("text") : Value{}))); });
     if (o.on_submitted) e.on("submitted", [f = std::move(o.on_submitted)]([[maybe_unused]] const Value& a) { f(ValueOf<std::string>::from((a.get("text") ? *a.get("text") : Value{}))); });

@@ -485,7 +485,16 @@ void Runtime::frame_shown(ShownFrame f) noexcept {
     if (f.cost_ms >= 0) d.govern(f.cost_ms);  // what the frame budget's governor weighs (when it is on)
 }
 
+void FrameWatch::begin() noexcept {
+    if (!told) {
+        last.reset();
+        if (!full) stretch.reset();
+    }
+    told = false;
+}
+
 void FrameWatch::push(Slow frame, double every, double refresh) noexcept {
+    told = true;
     frame.number = ++shown;
     const bool paced = stretch.has_value() && last.has_value();
     if (paced) {
@@ -501,7 +510,7 @@ void FrameWatch::push(Slow frame, double every, double refresh) noexcept {
     }
     last = frame.at;
     // Only frames asked for at the display's own rate are held to it: one asked for at 30 a second misses no refresh.
-    if (every > 0 && refresh > 0 && every * refresh < 1.1) {
+    if (at_full(every, refresh)) {
         if (!stretch) stretch = frame.at, ++stretches;
     } else stretch.reset();
     if (slow_count < slowest.size()) slowest[slow_count++] = frame;

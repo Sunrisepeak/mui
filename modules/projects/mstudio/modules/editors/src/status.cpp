@@ -32,8 +32,8 @@ std::string line_of(std::span<const double> intervals, double refresh_ms) {
     return out;
 }
 
-// How the window runs. While something moves: its rate over the last second, the slowest hundredth's, what a frame costs,
-// refreshes missed; at rest: that alone.
+// How the window runs. While something moves: its rate over the last second, what it was asked for and by what, the
+// slowest hundredth's, what a frame costs, refreshes missed; at rest: that alone.
 std::string frames_json(const omui::Runtime& runtime) {
     const omui::ShownFrames& shown = runtime.shown_frames();
     const double now = runtime.now().count();
@@ -51,8 +51,11 @@ std::string frames_json(const omui::Runtime& runtime) {
     const double refresh = pacing.steady.refresh > 0 ? pacing.steady.refresh : 60;
     std::ranges::sort(costs);
     const double costly = costs.empty() ? 0 : costs[(costs.size() - 1) * 99 / 100];
-    return std::format(R"({{"moving":true,"rate":{},"low":{:.0f},"display":{:.0f},"work_ms":{:.1f},"missed":{},"line":{}}})", second, pacing.steady.low1.value_or(pacing.steady.p1), refresh, costly,
-                       pacing.steady.missed, mlibs::quote::json(line_of(intervals, 1000 / refresh)));
+    // What asks for frames as it is read, and how many.
+    const omui::FrameDemand& demand = runtime.frame_demand();
+    const double every = omui::frame_interval(demand, refresh);
+    return std::format(R"({{"moving":true,"rate":{},"asked":{:.0f},"why":{},"low":{:.0f},"display":{:.0f},"work_ms":{:.1f},"missed":{},"line":{}}})", second, every > 0 ? 1 / every : 0.0,
+                       mlibs::quote::json(demand.reason), pacing.steady.low1.value_or(pacing.steady.p1), refresh, costly, pacing.steady.missed, mlibs::quote::json(line_of(intervals, 1000 / refresh)));
 }
 
 std::string nodes_json(const omui::Runtime& runtime) {

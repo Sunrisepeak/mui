@@ -460,7 +460,14 @@ struct FrameWatch {
     double                           longest_at_start = 0;
     std::size_t                      missed_at_start = 0;
     std::optional<seconds>           last, stretch;  // the frame before; when the stretch it is in began (none: frames were not wanted)
+    bool                             told = true;    // the frame run last was shown
+    bool                             full = false;   // it asked for the next at the display's own rate
 
+    // Whether frames asked for every `every` seconds are held to each refresh of the display.
+    [[nodiscard]] static bool at_full(double every, double refresh) noexcept { return every > 0 && refresh > 0 && every * refresh < 1.1; }
+    // A frame is run: after one that showed nothing (nothing in it was to be shown) no interval is measured, and a
+    // stretch that asked for no more is over.
+    void begin() noexcept;
     // `every`: seconds between the frames asked for as this one is shown (0: none is wanted after it); `refresh`: the display's.
     void push(Slow frame, double every, double refresh) noexcept;
 };

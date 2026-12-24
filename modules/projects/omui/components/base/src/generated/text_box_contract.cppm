@@ -52,10 +52,11 @@ struct TextBoxProps {
     bool password = false;
     std::string placeholder;
     bool readonly = false;
+    bool submit_on_enter = false;  // A multi-line field submits with Enter, as a message or a remark does; Shift+Enter is a new line.
     std::string text;
 };
 
-enum class TextBoxProp : std::uint8_t { disabled, label, max_length, multiline, origin, password, placeholder, readonly, text };
+enum class TextBoxProp : std::uint8_t { disabled, label, max_length, multiline, origin, password, placeholder, readonly, submit_on_enter, text };
 
 // What `text_box(...)` takes: every property may be a value, a signal or a computed value.
 struct TextBoxOptions {
@@ -68,6 +69,7 @@ struct TextBoxOptions {
     Prop<bool> password;
     Prop<std::string> placeholder;
     Prop<bool> readonly;
+    Prop<bool> submit_on_enter;
     Prop<std::string> text;
     std::function<void(std::string)> on_changed;
     std::function<void(std::string)> on_submitted;
@@ -141,6 +143,10 @@ public:
             props.readonly = v.is_null() ? TextBoxProps{}.readonly : v.as_bool(false);
             return notify(TextBoxProp::readonly);
         }
+        if (k == "submit_on_enter") {
+            props.submit_on_enter = v.is_null() ? TextBoxProps{}.submit_on_enter : v.as_bool(false);
+            return notify(TextBoxProp::submit_on_enter);
+        }
         if (k == "text") {
             props.text = v.is_null() ? TextBoxProps{}.text : std::string(v.as_string(std::string_view{}));
             return notify(TextBoxProp::text);
@@ -157,6 +163,7 @@ public:
         if (k == "password") return Value(props.password);
         if (k == "placeholder") return Value(props.placeholder);
         if (k == "readonly") return Value(props.readonly);
+        if (k == "submit_on_enter") return Value(props.submit_on_enter);
         if (k == "text") return Value(props.text);
         return {};
     }

@@ -412,7 +412,11 @@ void Runtime::Impl::publish(ParticipantInput& in) {
         if (now_at.doing) pointed.doing = now_at.doing == 2 ? "drag" : "press";
         where = std::move(pointed);
     }
-    kernel_books.presence->point(who, std::move(where), at_time);
+    // What the application says they point at in what is worked on — a node of a drawing, under the same pointer — is
+    // more than the element that shows it, and stands until the application takes it back.
+    const meng::agent::Participant* const known = kernel_books.presence->of(who);
+    const bool said = &in == &system_input && !kernel_books.person.empty() && known && known->pointer && known->pointer->target.subject != "ui";
+    if (!said) kernel_books.presence->point(who, std::move(where), at_time);
     std::optional<meng::agent::Target> focus;
     if (now_at.focus) focus = meng::agent::Target{"ui", self.path(now_at.focus)};
     kernel_books.presence->focus(who, std::move(focus), at_time);

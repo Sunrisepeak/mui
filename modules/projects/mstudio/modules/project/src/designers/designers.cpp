@@ -4,6 +4,7 @@ import std;
 import mcpplibs.os;
 import mlibs.hash;
 import :files;
+import :designer_manifests;
 
 namespace mstudio {
 
@@ -11,6 +12,7 @@ std::expected<std::filesystem::path, std::string> designers(const std::filesyste
     namespace fs = mcpplibs::os::fs;
     mlibs::hash::Fnv1a hash;
     for (const auto& [name, text] : designer_files) hash.str(name).str(text);
+    for (const auto& [name, text] : designer_manifests) hash.str(name).str(text);
     const std::filesystem::path directory = cache / std::format("designers-{:016x}", hash.value()), whole = directory / "whole";
     std::error_code error;
     if (std::filesystem::exists(whole, error)) return directory;
@@ -22,6 +24,9 @@ std::expected<std::filesystem::path, std::string> designers(const std::filesyste
         return {};
     };
     for (const auto& [name, text] : designer_files)
+        if (auto written = put(directory / fs::from_utf8(name), text); !written) return std::unexpected(std::move(written.error()));
+    // The manifests as the build evaluated them: a first opening evaluates none.
+    for (const auto& [name, text] : designer_manifests)
         if (auto written = put(directory / fs::from_utf8(name), text); !written) return std::unexpected(std::move(written.error()));
     // Last: a directory without it is one a program did not finish, laid again.
     if (auto written = put(whole, ""); !written) return std::unexpected(std::move(written.error()));

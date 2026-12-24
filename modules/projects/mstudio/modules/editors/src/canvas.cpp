@@ -426,8 +426,8 @@ omui::Element canvas(Studio& studio, const Area& area) {
                                          .background = omui::Prop<omui::Fill>("surface_variant"),
                                          .behaviors = std::vector<std::string>{"mstudio.names:" + held->name},
                                          .label = words("canvas.label"),
-                                         .promotion = "always",
                                          .live_input = "shared",
+                                         .promotion = "always",
                                          .scene = held->name,
                                          .start = chosen ? "" : "fit",
                                          .on_camera_changed = [weak = std::weak_ptr(held)](double x, double y, double zoom) {

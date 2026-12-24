@@ -272,6 +272,23 @@ struct Watcher {
     void paint(PaintContext&) const { ++drawn; }
 };
 
+// Watches the person's pointer, and is drawn again as it goes to the other side of the window alone.
+struct Sided {
+    static constexpr std::string_view name = "participants-sided";
+    Services* services = nullptr;
+    NodeId node;
+    bool right = false;
+    int told = 0;
+    mutable int drawn = 0;
+    void mount(Services& given, NodeId id) { services = &given, node = id, given.watch_pointer(id); }
+    void pointer_moved() {
+        ++told;
+        const std::optional<Point> at = services->pointer();
+        if (const bool now = at ? at->x > 120 : right; now != right) right = now, services->invalidate_paint(node);
+    }
+    void paint(PaintContext&) const { ++drawn; }
+};
+
 // A question in a modal: an irreversible "delete" first and a "keep" beside it, a field where asked; Escape dismisses it.
 struct Question {
     static constexpr std::string_view name = "participants-question";
@@ -893,4 +910,22 @@ static UTest when_the_person_last_said_anything{"the person's devices say when t
     expect(rt.person_input().value_or(-1) == first) << "nor one an agent gives through the system's devices";
     give(4, {key(Key::enter)});
     expect(rt.person_input().value_or(-1) == rt.now().count() && rt.now().count() > first) << "their keys";
+
+    test("a node that watches the pointer and has something to say of it is told each move, and drawn again only where it says so") = [] {
+        Runtime rt{RuntimeOptions{.size = {240, 200}}};
+        Element sided;
+        sided.type = &component_type<Sided>();
+        sided.id = "sided";
+        sided.prop("width", Source(Value(20.0))).prop("height", Source(Value(20.0)));
+        rt.mount("main", column({.id = "page"}, {std::move(sided)}));
+        (void)rt.frame({seconds(0), {}});
+        const Sided* seen = rt.component<Sided>(rt.find("main/sided"));
+        expect(fatal(seen != nullptr));
+        const int before = seen->drawn;
+        for (int x = 30; x < 110; x += 10) (void)rt.frame({seconds(0.01), {PointerEvent{.position = {static_cast<float>(x), 150}}}});
+        expect(seen->told == 8 && seen->drawn == before) << seen->told << seen->drawn - before;
+        (void)rt.frame({seconds(0.01), {PointerEvent{.position = {200, 150}}}});
+        (void)rt.frame({seconds(0.01), {}});
+        expect(seen->right && seen->drawn > before);
+    };
 }};

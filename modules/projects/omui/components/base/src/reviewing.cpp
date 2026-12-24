@@ -38,18 +38,18 @@ Rect bounds_of(std::span<const std::vector<Point>> lines) {
 }
 
 // The words the layer says, in the languages the framework speaks.
-constexpr std::string_view review_en = R"({"$format": "messages@1", "messages": {"review": {
+constexpr std::string_view review_en = R"words({"$format": "messages@1", "messages": {"review": {
   "reviewing": "Reviewing the design", "how": "Press an element, frame a part of it, or draw", "count": ".input {$count :number}\n.match $count\none {{{$count} mark}}\n* {{{$count} marks}}",
   "whole": "What is said of the whole", "pen": "Draw (P)", "submit": "Hand over", "leave": "Leave", "nothing": "Nothing is marked yet",
-  "mark": "Mark {$number}", "what": "What should be here", "asks": "What it asks", "change": "Change", "question": "Question", "keep": "Keep", "drop": "Take the mark out"}}})";
-constexpr std::string_view review_zh_hans = R"({"$format": "messages@1", "messages": {"review": {
+  "mark": "Mark {$number}", "what": "What should be here", "asks": "What it asks", "change": "Change", "question": "Question", "keep": "Keep", "drop": "Take the mark out"}}})words";
+constexpr std::string_view review_zh_hans = R"words({"$format": "messages@1", "messages": {"review": {
   "reviewing": "正在评审", "how": "按下一个元素，框出一块，或直接画", "count": "{$count} 处标记",
   "whole": "对整体的意见", "pen": "画（P）", "submit": "提交", "leave": "离开", "nothing": "还没有标记",
-  "mark": "标记 {$number}", "what": "这里应当怎样", "asks": "要什么", "change": "要改", "question": "有疑问", "keep": "保持不变", "drop": "去掉这处标记"}}})";
-constexpr std::string_view review_zh_hant = R"({"$format": "messages@1", "messages": {"review": {
+  "mark": "标记 {$number}", "what": "这里应当怎样", "asks": "要什么", "change": "要改", "question": "有疑问", "keep": "保持不变", "drop": "去掉这处标记"}}})words";
+constexpr std::string_view review_zh_hant = R"words({"$format": "messages@1", "messages": {"review": {
   "reviewing": "正在評審", "how": "按下一個元素，框出一塊，或直接畫", "count": "{$count} 處標記",
   "whole": "對整體的意見", "pen": "畫（P）", "submit": "提交", "leave": "離開", "nothing": "還沒有標記",
-  "mark": "標記 {$number}", "what": "這裡應當怎樣", "asks": "要什麼", "change": "要改", "question": "有疑問", "keep": "保持不變", "drop": "去掉這處標記"}}})";
+  "mark": "標記 {$number}", "what": "這裡應當怎樣", "asks": "要什麼", "change": "要改", "question": "有疑問", "keep": "保持不變", "drop": "去掉這處標記"}}})words";
 
 std::string word(std::string_view key, const Value& args = {}) {
     static const bool given = parts::give_words("review", {{"en", review_en}, {"zh-Hans", review_zh_hans}, {"zh-Hant", review_zh_hant}});

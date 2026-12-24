@@ -521,6 +521,21 @@ UTest cases{"viewdoc", [] {
         expect(there("bar/people") && refused.size() == 2u) << "a text that does not read changes nothing";
     };
 
+    "what keeps a text from being placed is known before it is: it does not read, a slot is missing, it asks for what nobody gives"_test = [] {
+        vd::PlacedOptions window;
+        window.load.file = "bar.view.xdef.ts";
+        window.load.provide = [](std::string_view name) { return name == "room" ? std::optional(signal<Value>({})) : std::nullopt; };
+        window.needs = {"people"};
+        const auto of = [](std::string_view signals, std::string_view children) {
+            return std::format(R"j({{"omui": "0.1", "view": {{"name": "bar", "signals": {{{}}}, "root": {{"type": "row", "id": "bar", "children": [{}]}}}}}})j", signals, children);
+        };
+        const auto wrong = [&](std::string_view text) { return vd::not_placeable(text, window); };
+        expect(wrong(of(R"("room": {"type": "map", "provided": true})", R"({"slot": "people"})")).empty());
+        const auto both = wrong(of(R"("weather": {"type": "map", "provided": true})", R"({"type": "box"})"));
+        expect(both.size() == 2u && both.at(0).text().contains("weather") && both.at(1).text().contains("people")) << both.size();
+        expect(wrong("{").size() == 1u);
+    };
+
     "slots are filled by code, before or after mounting"_test = [] {
         Host h(options());
         auto view = load(h, view_of(R"j({"type": "column", "children": [{"slot": "toolbar"}, {"type": "text", "id": "body", "props": {"text": "Body"}}]})j"));

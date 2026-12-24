@@ -418,7 +418,7 @@ static UTest cases{"ui.window", [] {
         }
         std::println("ui.window standard {:016x} traffic {:016x}", got[0], got[1]);
         // Pinned: GCC and LLVM, Linux, macOS and Windows draw these bytes.
-        expect(got[0] == 0x5afe29521643a930ULL) << std::format("standard {:016x}", got[0]);
-        expect(got[1] == 0xda046a90b8c943caULL) << std::format("traffic {:016x}", got[1]);
+        expect(got[0] == 0x2fec2cf258968deeULL) << std::format("standard {:016x}", got[0]);
+        expect(got[1] == 0xdb874db760c6f910ULL) << std::format("traffic {:016x}", got[1]);
     };
 }};

@@ -54,6 +54,7 @@ void common(Theme& t) {
     t.text["body"] = {15, 400, 1.45f, 0, {"Inter"}};
     t.text["label"] = {14, 500, 1.3f, 0, {"Inter"}};
     t.text["caption"] = {12, 400, 1.35f, 0.1f, {"Inter"}};
+    t.text["figures"] = {.size = 12, .weight = 400, .line_height = 1.35f, .letter_spacing = 0, .families = {"Inter"}, .tabular = true};
     t.text["code"] = {13, 400, 1.5f, 0, {"JetBrains Mono"}};
     for (auto [k, v] : {std::pair{"none", 0.0f}, {"xs", 4.0f}, {"s", 8.0f}, {"m", 12.0f}, {"l", 16.0f}, {"xl", 24.0f}, {"xxl", 32.0f}})
         t.spacing[k] = v;

@@ -700,8 +700,8 @@ Rect within(const PaintContext& ctx, float x, float y, Size size) {
 // what of it is outside lies over something else.
 float covers(const PaintContext& ctx, const Rect& pill, const Rect& subject, const std::vector<Rect>* taken, std::span<const Rect> avoid) {
     const Rect origin = ctx.services.bounds(ctx.node);
-    const auto lies_on = [&](const Rect& other) {
-        return other.width * other.height > 4 * subject.width * subject.height && other.x <= subject.x && other.y <= subject.y && other.right() >= subject.right() && other.bottom() >= subject.bottom();
+    const auto lies_on = [&](const Rect& other) {  // (one a few names tall at least: a button's or a row's own words are covered)
+        return other.height > 3 * pill.height && other.width * other.height > 4 * subject.width * subject.height && other.x <= subject.x && other.y <= subject.y && other.right() >= subject.right() && other.bottom() >= subject.bottom();
     };
     float covered = overlap(pill, subject) * 4;
     const Rect* ground = nullptr;

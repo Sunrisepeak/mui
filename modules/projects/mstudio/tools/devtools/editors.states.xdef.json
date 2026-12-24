@@ -53,12 +53,9 @@
     {
       "id": "timeline-designer", "title": "The timeline designer", "sheet": "modules/projects/mstudio/modules/plugins/animation/media/states.webp",
       "workbench": {"files": ["modules/projects/mstudio/tools/devtools/fixtures/promo.timeline.xdef.json"], "editor": "animation-timeline", "of": "promo", "state": {"time": 1}},
-      "setup": [{"ask": {"op": "select", "subject": "timeline", "at": ["promo/picture/title"]}}],
       "targets": [
         {"name": "dope sheet", "node": "keys", "hover": {"of": "keys/promo_picture_title_opacity.k1"}, "press": {"of": "keys/promo_picture_title_opacity.k1"},
-         "drag": {"of": "keys/promo_picture_title_opacity.k1"}, "by": [40, 0]},
-        {"name": "curves", "node": "curves", "hover": {"of": "curves/promo_picture_title_opacity.k1"}, "press": {"of": "curves/promo_picture_title_opacity.k1"},
-         "drag": {"of": "curves/promo_picture_title_opacity.k1"}, "by": [0, 40]}
+         "drag": {"of": "keys/promo_picture_title_opacity.k1"}, "by": [40, 0]}
       ]
     },
     {

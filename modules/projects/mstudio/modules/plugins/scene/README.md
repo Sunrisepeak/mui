@@ -9,13 +9,15 @@ mstudio open --dir <project> --plugins modules/plugins     an area of the editor
 mstudio plugin check modules/plugins/scene                 Meng Studio's suite on it
 ```
 
+The world fills the window. A press on a node chooses it in its subject (`scene.designer.choose`), so its properties show at the right; over the world are what the handles do, the forms to add, and the chosen node's colour, roughness and the camera aimed at it.
+
 ## What an edit becomes
 
 | In the view | Written by | Its undo |
 |---|---|---|
 | a handle's drag, a key, an agent's viewport action (`scene.designer.edited`) | the kernel's `place`: the placement's properties, one transaction | the properties as they were |
 | Box, Sphere, Cylinder (`scene.designer.add`) | the world's kind's insert, then the new node's `mesh` and `at` | the node's kind's remove |
-| a swatch, Rougher, Smoother (`scene.designer.paint`) | the node's `color`, `roughness`, `metallic` | the values before |
+| the chosen node's swatches and roughness (`scene.designer.paint`) | the node's `color`, `roughness`, `metallic` | the values before |
 | Look at (`scene.designer.look`) | the world's `look` | the aim before |
 
 ## Acceptance
@@ -32,4 +34,4 @@ The 3D viewport in a real window — at rest, hovered, pressed, dragged part of 
 
 - A node is added as a unit box, sphere or cylinder. A glTF file, a surface and the axes are added in the source, and are then moved, turned and sized here.
 - A node is taken out through its kind's `remove` in the outline, not here.
-- The view keeps no selection of its own: the swatches stand on each node's row.
+- A glTF file's node is drawn as a box of its size: the viewport is given each node's form, not the file's meshes. The document's picture on the canvas shows it as it is.

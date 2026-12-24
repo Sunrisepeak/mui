@@ -9,7 +9,7 @@ A script plugin of Meng Studio's workbench (view role): the statechart an area n
 | Read by | `machine.check`, `machine.at` for the trial at the area's moment | `behavior.check` |
 | A node says | what the state plays; entered first; active at the moment | entered first |
 | An edge says | what takes it (event, condition, wait) and its fade | its event and condition |
-| Beside the graph | the inputs with their values, what each layer plays | the variables with their types, what a state does without being left |
+| Over the graph, once entered | the inputs — a switch, a button, a number by its type —, what each layer plays by its weight | the variables with their types, what a state does without being left |
 
 The plugin writes nothing itself: each edit of the graph is one request of the subject's, sent as the person's, and the `undo` it hands on is the one the subject answered.
 
@@ -30,9 +30,9 @@ mstudio plugin check modules/plugins/machine               Meng Studio's suite o
 | an edge drawn | `<subject>.insert` of a transition — a machine's taken once the state it leaves has played (its `length`, else a second), a behaviour's on `tap`; its condition is then set in its properties |
 | an edge taken out | `<subject>.remove` of the transition |
 | a state taken out | `<subject>.edit`: a `remove` of each transition that names it or a state inside it (the last first), then of the state; refused as a whole or done as a whole |
-| an input's button (a machine) | `machine.insert` of a trial write at the moment: a boolean turned over, a trigger fired (`machine.designer.input`; a number takes `value`) |
+| an input tried (a machine) | `machine.insert` of a trial write at the moment: a boolean turned over, a trigger fired, a number set (`machine.designer.input`) |
 
-The graph's `opened` (a double click, Enter) on a compound state shows its children (`machine.designer.scope`, the plugin's one setting); `Top` the top again. A state's name and a transition's condition are not graph edits: they are set in their properties (the inspector, `<subject>.set`). A machine's transition from any state (`from` left out) leaves a locked node `*`.
+The graph's `opened` (a double click, Enter) on a compound state shows its children (`machine.designer.scope`, the plugin's one setting); `Top` the top again. What is chosen in the graph is chosen in the subject (`machine.designer.choose`): its properties show at the right of the window. The trial plays from the strip at the window's foot, and the active states, the inputs and what plays go with it. A state's name and a transition's condition are not graph edits: they are set in their properties (the inspector, `<subject>.set`). A machine's transition from any state (`from` left out) leaves a locked node `*`.
 
 A canvas whose process loads the directory (`omui::world::design::Behaviors::load`) goes on with the changed behaviour at its next event, a gesture under way kept.
 

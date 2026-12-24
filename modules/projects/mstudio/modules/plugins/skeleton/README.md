@@ -23,7 +23,7 @@ Of a rig:
 | In the view | The rig's request | Its undo |
 |---|---|---|
 | Add child (`skeleton.designer.add`) | `rig.insert` of a bone under the chosen one, at its tip | `rig.remove` of it |
-| Turn ±15° (`skeleton.designer.turn`) | the bone's `rotation` write | the turn before |
+| a request alone (`skeleton.designer.turn`; by hand, the bone's `rotation` in its properties) | the bone's `rotation` write | the turn before |
 | Remove (`skeleton.designer.remove`) | `rig.remove` of the bone; refused while a slot or a bone hangs on it | `rig.insert` where it was |
 | a stroke over the mesh (`skeleton.designer.brushed`; `skeleton.designer.paint` by the world's places) | `rig.paint`: one write of the mesh's vertices | the vertices before |
 | Reach (`skeleton.designer.reach`) | `rig.edit`: a target bone at the tip under the root, and an IK of the bone and the one above it | both taken out |

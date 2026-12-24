@@ -38,7 +38,7 @@ export default defineOps({
     {
       name: "design.sources",
       effect: "read",
-      summary: "The scripts the application is made of: each one's path, language and the text it runs now (edited, or its file's), and the modules they import",
+      summary: "The scripts the application is made of: each one's path, language, the text it runs now (edited, or its file's) and that text's `hash`, and the modules they import",
       result: "json",
       cost: "bounded",
     },
@@ -64,12 +64,13 @@ export default defineOps({
     {
       name: "design.edit",
       effect: "reversible",
-      summary: "Runs new text as a script, at once, its state kept: the semantic changes it made, how long it took and the node it is seen at (`node`) — or its problems, with their lines, and nothing changed. The edit stays until design.commit writes it to the file or design.discard drops it",
+      summary: "Runs new text as a script, at once, its state kept: the semantic changes it made, how long it took, the node it is seen at (`node`) and the running text's `hash` — or its problems, with their lines, and nothing changed. A whole `text` made from one that is another by now is merged with what changed since (`merged`), or refused (`stale`) where both changed the same lines; nothing of another's is written over. The edit stays until design.commit writes it to the file or design.discard drops it",
       params: [
         { name: "path", type: "string", doc: "a script or a module it imports, as design.sources names it" },
         { name: "text", type: "string", doc: "its whole new text", optional: true },
         { name: "find", type: "string", doc: "in place of `text`: one stretch of it, there exactly once, put anew by `put` (its line breaks are kept)", optional: true },
         { name: "put", type: "string", doc: "what stands where `find` was", optional: true },
+        { name: "from", type: "string", doc: "with `text`: the `hash` of the text it was made from (design.sources, or an answer); without it, the text the caller last had", optional: true },
         { name: "say", type: "string", doc: "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", optional: true },
       ],
       result: "json",

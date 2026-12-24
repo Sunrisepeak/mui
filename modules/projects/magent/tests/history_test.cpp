@@ -196,6 +196,20 @@ UTest cases{"agent.history", [] {
         expect(!inserted.conflict && inserted.text == "a\nb\nx\nc\nd\ny") << inserted.text;
         expect(agent::merge_text(base, "a\nX\nc\nd", "a\nY\nc\nd").conflict);
     };
+
+    "two texts' differences as runs of lines: where each is in both, what went and what came, a final line break no line"_test = [] {
+        const auto hunks = agent::text_hunks("a\nb\nc\nd\ne\n", "a\nB\nb2\nc\ne\nf\n");
+        expect(fatal(eq(hunks.size(), std::size_t{3}))) << hunks.size();
+        expect(hunks[0].line == 2u && hunks[0].before_line == 2u && hunks[0].removed == std::vector<std::string>{"b"} && hunks[0].added == std::vector<std::string>{"B", "b2"});
+        expect(hunks[1].line == 5u && hunks[1].before_line == 4u && hunks[1].removed == std::vector<std::string>{"d"} && hunks[1].added.empty()) << hunks[1].line << " " << hunks[1].before_line;
+        expect(hunks[2].line == 6u && hunks[2].before_line == 6u && hunks[2].removed.empty() && hunks[2].added == std::vector<std::string>{"f"}) << hunks[2].line << " " << hunks[2].before_line;
+        const auto counts = agent::line_counts(hunks);
+        expect(eq(counts.added, std::size_t{3}) && eq(counts.removed, std::size_t{2}));
+        expect(agent::text_hunks("a\nb", "a\nb\n").empty()) << "a line break at the end is no line";
+        expect(eq(agent::line_counts(agent::text_hunks("", "a\nb\n")).added, std::size_t{2}));
+        expect(eq(agent::line_counts(agent::text_hunks("a\nb\n", "")).removed, std::size_t{2}));
+        expect(agent::text_hunks("same\n", "same\n").empty());
+    };
 }};
 
 UTest claims{"agent.claims", [] {

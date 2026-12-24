@@ -61,6 +61,7 @@ namespace omui::player {
   using TwinFn = std::function<std::expected<std::unique_ptr<Twin>, Failure>(bool design)>;
   class Designer {
     virtual ~Designer() = default;
+    virtual void reloaded(std::string_view path);
   };
   using DesignerFactory = std::unique_ptr<Designer> (*)(Player& player);
   void provide_designer(DesignerFactory factory) noexcept;

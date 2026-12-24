@@ -150,6 +150,20 @@ struct TextMerge {
 };
 [[nodiscard]] TextMerge merge_text(std::string_view base, std::string_view ours, std::string_view theirs);
 
+// Two texts' differences by whole lines, the comparison `merge_text` makes: each run of lines that is not the same in
+// both, in order. A final line break ends the last line, it starts no empty one.
+struct TextHunk {
+    std::size_t line = 1;         // where the run is in `after`, from 1 (lines only taken out: the line after them)
+    std::size_t before_line = 1;  // … and in `before`
+    std::vector<std::string> removed, added;
+};
+[[nodiscard]] std::vector<TextHunk> text_hunks(std::string_view before, std::string_view after);
+// How many lines the runs put in and take out.
+struct LineCounts {
+    std::size_t added = 0, removed = 0;
+};
+[[nodiscard]] LineCounts line_counts(std::span<const TextHunk> hunks);
+
 // Where two texts differ, by whole lines: the first line that does (from 1), and the lines there before and after.
 struct LineChange {
     std::size_t line = 1;

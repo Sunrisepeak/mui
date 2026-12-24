@@ -247,6 +247,104 @@ static UTest cases{"designer", [] {
         expect(eq(name_of(h, "side"), std::string("second")));
     };
 
+    "no one's work is written over in silence: a whole text made from one that is another by now is merged by lines, or refused and nothing changed (LD6, D-473)"_test = [] {
+        const auto dir = scratch_dir("design-from");
+        // A page of three lines that are changed apart.
+        const auto page = [](std::string_view title, std::string_view sub) {
+            return std::format("{{\"omui\": \"0.1\", \"view\": {{\"root\": {{\"type\": \"column\", \"children\": [\n"
+                               "  {{\"type\": \"text\", \"id\": \"title\", \"props\": {{\"text\": \"{}\"}}}},\n"
+                               "  {{\"type\": \"text\", \"id\": \"kept\", \"props\": {{\"text\": \"as it was\"}}}},\n"
+                               "  {{\"type\": \"text\", \"id\": \"sub\", \"props\": {{\"text\": \"{}\"}}}}]}}}}}}\n",
+                               title, sub);
+        };
+        const std::string first = page("Plans", "monthly");
+        write(dir / "logic" / "side.stub", first);
+        player::Manifest m;
+        m.id = "org.omui.design-from";
+        m.base = dir;
+        m.scripts = {{"stub", "logic/side.stub"}};
+        Headless h(HeadlessOptions{.size = {320, 240}});
+        player::Player p(h.runtime(), m, {stub()}, {.design = true});
+        expect(p.start().has_value());
+        h.settle();
+        const auto as = [&](std::string_view agent, std::string_view verb, Value args = Value(Value::Map{})) {
+            Invocation call;
+            call.args = std::move(args);
+            call.actor = {"agent", std::string(agent), {}};
+            return h.runtime().verbs().invoke(verb, call);
+        };
+        const auto running = [&] { return p.text("logic/side.stub").value_or(""); };
+        const auto whole = [](const std::string& text) { return Value{}.set("path", "logic/side.stub").set("text", text); };
+        const auto ok = [](const Envelope& answer) { return answer.exit_code().value_or(-1) == 0; };
+        const auto hash_of = [&](std::string_view agent) {
+            const Envelope answer = as(agent, "design.sources");
+            const Value* scripts = answer.data_value() ? answer.data_value()->get("scripts") : nullptr;
+            return std::string(scripts && scripts->list() && !scripts->list()->empty() ? scripts->list()->front().get("hash")->as_string() : "");
+        };
+
+        // Both read the same text; each writes the whole of it with its own change.
+        const std::string read = hash_of("ada");
+        expect(!read.empty() && eq(read, hash_of("ben")) && eq(read, meng::agent::source_hash(first)));
+        expect(ok(as("ada", "design.edit", whole(page("Plans and prices", "monthly")))));
+        const Envelope both = as("ben", "design.edit", whole(page("Plans", "yearly")));
+        expect(ok(both)) << both.ndjson();
+        expect(eq(running(), page("Plans and prices", "yearly"))) << "both changes are in it";
+        expect(both.ndjson().contains("\"merged\":true")) << both.ndjson();
+
+        // The same lines changed by both: refused with who and which lines, and nothing changed.
+        const std::string shared = running();
+        expect(!hash_of("ada").empty() && !hash_of("ben").empty());
+        expect(ok(as("ada", "design.edit", whole(page("Our plans", "yearly")).set("say", "a friendlier title"))));
+        const std::string after_ada = running();
+        const Envelope refused = as("ben", "design.edit", whole(page("All plans", "yearly")));
+        expect(!ok(refused) && refused.ndjson().contains("\"code\":\"stale\"")) << refused.ndjson();
+        expect(refused.ndjson().contains("agent:ada") && refused.ndjson().contains("a friendlier title") && refused.ndjson().contains("line 2")) << refused.ndjson();
+        expect(refused.ndjson().contains("design.sources") && refused.ndjson().contains(meng::agent::source_hash(after_ada))) << "the way out: " << refused.ndjson();
+        expect(eq(running(), after_ada)) << "nothing changed";
+        // The same said outright, by the text it was made from.
+        const Envelope named = as("ben", "design.edit", whole(page("All plans", "yearly")).set("from", meng::agent::source_hash(shared)));
+        expect(!ok(named) && eq(running(), after_ada)) << named.ndjson();
+        expect(ok(as("ben", "design.edit", whole(page("Our plans", "weekly")).set("from", meng::agent::source_hash(after_ada))))) << "made from what runs: put in as it is";
+        expect(eq(running(), page("Our plans", "weekly")));
+        // `from` an older text whose change meets nothing: merged.
+        const Envelope older = as("ada", "design.edit", whole(page("Every plan", "yearly")).set("from", meng::agent::source_hash(after_ada)));
+        expect(ok(older) && eq(running(), page("Every plan", "weekly"))) << older.ndjson();
+        // A `from` that names no text of this program.
+        const Envelope unknown = as("ada", "design.edit", whole(page("x", "y")).set("from", "0123456789abcdef"));
+        expect(!ok(unknown) && eq(running(), page("Every plan", "weekly"))) << unknown.ndjson();
+
+        // One who never read it writes a whole text: refused while others' changes are in it; read, it writes.
+        const Envelope unread = as("cal", "design.edit", whole(page("Cal's plans", "weekly")));
+        expect(!ok(unread) && unread.ndjson().contains("not read") && eq(running(), page("Every plan", "weekly"))) << unread.ndjson();
+        // One stretch is changed on the running text and needs none of this.
+        expect(ok(as("cal", "design.edit", Value{}.set("path", "logic/side.stub").set("find", "as it was").set("put", "as it is"))));
+        expect(running().contains("as it is") && running().contains("Every plan"));
+        expect(!hash_of("cal").empty() && ok(as("cal", "design.edit", whole(page("Cal's plans", "weekly")))));
+        // A stretch another changed since one read it: the whole text written from that reading keeps the other's change.
+        expect(!hash_of("ada").empty());
+        const std::string adas = running();
+        expect(ok(as("ben", "design.edit", Value{}.set("path", "logic/side.stub").set("find", "weekly").set("put", "daily"))));
+        std::string retitled = adas;
+        retitled.replace(retitled.find("Cal's plans"), 11, "Ada's plans");
+        expect(ok(as("ada", "design.edit", whole(retitled))));
+        expect(running().contains("Ada's plans") && running().contains("daily")) << running();
+
+        // The file saved by another hand meanwhile is a change like another's.
+        expect(!hash_of("ada").empty());
+        const std::string before_save = running();
+        (void)p.poll();
+        write(dir / "logic" / "side.stub", page("Saved by hand", "daily"));
+        (void)p.poll();
+        h.settle();
+        expect(eq(running(), page("Saved by hand", "daily")));
+        std::string late = before_save;
+        late.replace(late.find("Ada's plans"), 11, "Late plans");
+        const Envelope over_save = as("ada", "design.edit", whole(late));
+        expect(!ok(over_save) && eq(running(), page("Saved by hand", "daily"))) << over_save.ndjson();
+        const Envelope never = as("dee", "design.edit", whole(page("Dee", "daily")));
+        expect(!ok(never) && eq(running(), page("Saved by hand", "daily"))) << never.ndjson();
+    };
+
     "design.locate: a node to the line of the script that built it, and a line to the nodes built there"_test = [] {
         const auto dir = scratch_dir("player-locate");
         // Where a script engine says its elements were built, in development mode (built_at: file:line:column).

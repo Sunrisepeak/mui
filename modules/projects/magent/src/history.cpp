@@ -53,13 +53,19 @@ struct Hunk {
 };
 
 std::vector<Hunk> hunks(const std::vector<std::string_view>& base, const std::vector<std::string_view>& side) {
+    // What both begin and end with is the same: only what lies between is compared, so an edit of a few lines in a long
+    // text costs what it changed.
+    std::size_t head = 0;
+    while (head < base.size() && head < side.size() && base[head] == side[head]) ++head;
+    std::size_t tail = 0;
+    while (tail < base.size() - head && tail < side.size() - head && base[base.size() - 1 - tail] == side[side.size() - 1 - tail]) ++tail;
     // The longest common subsequence, then the runs between its matches.
-    const std::size_t rows = base.size(), columns = side.size();
+    const std::size_t rows = base.size() - head - tail, columns = side.size() - head - tail;
     std::vector<std::uint32_t> table((rows + 1) * (columns + 1), 0);
     const auto cell = [&](std::size_t row, std::size_t column) -> std::uint32_t& { return table[row * (columns + 1) + column]; };
     for (std::size_t row = rows; row-- > 0;)
         for (std::size_t column = columns; column-- > 0;)
-            cell(row, column) = base[row] == side[column] ? cell(row + 1, column + 1) + 1 : std::max(cell(row + 1, column), cell(row, column + 1));
+            cell(row, column) = base[head + row] == side[head + column] ? cell(row + 1, column + 1) + 1 : std::max(cell(row + 1, column), cell(row, column + 1));
     std::vector<Hunk> out;
     std::size_t row = 0, column = 0;
     Hunk open{0, 0, {}};
@@ -69,21 +75,29 @@ std::vector<Hunk> hunks(const std::vector<std::string_view>& base, const std::ve
         changing = false;
     };
     while (row < rows || column < columns) {
-        if (row < rows && column < columns && base[row] == side[column]) {
+        if (row < rows && column < columns && base[head + row] == side[head + column]) {
             flush();
             ++row;
             ++column;
             continue;
         }
-        if (!changing) open = Hunk{row, row, {}}, changing = true;
+        if (!changing) open = Hunk{head + row, head + row, {}}, changing = true;
         if (column < columns && (row == rows || cell(row, column + 1) >= cell(row + 1, column))) {
-            open.lines.push_back(side[column++]);
+            open.lines.push_back(side[head + column++]);
         } else {
-            open.to = ++row;
+            open.to = head + ++row;
         }
     }
     flush();
     return out;
+}
+
+// A text's lines as they are counted: a final line break ends the last one.
+std::vector<std::string_view> written_lines(std::string_view text) {
+    if (text.empty()) return {};
+    if (text.ends_with('\n')) text.remove_suffix(1);
+    if (text.empty()) return {std::string_view{}};
+    return lines_of(text);
 }
 
 }  // namespace
@@ -136,6 +150,28 @@ TextMerge merge_text(std::string_view base, std::string_view ours, std::string_v
     }
     for (; line < base_lines.size(); ++line) put(base_lines[line]);
     return {std::move(out), false};
+}
+
+std::vector<TextHunk> text_hunks(std::string_view before, std::string_view after) {
+    const auto base = written_lines(before), side = written_lines(after);
+    std::vector<TextHunk> out;
+    std::size_t line = 0, base_end = 0;  // of the hunks before: where they end in `after` and in `before`
+    for (const Hunk& hunk : hunks(base, side)) {
+        line += hunk.from - base_end;
+        TextHunk one{.line = line + 1, .before_line = hunk.from + 1};
+        for (std::size_t at = hunk.from; at < hunk.to; ++at) one.removed.emplace_back(base[at]);
+        for (const std::string_view added : hunk.lines) one.added.emplace_back(added);
+        line += one.added.size();
+        base_end = hunk.to;
+        out.push_back(std::move(one));
+    }
+    return out;
+}
+
+LineCounts line_counts(std::span<const TextHunk> hunks) {
+    LineCounts counts;
+    for (const TextHunk& hunk : hunks) counts.added += hunk.added.size(), counts.removed += hunk.removed.size();
+    return counts;
 }
 
 History::History(std::filesystem::path directory) : directory_(std::move(directory)) {}

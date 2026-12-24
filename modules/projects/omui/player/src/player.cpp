@@ -302,6 +302,7 @@ struct Player::Impl {
                 f.engine->module_changed(m, std::nullopt);
                 reloaded.emplace_back(module);
                 again(f);
+                if (designer) designer->reloaded(module);
             }
         }
         for (auto& f : files) {
@@ -316,7 +317,10 @@ struct Player::Impl {
                 case File::Kind::component: ok = define(f); break;
                 case File::Kind::view: ok = mount(f); break;
                 case File::Kind::theme: ok = add_theme(f, true); break;
-                case File::Kind::script: again(f); break;
+                case File::Kind::script:
+                    again(f);
+                    if (designer) designer->reloaded(name(f.path));
+                    break;
             }
             if (!ok) fail(name(f.path), problems.size() > said ? problems.back() : std::string("not reloaded"));
         }

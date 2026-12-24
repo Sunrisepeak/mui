@@ -231,11 +231,9 @@ struct Following::Impl {
         if (!begun) return refused(begun.error());
         joining.emplace(std::move(*begun));
     }
-    // A refusal can come from an answer the session is giving at this moment: it is destroyed at the next step, out of that.
-    std::unique_ptr<remote::RemoteSession> given_up;
     void refused(std::string reason) {
         joining.reset();
-        if (line.session) given_up = std::move(line.session);
+        line.session.reset();
         state = State::refused;
         why = std::move(reason);
         say(why);
@@ -532,7 +530,6 @@ struct Following::Impl {
 
     void step() {
         const auto now = Clock::now();
-        given_up.reset();
         if (state == State::refused) return;
         // What was asked here, before anything that comes is put over it.
         if (state == State::here)
@@ -556,10 +553,8 @@ struct Following::Impl {
             return meet();
         }
         (void)line.session->poll([this](const remote::Pushed& news) { pushed(news); });
-        if (state == State::refused) return;  // an answer refused this copy: the session is given up
         line.session->poll();
         for (agent::ProxySubject* each : {history.get(), authority.get()}) each->poll();
-        if (state == State::refused) return;
         if (!line.session->lost().empty()) return away(std::string(line.session->lost()));
         if (state != State::here) return;
         if (check && now >= *check && under_way.empty()) take();

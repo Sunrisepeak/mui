@@ -36,13 +36,24 @@ std::optional<Transition> Transition::token(std::string_view name) {
 }
 
 Element& Element::prop(std::string name, Source s) {
-    for (auto& [k, v] : props)
+    std::vector<std::pair<std::string, Source>>& given = region ? region->props : props;
+    for (auto& [k, v] : given)
         if (k == name) {
             v = std::move(s);
             return *this;
         }
-    props.emplace_back(std::move(name), std::move(s));
+    given.emplace_back(std::move(name), std::move(s));
     return *this;
+}
+
+std::vector<Element> Region::made() const {
+    std::vector<Element> out = build();
+    for (Element& one : out)
+        for (const auto& [name, source] : props) {
+            const auto& own = one.region ? one.region->props : one.props;
+            if (std::ranges::none_of(own, [&](const auto& has) { return has.first == name; })) one.prop(name, source);
+        }
+    return out;
 }
 
 Element& Element::on(std::string event, Handler h) {

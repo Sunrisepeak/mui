@@ -158,9 +158,11 @@ using Handler = std::function<void(const Value& args)>;
 struct Element;
 
 // Children that are rebuilt when what their builder reads changes: `when`
-// and `each` (keyed, reconciled by key).
+// and `each` (keyed, reconciled by key). A property put on a region is each of its elements', unless one says its own.
 struct Region {
-    std::function<std::vector<Element>()> build;
+    std::function<std::vector<Element>()>       build;
+    std::vector<std::pair<std::string, Source>> props = {};
+    [[nodiscard]] std::vector<Element> made() const;  // built, with those properties
 };
 
 // What a node is asked when a place of a domain's may be drawn in it (component.cppm).

@@ -410,6 +410,20 @@ static UTest cases{"view", [] {
         expect(rt.bounds(rt.find("main/list/c")).y < rt.bounds(b).y) << "order follows the list";
     };
 
+    "a property put on a region is each of its elements', in a region of its own too, unless one says its own"_test = [] {
+        Runtime rt(options());
+        auto open = signal(false);
+        const auto faint = [](Element what) { return std::move(what.prop("opacity", Source{Value(0.5), {}, {}})); };
+        rt.mount("main", column({}, {faint(when([open] { return open.get(); },
+                                                [] { return when([] { return true; }, [] { return text({.id = "inner", .text = "in"}); }); },
+                                                [] { return std::move(text({.id = "own", .text = "closed"}).prop("opacity", Source{Value(0.25), {}, {}})); }))}));
+        rt.frame();
+        expect(eq(rt.get(rt.find("main/own"), "opacity").as_double(), 0.25)) << "its own stands";
+        open.set(true);
+        rt.frame();
+        expect(eq(rt.get(rt.find("main/inner"), "opacity").as_double(), 0.5));
+    };
+
     "each: a row whose item did not change is not built again; its node is kept and moved"_test = [] {
         Runtime rt(options());
         auto items = signal(std::vector<std::string>{"a", "b", "c", "d"});

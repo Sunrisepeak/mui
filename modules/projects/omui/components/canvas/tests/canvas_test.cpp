@@ -325,8 +325,8 @@ UTest cases{"ui.canvas", [] {
         for (const std::string policy : {"kept", "shared"}) {
             Headless h{HeadlessOptions{.size = {800, 600}}};
             double zoom = 1;
-            h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .live_input = policy, .promotion = "always", .scene = "live-input", .x = 200, .y = 150, .width = 800, .height = 600,
-                                                                           .on_camera_changed = [&](double, double, double to) { zoom = to; }})}));
+            h.mount("main", column({.width = 800, .height = 600}, {canvas({.id = "c", .live_input = policy, .promotion = "always", .scene = "live-input", .x = 200, .y = 150,
+                                                                           .on_camera_changed = [&](double, double, double to) { zoom = to; }, .width = 800, .height = 600})}));
             h.settle();
             expect(fatal(h.tree().node("main/c/one/body").has_value()));
             h.scroll({400, 300}, {0, -120});

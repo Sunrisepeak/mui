@@ -261,7 +261,7 @@ void Runtime::Impl::run_region(const std::shared_ptr<RegionState>& rs) {
     std::weak_ptr<RegionState> weak = rs;
     raw->building = true;
     raw->watch = Watch([this, raw, weak] {
-        raw->pending = raw->region->build();
+        raw->pending = raw->region->made();
         if (raw->building) return;
         if (!raw->dirty) {
             raw->dirty = true;

@@ -94,7 +94,7 @@ std::vector<Lying> documents(Studio& studio) {
             bool some = false;
             for (const auto& node : tree->root()["nodes"].items()) {
                 std::string of = node["address"].text().value_or("");
-                if (of.empty()) continue;
+                if (of.empty() || of.starts_with('.') || of.contains("/.")) continue;  // a hidden file is the tools' own (a cut made to catch up)
                 // Named by the last of its address: the project's directories say nothing beside the picture.
                 std::string_view name = of;
                 name.remove_prefix(name.find_last_of("/#") + 1);
@@ -159,14 +159,18 @@ void Held::lay() {
         std::string key = key_of(one);
         now.insert_or_assign(std::move(key), std::move(one));
     }
+    bool other = false;  // another set of them than before
     for (const auto& [key, one] : lying)
-        if (!now.contains(key))
+        if (!now.contains(key)) {
+            other = true;
             if (const auto node = scene->find(key)) scene->remove(*node);
+        }
     lying = std::move(now);
     for (const auto& [key, one] : lying) {
         const auto width = static_cast<float>(one.at.width), height = static_cast<float>(one.at.height);
         const auto node = scene->find(key);
         if (!node) {
+            other = true;
             const world::NodeRef made = scene->add({.kind = one.document ? "document" : "card", .x = one.at.x, .y = one.at.y, .width = width, .height = height, .key = key, .fill = omui::Color::hex(0x8a8a94, 0.25f)});
             scene->set(made, "title", one.name);
             continue;
@@ -176,6 +180,8 @@ void Held::lay() {
         if (static_cast<float>(was.width) != width || static_cast<float>(was.height) != height) scene->resize(*node, width, height);
     }
     empty.set(lying.empty());
+    // Seen whole, it still is with what came or went: the camera goes there.
+    if (other && host && !lying.empty() && kept == std::array{0.0, 0.0, 1.0}) host->animate_to(world::Camera::fit(scene->bounds(), host->viewport(), 24, 0.01, 16));
 }
 
 // The document what is chosen is in, by its key; empty where nothing on the canvas is.

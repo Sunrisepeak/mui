@@ -87,13 +87,12 @@ UTest cases{"example.live-design", [] {
         // The application as `omui new` leaves it (design/start.ts is the template's text for it), in a scratch copy
         // (the scenario, the film and the replay are written beside it).
         const std::string start = without_docs(file_text(here() / "design" / "start.ts"));
-        // omui's template: beside Meng Studio in this tree (modules/projects/omui/modules/sdk/templates), or omui's checkout beside
-        // Meng Studio's repository (../omui/templates).
+        // omui's template: beside Meng Studio in this tree (modules/projects/omui), or omui's checkout beside Meng
+        // Studio's repository (../omui): the two are laid out alike.
         std::filesystem::path template_file;
         std::error_code missing;
         for (auto at = here(); at.has_relative_path() && at != at.parent_path() && template_file.empty(); at = at.parent_path())
-            for (const char* candidate : {"omui/sdk/templates/app-ts/app/main.ts.in", "omui/templates/app-ts/app/main.ts.in"})
-                if (std::filesystem::exists(at / candidate, missing)) template_file = at / candidate;
+            if (const auto candidate = at / "omui/modules/sdk/templates/app-ts/app/main.ts.in"; std::filesystem::exists(candidate, missing)) template_file = candidate;
         std::string from_template = file_text(template_file);
         for (std::size_t at = from_template.find("{{project.name}}"); at != std::string::npos; at = from_template.find("{{project.name}}", at))
             from_template.replace(at, std::string_view("{{project.name}}").size(), "subscription");

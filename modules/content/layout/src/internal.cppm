@@ -38,6 +38,7 @@ struct Engine::Node {
     void*               context = nullptr;
     BaselineFn          baseline_fn = nullptr;
     bool                alive = true;
+    bool                folded = false;  // left out by the container that folds it (Folding); read where that still folds
 
     Rect  frame;
     Size  content;

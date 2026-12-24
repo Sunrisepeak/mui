@@ -2,12 +2,14 @@
 // minimum size of items, line breaking, resolving flexible lengths with the
 // freeze loop of §9.7, cross sizes with stretch and baseline alignment,
 // justify-content, align-content, reversal, and scroll containers (an axis
-// that scrolls does not shrink its content).
+// that scrolls does not shrink its content). In a container that folds the items
+// are those that are left in (fold.cpp): what is left out is, here, not displayed.
 module mlibs.layout.api;
 
 import std;
 import mlibs.geom;
 import :internal;
+import :fold;
 
 namespace mlibs::layout {
 
@@ -153,48 +155,69 @@ Size FlexAlgorithm::run(Engine& e, NodeId node, const Engine::Request& r, FlexSc
     };
 
     // ── items ──
+    const bool folds = Folding::folds(s, row);
     auto& items = scratch.items;
-    items.clear();
-    for (NodeId c : scratch.children) {
-        const Style& cs = e.at(c).style;
-        if (cs.display == Display::none) {
-            e.at(c).frame = {};
-            e.hide_subtree(c);
-            continue;
-        }
-        if (cs.position == Position::absolute) continue;
-        FlexItem it;
-        it.id = c;
-        it.style = &cs;
-        it.m_main_start = row ? cs.margin.left : cs.margin.top;
-        it.m_main_end = row ? cs.margin.right : cs.margin.bottom;
-        it.m_cross_start = row ? cs.margin.top : cs.margin.left;
-        it.m_cross_end = row ? cs.margin.bottom : cs.margin.right;
-        std::optional<float> w = cs.width.resolve(inner_w), h = cs.height.resolve(inner_h);
-        if (cs.aspect_ratio > 0) {
-            if (w && !h) h = *w / cs.aspect_ratio;
-            else if (h && !w) w = *h * cs.aspect_ratio;
-        }
-        std::optional<float> size_main = row ? w : h;
-        it.cross_known = row ? h : w;
-        it.min_main = (row ? cs.min_width : cs.min_height).resolve(row ? inner_w : inner_h);
-        it.max_main = (row ? cs.max_width : cs.max_height).resolve(row ? inner_w : inner_h);
-        it.min_cross = (row ? cs.min_height : cs.min_width).resolve(row ? inner_h : inner_w);
-        it.max_cross = (row ? cs.max_height : cs.max_width).resolve(row ? inner_h : inner_w);
-        if (it.cross_known) it.cross_known = clamp_opt(*it.cross_known, it.min_cross, it.max_cross);
-        it.align = cs.align_self == Align::auto_ ? s.align_items : cs.align_self;
+    auto collect_items = [&] {
+        items.clear();
+        for (NodeId c : scratch.children) {
+            const Style& cs = e.at(c).style;
+            if (cs.display == Display::none || (folds && e.at(c).folded)) {
+                e.at(c).frame = {};
+                e.hide_subtree(c);
+                continue;
+            }
+            if (cs.position == Position::absolute) continue;
+            FlexItem it;
+            it.id = c;
+            it.style = &cs;
+            it.m_main_start = row ? cs.margin.left : cs.margin.top;
+            it.m_main_end = row ? cs.margin.right : cs.margin.bottom;
+            it.m_cross_start = row ? cs.margin.top : cs.margin.left;
+            it.m_cross_end = row ? cs.margin.bottom : cs.margin.right;
+            std::optional<float> w = cs.width.resolve(inner_w), h = cs.height.resolve(inner_h);
+            if (cs.aspect_ratio > 0) {
+                if (w && !h) h = *w / cs.aspect_ratio;
+                else if (h && !w) w = *h * cs.aspect_ratio;
+            }
+            std::optional<float> size_main = row ? w : h;
+            it.cross_known = row ? h : w;
+            it.min_main = (row ? cs.min_width : cs.min_height).resolve(row ? inner_w : inner_h);
+            it.max_main = (row ? cs.max_width : cs.max_height).resolve(row ? inner_w : inner_h);
+            it.min_cross = (row ? cs.min_height : cs.min_width).resolve(row ? inner_h : inner_w);
+            it.max_cross = (row ? cs.max_height : cs.max_width).resolve(row ? inner_h : inner_w);
+            if (it.cross_known) it.cross_known = clamp_opt(*it.cross_known, it.min_cross, it.max_cross);
+            it.align = cs.align_self == Align::auto_ ? s.align_items : cs.align_self;
 
-        // Flex base size (§9.2.3).
-        std::optional<float> basis = cs.basis.resolve(inner_main);
-        if (!basis) basis = size_main;
-        it.given = basis.has_value();
-        if (!basis) basis = max_content_main(it);
-        it.base = *basis;
-        // Automatic minimum size (§4.5): the min-content size, for items that
-        // do not scroll, capped by a specified size.
-        if (!it.min_main && (row ? cs.overflow_x : cs.overflow_y) == Overflow::visible) it.auto_min = true;
-        it.hypo = clamp_opt(it.base, it.min_main, it.max_main);
-        items.push_back(it);
+            // Flex base size (§9.2.3).
+            std::optional<float> basis = cs.basis.resolve(inner_main);
+            if (!basis) basis = size_main;
+            it.given = basis.has_value();
+            if (!basis) basis = max_content_main(it);
+            it.base = *basis;
+            // Automatic minimum size (§4.5): the min-content size, for items that
+            // do not scroll, capped by a specified size.
+            if (!it.min_main && (row ? cs.overflow_x : cs.overflow_y) == Overflow::visible) it.auto_min = true;
+            it.hypo = clamp_opt(it.base, it.min_main, it.max_main);
+            items.push_back(it);
+        }
+    };
+    // Placed at a size, it leaves out what there is not the room for; measured, it is as wide as with everything in,
+    // or, at its narrowest, with only what always stays.
+    std::optional<Folding> folding;
+    if (folds && !Folding::decided_above(e, node, row)) {
+        folding.emplace(e, node, row);
+        if (!inner_main && avail_main.kind == Available::Kind::min_content) folding->fold_all();
+        else folding->unfold();
+    }
+    collect_items();
+    if (folding && r.perform && inner_main) {
+        const auto wanted = [&] {
+            float sum = items.empty() ? 0 : gap_main * static_cast<float>(items.size() - 1);
+            for (const FlexItem& it : items) sum += it.outer_main(it.hypo);
+            return sum;
+        };
+        constexpr float rounding = 0.01f;
+        while (wanted() > *inner_main + rounding && folding->leave()) collect_items();
     }
 
     auto effective_min = [&](FlexItem& it) -> std::optional<float> {
@@ -505,6 +528,8 @@ Size FlexAlgorithm::run(Engine& e, NodeId node, const Engine::Request& r, FlexSc
         m.content = row ? Size{content_main, content_cross} : Size{content_cross, content_main};
         m.baseline = items.empty() ? height
                                    : e.at(items.front().id).frame.y + e.at(items.front().id).baseline;
+    } else if (folding) {
+        folding->restore();
     }
     return {width, height};
 }

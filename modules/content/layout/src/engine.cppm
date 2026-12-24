@@ -78,6 +78,8 @@ public:
     [[nodiscard]] Rect frame(NodeId node) const;          // border box, relative to the parent's border box
     [[nodiscard]] Size content_size(NodeId node) const;   // extent of the children (scroll range)
     [[nodiscard]] float baseline(NodeId node) const;      // from the top of the border box
+    // Whether its container left it out (Overflow::fold): it has no place, nor has anything in it.
+    [[nodiscard]] bool folded(NodeId node) const;
 
     struct Stats {
         std::size_t layouts = 0;      // nodes laid out (not served from cache)
@@ -91,6 +93,7 @@ private:
     struct Node;
     struct Request;
     friend struct FlexAlgorithm;
+    friend struct Folding;
     friend struct GridAlgorithm;
 
     Size layout(NodeId node, const Request& request);
@@ -100,6 +103,7 @@ private:
     Size layout_stack(NodeId node, const Request& request);
     void layout_absolute(NodeId node, Size border_box, bool perform);
     void hide_subtree(NodeId node);
+    void fold(NodeId node, bool out, NodeId within);
 
     Node&       at(NodeId id);
     const Node& at(NodeId id) const;

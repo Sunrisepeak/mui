@@ -12,9 +12,10 @@ mstudio render [ENTRY] [--dir DIR] [--out F] [--size WxH] [--seconds S] [--quali
 mstudio open [--dir DIR] [--document NAME] [--png FILE]
                                          the workbench's window on a project: hanim's documents in the outline and the
                                          preview (mstudio.editors), the workbench and the documents served to agents
-mstudio plugin new NAME [--role view|domain|service] [--dir DIR] [--author agent:NAME]
+mstudio plugin new NAME [--role view|domain|service] [--face editor|bar] [--dir DIR] [--author agent:NAME]
                                          a script plugin that passes the suite as written: manifest, catalog, code, an
-                                         editor's view with explicit ids, a domain's design, its cases
+                                         editor's view with explicit ids, a domain's design, its cases; with
+                                         `--face bar`, a bar for the window (its manifest and its view)
 mstudio plugin check [DIR]               Meng Studio's plugin suite (mstudio.plugin.cts) on it: a record a case, exit 1
                                          when one failed, 2 when there is no plugin
 mstudio plugin dev [DIR] [--seconds S]   the plugin served at mstudio.plugin.<name> while it is written: a change of

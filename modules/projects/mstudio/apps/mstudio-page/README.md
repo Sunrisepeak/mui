@@ -14,7 +14,7 @@ mcpp run mstudio-page -p modules/projects/mstudio/apps/mstudio-page    # the sam
 - **Data modules and script plugins** run in the QuickJS the desktop runs, compiled into the page: a plugin has no
   files, network, clock or randomness, and its memory and time are bounded, which the page's own engine does not offer.
 
-The state of the store is the status bar's and an agent's (`workbench.saved`: how many files are not kept yet, and why
+The state of the store is the bar's and an agent's (`workbench.saved`: how many files are not kept yet, and why
 one was not; `workbench.save` writes now). What a page closed loses is what was not kept yet, each file whole.
 
 **Size.** 17,060,673 B of WebAssembly (5.9 MB compressed) with every domain, the designers and QuickJS. By part, of the
@@ -43,7 +43,7 @@ while the window was gone merged when it is back.
 - **Target**: the desktop workbench's acceptance cases, in Chromium, Firefox and WebKit.
 - **Gap**: one program with every domain; Firefox and WebKit are looked at by hand, no test runs them.
 - **Limits**: a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the
-  status bar says what is not saved and why; one project a page; a page takes no connections, so it follows a project and never shares one; no plugin is
+  bar says what is not saved and why; one project a page; a page takes no connections, so it follows a project and never shares one; no plugin is
   installed in a page yet.
 - **Graduation**: the page's test in the three engines, an agent without a skill doing a task through its endpoint, and
   the frame bound of the weaker machines (D-187) held in Chromium.

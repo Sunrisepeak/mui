@@ -166,7 +166,7 @@ namespace hanim::studio {
       std::vector<std::optional<Extent>> objects;
       std::map<std::string, std::optional<Extent>, std::less<>> nodes;
     };
-    [[nodiscard]] Drawn drawn(int width, int height) const;
+    [[nodiscard]] std::expected<Drawn, Problems> drawn(seconds time, int width, int height);
     struct CloudBox {
       std::string node;
       float left = 0, top = 0, right = 0, bottom = 0;

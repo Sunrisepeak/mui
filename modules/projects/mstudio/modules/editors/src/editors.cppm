@@ -200,6 +200,8 @@ public:
     // the request `preview` answers as base64 — and kept while the subject's state, the moment and the scale are the
     // same. One not drawn yet (`meng::agent::Picture::pending`: the last one drawn, or nothing) is not kept, sets
     // `*pending`, and the views ask again at the next frame.
+    // `sizes_only`: nobody looks (a run made to learn where things are): each is a blank of its size, nothing drawn.
+    bool sizes_only = false;
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale,
                                                                                                      std::string_view subject = {}, bool* pending = nullptr);
     // A document's picture as a view (`view`: an area's id, a thumbnail's) shows it. Where the subject's are drawn apart

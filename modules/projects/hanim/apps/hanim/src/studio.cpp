@@ -620,6 +620,12 @@ struct Studio::Data {
     }
     // The world of a document with no look of its own at `time`, exposed on the film of `device` (none: the CPU's): where its
     // nodes stand then, seen from the camera.
+    struct DrawnLast {
+        double time;
+        int    width, height;
+        Drawn  drawn;
+    };
+    std::optional<DrawnLast>             drawn_last;
     std::vector<mrender::mesh::Material> unlit_materials;  // of a picture asked only for who drew it
     std::expected<mrender::film::Film*, Problems> expose_world(seconds time, int width, int height, mlibs::rhi::Device* device, bool unlit = false) {
         if (!stage) return std::unexpected(Problems{{"/world", "the document has no world: its plane is `display`'s"}});
@@ -1673,8 +1679,11 @@ std::optional<Studio::WorldHit> Studio::world_at(int x, int y) const {
     return hit;
 }
 
-Studio::Drawn Studio::drawn(int width, int height) const {
-    const Data& d = *data_;
+std::expected<Studio::Drawn, Problems> Studio::drawn(seconds time, int width, int height) {
+    Data& d = *data_;
+    if (d.drawn_last && d.drawn_last->time == time.count() && d.drawn_last->width == width && d.drawn_last->height == height) return d.drawn_last->drawn;
+    mrender::raster::Surface surface(width, height);
+    if (auto shown = render(time, surface, {.scale = 1, .objects = true, .unlit = true}); !shown) return std::unexpected(std::move(shown.error()));
     Drawn out;
     out.objects.resize(d.document.objects.size());
     const auto widen = [](std::optional<Extent>& extent, int x, int y) {
@@ -1701,6 +1710,17 @@ Studio::Drawn Studio::drawn(int width, int height) const {
         std::optional<Extent>& node = out.nodes[found->second];
         widen(node, draws[index]->left, draws[index]->top), widen(node, draws[index]->right, draws[index]->bottom);
     }
+    // A cloud's points draw no node's pixels: its box is where they are.
+    if (d.stage) {
+        const auto clouds = cloud_boxes(time, width, height);
+        if (!clouds) return std::unexpected(clouds.error());
+        for (const CloudBox& cloud : *clouds) {
+            std::optional<Extent>& node = out.nodes[cloud.node];
+            widen(node, static_cast<int>(std::floor(cloud.left)), static_cast<int>(std::floor(cloud.top)));
+            widen(node, std::min(width - 1, static_cast<int>(std::floor(cloud.right))), std::min(height - 1, static_cast<int>(std::floor(cloud.bottom))));
+        }
+    }
+    d.drawn_last = Data::DrawnLast{time.count(), width, height, out};
     return out;
 }
 

@@ -138,7 +138,7 @@ std::expected<void, std::string> put(Project& project, const agent::FilesPut& fi
 // The workbench on a copy of the project, as the work found it.
 class Stage {
 public:
-    static std::expected<std::unique_ptr<Stage>, std::string> open(const Work& work, const Look& look, const Opens& opens) {
+    static std::expected<std::unique_ptr<Stage>, std::string> open(const Work& work, const Look& look, const Opens& opens, bool seen_by_none = false) {
         auto stage = std::unique_ptr<Stage>(new Stage(work, look));
         stage->copy_ = stage->scratch_.path / work.project.filename();
         if (const auto copied = copy_project(work.project, stage->copy_); !copied) return std::unexpected(copied.error());
@@ -168,6 +168,7 @@ public:
         // The film's look, whatever the system prefers and the person here has set.
         if (const auto put = editors::set_appearance(runtime, look.theme); !put) return std::unexpected(put.error());
         stage->project_->studio().refresh();  // (the tables of acts go over the look)
+        stage->project_->studio().sizes_only = seen_by_none;
         stage->window.mount("main", editors::window(stage->project_->studio()));
         // Who is at work, over the window as its host mounts it; a spectator's: the person here is marked too.
         runtime.set_slot_presented(omui::agent_presence_slot, false);
@@ -231,7 +232,8 @@ private:
         work_time_ = moment, clock_ = clock;
     }
 
-    // (Drawn in the first run too, whose pixels nobody asks for: an editor knows where a thing is once it has drawn it.)
+    // (Painted in the first run too, whose pixels nobody asks for: an editor knows where a thing is once it has painted it.
+    // The documents' pictures in it are blanks of their size.)
     Stage(const Work& work, const Look& look)
         : window([&] {
               omui::HeadlessOptions options;
@@ -386,7 +388,7 @@ public:
     std::expected<void, std::string> open(const Look& look, const Opens& opens, double from) {
         Look unseen = look;
         unseen.shown = "off";
-        auto opened = Stage::open(work_, unseen, opens);
+        auto opened = Stage::open(work_, unseen, opens, true);
         if (!opened) return std::unexpected(opened.error());
         stage_ = std::move(*opened);
         const std::vector<agent::Requested>& requests = work_.record.requests;

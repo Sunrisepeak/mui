@@ -1350,6 +1350,12 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
         kept->second.read = ++impl_->reading;
         return kept->second.surface;
     }
+    if (const auto size = sizes_only ? said_extent(of, named) : std::nullopt) {
+        const auto pixels = [scale](double side) { return std::max(1, static_cast<int>(std::ceil(side * scale))); };
+        auto blank = std::make_shared<const mrender::raster::Surface>(pixels(size->width), pixels(size->height));
+        impl_->keep_picture(key, {.state = now, .time = time, .scale = scale, .surface = blank, .sharp = false});
+        return blank;
+    }
     auto drawn = subject->design()->preview({.at = std::string(of), .time = time, .format = std::string(meng::agent::rgba8), .scale = scale});
     if (!drawn) return std::unexpected(std::move(drawn.error()));
     auto surface = surface_of(*drawn, subject->name(), of);

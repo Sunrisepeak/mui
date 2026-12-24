@@ -1242,23 +1242,10 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
     if (!studio) return std::unexpected(studio.error());
     const Document& document = (*studio)->document();
     const int width = std::max(1, static_cast<int>(std::ceil(document.width))), height = std::max(1, static_cast<int>(std::ceil(document.height)));
-    mrender::raster::Surface surface(width, height);
-    if (auto drawn = (*studio)->render(seconds(time), surface, {.scale = 1, .objects = true, .unlit = true}); !drawn) return std::unexpected(to_text(drawn.error()));
-    // The world's nodes drawn under the plane: their boxes too, by name (moved in three dimensions, not by hand here).
-    auto [extents, nodes] = (*studio)->drawn(width, height);
-    const auto widen = [](std::optional<Studio::Extent>& extent, int x, int y) {
-        if (!extent) extent = Studio::Extent{x, y, x, y};
-        extent->left = std::min(extent->left, x), extent->top = std::min(extent->top, y), extent->right = std::max(extent->right, x), extent->bottom = std::max(extent->bottom, y);
-    };
-    // A cloud's points draw no node's pixels: its box is where they are.
-    if (document.world) {
-        const auto clouds = (*studio)->cloud_boxes(seconds(time), width, height);
-        if (!clouds) return std::unexpected(to_text(clouds.error()));
-        for (const Studio::CloudBox& cloud : *clouds) {
-            widen(nodes[cloud.node], static_cast<int>(std::floor(cloud.left)), static_cast<int>(std::floor(cloud.top)));
-            widen(nodes[cloud.node], std::min(width - 1, static_cast<int>(std::floor(cloud.right))), std::min(height - 1, static_cast<int>(std::floor(cloud.bottom))));
-        }
-    }
+    auto drawn = (*studio)->drawn(seconds(time), width, height);
+    if (!drawn) return std::unexpected(to_text(drawn.error()));
+    // The world's nodes drawn under the plane have boxes too, by name (moved in three dimensions, not by hand here).
+    const auto& [extents, nodes] = *drawn;
     std::optional<mlibs::xdef::Places> places;
     std::vector<agent::DesignBox> out;
     for (const auto& [node, extent] : nodes)

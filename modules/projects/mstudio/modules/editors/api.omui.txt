@@ -60,6 +60,7 @@ namespace mstudio::editors {
     std::expected<std::size_t, std::string> write_keys(std::string_view subject, const omui::Value& rows, const omui::Value& places);
     void hold_keys(std::string_view subject, const omui::Value& places);
     [[nodiscard]] std::string person() const;
+    bool sizes_only = false;
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale, std::string_view subject = {…}, bool* pending = nullptr);
     struct Shown {
       std::shared_ptr<const mrender::raster::Surface> surface;

@@ -74,6 +74,10 @@ struct Layout {
 // A layout from its snapshot (`{"$format":"workbench@1","workbench":{…}}`) or its declaration.
 [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string_view snapshot, std::string_view file);
 [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> load_layout(const std::filesystem::path& file);
+// A designer's own layout, as an editor's contribution gives it (plugin.cppm): the root of a window.
+[[nodiscard]] std::expected<LayoutNode, std::vector<mlibs::json::Problem>> designer_layout(std::string_view node);
+// Every area of a node, to change.
+void each_area(LayoutNode& node, const std::function<void(Area&)>& tell);
 // The layout as its snapshot: what `workbench.layout.get` answers and a file keeps. The same layout, the same bytes.
 [[nodiscard]] std::string write_layout(const Layout& layout);
 

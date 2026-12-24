@@ -364,6 +364,12 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
     const Point at = ctx.local;
     if (pointer->kind == PointerKind::down && pointer->button == MouseButton::left) {
         services().focus(node());
+        if (pointer->clicks == 2 && !gesture_.active) {
+            const mp::Item* const there = body_hit(at);
+            emit_opened(there ? there->id : std::string());
+            ctx.handled = true;
+            return true;
+        }
         const bool add = pointer->mods.has(Modifier::shift);
         if (const auto handle = handle_hit(at)) {
             begin(*handle, at, chosen(), "resize");

@@ -234,6 +234,8 @@ public:
     // window designs (`domain()`), the person's selection in it and its state (its hash).
     omui::Signal<std::string> layout = omui::signal<std::string>("");
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({});
+    // A designer's own interface is shown in the canvas's place (`workbench.designer.enter`).
+    omui::Signal<bool> in_designer = omui::signal(false);
     // The states of the documents that lie on a canvas and are no areas of the layout (the moment each is at): this
     // window's own, among `states` too.
     std::map<std::string, std::string> on_canvas;

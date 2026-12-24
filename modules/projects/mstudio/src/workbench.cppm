@@ -89,6 +89,7 @@ struct EditorType {
     std::vector<std::string> opens;
     std::string plugin;
     bool follows = false;
+    std::string layout{};  // a designer's own interface (EditorContribution::layout); empty: none is entered
 };
 
 // What is wrong with a table of acts (D-436), at its pointer in the table, as whoever draws acts reads one (omui's
@@ -113,6 +114,8 @@ public:
     // Built in, then the enabled plugins' contributions.
     [[nodiscard]] std::vector<EditorType> editors() const;
     [[nodiscard]] const Layout& layout() const noexcept;
+    // The main window shows a designer's own interface in the canvas's place (`workbench.designer.enter`).
+    [[nodiscard]] bool in_designer() const;
     // The addresses a participant holds selected (an actor as openas writes it), as the presence book has them
     // (`select`).
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;

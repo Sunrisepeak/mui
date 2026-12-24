@@ -237,6 +237,19 @@ std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string
     return out;
 }
 
+std::expected<LayoutNode, std::vector<mlibs::json::Problem>> designer_layout(std::string_view node) {
+    auto read = read_layout(std::format(R"({{"$format":"workbench@1","workbench":{{"windows":[{{"id":"main","title":"","root":{}}}]}}}})", node), "layout");
+    if (!read) return std::unexpected(std::move(read.error()));
+    return std::move(read->windows.front().root);
+}
+
+void each_area(LayoutNode& node, const std::function<void(Area&)>& tell) {
+    if (node.kind == LayoutNode::Kind::area) return tell(node.area);
+    for (LayoutNode& child : node.children)
+        if (node.kind == LayoutNode::Kind::tabs) tell(child.area);
+        else each_area(child, tell);
+}
+
 std::expected<Layout, std::vector<mlibs::json::Problem>> load_layout(const std::filesystem::path& file) {
     auto snapshot = declared_snapshot(file, "workbench");
     if (!snapshot) return std::unexpected(std::move(snapshot.error()));

@@ -13,7 +13,21 @@ export default definePlugin({
   catalogs: ["animation.timeline.ops.xdef.ts"],
   entry: "main.ts",
   contributes: {
-    editors: [{ id: "animation-timeline", opens: ["timeline"], view: "ui/animation-timeline.view.xdef.ts" }],
+    editors: [
+      {
+        id: "animation-timeline",
+        opens: ["timeline"],
+        view: "ui/animation-timeline.view.xdef.ts",
+        layout: {
+          split: "column",
+          sizes: [3, 2],
+          children: [
+            { area: "preview", editor: "preview", of: "@" },
+            { area: "animation-timeline", editor: "animation-timeline", of: "@" },
+          ],
+        },
+      },
+    ],
     messages: {
       en: {
         editor: { "animation-timeline": "Animation designer" },

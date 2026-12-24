@@ -73,10 +73,13 @@ void make_commands(Studio& studio) {
         return area.empty() ? Studio::Reply{.done = false, .text = words("window.no_area")} : studio.ask(std::format(R"({{"op":"workbench.area.maximize","area":{}}})", mlibs::quote::json(area)));
     });
     for (meng::agent::Subject* subject : studio.held()) set.add_catalog(std::string(subject->name()), subject->operations(), asks);
+    // In a designer's own interface, Escape is the way back to the canvas.
+    if (studio.in_designer.peek()) own("to_canvas", [&studio] { return studio.ask(R"({"op":"workbench.designer.leave"})"); });
     // While what was missed plays, Escape is the way back to now (and nothing else's before).
     if (studio.catching_up()) own("back_to_now", [&studio] { return studio.stop_catching_up(), Studio::Reply{.done = true}; });
     if (auto map = omui::palette::Keymap::read(default_keys, "workbench.keymap.xdef.json")) {
         if (studio.catching_up()) map->add("Escape", "window.back_to_now");
+        else if (studio.in_designer.peek()) map->add("Escape", "window.to_canvas");
         omui::palette::keymap(studio.command_set()) = std::move(*map);
     }
 }

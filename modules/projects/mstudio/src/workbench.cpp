@@ -631,7 +631,7 @@ struct Workbench::Impl {
             if (entry->state != PluginState::enabled && entry->state != PluginState::active) continue;
             for (const EditorContribution& editor : entry->manifest.editors)
                 if (std::ranges::none_of(out, [&](const EditorType& known) { return known.id == editor.id; }))
-                    out.push_back({.id = editor.id, .opens = editor.opens, .plugin = entry->manifest.name});
+                    out.push_back({.id = editor.id, .opens = editor.opens, .plugin = entry->manifest.name, .layout = editor.layout});
         }
         return out;
     }
@@ -689,6 +689,17 @@ void Workbench::add_editor(EditorType type) {
 }
 std::vector<EditorType> Workbench::editors() const { return impl_->editors(); }
 const Layout& Workbench::layout() const noexcept { return impl_->layout; }
+bool Workbench::in_designer() const {
+    if (impl_->layout.windows.empty()) return false;
+    LayoutNode root = impl_->layout.windows.front().root;
+    bool designer = false, canvas = false;
+    const std::vector<EditorType> types = impl_->editors();
+    each_area(root, [&](Area& area) {
+        canvas = canvas || area.editor == "canvas";
+        designer = designer || std::ranges::any_of(types, [&](const EditorType& type) { return type.id == area.editor && !type.layout.empty(); });
+    });
+    return designer && !canvas && impl_->layout.home == "canvas";
+}
 std::vector<std::string> Workbench::selection(std::string_view participant) const {
     std::vector<std::string> out;
     if (const meng::agent::Participant* one = impl_->governance.presence->of(participant))
@@ -863,11 +874,69 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         impl.layout = impl.project;
         return laid("", {}, "set");
     }
+    // Into a designer's own interface, in the canvas's place, and back: what the window shows, no change of the design.
+    if (operation == "workbench.designer.enter") {
+        if (impl.layout.windows.empty()) return wrong("the layout has no window to enter a designer in");
+        const std::string subject = request["subject"].text().value_or(""), of = request["of"].text().value_or(""), asked = request["editor"].text().value_or("");
+        const std::vector<EditorType> types = impl.editors();
+        const auto opens = [&](const std::string& kind) { return std::ranges::find_if(types, [&](const EditorType& type) { return !type.layout.empty() && std::ranges::contains(type.opens, kind); }); };
+        auto type = types.end();
+        std::string entered = of;
+        if (!asked.empty()) {
+            if (!known_editor(asked)) return;
+            type = std::ranges::find(types, asked, &EditorType::id);
+            if (type->layout.empty()) return wrong(std::format("`{}` has no interface of its own: a tool of the canvas (workbench.area.open shows it)", asked));
+        } else {
+            // The way to the node, from the top: the nearest to it that a designer opens.
+            meng::agent::Design* design = nullptr;
+            for (meng::agent::Subject* each : impl.plugins->subjects())
+                if (each->name() == subject) design = each->design();
+            if (!design) return missing(std::format("no designed subject `{}` is here: name the one `of` is in", subject));
+            std::string at, reached;
+            while (reached != of) {
+                const auto inside = design->children(at);
+                if (!inside) return missing(inside.error());
+                const auto next = std::ranges::find_if(*inside, [&](const meng::agent::DesignNode& node) {
+                    return of == node.address || (of.starts_with(node.address) && node.address.size() > at.size() && (of[node.address.size()] == '/' || of[node.address.size()] == '#'));
+                });
+                if (next == inside->end()) return missing(std::format("`{}` has no node `{}`", subject, of));
+                at = reached = next->address;
+                if (const auto found = opens(next->kind); found != types.end()) type = found, entered = at;
+            }
+            if (type == types.end()) return cannot(std::format("no designer here opens `{}`: it is worked on where it lies, on the canvas (workbench.editors says what each opens, `designer` those with an interface of their own)", of));
+        }
+        auto root = designer_layout(type->layout);
+        if (!root) return cannot(to_text(root.error()));
+        Layout next = impl.layout;
+        next.windows.front().root = {};
+        next.windows.front().maximized.clear();
+        std::swap(impl.layout, next);  // (its areas' ids are free again)
+        std::vector<std::string> used;
+        each_area(*root, [&](Area& area) {
+            area.id = impl.fresh_id(area.id);
+            if (area.of == "@") area.of = entered, area.subject = subject;
+        });
+        impl.layout.windows.front().root = std::move(*root);
+        if (const auto problems = check_editors(impl.layout, impl.editor_ids()); !problems.empty()) {
+            impl.layout = std::move(next);
+            return wrong(to_text(problems));
+        }
+        return looked(std::format("\"editor\":{},\"of\":{},\"subject\":{}", json_text(type->id), json_text(entered), json_text(subject)), R"({"op":"workbench.designer.leave"})");
+    }
+    if (operation == "workbench.designer.leave") {
+        if (impl.layout.windows.empty() || impl.project.windows.empty()) return wrong("the layout has no window");
+        LayoutNode root = impl.project.windows.front().root;
+        if (impl.project.home == "canvas" && std::ranges::none_of(areas_of(impl.project), [](const Area* area) { return area->editor == "canvas"; }))
+            root = {.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "canvas", .editor = "canvas", .of = {}, .state = {}, .subject = {}}};
+        impl.layout.windows.front().root = std::move(root);
+        impl.layout.windows.front().maximized.clear();
+        return looked("", std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before));
+    }
     if (operation == "workbench.editors") {
         std::string out = "{\"editors\":[";
         bool comma = false;
         for (const EditorType& type : impl.editors()) {
-            out += std::format("{}{{\"id\":{},\"opens\":{},\"plugin\":{},\"follows\":{}}}", comma ? "," : "", json_text(type.id), strings_json(type.opens), json_text(type.plugin), type.follows);
+            out += std::format("{}{{\"id\":{},\"opens\":{},\"plugin\":{},\"follows\":{},\"designer\":{}}}", comma ? "," : "", json_text(type.id), strings_json(type.opens), json_text(type.plugin), type.follows, !type.layout.empty());
             comma = true;
         }
         answer.data(out + "]}");

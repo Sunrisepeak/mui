@@ -20,7 +20,7 @@ namespace world = omui::world;
 using mlibs::quote::json;
 
 constexpr double apart = 72;           // between two in a row, canvas units
-constexpr double name_room = 0.24;     // between two rows, of the height of the upper: a name has room there seen from afar too
+constexpr double name_room = 0.34;     // between two rows, of the height of the upper: a name has room there seen from afar too
 constexpr double groups_apart = 200;   // between what is of one subject and what is of the next
 constexpr double least_row = 2400;     // a row goes on to here at least
 constexpr float  name_tall = 22;       // over each, on screen, as tall however near it is seen
@@ -328,7 +328,7 @@ public:
             const auto& label = held->labels.get(context, moves ? key + "!" : key, std::string(host.scene().text(node, "title")), 12, 500, theme.color(moves ? "accent" : "text_muted"), "caption");
             const omui::Rect band = band_of(host, node, screen);
             list.push_clip(band);
-            if (band.y == screen.y) list.fill_rect(band, mrender::Paint::solid(theme.color("surface")));
+            if (band.y == screen.y) list.fill_rect({band.x, band.y, std::min(band.width, label.size().width + 8), band.height}, mrender::Paint::solid(theme.color("surface")));
             world::Labels::paint(label, list, {band.x + (band.y == screen.y ? 4 : 1), band.y + 3});
             list.pop_clip();
         }

@@ -63,6 +63,9 @@ struct EditorContribution {
     std::string id;
     std::vector<std::string> opens;  // the kinds of data it opens (`timeline`, `animation`, a facet's `design`)
     std::string view;                // its view: a module of the plugin (script) or a registered one (built in)
+    // A designer's own interface (D-491): the window's areas while somebody is in it, a node of a layout (`split`, `area`)
+    // whose `of: "@"` is what was entered. Empty: a tool of the canvas, entered by nobody.
+    std::string layout;
 };
 struct PanelContribution {
     std::string id, view, place;  // place: left, right, bottom, or floating

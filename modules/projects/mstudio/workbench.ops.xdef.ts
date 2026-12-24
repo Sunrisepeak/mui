@@ -124,7 +124,16 @@ export default defineOps({
       params: [{ name: "area", type: "string" }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.collapse", area: "preview", x: 0, y: 400 }],
     },
-    { name: "workbench.editors", effect: "read", summary: "The editor types here: built in and contributed by enabled plugins, each with the kinds it opens and whether it shows what is chosen where no place is named (`follows`)", result: "json" },
+    {
+      name: "workbench.designer.enter", effect: "reversible", summary: "The window becomes the interface of the designer that opens a node (a state machine, a timeline, a rig …) — the nearest to it on the way from the top that one opens — in the canvas's place; leave takes it back", result: "json", cost: "frame",
+      params: [{ name: "of", type: "string", doc: "the node" }, { name: "subject", type: "string", doc: "the designed subject it is in" }, { name: "editor", type: "string", doc: "the designer, by its editor type (none: the first that opens it)", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.designer.enter", subject: "machine", of: "player" }],
+    },
+    {
+      name: "workbench.designer.leave", effect: "reversible", summary: "Back from a designer's interface to the canvas, where it was looked at", result: "json", cost: "frame",
+      undo: "the answer's `undo`", examples: [{ op: "workbench.designer.leave" }],
+    },
+    { name: "workbench.editors", effect: "read", summary: "The editor types here: built in and contributed by enabled plugins, each with the kinds it opens whether it shows what is chosen where no place is named (`follows`) and whether it is a designer with an interface of its own (`designer`)", result: "json" },
     {
       name: "workbench.view.get", effect: "read", summary: "Where a participant looks: the area in front of them and their view of the canvas (none: your own)", result: "json",
       params: [{ name: "participant", type: "string", doc: "whose: an actor as openas writes it (none: yours)", optional: true }],

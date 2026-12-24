@@ -15,7 +15,21 @@ export default definePlugin({
   catalogs: ["skeleton.designer.ops.xdef.ts"],
   entry: "main.ts",
   contributes: {
-    editors: [{ id: "skeleton-designer", opens: ["rig", "joints"], view: "ui/skeleton-designer.view.xdef.ts" }],
+    editors: [
+      {
+        id: "skeleton-designer",
+        opens: ["rig", "joints"],
+        view: "ui/skeleton-designer.view.xdef.ts",
+        layout: {
+          split: "row",
+          sizes: [3, 1],
+          children: [
+            { area: "skeleton", editor: "skeleton-designer", of: "@" },
+            { area: "properties", editor: "properties" },
+          ],
+        },
+      },
+    ],
     messages: {
       en: {
         editor: { "skeleton-designer": "Skeleton designer" },

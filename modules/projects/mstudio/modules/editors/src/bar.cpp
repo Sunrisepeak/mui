@@ -629,11 +629,18 @@ Element room(std::string_view at_end) {
     return out;
 }
 
+// In a designer's interface: the way back to the canvas (Escape).
+Element back_of(Studio& studio) {
+    return omui::when([&studio] { return studio.in_designer.get(); }, [&studio] {
+        return omui::tool_button({.id = "workbench.to_canvas", .label = spoken("bar.to_canvas"), .on_activated = [&studio] { (void)studio.ask(R"({"op":"workbench.designer.leave"})"); }}, {icon_of("chevron_left", "text", 14)});
+    });
+}
+
 Element own_bar(Studio& studio) {
     return omui::row(
         {.height = tall, .align = "center", .grow = 1},
         {side("start", "start",
-              {room("start"), project_of(studio), branch_item(studio), leaving(step_of(studio, "undo", "Mod+Z", &Studio::Steps::back), 6),
+              {room("start"), back_of(studio), project_of(studio), branch_item(studio), leaving(step_of(studio, "undo", "Mod+Z", &Studio::Steps::back), 6),
                leaving(step_of(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again), 5), omui::more({.id = "workbench.bar.start.more", .label = spoken("window.more")})}),
          omui::row({.id = "workbench.bar.now", .width = mlibs::layout::pct(28), .min_width = 160, .max_width = 420, .shrink = 0.0f}, {now_of(studio)}),
          side("end", "end",

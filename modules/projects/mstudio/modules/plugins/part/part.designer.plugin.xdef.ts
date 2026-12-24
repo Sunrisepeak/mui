@@ -14,7 +14,21 @@ export default definePlugin({
   catalogs: ["part.designer.ops.xdef.ts"],
   entry: "main.ts",
   contributes: {
-    editors: [{ id: "part-designer", opens: ["part"], view: "ui/part-designer.view.xdef.ts" }],
+    editors: [
+      {
+        id: "part-designer",
+        opens: ["part"],
+        view: "ui/part-designer.view.xdef.ts",
+        layout: {
+          split: "row",
+          sizes: [3, 1],
+          children: [
+            { area: "part", editor: "part-designer", of: "@" },
+            { area: "properties", editor: "properties" },
+          ],
+        },
+      },
+    ],
     messages: {
       en: {
         editor: { "part-designer": "Part designer" },

@@ -383,6 +383,7 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
     refresh();
     impl_->commanded = omui::Watch([this] {
         (void)plugins.get();
+        (void)in_designer.get();  // Escape leaves it
         omui::languages().track();
         omui::untracked([this] { make_commands(*this); });
     });
@@ -1051,6 +1052,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             if (Area* mine = find_area(bare, each->id)) mine->state.clear();
         }
         layout.set(write_layout(bare));
+        in_designer.set(impl_->workbench->in_designer());
         held.insert(on_canvas.begin(), on_canvas.end());
         states.set(std::move(held));
         selection.set(impl_->workbench->selection(person()));

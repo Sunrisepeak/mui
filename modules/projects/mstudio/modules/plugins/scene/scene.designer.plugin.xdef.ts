@@ -15,7 +15,21 @@ export default definePlugin({
   catalogs: ["scene.designer.ops.xdef.ts"],
   entry: "main.ts",
   contributes: {
-    editors: [{ id: "scene-designer", opens: ["world"], view: "ui/scene-designer.view.xdef.ts" }],
+    editors: [
+      {
+        id: "scene-designer",
+        opens: ["world"],
+        view: "ui/scene-designer.view.xdef.ts",
+        layout: {
+          split: "row",
+          sizes: [3, 1],
+          children: [
+            { area: "scene", editor: "scene-designer", of: "@" },
+            { area: "properties", editor: "properties" },
+          ],
+        },
+      },
+    ],
     messages: {
       en: {
         editor: { "scene-designer": "3D designer" },

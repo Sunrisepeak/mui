@@ -191,9 +191,12 @@ std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::st
     if (const auto contributes = plugin["contributes"]) {
         reader.object(contributes, contribution_fields, "a plugin's contributions");
         for (const auto& editor : contributes["editors"].items()) {
-            reader.object(editor, {"id", "opens", "view"}, "an editor");
+            reader.object(editor, {"id", "opens", "view", "layout"}, "an editor");
             manifest.editors.push_back({.id = reader.required(editor["id"], "an editor's id"), .opens = reader.texts(editor["opens"], "the kinds it opens"),
-                                        .view = reader.required(editor["view"], "its view")});
+                                        .view = reader.required(editor["view"], "its view"), .layout = editor["layout"] ? editor["layout"].dump() : std::string()});
+            if (const std::string& layout = manifest.editors.back().layout; !layout.empty())
+                if (const auto read = designer_layout(layout); !read)
+                    for (const mlibs::json::Problem& problem : read.error()) reader.say(editor["layout"], std::format("its layout: {}", problem.message), problem.hint);
         }
         for (const auto& panel : contributes["panels"].items()) {
             reader.object(panel, {"id", "view", "place"}, "a panel");

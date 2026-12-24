@@ -245,6 +245,13 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
                              (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::quote::json(domain),
                                                           mlibs::quote::json(placed->at(id).address), mlibs::quote::json(property), meng::agent::Claims::gesture_seconds));
                  },
+             // Pressed twice on a canvas: into the designer that opens it, where one does (the nearest to it).
+             .on_opened =
+                 [&studio, domain, placed, on_canvas, whole_of = of.substr(0, of.rfind('@'))](std::string id) {
+                     if (!on_canvas) return;
+                     const auto found = placed->find(id);
+                     (void)studio.ask(std::format(R"({{"op":"workbench.designer.enter","subject":{},"of":{}}})", mlibs::quote::json(domain), mlibs::quote::json(found == placed->end() ? whole_of : found->second.address)));
+                 },
              .on_released =
                  [&studio, domain, placed, addresses, properties_of, grabbed, chosen](bool, std::string what) {
                      for (const std::string& id : std::exchange(*grabbed, {}))

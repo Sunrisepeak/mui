@@ -38,7 +38,7 @@ struct Profile {
     std::filesystem::path page, out;
     std::string route;  // e.g. /zh
     std::string renderer = "cpu";  // what draws the page: cpu, webgl or webgpu (software ones: a machine without a display); none
-                                   // or refused: the page's own choice where there is no GPU, or a software one it refuses
+                                   // or refused: the page's own choice where there is no GPU and no storage, or a software GPU it refuses
     int idle_ms = 4000;
 };
 [[nodiscard]] int profile(const Profile& asked);

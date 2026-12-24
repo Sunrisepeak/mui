@@ -46,6 +46,7 @@ int route_moves() { return 0; }
 void set_route(std::string_view) {}
 std::string agent_guide() { return {}; }
 void first_frame() {}
+void ready() {}
 void reading() {}
 std::string projection() { return {}; }
 std::string projected(std::string_view) { return {}; }

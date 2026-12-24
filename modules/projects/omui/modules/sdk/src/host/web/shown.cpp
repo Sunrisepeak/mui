@@ -28,6 +28,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     w.app = app.id;
     w.agent_link = o.agent;
     w.agent_input = o.agent_input.value_or(app.agent_input);
+    w.ready = app.ready;
     w.size = o.size.value_or(app.size);
     w.theme = app.theme;  // --dark is already in it (omui::run)
     // What the options ask for; the person's settings are the host's to read from the page, now and as they change.

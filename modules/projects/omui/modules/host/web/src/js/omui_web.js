@@ -1506,6 +1506,8 @@ addToLibrary({
     window.omuiFirstFrame = null;
     if (typeof f === 'function') f();
   },
+  // Its first screen is: what a page's loader waits for, before it lets frames wait for the program's second half.
+  omui_web_ready: function () { window.omuiReady = true; },
   // The reader's places in the page's document, said as the page's scrolls are (before the program's first frame).
   omui_web_reading__deps: ['$omuiPage'],
   omui_web_reading: function () { omuiPage.reading(); },

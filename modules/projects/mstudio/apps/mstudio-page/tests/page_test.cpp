@@ -134,7 +134,8 @@ UTest cases{"mstudio.page", [] {
                 }
                 return false;
             };
-            expect(fatal(until("window.omuiHasPresented === true"))) << renderer << ": the first picture, by the first half alone: " << (page.thrown->empty() ? "" : page.thrown->front());
+            expect(fatal(until("window.omuiReady === true"))) << renderer << ": the first screen, by the first half alone: " << (page.thrown->empty() ? "" : page.thrown->front());
+            expect(cdp::truthy(page.browser->value("document.body.innerText.includes('Find a command')").value_or(json(false)))) << renderer << ": the workbench, not a word that it is being opened";
             if (*texts) expect(cdp::truthy(page.browser->value(std::format("'{}' in window.omuiApartState", texts)).value_or(json(false)))) << renderer << " draws it";
             if (!cdp::truthy(page.browser->value("typeof window.omuiHeld === 'function'").value_or(json(false)))) return void(skip("a page that is not split"));
             (void)page.browser->value("window.asked = null; window.omui.request({op: 'workbench.saved'}).then((answer) => { window.asked = answer.exitCode; }); true");

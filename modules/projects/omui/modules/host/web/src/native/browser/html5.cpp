@@ -53,6 +53,7 @@ int  omui_web_route_moves();
 void omui_web_set_route(const char* route);
 char* omui_web_agent_guide();
 void omui_web_first_frame();
+void omui_web_ready();
 void omui_web_reading();
 char* omui_web_projection();
 char* omui_web_projected(const char* id);
@@ -447,6 +448,7 @@ int route_moves() { return omui_web_route_moves(); }
 void set_route(std::string_view route) { omui_web_set_route(std::string(route).c_str()); }
 std::string agent_guide() { return taken(omui_web_agent_guide()); }
 void first_frame() { omui_web_first_frame(); }
+void ready() { omui_web_ready(); }
 void reading() { omui_web_reading(); }
 std::string projection() { return taken(omui_web_projection()); }
 std::string projected(std::string_view id) { return taken(omui_web_projected(std::string(id).c_str())); }

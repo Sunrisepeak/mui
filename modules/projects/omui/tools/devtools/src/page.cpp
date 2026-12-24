@@ -304,6 +304,11 @@ int profile(const Profile& asked) {
   if (streaming) WebAssembly.instantiateStreaming = function (...a) { return streaming.apply(this, a).then(keep); };
 })();)"}}))
         return fail("page-profile: the page did not answer");
+    // A browser that gives a page little gives it no storage either (a private window's, Safari's).
+    if (asked.renderer == "none" &&
+        !page.call("Page.addScriptToEvaluateOnNewDocument",
+                   {{"source", "if (navigator.storage) navigator.storage.getDirectory = () => Promise.reject(new DOMException('none here', 'UnknownError'));"}}))
+        return fail("page-profile: the page did not answer");
     if (const auto navigated =
             page.call("Page.navigate",
                       {{"url", (*server)->url() + "index.html" +
@@ -313,7 +318,7 @@ int profile(const Profile& asked) {
         return fail("page-profile: " + navigated.error());
     bool presented = false;
     for (int attempt = 0; attempt < 600 && !presented; ++attempt) {
-        const auto seen = page.value("!!(window.omuiProfiled && window.omuiHasPresented)");
+        const auto seen = page.value("!!(window.omuiProfiled && window.omuiReady)");
         if (!seen)
             return fail("page-profile: " + seen.error());
         presented = cdp::truthy(*seen);

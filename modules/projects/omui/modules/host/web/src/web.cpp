@@ -102,6 +102,7 @@ struct Web::Impl {
     std::optional<std::chrono::steady_clock::time_point> remaking;  // the device was lost then: another is being made
     std::uint64_t                            shown = 0;   // the list hash on the canvas
     std::size_t                              frames_shown = 0;
+    bool                                     told_ready = false;  // the page knows its first screen is there
     std::vector<InputEvent>                  pending;     // synthesized, for the next step
     std::vector<InputEvent>                  events;      // this step's (kept: no allocation a frame)
     std::function<void(bool)>                visibility;
@@ -635,6 +636,7 @@ struct Web::Impl {
             attribution[0] = {agent_begin, agent_end, given->actor, given->session, given->from};
             in.attribution = attribution;
         }
+        const bool ready = !options.ready || options.ready();  // before it: then the frame has what was got ready
         FrameOutput out = runtime->frame(in);
         events = std::move(in.events);
         demand = out.demand;
@@ -645,6 +647,7 @@ struct Web::Impl {
             runtime->frame_shown({runtime->clock().now(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count()});
             // The first: the page may now fetch what comes after it (dist-toy's later files).
             if (before == 0 && opened) page::first_frame();
+            if (ready && !told_ready && opened) told_ready = true, page::ready();
         }
         sync_page();
         // The application moved its route: a step of the browser's history (the address follows it).

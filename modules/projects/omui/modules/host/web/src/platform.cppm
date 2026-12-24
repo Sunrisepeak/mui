@@ -108,6 +108,9 @@ void set_route(std::string_view route);
 [[nodiscard]] std::string agent_guide();
 // The program's first frame is shown: the page's hook (window.omuiFirstFrame, once).
 void first_frame();
+// Its first screen is: the frames of a program that comes in halves wait for the second from here on, not before
+// (window.omuiReady, dist-toy's omuiWaits).
+void ready();
 // Where the reader is in the page's own document (the views they scrolled before the program): said as the page's
 // scrolls are, taken with the next `take`. Asked until the first frame is shown, so that frame is at their place.
 void reading();

@@ -519,7 +519,7 @@ var omuiPrimary = null;
 function omuiPart(about, name) { return {about: about, name: name, module: null, promise: null, done: false}; }
 // A browser's main thread refuses to compile or instantiate more than this at once (8 MiB in Chromium): a larger part is
 // instantiated as it arrives, never by the call that needs it. So it is fetched from the moment the first half is here,
-// and between the first frame and its arrival the program's frames wait (window.omuiWaits, asked by the host's loop):
+// and between the first screen and its arrival the program's frames wait (window.omuiWaits, asked by the host's loop):
 // what is pressed or asked meanwhile stands in the queue a frame takes it from.
 function omuiPartLarge(part) { return !!part.about && part.about.bytes > 8 * 1024 * 1024; }
 var omuiPrimaryCame = null, omuiPrimaryHere = new Promise(function (resolve) { omuiPrimaryCame = resolve; });
@@ -623,7 +623,7 @@ if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
     held.push(give);
   };
   names.forEach(function (name) { window.addEventListener(name, hold, {capture: true, passive: true}); });
-  window.omuiWaits = function () { return window.omuiHasPresented === true; };
+  window.omuiWaits = function () { return window.omuiReady === true; };
   window.omuiHeld = function (later) { held.push(later); };
   // Which events given on were the person's own: asked by the host (omui_web.js), written here alone.
   Object.defineProperty(window, 'omuiGiven', {value: function (event) { return given.has(event); }});

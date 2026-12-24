@@ -139,5 +139,6 @@ int main(int argc, char** argv) {
         // At the first frame: the page's address, which says whose project this is, is read by then.
         runtime.ambient_after(omui::seconds(0), [] { page.begin(); });
     };
+    spec.ready = [] { return page.state.peek() != 0; };
     return omui::run(std::move(spec), argc, argv);
 }

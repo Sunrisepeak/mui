@@ -88,7 +88,7 @@ struct AppSpec {
     // host with one window — headless, a page, a terminal — gives none.
     std::function<void(Windows&)> windows;
     // Whether what setup started (scripts on their threads) is done for now:
-    // a headless run settles until it is.
+    // a headless run settles until it is, and a page's first screen is the first frame after it.
     std::function<bool()> ready;
     // The application's languages (D-74): the language its keys are written
     // in, a directory of catalogs (`<tag>.messages.xdef.json`, what a

@@ -74,6 +74,9 @@ struct WebOptions {
     bool                    agent_link = true;
     // Trusted host switch; the effective Runtime policy can narrow it.
     bool                    agent_input = true;
+    // Whether what the application began with is done (a project opened): the first frame that has it is its first screen
+    // (platform.cppm: ready()). None: the first frame is.
+    std::function<bool()>   ready;
     // What serves the page's agents, made when one first asks. None: a request is answered that the program serves no
     // agent, and the program carries neither the agent kernel nor the protocol.
     agent::PortFactory      agents = &agent::make_page_port;

@@ -14,6 +14,7 @@
 //     studio->state(seconds(0.5));                        // positions, bounds
 export module hanim.studio;
 
+import mlibs.geom;
 import std;
 export import hanim;
 export import hanim.document;
@@ -159,6 +160,9 @@ public:
         Placement world{};
     };
     [[nodiscard]] std::expected<std::vector<NodePlace>, Problems> world_nodes(seconds time);
+    // The form of a node of the world as it is at `time` — a character's as it is posed —, in the node's own axes and
+    // units, before its scale. Error: it has none of its own (a cloud of points, a node that is not there).
+    [[nodiscard]] std::expected<mlibs::geom::ClusteredMesh, std::string> form_of(std::string_view node, seconds time);
     // The world's characters at `time`: each joint's place in the world and how it is turned beyond what plays, the
     // file's clips, and how far each look (radians) and reach (metres) ended from what was asked.
     struct CharacterState {
@@ -262,6 +266,7 @@ public:
     // A document's world at a moment: each node's place, turn and size (its mesh's size times its scale), as a 3D editor
     // draws and moves it — `at`, `rotation` and `scale` written.
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignPlacement>, std::string> placements(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<meng::agent::DesignForm, std::string> form(std::string_view at, double time) override;
     // The place a document.* request writes: its `node` and `property` (a file and a pointer: none).
     [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     // `assets`: the files its documents name beside them (a world node's glTF), each by its name, its content's hash

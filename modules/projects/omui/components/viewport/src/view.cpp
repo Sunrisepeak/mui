@@ -204,9 +204,25 @@ mrender::mesh::Options SceneViewport::options_of_frame() const {
     return options;
 }
 
+namespace {
+std::map<const Services*, ShapeGiver>& givers() {
+    static std::map<const Services*, ShapeGiver> all;
+    return all;
+}
+}  // namespace
+
+void give_shapes(const Services& services, ShapeGiver giver) {
+    if (giver) givers().insert_or_assign(&services, std::move(giver));
+    else givers().erase(&services);
+}
+
 std::shared_ptr<const geom::Shape> SceneViewport::kept_shape_of(const Object& object) const noexcept {
     if (object.builtin) return form_of(*object.builtin);
     if (object.given) return object.given->shape;
+    if (!object.named.empty()) {
+        const auto giver = givers().find(attached() ? &services() : nullptr);
+        return giver == givers().end() ? nullptr : giver->second(object.named);
+    }
     return source_ && object.mesh < source_->shapes.size() ? source_->shapes[object.mesh] : nullptr;
 }
 const geom::Shape* SceneViewport::shape_of(const Object& object) const noexcept { return kept_shape_of(object).get(); }

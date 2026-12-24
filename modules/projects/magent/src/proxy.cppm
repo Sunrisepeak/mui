@@ -79,6 +79,7 @@ public:
     [[nodiscard]] std::expected<SourcePlace, std::string> source_of(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<DesignForm, std::string> form(std::string_view at, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;
 
 private:

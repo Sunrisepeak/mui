@@ -15,7 +15,7 @@ export default defineContract({
         type: "any",
         default: null,
         bindable: true,
-        doc: "{ objects: [{ id, name?, mesh: \"box\" | \"sphere\" | \"cylinder\" | \"plane\" | { path, parts?, thickness? } | { path, parts?, turned: true } | n, colour?: [r, g, b], material?: n, position?: [x, y, z], rotation?: [x, y, z, w], scale?: [x, y, z], locked?, hidden? }], lights?: [{ kind: \"sun\" | \"point\", toward?, at?, colour?, intensity?, range? }] }: `path` is a region of the x–y plane (SVG path data, its arcs circles), `parts` a name for each of its edges, `thickness` along +z (0: flat); an object's `colour` is as a display shows it (red, green, blue in 0…1); a number for `mesh` or `material` is the owner's own (Viewport::use).",
+        doc: "{ objects: [{ id, name?, mesh: \"box\" | \"sphere\" | \"cylinder\" | \"plane\" | { path, parts?, thickness? } | { path, parts?, turned: true } | { named } | n, colour?: [r, g, b], material?: n, position?: [x, y, z], rotation?: [x, y, z, w], scale?: [x, y, z], locked?, hidden? }], lights?: [{ kind: \"sun\" | \"point\", toward?, at?, colour?, intensity?, range? }] }: `path` is a region of the x–y plane (SVG path data, its arcs circles), `parts` a name for each of its edges, `thickness` along +z (0: flat); `named` a shape the window's host gives by that name; an object's `colour` is as a display shows it (red, green, blue in 0…1); a number for `mesh` or `material` is the owner's own (Viewport::use).",
       },
       selected: {
         type: "string",

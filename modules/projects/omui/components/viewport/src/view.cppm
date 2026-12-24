@@ -27,6 +27,12 @@ struct SceneViewportSource {
     mrender::mesh::Options                                 options;
 };
 
+// Shapes given by name, to every viewport of a window (`{ mesh: { named } }`): what a scene that is only data — a view
+// document's — names of its host's. The giver keeps what it gives and answers fast: it is asked as a picture is made. None:
+// nothing is given there any more.
+using ShapeGiver = std::function<std::shared_ptr<const mlibs::geom::Shape>(std::string_view name)>;
+void give_shapes(const Services& services, ShapeGiver giver);
+
 class SceneViewport : public SceneViewportContract<SceneViewport> {
 public:
     static constexpr bool focusable = true;

@@ -2,6 +2,7 @@
 module mstudio.editors;
 
 import std;
+import mlibs.geom;
 import mlibs.hash;
 import mlibs.trace;
 import meng.agent;
@@ -183,6 +184,14 @@ struct Studio::Impl {
     // Reads a plugin view's models again when what they were read for changed (or always, `again`).
     void fill(PluginShown& shown, Studio& studio, bool again);
     std::map<std::string, PluginShown, std::less<>> plugin_views;
+    // The forms nodes have themselves, as a viewport shows them, by node: the last of each.
+    struct Form {
+        std::string name;
+        std::uint64_t state = 0;
+        std::shared_ptr<const mlibs::geom::Shape> shape;
+    };
+    std::map<std::string, Form, std::less<>> forms;
+    std::shared_ptr<const mlibs::geom::Shape> form_of(std::string_view name);
     std::uint64_t bar_code = 0;  // the code the bar's plugin had when its document was read (Studio::take_bar)
     // What areas' views keep (`Studio::kept`), by "<area>/<editor>".
     std::map<std::string, std::shared_ptr<void>, std::less<>> kept;
@@ -650,6 +659,7 @@ void Studio::unserve() {
     impl_->served.clear();
     impl_->verbs.clear();
     impl_->played = {};
+    if (impl_->services) omui::give_shapes(*impl_->services, {});
     impl_->services = nullptr;  // nothing more served there (a plugin activating later is not)
 }
 
@@ -670,8 +680,30 @@ void register_components() {
 
 omui::Services* Studio::services() const noexcept { return impl_->services; }
 
+// `<subject>:<address>@<seconds>`: the form that node has itself then (the design's `form`), kept until its domain changes.
+std::shared_ptr<const mlibs::geom::Shape> Studio::Impl::form_of(std::string_view name) {
+    const std::size_t colon = name.find(':'), at = name.rfind('@');
+    if (colon == std::string_view::npos || at == std::string_view::npos || at < colon) return nullptr;
+    const std::string_view subject_name = name.substr(0, colon), address = name.substr(colon + 1, at - colon - 1);
+    meng::agent::Subject* const subject = designed(subject_name);
+    meng::agent::Design* const design = subject ? subject->design() : nullptr;
+    if (!design) return nullptr;
+    const std::uint64_t state = states[subject];
+    Form& kept = forms[std::string(name.substr(0, at))];
+    if (kept.name == name && kept.state == state) return kept.shape;
+    kept = {.name = std::string(name), .state = state, .shape = nullptr};
+    double time = 0;
+    const std::string_view seconds = name.substr(at + 1);
+    std::from_chars(seconds.data(), seconds.data() + seconds.size(), time);
+    const auto form = design->form(address, time);
+    if (!form || form->format != "omsh") return nullptr;
+    if (auto mesh = mlibs::geom::read_stored({reinterpret_cast<const std::uint8_t*>(form->bytes.data()), form->bytes.size()})) kept.shape = mlibs::geom::shape_of(*mesh);
+    return kept.shape;
+}
+
 void Studio::serve(omui::Services& services) {
     impl_->services = &services;
+    omui::give_shapes(services, [impl = impl_.get()](std::string_view name) { return impl->form_of(name); });
     // What plays moves the plugins' views that show it, a frame of it at a time.
     impl_->played = omui::Watch([this] {
         (void)running.get();

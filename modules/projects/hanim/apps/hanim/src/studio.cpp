@@ -1716,6 +1716,44 @@ std::expected<std::vector<Studio::NodePlace>, Problems> Studio::world_nodes(seco
     return out;
 }
 
+std::expected<mlibs::geom::ClusteredMesh, std::string> Studio::form_of(std::string_view node, seconds time) {
+    auto& d = *data_;
+    const auto none = [&](std::string_view why) { return std::unexpected(std::format("`{}` has no form of its own: {}", node, why)); };
+    if (!d.stage || !d.world_track) return none("the document has no world");
+    const auto spec = std::ranges::find(d.document.world->nodes, node, &NodeSpec::id);
+    if (spec == d.document.world->nodes.end()) return none("no node of the world is called so");
+    if (auto placed = d.place_world(time); !placed) return std::unexpected(to_text(placed.error()));
+    const auto* anchor = d.stage->scene.find(static_cast<mrender::scene::Id>(spec - d.document.world->nodes.begin() + 1));
+    const auto into = anchor ? mlibs::math::inverse(anchor->world) : std::nullopt;
+    if (!into) return none("it is scaled to nothing");
+    mlibs::geom::Mesh whole;
+    const auto take = [&](const mlibs::geom::Mesh& mesh, const mlibs::math::Mat4& at) {
+        const auto first = static_cast<std::uint32_t>(whole.positions.size());
+        const bool lit = mesh.normals.size() == mesh.positions.size();
+        for (std::size_t corner = 0; corner < mesh.positions.size(); ++corner) {
+            whole.positions.push_back(mlibs::math::point(at, mesh.positions[corner]));
+            const mlibs::math::Vec3 up = lit ? mlibs::math::direction(at, mesh.normals[corner]) : mlibs::math::Vec3{0, 1, 0};
+            whole.normals.push_back(mlibs::math::dot(up, up) > 0 ? mlibs::math::normalized(up) : mlibs::math::Vec3{0, 1, 0});
+        }
+        for (const std::uint32_t index : mesh.indices) whole.indices.push_back(first + index);
+    };
+    for (const mrender::scene::Instance& instance : d.stage->scene.instances()) {
+        const auto of = d.stage->node_of.find(instance.id);
+        if (of == d.stage->node_of.end() || of->second != node) continue;
+        if (const auto shaped = std::ranges::find(d.stage->shapes, instance.id, &WorldScene::Shaped::id); shaped != d.stage->shapes.end()) {
+            // Cut as seen from a few of its sizes away: fine enough to be looked at from anywhere near.
+            const double reach = std::max({shaped->size.x, shaped->size.y, shaped->size.z, 1e-6}) * 3;
+            const auto drawn = shaped->shape->drawn_for({.size = shaped->size, .turn = {}, .eye = {reach, reach, reach}, .pixels = 1000, .bounds = {}}, {});
+            const auto size = mlibs::math::narrowed(shaped->size);
+            if (drawn) take(drawn->mesh.mesh, *into * instance.world * mlibs::math::scaling(size) * mlibs::math::translation(mlibs::math::narrowed(drawn->middle)));
+        } else if (instance.mesh < d.stage->mesh_list.size() && d.stage->mesh_list[instance.mesh]) {
+            take(d.stage->mesh_list[instance.mesh]->mesh, *into * instance.world);
+        }
+    }
+    if (whole.indices.empty()) return none("nothing of it is made of surfaces");
+    return mlibs::geom::clustered(std::move(whole));
+}
+
 std::expected<std::vector<Studio::CharacterState>, Problems> Studio::characters(seconds time) {
     auto& d = *data_;
     std::vector<CharacterState> out;

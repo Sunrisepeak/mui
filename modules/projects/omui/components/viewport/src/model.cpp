@@ -139,6 +139,9 @@ std::expected<Scene, std::string> read(const Value& value, const Scene* before) 
             } else if (const auto number = number_of(mesh); number && *number >= 0) {
                 object.builtin.reset();
                 object.mesh = static_cast<std::uint32_t>(*number);
+            } else if (const Value* named = mesh->get("named"); named && named->type() == Value::Type::text) {
+                object.builtin.reset();
+                object.named = std::string(named->as_string());
             } else if (const Value* path = mesh->get("path"); path && path->type() == Value::Type::text) {
                 Given given{.path = std::string(path->as_string())};
                 if (const Value* parts = mesh->get("parts")) {
@@ -169,7 +172,7 @@ std::expected<Scene, std::string> read(const Value& value, const Scene* before) 
                 object.builtin.reset();
                 object.given = std::move(given);
             } else {
-                return std::unexpected(std::format("{}.mesh: a name (box, sphere, cylinder, plane), {{ path, parts, thickness }}, {{ path, parts, turned }}, or the owner's mesh number", where));
+                return std::unexpected(std::format("{}.mesh: a name (box, sphere, cylinder, plane), {{ path, parts, thickness }}, {{ path, parts, turned }}, {{ named }}, or the owner's mesh number", where));
             }
         }
         if (const Value* material = one.get("material")) {
@@ -244,7 +247,8 @@ Value write(const Scene& scene) {
             if (object.given->turned) mesh.set("turned", true);
             else mesh.set("thickness", object.given->thickness);
             one.set("mesh", std::move(mesh));
-        } else one.set("mesh", static_cast<double>(object.mesh));
+        } else if (!object.named.empty()) one.set("mesh", Value{}.set("named", object.named));
+        else one.set("mesh", static_cast<double>(object.mesh));
         if (object.material) one.set("material", static_cast<double>(*object.material));
         else one.set("colour", vec_value(object.colour));
         one.set("position", vec_value(object.position));

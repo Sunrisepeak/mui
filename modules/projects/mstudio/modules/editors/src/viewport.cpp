@@ -124,7 +124,9 @@ omui::Element viewport(Studio& studio, const Area& area) {
             placed.rotation = numbers<4>(placement["rotation"]).value_or(placed.rotation);
             const std::string id = object_id(placed.address, *shown);
             omui::Value object;
-            object.set("id", id).set("name", placement["label"].text().value_or(placed.address)).set("mesh", placement["shape"].text().value_or("box"));
+            object.set("id", id).set("name", placement["label"].text().value_or(placed.address));
+            if (placement["shape"].text() == "own") object.set("mesh", omui::Value{}.set("named", std::format("{}:{}@{}", domain, placed.address, time)));
+            else object.set("mesh", placement["shape"].text().value_or("box"));
             object.set("position", value_of(placed.position)).set("rotation", value_of(placed.rotation)).set("scale", value_of(placed.shown));
             if (const auto colour = numbers<3>(placement["colour"])) object.set("colour", value_of(*colour));
             // What no request moves, turns or sizes is shown, not taken by hand.

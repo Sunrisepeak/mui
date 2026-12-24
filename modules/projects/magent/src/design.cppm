@@ -162,7 +162,7 @@ struct DesignBox {
 // A node where a world puts it at a moment (the `world` facet; `space` asked with `"dimensions":3`): its place, its
 // turn (a quaternion x, y, z, w), the size of what it shows along its own axes, its colour (red, green, blue in 0…1;
 // none: the editor's), and the shape an editor draws for it — `box`, `sphere`, `cylinder` or `plane`, each that size;
-// empty: a box. `moves`, `turns` and `sizes` name the properties a move, a turn and a resize write: a vector of three
+// `own`: the form the node has itself (asked as `form`), `size` times as large along each axis; empty: a box. `moves`, `turns` and `sizes` name the properties a move, a turn and a resize write: a vector of three
 // (the new place), a rotation (the new turn), and a scale the size is the product of (a number: the same on every
 // axis; the editor writes it times the size's change); empty: not by hand.
 struct DesignPlacement {
@@ -196,6 +196,13 @@ struct Picture {
     bool sharp = false;
     // Not drawn yet: what is there is the last one drawn, or nothing; ask again.
     bool pending = false;
+};
+
+// The form of a node a world places, as it is at a moment, in the node's own axes and units: `omsh`, mlibs.geom's stored
+// mesh (positions, normals and triangles in clusters).
+struct DesignForm {
+    std::string format = "omsh";
+    std::string bytes;
 };
 
 // A state of a design as its structure and properties read it (the `diff` facet's two sides; D-349): every node by
@@ -304,6 +311,8 @@ public:
     // `world`: the nodes a world (`of`) puts in three dimensions at a moment, each with its place, turn and size and how a
     // move, a turn and a resize are written.
     [[nodiscard]] virtual std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time);
+    // … and of one whose shape is `own`, its form.
+    [[nodiscard]] virtual std::expected<DesignForm, std::string> form(std::string_view at, double time);
     // `diff`: the design as other texts of its sources make it (each path its sources have; one not given as it is
     // now), read only — a state of its history, another branch, a proposal. Error: a text that does not read, and where.
     [[nodiscard]] virtual std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts);

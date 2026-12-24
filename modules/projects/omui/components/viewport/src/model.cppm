@@ -3,7 +3,8 @@
 // and what a test checks.
 //
 // An object is its id (a word without `.` or `/`), a mesh (`box`, `sphere`, `cylinder`, `plane`: unit-sized; or a
-// number: the owner's own, `Viewport::use`; or a region of the plane by its outline, so thick: `Given`), a colour or the owner's material number, and its place `position`, its
+// number: the owner's own, `Viewport::use`; or a region of the plane by its outline, so thick: `Given`; or one the window's
+// host gives by its name, `give_shapes`), a colour or the owner's material number, and its place `position`, its
 // turn `rotation` (a quaternion x, y, z, w) and its size `scale`. A turn is a quaternion so that a turn made and taken
 // back is the very bits it was.
 export module omui.ui.viewport:model;
@@ -36,9 +37,11 @@ struct Given {
 
 struct Object {
     std::string  id, name;
-    // One of the four forms (`builtin`), else the shape said here (`given`), else the owner's number (`mesh`).
+    // One of the four forms (`builtin`), else the shape said here (`given`), else one given by
+    // its name (`named`), else the owner's number (`mesh`).
     std::optional<Builtin>       builtin = Builtin::box;
     std::optional<Given>         given;
+    std::string                  named;             // … by its name (`give_shapes`)
     std::uint32_t                mesh = 0;
     std::optional<std::uint32_t> material;          // the owner's; none: `colour`
     Vec3         colour{0.87f, 0.87f, 0.88f};  // as a display shows it (sRGB)

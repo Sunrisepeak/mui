@@ -64,6 +64,7 @@ std::expected<std::vector<std::string>, std::string> Design::at(std::string_view
 std::expected<std::vector<DesignBox>, std::string> Design::boxes(std::string_view, double) { return std::unexpected(lacks("space")); }
 std::expected<SourcePlace, std::string> Design::source_of(std::string_view) { return std::unexpected(std::string("its sources keep no places of nodes")); }
 std::expected<std::vector<DesignPlacement>, std::string> Design::placements(std::string_view, double) { return std::unexpected(lacks("world")); }
+std::expected<DesignForm, std::string> Design::form(std::string_view, double) { return std::unexpected(std::string("its nodes have no form of their own: a box, a sphere, a cylinder or a plane, as `space` says")); }
 std::expected<std::unique_ptr<Design>, std::string> Design::version(const std::map<std::string, std::string>&) { return std::unexpected(lacks("diff")); }
 std::expected<std::vector<DesignAsset>, std::string> Design::assets() { return std::unexpected(lacks("assets")); }
 
@@ -308,7 +309,7 @@ std::string ways_out(std::string_view subject, const Facets& facets) {
 }  // namespace
 
 bool design_request(std::string_view op) noexcept {
-    return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at" || op == "space" || op == "diff" || op == "assets" || op == "sources";
+    return op == "tree" || op == "props" || op == "time" || op == "preview" || op == "at" || op == "space" || op == "form" || op == "diff" || op == "assets" || op == "sources";
 }
 
 void answer_design(std::string_view subject, Design& design, const Request& request, Answer& answer) {
@@ -482,6 +483,17 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
                                named(placed.moves), named(placed.turns), named(placed.sizes));
         }
         answer.data(out + "]}");
+        return answer.result();
+    }
+    if (op == "form") {
+        if (!facets.world) return missing_facet("world");
+        const auto form = design.form(request["at"].text().value_or(""), request["time"].number().value_or(0));
+        if (!form) return refuse(openas::error_code::not_found, std::format("`{}`: {}", subject, form.error()));
+        std::string out = std::format("{{\"subject\":{},\"at\":{},\"format\":{},\"size\":{},\"hash\":\"{:016x}\"", json_text(subject), json_text(request["at"].text().value_or("")), json_text(form->format), form->bytes.size(),
+                                      mlibs::hash::fnv1a(std::string_view(form->bytes)));
+        if (request["bytes"].boolean().value_or(true))
+            out += std::format(",\"encoding\":\"base64\",\"bytes\":\"{}\"", mlibs::base64::encode(std::span(reinterpret_cast<const std::uint8_t*>(form->bytes.data()), form->bytes.size())));
+        answer.data(out + "}");
         return answer.result();
     }
     if (op == "space") {

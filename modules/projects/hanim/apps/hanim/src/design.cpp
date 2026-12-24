@@ -5,6 +5,7 @@
 // document before writing it, for the command line as for an editor.
 module hanim.studio;
 
+import mlibs.geom;
 import std;
 import mlibs.rhi;
 import openas;
@@ -1321,7 +1322,7 @@ std::expected<std::vector<agent::DesignPlacement>, std::string> Documents::place
     for (const Studio::NodePlace& each : *placed) {
         const auto spec = std::ranges::find(document.world->nodes, each.node, &NodeSpec::id);
         if (spec == document.world->nodes.end()) continue;
-        // The mesh's own size and the shape an editor draws it as: a surface and the axes lie flat, a file's mesh is a box.
+        // The mesh's own size and the shape an editor draws it as: what is none of an editor's own is given by `form`.
         const MeshSpec& mesh = spec->mesh;
         std::array<double, 3> size{1, 1, 1};
         std::string shape = "box";
@@ -1329,10 +1330,10 @@ std::expected<std::vector<agent::DesignPlacement>, std::string> Documents::place
         case MeshKind::box: size = {mesh.size.x, mesh.size.y, mesh.size.z}; break;
         case MeshKind::sphere: size = {2 * mesh.radius, 2 * mesh.radius, 2 * mesh.radius}, shape = "sphere"; break;
         case MeshKind::cylinder: size = {2 * mesh.radius, mesh.height, 2 * mesh.radius}, shape = "cylinder"; break;
-        case MeshKind::surface: size = {mesh.x.to - mesh.x.from, 0, mesh.z.to - mesh.z.from}, shape = "plane"; break;
-        case MeshKind::axes: size = {2 * mesh.length, 0, 2 * mesh.length}, shape = "plane"; break;
+        case MeshKind::surface:
+        case MeshKind::axes:
         case MeshKind::plate:
-        case MeshKind::gltf:
+        case MeshKind::gltf: shape = "own"; break;
         case MeshKind::cloud: break;
         }
         const auto& world = each.world;
@@ -1356,6 +1357,17 @@ std::expected<std::vector<agent::DesignPlacement>, std::string> Documents::place
                        .sizes = "scale"});
     }
     return out;
+}
+
+std::expected<agent::DesignForm, std::string> Documents::form(std::string_view address, double time) {
+    const Address split_address = split(address);
+    if (split_address.inside.size() != 2 || split_address.inside[0] != "world") return std::unexpected(std::format("`{}` is no node of a world: name one (`<doc>/world/<node>`)", address));
+    auto studio = held_->studio_of(split_address.document);
+    if (!studio) return std::unexpected(studio.error());
+    auto made = (*studio)->form_of(split_address.inside[1], seconds(time));
+    if (!made) return std::unexpected(made.error());
+    const std::vector<std::uint8_t> bytes = mlibs::geom::stored(*made);
+    return agent::DesignForm{.bytes = std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size())};
 }
 
 namespace {

@@ -360,6 +360,14 @@ std::expected<std::vector<DesignPlacement>, std::string> ProxySubject::placement
     return out;
 }
 
+std::expected<DesignForm, std::string> ProxySubject::form(std::string_view at, double time) {
+    auto page = read(std::format(R"({{"op":"form","subject":{},"at":{},"time":{}}})", json_text(options_.name), json_text(at), number_json(time)));
+    if (!page) return std::unexpected(page.error());
+    const auto bytes = mlibs::base64::decode(text_of((*page)->root()["bytes"]));
+    if (!bytes) return std::unexpected(std::format("the form of `{}` came torn", at));
+    return DesignForm{.format = text_of((*page)->root()["format"]), .bytes = std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size())};
+}
+
 std::expected<std::vector<DesignAsset>, std::string> ProxySubject::assets() {
     std::vector<DesignAsset> out;
     for (std::int64_t cursor = 0;;) {

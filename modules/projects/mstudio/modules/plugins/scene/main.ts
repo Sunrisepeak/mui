@@ -64,7 +64,9 @@ const hex = (colour: number[] | null) =>
 // as it is, so that its ends stay round; anything else as a box. It stays what it is in the domain.
 const capsule = (radius: number, half: number) =>
   `M0 ${-(half + radius)} A${radius} ${radius} 0 0 1 ${radius} ${-half} ${half > 0 ? `L${radius} ${half} ` : ""}A${radius} ${radius} 0 0 1 0 ${half + radius} Z`;
-const drawn = (placed: { shape: string; size: number[] }) => {
+const drawn = (placed: { shape: string; size: number[] }, own = "") => {
+  // The form the node has itself, given to the viewport by its name.
+  if (placed.shape === "own" && own !== "") return { mesh: { named: own }, scale: shown_size(placed.size) };
   if (placed.shape === "capsule" && placed.size[0] > 1e-9) {
     const radius = placed.size[0] / 2, half = Math.max(0, placed.size[1] / 2 - radius);
     return { mesh: { path: capsule(radius, half), parts: ["lower-cap", ...(half > 0 ? ["side"] : []), "upper-cap", "axis"], turned: true }, scale: [1, 1, 1] };
@@ -101,7 +103,7 @@ operation("scene.designer.world", (asked_: { subject?: string; of?: string; time
   const objects = placed.map((one) => ({
     id: object_id(one.address),
     name: one.label,
-    ...drawn(one),
+    ...drawn(one, `${subject}:${one.address}@${asked_.time ?? 0}`),
     position: one.position,
     rotation: one.rotation,
     ...(one.colour ? { colour: one.colour } : {}),

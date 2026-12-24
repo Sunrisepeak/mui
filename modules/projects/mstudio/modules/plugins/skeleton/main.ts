@@ -210,7 +210,7 @@ operation("skeleton.designer.figure", (asked_: { of?: string; time?: number }) =
   type Placed = { address: string; label: string; shape: string; position: number[]; rotation: number[]; size: number[]; colour: number[] | null };
   for (const one of (asked({ op: "space", subject: "document", of: node.split("/").slice(0, 2).join("/"), time, dimensions: 3 }).placements as Placed[]) ?? [])
     if (one.address !== node)
-      objects.push({ id: `world-${word(one.address)}`, name: one.label, mesh: ["box", "sphere", "cylinder", "plane"].includes(one.shape) ? one.shape : "box", position: one.position, rotation: one.rotation, scale: one.size.map((size) => (size > 1e-9 ? size : 1)), ...(one.colour ? { colour: one.colour } : {}), locked: true });
+      objects.push({ id: `world-${word(one.address)}`, name: one.label, mesh: one.shape === "own" ? { named: `document:${one.address}@${time}` } : ["box", "sphere", "cylinder", "plane"].includes(one.shape) ? one.shape : "box", position: one.position, rotation: one.rotation, scale: one.size.map((size) => (size > 1e-9 ? size : 1)), ...(one.colour ? { colour: one.colour } : {}), locked: true });
   const middle = [0, 1, 2].map((axis) => (Math.min(...joints.map((one) => one.at[axis])) + Math.max(...joints.map((one) => one.at[axis]))) / 2);
   return { rows: [{ key: "figure", scene: { objects }, selected: `object.${joint_id(shown.name)}`, tool: chosen.tool, x: middle[0], y: middle[1], z: middle[2], distance: far * 2.6, other: chosen.tool === "rotate" ? "translate" : "rotate" }] };
 });

@@ -58,7 +58,7 @@ Every layer and the four first-tier platforms together, each project under its o
 | Task | State | Evidence and result |
 |---|---|---|
 | SP0–SP10 | done | rows in the archive (the last three moved at N7); the merge follows mui's PR, the eleven design branches into main, lower first (Next, 3) |
-| SP11 magent (D-326); the layout standard (D-327), hanim on it | in progress | magent: the kernel's three packages as `meng.agent*`, no alias; ops-gen stays `mlibs.ops`. hanim: `hanim.core`, `hanim.timeline` into the root package, `control` into `agent`, `modules/` visual rhi skeleton, `apps/hanim`; lint knows `apps/<program>` and a root package. magent and mrender squashed into main 2026-12-20 (D-328: e9640235, 09522660), main merged back into design; READMEs ~50 lines. Next: mrender by D-327 |
+| SP11 magent (D-326); the layout standard (D-327, D-468) | on every project; the full run left | magent: the kernel's packages as `meng.agent*`, no alias. A project's `src/` is its one main package, its manifest the workspace's; packages in `modules/`, programs in `apps/`, its own tools in `tools/`; a project's tree here is its repository's, root for root. hanim 2026-12-20; 2026-12-24 omui (`omui.core`: core, view, semantic; `view` and `semantic` features), mrender (`mrender`: display, raster, `vector` a feature), gongfu, oweb, meng: 226 packages to 222, module names unchanged |
 
 ## H — hanim and Meng Studio to completion ([plan 2026-12-21](2026-12-21-hanim-mstudio-completion-design.md); slices 0–9, D-356–D-386)
 

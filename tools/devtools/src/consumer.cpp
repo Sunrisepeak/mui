@@ -1243,7 +1243,7 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
     if (name == "hanim-play") {
         Probe probe(root, output_of("target/hanim-play-consumer/report.xdef.json"), "hanim-public-play-consumer-");
         const fs::path fixture = probe.repo / "tools/ci/hanim-play-consumer";
-        const fs::path contract = probe.repo / "modules/projects/hanim/visual/tests/visual/shape_morph_test.cpp";
+        const fs::path contract = probe.repo / "modules/projects/hanim/modules/visual/tests/visual/shape_morph_test.cpp";
         probe.report = {
             {"format", "hanim.independent-play-consumer@0.2"},
             {"ok", false},

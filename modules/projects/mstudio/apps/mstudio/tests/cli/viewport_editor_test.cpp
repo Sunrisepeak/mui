@@ -122,8 +122,8 @@ static UTest cases{"mstudio.viewport_editor", [] {
         expect(fatal(sized.empty())) << sized;
         const auto ball = window.world_node("ball");
         expect(std::abs(ball.root()["scale"].number().value_or(0) - 2) < 1e-6) << "0.7 across made 1.4: twice, as one number: " << ball.root().dump();
-        // The viewport's own first view (not the document's camera): the crate left of its middle, at the middle the
-        // wave's surface, drawn as a flat plane.
+        // The viewport's own first view (not the document's camera): the crate left of its middle, at the middle
+        // where the axes cross, under them the wave's surface — each its own form.
         const omui::NodeId view = window.node("viewport.world.view");
         const omui::Rect box = window.headless.runtime().drawn_bounds(view);
         const auto pressed = [&](float across, float down) {
@@ -132,7 +132,8 @@ static UTest cases{"mstudio.viewport_editor", [] {
             const auto selection = window.studio->selection.peek();
             return selection.size() == 1u ? selection.front() : std::format("{} selected", selection.size());
         };
-        const std::string middle = pressed(0.5f, 0.5f), crate = pressed(0.44f, 0.485f);
-        expect(middle == "world-orbit/world/wave" && crate == "world-orbit/world/crate") << middle << ", " << crate;
+        expect(window.headless.save_png(std::filesystem::temp_directory_path() / "mstudio-viewport-editor.png").has_value());
+        const std::string axes = pressed(0.5f, 0.5f), wave = pressed(0.5f, 0.6f), crate = pressed(0.44f, 0.485f);
+        expect(axes == "world-orbit/world/axes" && wave == "world-orbit/world/wave" && crate == "world-orbit/world/crate") << axes << ", " << wave << ", " << crate;
     };
 }};

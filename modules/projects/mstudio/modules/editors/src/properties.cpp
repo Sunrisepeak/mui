@@ -73,7 +73,12 @@ omui::Element properties(Studio& studio, const Area& area) {
                                         {omui::text({.id = std::format("properties.{}.at", id_of(area_id)), .text = at.substr(named), .style = "label"}),
                                          named > 0 ? quiet_text({}, at.substr(0, named - 1)) : omui::box()}));
              const std::vector<Studio::Changed> changed = studio.changed_by_others(at, domain);
+             // What is given whole and by its parts is shown by its parts.
+             std::set<std::string, std::less<>> parted;
+             for (const auto& property : parsed->root()["properties"].items())
+                 if (const std::string_view name = property["name"].text().value_or(""); name.contains('/')) parted.emplace(name.substr(0, name.find('/')));
              for (const auto& property : parsed->root()["properties"].items()) {
+                 if (property["type"].text() == "json" && parted.contains(property["name"].text().value_or(""))) continue;
                  const std::string name = property["name"].text().value_or(""), id = std::format("properties.{}.{}", id_of(area_id), id_of(name));
                  const std::string write = property["write"].is_null() ? std::string() : property["write"].dump();
                  omui::FieldOptions field{.id = id,

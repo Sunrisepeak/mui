@@ -39,7 +39,7 @@ struct Activity {
 
 // What goes on: what one says they are at, the newest; else what was done last, by whoever did it. A reading, a look round
 // or a choice is no news.
-std::optional<Activity> activity_of(const Governance& rule, const std::vector<WindowStatus::Doing>& doing) {
+std::optional<Activity> activity_of(const Governance& rule, const std::vector<WindowStatus::Doing>& doing, std::string_view self) {
     using enum meng::agent::ActKind;
     std::optional<Activity> out;
     if (rule.acts) {
@@ -50,6 +50,8 @@ std::optional<Activity> activity_of(const Governance& rule, const std::vector<Wi
             // Where somebody looks, in the canvas or in an area, is no more news than that.
             // (Said why, it is what they say.)
             if (act.intent.empty() && (act.operation == "workbench.canvas.view" || act.operation == "workbench.area.state")) continue;
+            // How the person themselves arranges their window is no news to them.
+            if (act.intent.empty() && act.actor == self && act.operation.starts_with("workbench.")) continue;
             const meng::agent::Target target = act.targets.empty() ? meng::agent::Target{} : act.targets.front();
             const bool answered = act.kind == ask || act.kind == refuse;
             out = Activity{.who = act.actor, .kind = std::string(meng::agent::act_kind_name(act.kind)), .subject = target.subject, .at = target.at, .property = act.property,
@@ -135,7 +137,7 @@ std::string status_of(Workbench& workbench, std::string_view self) {
     std::size_t waiting = 0;
     const std::string people = people_json(rule, self, waiting);
     const WindowStatus window = workbench.window_status().value_or(WindowStatus{.runs = "null", .doing = {}});
-    const std::optional<Activity> now = activity_of(rule, window.doing);
+    const std::optional<Activity> now = activity_of(rule, window.doing, self);
     std::string out = std::format(R"({{"project":{},"activity":{},"people":{},"waiting":{},"review":{},"level":{},"plugins":{},"window":{})", project_json(workbench), activity_json(now, now && rule.presence && meng::agent::participant_of(now->who) != self ? rule.presence->number(now->who) : 0),  // (one's own takes no colour)
                                  
                                   people, waiting, review_json(rule, self), rule.levels ? json_text(meng::agent::control::level_name(rule.levels->level)) : std::string("null"), plugins_json(workbench), window.runs);

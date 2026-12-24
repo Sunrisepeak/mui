@@ -433,7 +433,10 @@ omui::Element panel(Studio& studio, const Lying& one) {
 // A document as its designer shows it: seen here, and worked on inside (pressed twice, or Enter); pressed once, it is chosen.
 omui::Element designed_view(Studio& studio, const Area& area) {
     const auto choose = [&studio, area] { (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(area.subject), json(area.of))); };
-    const auto enter = [&studio, area] { (void)studio.ask(std::format(R"({{"op":"workbench.designer.enter","subject":{},"of":{}}})", json(area.subject), json(area.of))); };
+    // (Inside, nothing of it is chosen yet: the whole of it is what one is in.)
+    const auto enter = [&studio, area] {
+        if (studio.ask(std::format(R"({{"op":"workbench.designer.enter","subject":{},"of":{}}})", json(area.subject), json(area.of))).done) (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(area.subject)));
+    };
     studio.workbench().shows_editor(area.editor);
     omui::Element shown = omui::column({.min_width = 0, .min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)});
     shown.prop("pointer_events", omui::Source(omui::Value(std::string("none"))));

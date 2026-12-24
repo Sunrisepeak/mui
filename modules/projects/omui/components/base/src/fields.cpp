@@ -143,7 +143,9 @@ Element field(FieldOptions options, std::source_location where) {
         chosen.free = options.values.empty();  // nothing offered: an address typed
         chosen.value = std::string(value.as_string());
         chosen.on_changed = [changed](std::string address) { changed(json_string(address)); };
-        return combobox(std::move(chosen));
+        Element out = combobox(std::move(chosen));
+        out.prop("min_width", Source(Value(0.0)));  // as narrow as the panel a field is in
+        return out;
     }
     if ((type == "vector" || type == "rotation") && value.list() && !value.list()->empty()) {
         // A number input a component, sharing the width there is; a change of one sends the whole vector.

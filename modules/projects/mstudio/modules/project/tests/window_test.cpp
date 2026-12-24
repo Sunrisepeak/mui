@@ -252,6 +252,7 @@ UTest cases{"mstudio.project.window", [] {
         expect(eq(window.text("workbench.title"), std::string("hello / door"))) << window.text("workbench.title");
         expect(window.bounds("states").width > 1100 && static_cast<bool>(window.find("inputs.title"))) << "over the whole window, its inputs over it";
         expect(window.save_png(pictures() / "entered.png").has_value());
+        expect(project.studio().selection.peek().empty()) << "nothing of it chosen yet";
         window.key(omui::Key::escape);
         window.settle();
         expect(!project.workbench().in_designer() && eq(window.text("workbench.title"), std::string("hello")));

@@ -84,6 +84,8 @@ struct Drawing {
 };
 using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
 
+class Playing;
+
 // What the window works through: the workbench and the domains it holds, and the person at the window, whose
 // requests go through a session of their own (decided and recorded like an agent's).
 class Studio {
@@ -251,6 +253,7 @@ public:
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({});
     // A designer's own interface is shown in the canvas's place (`workbench.designer.enter`).
     omui::Signal<bool> in_designer = omui::signal(false);
+    std::weak_ptr<Playing> entered;  // what plays the document it was entered at, where that has a length
     // The states of the documents that lie on a canvas and are no areas of the layout (the moment each is at): this
     // window's own, among `states` too.
     std::map<std::string, std::string> on_canvas;

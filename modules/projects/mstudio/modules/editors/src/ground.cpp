@@ -91,6 +91,7 @@ omui::Element designer_ground(Studio& studio, omui::Element areas) {
         const auto timed = mlibs::json::Document::parse(answer.data.empty() ? std::string_view("{}") : std::string_view(answer.data), "time");
         if (answer.done && timed && timed->root()["duration"].number().value_or(0) > 0) playing = entered->playing;
     }
+    studio.entered = playing;
     return omui::box({.id = "designer", .min_width = 0, .min_height = 0, .grow = 1, .clip = true}, {std::move(areas), over_ground(studio, "designer", [playing] { return playing; })});
 }
 

@@ -1796,7 +1796,7 @@ static UTest cases{"view", [] {
         const auto listens = [&heard](std::string name) {
             return row({.id = name, .on = {{"key_down", [&heard, name](const Value& e) { heard += std::format("{}:{} ", name, e.get("key") ? e.get("key")->as_string() : ""); }}}}, {});
         };
-        const NodeId bar = rt.mount("bar", row({.id = "bar"}, {tally("press")}));
+        const NodeId bar = rt.mount("bar", row({.id = "bar"}, {box({.id = "press", .width = 20, .height = 20, .on = {{"press", [](const Value&) {}}}})}));
         rt.mount("under", listens("under"));
         rt.focus(rt.find("bar/press"));
         rt.frame({std::nullopt, {key(Key::k, Modifier::ctrl)}});

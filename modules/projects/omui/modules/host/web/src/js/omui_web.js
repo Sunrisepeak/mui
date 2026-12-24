@@ -36,6 +36,9 @@ addToLibrary({
     callback: 0,
     selector: '#canvas',
     trusted: true,        // the event being dispatched now (window, capturing: before the canvas's)
+    // Whether an event is the person's: the browser's own, or one of theirs the page's loader held and gives on.
+    persons: function (e) { return e.isTrusted || (typeof omuiPage.given === 'function' && omuiPage.given(e)); },
+    given: null,          // the loader's word on it, taken once as the program starts: one defined later says nothing
     pasteKey: false,      // the last key down was the paste chord: its paste is the program's key's
     textarea: null,
     layer: null,          // the mirror's elements, over the canvas
@@ -142,14 +145,15 @@ addToLibrary({
       var P = omuiPage;
       P.selector = selector;
       P.callback = callback;
+      P.given = window.omuiGiven;
       P.nodes = new Map();
       P.agents = new Map();
       // Whether the event under way is the person's, before any other listener hears it.
       ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'mouseenter', 'mouseleave', 'wheel',
        'touchstart', 'touchend', 'touchmove', 'touchcancel'].forEach(function (type) {
         window.addEventListener(type, function (e) {
-          P.trusted = e.isTrusted && !P.browsers(type, e);
-          if (type === 'keydown') P.pasteKey = e.isTrusted && (e.ctrlKey || e.metaKey) && e.code === 'KeyV';
+          P.trusted = P.persons(e) && !P.browsers(type, e);
+          if (type === 'keydown') P.pasteKey = P.persons(e) && (e.ctrlKey || e.metaKey) && e.code === 'KeyV';
         }, true);
       });
       // The person's settings the page can say, when one changes while it is open (the program read them as it
@@ -200,7 +204,7 @@ addToLibrary({
       // in the program is focused goes to the link; on it, Enter (or Space)
       // follows it, Tab goes on into the program (which takes that Tab).
       window.addEventListener('keydown', function (e) {
-        if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (!P.persons(e) || e.ctrlKey || e.altKey || e.metaKey) return;
         if (document.activeElement === skip) {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();

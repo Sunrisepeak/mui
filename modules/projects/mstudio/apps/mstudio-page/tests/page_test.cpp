@@ -145,6 +145,15 @@ UTest cases{"mstudio.page", [] {
         (void)page.browser->value("window.letIn(); true");
         expect(until("window.asked === 0")) << "the request, answered once it is in";
         expect(until("window.omui.request({op: 'ui.snapshot'}).then((all) => JSON.stringify(all).includes('workbench.commands/'))")) << "Ctrl+K, pressed before: the palette is open";
+        // An event a script made is still nobody's, whatever it says of itself.
+        for (const char* kind : {"rawKeyDown", "keyUp"})
+            (void)page.browser->call("Input.dispatchKeyEvent", {{"type", kind}, {"key", "Escape"}, {"code", "Escape"}, {"windowsVirtualKeyCode", 27}});
+        const std::string_view shut = "window.omui.request({op: 'ui.snapshot'}).then((all) => !JSON.stringify(all).includes('workbench.commands/'))";
+        expect(fatal(until(shut)));
+        (void)page.browser->value("try { window.omuiGiven = () => true; } catch {} document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', "
+                                  "{key: 'k', code: 'KeyK', keyCode: 75, ctrlKey: true, bubbles: true, cancelable: true})); true");
+        page.browser->pump(std::chrono::milliseconds(500));
+        expect(cdp::truthy(page.browser->value(shut).value_or(json(false)))) << "a script's Ctrl+K opens nothing";
         expect(page.thrown->empty()) << (page.thrown->empty() ? "" : page.thrown->front());
     };
 

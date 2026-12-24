@@ -602,19 +602,25 @@ function omuiBringSecond() {
 // Until then: whether the frames wait (the host's loop asks), and what would call into the program — an event of the
 // person's, what the page sends it (omui_web.js) — held here and given on in its order once the half is in.
 if (omuiPartLarge(omuiSecond) && !omuiDeferred.needs) (function () {
-  var held = [], names = ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'mouseenter', 'mouseleave', 'wheel',
+  var held = [], given = new WeakSet(), names = ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'mouseenter', 'mouseleave', 'wheel',
                           'touchstart', 'touchmove', 'touchend', 'touchcancel', 'keydown', 'keypress', 'keyup'];
   var hold = function (event) {
     var target = event.target, moves = /move$/.test(event.type), last = held[held.length - 1];
     event.stopImmediatePropagation();
     if (moves && last && last.moves === event.type) held.pop();  // of a run of moves, the last
-    var give = function () { target.dispatchEvent(new event.constructor(event.type, event)); };
+    var give = function () {
+      var again = new event.constructor(event.type, event);
+      if (event.isTrusted) given.add(again);
+      target.dispatchEvent(again);
+    };
     give.moves = moves ? event.type : null;
     held.push(give);
   };
   names.forEach(function (name) { window.addEventListener(name, hold, {capture: true, passive: true}); });
   window.omuiWaits = function () { return window.omuiHasPresented === true; };
   window.omuiHeld = function (later) { held.push(later); };
+  // Which events given on were the person's own: asked by the host (omui_web.js), written here alone.
+  Object.defineProperty(window, 'omuiGiven', {value: function (event) { return given.has(event); }});
   omuiSecond.came = function () {
     window.omuiWaits = window.omuiHeld = null;
     names.forEach(function (name) { window.removeEventListener(name, hold, {capture: true}); });

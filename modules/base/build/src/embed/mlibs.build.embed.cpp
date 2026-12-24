@@ -113,6 +113,8 @@ bool embed_tree(const tree_options& options) {
     for (const std::string& file : files_under(root)) {
         const std::filesystem::path below = std::filesystem::path(std::u8string(file.begin(), file.end())).lexically_relative(root);
         if (std::ranges::any_of(below, left_out)) continue;
+        // (The glob tells of files come and gone, not of what one holds.)
+        mcpp::rerun_if_changed((options.dir + "/" + generic_utf8(below)).c_str());
         std::ifstream input(root / below, std::ios::binary);
         files.emplace(generic_utf8(below), std::string(std::istreambuf_iterator<char>(input), {}));
     }

@@ -114,6 +114,12 @@ public:
     // Built in, then the enabled plugins' contributions.
     [[nodiscard]] std::vector<EditorType> editors() const;
     [[nodiscard]] const Layout& layout() const noexcept;
+    // The designer with an interface of its own that opens the node, or the nearest that holds it, and that one; none:
+    // an empty editor. Error: no such subject or node.
+    struct Designer {
+        std::string editor, of;
+    };
+    [[nodiscard]] std::expected<Designer, std::string> designer_of(std::string_view subject, std::string_view of) const;
     // The main window shows a designer's own interface in the canvas's place (`workbench.designer.enter`).
     [[nodiscard]] bool in_designer() const;
     // The addresses a participant holds selected (an actor as openas writes it), as the presence book has them

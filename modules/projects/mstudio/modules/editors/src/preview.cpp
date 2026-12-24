@@ -250,7 +250,9 @@ omui::Element manipulation(Studio& studio, const Area& area, omui::Signal<std::o
                  [&studio, domain, placed, on_canvas, whole_of = of.substr(0, of.rfind('@'))](std::string id) {
                      if (!on_canvas) return;
                      const auto found = placed->find(id);
-                     (void)studio.ask(std::format(R"({{"op":"workbench.designer.enter","subject":{},"of":{}}})", mlibs::quote::json(domain), mlibs::quote::json(found == placed->end() ? whole_of : found->second.address)));
+                     const std::string at = found == placed->end() ? whole_of : found->second.address;
+                     if (const auto designer = studio.workbench().designer_of(domain, at); !designer || designer->editor.empty()) return;
+                     (void)studio.ask(std::format(R"({{"op":"workbench.designer.enter","subject":{},"of":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at)));
                  },
              .on_released =
                  [&studio, domain, placed, addresses, properties_of, grabbed, chosen](bool, std::string what) {

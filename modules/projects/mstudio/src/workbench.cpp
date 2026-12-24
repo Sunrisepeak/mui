@@ -689,6 +689,32 @@ void Workbench::add_editor(EditorType type) {
 }
 std::vector<EditorType> Workbench::editors() const { return impl_->editors(); }
 const Layout& Workbench::layout() const noexcept { return impl_->layout; }
+std::expected<Workbench::Designer, std::string> Workbench::designer_of(std::string_view subject, std::string_view of) const {
+    meng::agent::Design* design = nullptr;
+    for (meng::agent::Subject* each : impl_->plugins->subjects())
+        if (each->name() == subject) design = each->design();
+    if (!design) return std::unexpected(std::format("no designed subject `{}` is here: name the one `of` is in", subject));
+    const std::vector<EditorType> types = impl_->editors();
+    Designer out;
+    // The way to the node, from the top: the last on it that a designer opens is the nearest.
+    std::string at;
+    while (at != of) {
+        const auto inside = design->children(at);
+        if (!inside) return std::unexpected(inside.error());
+        const auto next = std::ranges::find_if(*inside, [&](const meng::agent::DesignNode& node) {
+            const std::string& here = node.address;
+            return of == here || (here.size() > at.size() && of.starts_with(here) && (of[here.size()] == '/' || of[here.size()] == '#'));
+        });
+        if (next == inside->end()) return std::unexpected(std::format("`{}` has no node `{}`", subject, of));
+        at = next->address;
+        for (const EditorType& type : types)
+            if (!type.layout.empty() && std::ranges::contains(type.opens, next->kind)) {
+                out = {.editor = type.id, .of = at};
+                break;
+            }
+    }
+    return out;
+}
 bool Workbench::in_designer() const {
     if (impl_->layout.windows.empty()) return false;
     LayoutNode root = impl_->layout.windows.front().root;
@@ -879,7 +905,6 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (impl.layout.windows.empty()) return wrong("the layout has no window to enter a designer in");
         const std::string subject = request["subject"].text().value_or(""), of = request["of"].text().value_or(""), asked = request["editor"].text().value_or("");
         const std::vector<EditorType> types = impl.editors();
-        const auto opens = [&](const std::string& kind) { return std::ranges::find_if(types, [&](const EditorType& type) { return !type.layout.empty() && std::ranges::contains(type.opens, kind); }); };
         auto type = types.end();
         std::string entered = of;
         if (!asked.empty()) {
@@ -887,23 +912,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             type = std::ranges::find(types, asked, &EditorType::id);
             if (type->layout.empty()) return wrong(std::format("`{}` has no interface of its own: a tool of the canvas (workbench.area.open shows it)", asked));
         } else {
-            // The way to the node, from the top: the nearest to it that a designer opens.
-            meng::agent::Design* design = nullptr;
-            for (meng::agent::Subject* each : impl.plugins->subjects())
-                if (each->name() == subject) design = each->design();
-            if (!design) return missing(std::format("no designed subject `{}` is here: name the one `of` is in", subject));
-            std::string at, reached;
-            while (reached != of) {
-                const auto inside = design->children(at);
-                if (!inside) return missing(inside.error());
-                const auto next = std::ranges::find_if(*inside, [&](const meng::agent::DesignNode& node) {
-                    return of == node.address || (of.starts_with(node.address) && node.address.size() > at.size() && (of[node.address.size()] == '/' || of[node.address.size()] == '#'));
-                });
-                if (next == inside->end()) return missing(std::format("`{}` has no node `{}`", subject, of));
-                at = reached = next->address;
-                if (const auto found = opens(next->kind); found != types.end()) type = found, entered = at;
-            }
-            if (type == types.end()) return cannot(std::format("no designer here opens `{}`: it is worked on where it lies, on the canvas (workbench.editors says what each opens, `designer` those with an interface of their own)", of));
+            const auto found = designer_of(subject, of);
+            if (!found) return missing(found.error());
+            if (found->editor.empty()) return cannot(std::format("no designer here opens `{}`: it is worked on where it lies, on the canvas (workbench.editors says what each opens, `designer` those with an interface of their own)", of));
+            type = std::ranges::find(types, found->editor, &EditorType::id), entered = found->of;
         }
         auto root = designer_layout(type->layout);
         if (!root) return cannot(to_text(root.error()));

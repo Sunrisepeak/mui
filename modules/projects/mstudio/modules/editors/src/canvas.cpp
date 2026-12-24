@@ -126,16 +126,17 @@ void Held::lay() {
     for (const Lying& one : all) area += (one.at.width + apart) * (one.at.height + apart);
     const double row = std::max(least_row, 1.7 * std::sqrt(area));
     const auto under = [](double height) { return height + std::max(apart, name_room * height); };
+    const auto beyond = [&](double height) { return std::max(under(height), height + groups_apart); };
     // Those laid before stay; what is new goes on after them, a row of its subject at a time.
     double x = 0, y = 0, tall = 0;
     for (const auto& [key, place] : places)
-        if (const auto was = lying.find(key); was != lying.end()) y = std::max(y, place[1] + was->second.at.height + groups_apart);
+        if (const auto was = lying.find(key); was != lying.end()) y = std::max(y, place[1] + beyond(was->second.at.height));
     std::string group;
     for (Lying& one : all) {
         const std::string key = key_of(one);
         auto place = places.find(key);
         if (place == places.end()) {
-            if (!group.empty() && one.subject != group) x = 0, y += tall + groups_apart, tall = 0;
+            if (!group.empty() && one.subject != group) x = 0, y += beyond(tall), tall = 0;
             else if (x > 0 && x + one.at.width > row) x = 0, y += under(tall), tall = 0;
             group = one.subject;
             place = places.emplace(key, std::array{x, y}).first;

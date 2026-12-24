@@ -107,7 +107,7 @@ export default defineView({
                                           then: [
                                             {
                                               type: "button",
-                                              id: "write",
+                                              id: "fire",
                                               props: { text: { expr: "tr(input.fired ? 'machine.designer.fired' : 'machine.designer.fire')" }, variant: { expr: "input.fired ? 'primary' : 'secondary'" } },
                                               on: { activated: tries({}) },
                                             },

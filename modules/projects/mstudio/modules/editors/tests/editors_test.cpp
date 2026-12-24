@@ -1060,6 +1060,12 @@ static UTest cases{"mstudio.editors", [] {
         expect(!answered.contains("\"exitCode\":0")) << answered;
         desk.headless.settle();
         expect(desk.studio->policy.peek() == "Agents: observe") << desk.studio->policy.peek();
+        // The person's own hands are bound by nothing they allow others: they write, arrange, and raise the level again.
+        const auto wrote = desk.studio->ask(R"({"op":"poster.set","at":"sky/sun","property":"x","value":70})");
+        expect(wrote.done) << wrote.text;
+        expect(desk.studio->ask(R"({"op":"undo"})").done);
+        const auto raised = desk.studio->ask(R"({"op":"workbench.policy.set","level":"edit"})");
+        expect(raised.done && rule.levels->level == meng::agent::control::Level::edit) << raised.text;
     };
 
     test("the plugins: each here with its state, turned on and off by a press; one an agent wrote says what it may do and starts at the person's yes") = [] {

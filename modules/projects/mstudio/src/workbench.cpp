@@ -1387,8 +1387,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             if (rule.approvals) rule.approvals->stop(by);
             if (rule.claims) rule.claims->clear();
             if (rule.changes) rule.changes->take_over_all(by);
-            answer.changed("policy", "stopped", "set");
-            answer.changed("policy", "level", "set", json_text(control::level_name(control::Level::observe)));
+            // (No change of the design: in nobody's undo. The facts have it.)
             answer.data(std::format(R"({{"stopped":true,"by":{},"level":"observe"}})", json_text(by)));
             answer.result();
             return impl.changed(operation);

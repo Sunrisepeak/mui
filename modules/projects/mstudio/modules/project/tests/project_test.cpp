@@ -436,7 +436,7 @@ UTest cases{"mstudio.project", [] {
         expect(fatal(carried.has_value())) << (carried ? "" : carried.error());
         const auto laid = std::filesystem::last_write_time(*carried / "whole");
         expect(mstudio::designers(temp_dir() / "cache") == carried && std::filesystem::last_write_time(*carried / "whole") == laid) << "laid once";
-        const std::vector<std::string> names{"animation.timeline", "formula.designer", "machine.designer", "part.designer", "scene.designer", "skeleton.designer", "vector.tools", "world.panel"};
+        const std::vector<std::string> names{"animation.timeline", "formula.designer", "machine.designer", "part.designer", "scene.designer", "skeleton.designer", "status.bar", "vector.tools", "world.panel"};
         std::vector<std::string> told;
         const auto open = [&](std::vector<std::filesystem::path> plugins = {}) {
             told.clear();

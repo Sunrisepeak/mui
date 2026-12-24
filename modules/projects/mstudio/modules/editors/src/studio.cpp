@@ -250,7 +250,9 @@ struct Studio::Impl {
     // A session over the workbench and the domains, sharing the governance's books (or its own).
     [[nodiscard]] meng::agent::SessionOptions options_for(const openas::Actor& actor) const {
         const Governance rule = governance.value_or(Governance{});
-        return {.access = rule.access,
+        // What agents may do bounds agents: the person at the window keeps their own hands, whatever they allow others.
+        const bool at_the_window = actor.kind == openas::Kind::person && openas::format(actor) == openas::format(person);
+        return {.access = at_the_window ? nullptr : rule.access,
                 .actor = actor,
                 .facts = rule.facts,
                 .changes = rule.changes,

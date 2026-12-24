@@ -30,7 +30,7 @@ export default defineOps({
         { name: "editor", type: "string", doc: "an editor type, as workbench.editors lists them" },
         { name: "of", type: "string", doc: "what it shows: a node's address or a document", optional: true },
         { name: "subject", type: "string", doc: "the designed subject that is in: `document`, `timeline`, `rig`, … (none: the first here that has it)", optional: true },
-        { name: "beside", type: "string", doc: "the area it goes beside (none: the first area of the main window)", optional: true },
+        { name: "beside", type: "string", doc: "the area it goes beside, taking a panel's share of it (none: the main window's first that is no panel)", optional: true },
         { name: "side", type: "string", doc: "tab (with it), or a side to split on", values: ["tab", "left", "right", "top", "bottom"], optional: true },
         { name: "id", type: "string", doc: "its id (none: one is made from the editor's)", optional: true },
       ],
@@ -62,7 +62,7 @@ export default defineOps({
     },
     {
       name: "workbench.area.dock", effect: "reversible", summary: "An area of a window of its own put back in the main window beside another (its window closes when it held only it), keeping its id and state", result: "json", cost: "frame",
-      params: [{ name: "area", type: "string" }, { name: "beside", type: "string", doc: "the area it goes beside (none: the main window's first)", optional: true }, { name: "side", type: "string", values: ["tab", "left", "right", "top", "bottom"], optional: true }],
+      params: [{ name: "area", type: "string" }, { name: "beside", type: "string", doc: "the area it goes beside (none: the main window's first that is no panel)", optional: true }, { name: "side", type: "string", values: ["tab", "left", "right", "top", "bottom"], optional: true }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.dock", area: "properties", beside: "canvas", side: "right" }],
     },
     {

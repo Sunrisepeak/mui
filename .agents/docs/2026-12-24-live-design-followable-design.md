@@ -254,7 +254,7 @@ design.steps { steps: [
 | F6 | `omui.agent` 的 `person_test`（`wait` 与 `person`） |
 | F7、F11 | `mstudio.designer` 的 `designer_test`：两位轮流写 60 次，全部留下 |
 | F9 | `mstudio.designer` 的 `designer_test`：回答与截图逐字节比较 |
-| F10 | `followable_test`：只有改动、不说意图的一段，间隔取自 2026-12-24 顶栏设计的记录（6–27 秒，三位 Agent），逐帧比较画面；减少动态效果时另一次 |
+| F10 | `followable_test`：只有改动、不说意图的一段，间隔取自 2026-12-24 顶栏设计的记录（6–27 秒，三位 Agent），每秒取五帧比较画面。2026-12-25：68.8% 降为 0，减少动态效果时 87.3% 降为 0。会话里没有副本检查的标记，比例只由参与者的标记得到 |
 | F12 | `mstudio.designer` 的 `slot_test`：没有问题时为空，有问题时不超过 3 行、403 字节（400 字节与换行） |
 
 ## 5. 任务

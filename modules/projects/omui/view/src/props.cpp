@@ -16,13 +16,13 @@ namespace omui {
 
 namespace {
 
-constexpr std::array<std::string_view, 45> layout_props{
+constexpr std::array<std::string_view, 47> layout_props{
     "width", "height", "min_width", "min_height", "max_width", "max_height", "padding", "padding_top",
     "padding_right", "padding_bottom", "padding_left", "padding_x", "padding_y", "margin", "gap", "row_gap",
     "column_gap", "direction", "wrap", "justify", "align", "align_items", "align_content", "align_self",
     "justify_self", "grow", "shrink", "basis", "position", "left", "top", "right", "bottom", "aspect_ratio",
     "display", "overflow", "columns", "rows", "auto_rows", "auto_columns", "column", "row", "grid_flow",
-    "border_width", "contain",
+    "border_width", "contain", "priority", "when_folded",
 };
 
 constexpr std::array<std::string_view, 15> visual_props{
@@ -150,7 +150,8 @@ constexpr std::array<std::pair<std::string_view, mlibs::layout::Justify>, 6> jus
      {"space_around", mlibs::layout::Justify::space_around}, {"space_evenly", mlibs::layout::Justify::space_evenly}}};
 constexpr std::array<std::pair<std::string_view, mlibs::layout::Position>, 2> positions{{{"relative", mlibs::layout::Position::relative}, {"absolute", mlibs::layout::Position::absolute}}};
 constexpr std::array<std::pair<std::string_view, mlibs::layout::Display>, 4> displays{{{"flex", mlibs::layout::Display::flex}, {"grid", mlibs::layout::Display::grid}, {"stack", mlibs::layout::Display::stack}, {"none", mlibs::layout::Display::none}}};
-constexpr std::array<std::pair<std::string_view, mlibs::layout::Overflow>, 3> overflows{{{"visible", mlibs::layout::Overflow::visible}, {"clip", mlibs::layout::Overflow::clip}, {"scroll", mlibs::layout::Overflow::scroll}}};
+constexpr std::array<std::pair<std::string_view, mlibs::layout::Overflow>, 4> overflows{
+    {{"visible", mlibs::layout::Overflow::visible}, {"clip", mlibs::layout::Overflow::clip}, {"scroll", mlibs::layout::Overflow::scroll}, {"fold", mlibs::layout::Overflow::fold}}};
 constexpr std::array<std::pair<std::string_view, mlibs::layout::GridFlow>, 2> grid_flows{{{"row", mlibs::layout::GridFlow::row}, {"column", mlibs::layout::GridFlow::column}}};
 // `contain` (openmui V-6, 0.5.4): sized as if it had no children (`size`), or along the row axis only (`inline_size`).
 constexpr std::array<std::pair<std::string_view, mlibs::layout::Contain>, 3> contains{
@@ -269,6 +270,8 @@ void apply_layout(mlibs::layout::Style& s, std::string_view k, const Value& v, c
     else if (k == "grid_flow") s.grid_flow = chosen(k, v, grid_flows, GridFlow::row);
     else if (k == "border_width") s.border = Insets::all(static_cast<float>(v.as_double()));
     else if (k == "contain") s.contain = chosen(k, v, contains, Contain::none);
+    else if (k == "priority") s.priority = static_cast<std::uint8_t>(std::clamp<std::int64_t>(v.as_int(), 0, 255));
+    else if (k == "when_folded") s.when_folded = v.as_bool();
 }
 
 std::optional<Field> scalar_field(std::string_view k) {
@@ -544,7 +547,7 @@ void Runtime::Impl::apply_now(NodeId id, std::string_view name, const Value& val
         } else if (name == "clip") {
             m.visual.clip = value.as_bool();
         } else if (name == "overflow") {
-            m.visual.clip = value.as_string() == "clip" || value.as_string() == "scroll";
+            m.visual.clip = value.as_string() == "clip" || value.as_string() == "scroll" || value.as_string() == "fold";
         } else if (name == "visible") {
             m.visual.visible = value.is_null() || value.as_bool(true);
             what |= dirty_semantics;

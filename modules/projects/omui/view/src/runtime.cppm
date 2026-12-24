@@ -925,6 +925,7 @@ public:
     // API: semantics and real pointer input use the current presented frame.
     [[nodiscard]] Rect screen_bounds(NodeId node) const;
     [[nodiscard]] Size content_size(NodeId node) const override;
+    [[nodiscard]] bool folded(NodeId node) const override;
     [[nodiscard]] Insets content_insets(NodeId node) const override;
     [[nodiscard]] NodeState state(NodeId node) const override;
     void emit(NodeId node, std::string_view event, const Value& args) override;

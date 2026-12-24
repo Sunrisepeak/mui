@@ -1004,6 +1004,7 @@ struct Runtime::Impl {
     void   place_overlays();
     [[nodiscard]] bool windows_own(NodeId id) const;  // an overlay of the window's own (Placement::window)
     void   trap_focus();
+    [[nodiscard]] bool placed_in(const Node& n) const;  // laid out: displayed as set, and not left out where its row folds
     [[nodiscard]] bool displayed(NodeId id) const;
     [[nodiscard]] NodeId topmost_modal() const;
     [[nodiscard]] bool contains(NodeId ancestor, NodeId id) const;

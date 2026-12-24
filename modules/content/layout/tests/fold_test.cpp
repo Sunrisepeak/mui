@@ -180,11 +180,11 @@ UTest cases{"fold", [] {
         engine.append(row, middle);
         const layout::NodeId end = side(3, layout::Justify::end);
         for (int more = 0; more < 12; ++more) {  // others come: one more at the right each time
+            engine.append(end, engine.create(box(40, 1)));
             engine.compute(row, {1000, 40});
             const auto frame = engine.frame(middle);
             expect(eq(frame.width, 320.0f));
             expect(std::abs(frame.x - 340) < 1e-3f) << frame.x;
-            engine.append(end, engine.create(box(40, 1)));
         }
         expect(eq(engine.frame(start).width, engine.frame(end).width));
         expect(engine.folded(engine.children(end).back()));

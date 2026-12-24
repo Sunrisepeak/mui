@@ -411,9 +411,14 @@ void Runtime::Impl::run_layout() {
     ++semantic_content_revision;  // and what a component says of its size, its rows: all read again
 }
 
+// It has a place: displayed, and not left out by a row that folds (V-8).
+bool Runtime::Impl::placed_in(const Node& n) const {
+    return layout.style(n.layout).display != mlibs::layout::Display::none && !layout.folded(n.layout);
+}
+
 bool Runtime::Impl::displayed(NodeId id) const {
     const Node& n = at(id);
-    return n.visual.visible && layout.style(n.layout).display != mlibs::layout::Display::none;
+    return n.visual.visible && placed_in(n);
 }
 
 bool Runtime::Impl::contains(NodeId ancestor, NodeId id) const {
@@ -531,6 +536,10 @@ void Runtime::Impl::place_overlays() {
                 if (c == id) break;
                 if (!at(c).type->overlay) before = c;
             }
+            // What it belongs to was left out of a row that folds: beside the way to it.
+            if (alive(before) && !placed_in(at(before)))
+                for (NodeId c : at(n.parent).children)
+                    if (const mlibs::layout::NodeId in = at(c).layout; layout.style(in).when_folded && !layout.folded(in)) before = c;
             if (alive(before)) anchor = anchor_of(before);
         }
         const float w = frame.width, h = frame.height;
@@ -833,8 +842,7 @@ void Runtime::Impl::paint_node(NodeId id, std::optional<Rect> shown) {
     const Size size = n.frame.size();
     Affine local = n.local;
     const float s = v[Field::scale];
-    if (!v.visible || v[Field::opacity] <= 0 || s == 0) return;
-    if (layout.style(n.layout).display == mlibs::layout::Display::none) return;
+    if (!v.visible || v[Field::opacity] <= 0 || s == 0 || !placed_in(n)) return;
     ++stats.painted;
 
     // Its ambient motion (spec M-7), a breath: w = (1 − cos(2π t / T)) / 2, t since it was first drawn with one, the
@@ -1265,7 +1273,7 @@ NodeId Runtime::Impl::hit(NodeId id, Point window, std::optional<Rect>) const {
     const Node& n = at(id);
     if (!n.visual.visible || n.visual[Field::opacity] <= 0 || n.state.removing) return {};
     if (!n.visual.hit) return {};  // pointer_events: none — it and all inside it take no pointer (a HUD, a picture over a field)
-    if (layout.style(n.layout).display == mlibs::layout::Display::none) return {};
+    if (!placed_in(n)) return {};
     const bool presented = presentation_epoch != 0;
     if (presented && n.presented_epoch != presentation_epoch) return {};
     if (presented && !presentation_contains(n, window)) return {};
@@ -1337,5 +1345,7 @@ Size Runtime::content_size(NodeId node) const {
     if (!valid(node)) return {};
     return impl_->layout.content_size(impl_->at(node).layout);
 }
+
+bool Runtime::folded(NodeId node) const { return valid(node) && impl_->layout.folded(impl_->at(node).layout); }
 
 }  // namespace omui

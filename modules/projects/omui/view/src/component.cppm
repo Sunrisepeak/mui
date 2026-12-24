@@ -386,6 +386,8 @@ public:
     [[nodiscard]] virtual NodeId control_at(Point window) const = 0;
     // The extent of the node's children (a scroll view's scroll range).
     [[nodiscard]] virtual Size content_size(NodeId node) const = 0;
+    // Whether a row that folds (`overflow: fold`, openmui V-8) left the node out, there not being the room.
+    [[nodiscard]] virtual bool folded(NodeId node) const = 0;
     // The node's padding and border: its content box is its bounds inset by these.
     [[nodiscard]] virtual Insets content_insets(NodeId node) const = 0;
     [[nodiscard]] virtual NodeState state(NodeId node) const = 0;

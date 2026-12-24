@@ -441,7 +441,7 @@ Element ReviewLayer::bubble(std::size_t index) {
     const float top = below + tall <= whole.height - 72 ? below : std::max(8.0f, box.y - whole.y - tall - 10);
     std::vector<std::string> labels{word("change"), word("question"), word("keep")};
     Element out = column({.id = "says", .width = bubble_width, .padding = Edges(10), .gap = 8, .background = "surface", .border_color = "border", .border_width = 1, .radius = 10, .shadow = "lg", .label = word("mark", Value{}.set("number", static_cast<std::int64_t>(index + 1)))},
-                         {text_box({.id = "words", .label = word("what"), .multiline = true, .placeholder = word("what"), .text = mark.words,
+                         {text_box({.id = "words", .label = word("what"), .multiline = true, .placeholder = word("what"), .submit_on_enter = true, .text = mark.words,
                                     .on_changed =
                                         [this, index](std::string words) {
                                             if (index < marks_.size()) marks_[index].words = std::move(words);

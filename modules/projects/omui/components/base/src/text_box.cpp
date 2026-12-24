@@ -519,7 +519,7 @@ bool TextBox::key(const KeyEvent& e) {
             edited();
             return true;
         case Key::enter: {
-            if (!props.multiline || !editable) return false;  // single line: the contract's key submits
+            if (!props.multiline || !editable || (props.submit_on_enter && !shift)) return false;  // the contract's key submits
             // Code keeps the line's indent.
             std::string indent;
             if (!language_.empty()) {
@@ -820,7 +820,7 @@ ActResult TextBox::preview(ActContext& ctx, std::string_view action) const {
 }
 
 ActResult TextBox::submit(ActContext&) {
-    if (props.multiline) return ActResult::fail("a multi-line field does not submit");
+    if (props.multiline && !props.submit_on_enter) return ActResult::fail("a multi-line field does not submit (submit_on_enter)");
     emit_submitted(editor_.text());
     return ActResult::done(Value(editor_.text()));
 }

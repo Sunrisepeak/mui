@@ -117,7 +117,7 @@ static UTest cases{"ui.base.reviewing", [] {
         auto marks = desk.marks();
         expect(fatal(marks.size() == 1u));
         const auto framed = marks[0].root();
-        expect(framed["at"].text().value_or("").ends_with("page/left")) << framed["at"].text().value_or("");
+        expect(framed["at"].text().value_or("").ends_with("main/left")) << framed["at"].text().value_or("");
         expect(std::abs(framed["box"][0].number().value_or(0) - 0.05) < 1e-3 && std::abs(framed["box"][1].number().value_or(0) - 0.1) < 1e-3 && std::abs(framed["box"][2].number().value_or(0) - 0.4) < 1e-3 &&
                std::abs(framed["box"][3].number().value_or(0) - 0.6) < 1e-3)
             << desk.asked.back();
@@ -132,7 +132,7 @@ static UTest cases{"ui.base.reviewing", [] {
         marks = desk.marks();
         expect(fatal(marks.size() == 2u));
         const auto drawn = marks[1].root();
-        expect(drawn["at"].text().value_or("").ends_with("page/right") && drawn["text"].text() == "" && drawn["ink"][0].items().size() >= 8u) << desk.asked.back();
+        expect(drawn["at"].text().value_or("").ends_with("main/right") && drawn["text"].text() == "" && drawn["ink"][0].items().size() >= 8u) << desk.asked.back();
         expect(std::abs(drawn["ink"][0][0].number().value_or(0) - 0.1) < 0.02) << "in fractions of its node";
     };
 

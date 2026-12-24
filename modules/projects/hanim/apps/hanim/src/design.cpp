@@ -356,6 +356,17 @@ struct Documents::Held {
     // A document's JSON, parsed once while its text is the same (a tree of every document reads each a few times).
     agent::documents::Kept<mlibs::json::Document> parsed;  // by file name
     agent::documents::FileHashes hashes;                   // of the files the documents name
+    agent::documents::Kept<agent::Design::Extent> sizes;   // each document's stage, by file name
+    // How large a document's picture is, as its text says it: nothing of it is prepared (none: no such document, or one
+    // that does not read).
+    [[nodiscard]] std::optional<agent::Design::Extent> size_of(std::string_view stem) {
+        const auto text = text_of(stem);
+        if (!text) return std::nullopt;
+        if (const auto* kept = sizes.find(text->first, text->second)) return *kept;
+        const auto document = read(text->second, extensions());
+        if (!document) return std::nullopt;
+        return sizes.keep(text->first, text->second, {std::ceil(document->width), std::ceil(document->height)});
+    }
     [[nodiscard]] std::expected<const mlibs::json::Document*, std::string> parsed_of(const std::string& file, const std::string& text) {
         if (const auto* kept = parsed.find(file, text)) return kept;
         auto document = mlibs::json::Document::parse(text, file);
@@ -1138,9 +1149,7 @@ std::expected<agent::Picture, std::string> Documents::preview(const agent::Previ
 
 std::optional<agent::Design::Extent> Documents::extent(std::string_view of) {
     if (of.empty()) return std::nullopt;
-    const auto studio = held_->studio_of(split(of).document);
-    if (!studio) return std::nullopt;
-    return Extent{std::ceil((*studio)->document().width), std::ceil((*studio)->document().height)};
+    return held_->size_of(split(of).document);
 }
 
 void Documents::device_leaves() {

@@ -570,6 +570,57 @@ static UTest cases{"mstudio.workbench", [] {
         expect(said.contains("\"exitCode\":0")) << "its own: " << said;
         expect(rule.access->given().size() == 1u && rule.access->given()[0].number == 2u);
     };
+    test("the workbench at a glance: one answer says what this is, what goes on, who is here, what waits, which plugins serve, and how its window runs") = [] {
+        Desk bench;
+        const auto read = [&] {
+            const auto answered = bench.ask(R"({"op":"workbench.status"})");
+            auto parsed = mlibs::json::Document::parse(answered.done ? answered.data : "{}", "status");
+            return parsed ? std::move(*parsed) : *mlibs::json::Document::parse("{}", "none");
+        };
+        // Governed by nothing, kept by nothing, shown by no window: said, not left out.
+        const auto bare = read();
+        expect(bare.root()["project"]["name"].text().has_value() && bare.root()["project"]["unsaved"].is_null() && bare.root()["level"].is_null() && bare.root()["window"].is_null()) << bare.root().dump();
+
+        double now = 4;
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, {})),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = std::make_shared<agent::Claims>(),
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .annotations = {},
+                                 .presence = std::make_shared<agent::Presence>(),
+                                 .acts = std::make_shared<agent::Acts>(),
+                                 .clock = [&now] { return now; }};
+        bench.workbench->govern(rule);
+        bench.workbench->keep({.where = "disk", .unsaved = [] { return mstudio::Unsaved{.files = 2, .why = {}}; }, .save = {}});
+        const auto follows = rule.acts->on_act([](const agent::Act&) {});  // (acts are made where someone is told)
+        agent::SubjectSession helper({bench.workbench.get()}, {.actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts, .changes = rule.changes, .claims = rule.claims, .clock = rule.clock,
+                                                               .presence = rule.presence, .acts = rule.acts});
+        const auto ask = [&](std::string_view line) { helper.request(line, [](std::string_view) {}); };
+        ask(R"({"op":"workbench.canvas.view","zoom":2,"intent":"room for the cards"})");
+        now = 9;
+        ask(R"({"op":"point","subject":"workbench","at":"areas/outline"})");
+        const auto governed = read();
+        const auto root = governed.root();
+        expect(root["project"]["unsaved"].integer() == 2 && root["level"].text() == "edit" && root["waiting"].integer() == 0) << root.dump();
+        expect(root["activity"]["who"].text() == "agent:helper" && root["activity"]["words"].text() == "room for the cards" && root["activity"]["under_way"].boolean() == false) << "what was done last, in its words; pointing is no news: " << root["activity"].dump();
+        const auto people = root["people"].items();
+        const auto here = std::ranges::find_if(people, [](const auto& one) { return one["participant"].text() == "agent:helper"; });
+        expect(fatal(here != people.end())) << root["people"].dump();
+        expect((*here)["name"].text() == "helper" && (*here)["at"].text() == "areas/outline" && (*here)["level"].text() == "edit" && (*here)["since"].number() == 9.0) << (*here).dump();
+        expect(root["plugins"]["all"].items().size() == bench.plugins.plugins().size() && root["plugins"]["failed"].integer().has_value()) << root["plugins"].dump();
+        // Read again with nothing done, the same to the byte: time going by is no change of it.
+        now = 30;
+        expect(read().root().dump() == root.dump());
+        // A window tells how it runs, and what one says they are at: that goes on now, over what was done before.
+        bench.workbench->window_tells([] {
+            return mstudio::WindowStatus{.runs = R"({"frames":{"rate":120}})", .doing = {{.participant = "agent:ada", .words = "a warmer light", .at = {}, .since = 20, .under_way = true}}};
+        });
+        const auto shown = read();
+        expect(shown.root()["window"]["frames"]["rate"].integer() == 120 && shown.root()["activity"]["who"].text() == "agent:ada" && shown.root()["activity"]["under_way"].boolean() == true)
+            << shown.root()["activity"].dump();
+    };
     test("whether the project is saved: how many files are not, why one was not, and saving now; without a keeper, said") = [] {
         Desk bench;
         expect(!bench.ask(R"({"op":"workbench.saved"})").done && !bench.workbench->unsaved().has_value()) << "nothing told how its files are kept";

@@ -64,6 +64,18 @@ struct Keeping {
     std::function<void()> save;
 };
 
+// What a window knows and the workbench does not: how it runs — its frames, its picture, what draws it, a JSON object —
+// and what the participants say they are doing, the newest last.
+struct WindowStatus {
+    struct Doing {
+        std::string participant, words, at;  // `at`: the place they said it of, where they named one
+        double since = 0;                    // on the workbench's clock
+        bool under_way = false;              // about to; else done
+    };
+    std::string runs;
+    std::vector<Doing> doing;
+};
+
 // Where a participant looks: the area in front of them ("" the canvas) and the canvas's view as they see it.
 struct View {
     std::string area;
@@ -121,6 +133,9 @@ public:
     void reads_acts(std::function<std::vector<ActsFault>(std::string_view table)> reads);
     // How the project is shared: what `workbench.shared` answers, a JSON object (until given, it says that it is not).
     void sharing(std::function<std::string()> told);
+    // What only the window that shows this workbench knows (mstudio:status answers it). Until told: none shows it.
+    void window_tells(std::function<WindowStatus()> told);
+    [[nodiscard]] std::optional<WindowStatus> window_status() const;
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     // What was laid over the project here — its layout as arranged, the settings set — as it stands now; and put back,
     // as a program does that opens the project again.

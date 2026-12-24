@@ -50,7 +50,9 @@ enum class Direction : std::uint8_t { row, column, row_reverse, column_reverse }
 enum class Wrap : std::uint8_t { no_wrap, wrap, wrap_reverse };
 enum class Justify : std::uint8_t { start, end, center, space_between, space_around, space_evenly };
 enum class Align : std::uint8_t { auto_, start, end, center, stretch, baseline };
-enum class Overflow : std::uint8_t { visible, clip, scroll };
+// What becomes of the content there is no room for. `fold`, along a row (or a column) of one line: items are left out
+// whole until the rest fits (openmui V-8, Style::priority); across it, and where nothing may be left out, it clips.
+enum class Overflow : std::uint8_t { visible, clip, scroll, fold };
 // Size containment (openmui V-6, CSS `contain: size` and `inline-size`): the node is sized as if it had no children
 // (along the row axis only for inline_size); its children are laid out within the size it ends with.
 enum class Contain : std::uint8_t { none, size, inline_size };
@@ -119,6 +121,11 @@ struct Style {
     Length basis;
     Align  align_self = Align::auto_;
     Align  justify_self = Align::auto_;  // stack and grid items
+    // In a container that folds: which leaves first where there is not the room for all — the lowest priority, of one
+    // priority the last; 0 always stays. An item that folds too gives its own items to the same order (a word leaves
+    // before its icon). `when_folded`: there only while something is left out — the way to what is.
+    std::uint8_t priority = 0;
+    bool         when_folded = false;
 
     // Grid container
     std::vector<Track> columns;

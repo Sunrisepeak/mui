@@ -36,6 +36,9 @@ openmui on the desktop, through SDL3 (`compat.sdl3` from mcpp-index):
   nothing, light and full motion;
 - the window opened where it is asked to be (`DesktopOptions::position`, the
   system's screen coordinates), else where the system places it.
+- a window without the system's frame (`DesktopOptions::Frame::framework`,
+  D-75): the interface draws its frame and title bar, and the system still
+  moves, resizes, snaps and closes it (below).
 
 ```cpp
 import omui.host.sdl3;
@@ -46,6 +49,25 @@ int main() {
     return d.run();
 }
 ```
+
+## A window without the system's frame
+
+The interface draws the frame ([`window_frame`](../../components/base/src/window), an application's own bar
+in its title bar) and says what lies under a point (`window_area_at`); the system does the rest.
+
+| | Linux X11 | Wayland | Windows | macOS |
+|---|---|---|---|---|
+| window | borderless and transparent | the same | borderless; the system's shadow and corners kept (a one-pixel DWM frame) | the system's style, its title bar clear over the content, its three buttons hidden |
+| move, edge resize | the system's (`_NET_WM_MOVERESIZE`) | `xdg_toplevel` | the system's hit test | the system's |
+| double click on the bar | the host: two presses the window manager took, close and soon; the move asked by the second is called off (`_NET_WM_MOVERESIZE_CANCEL`) | the interface's own, where the press reaches it | the system's | the system's |
+| right click on the bar | the window manager's menu (`_GTK_SHOW_WINDOW_MENU`) | `xdg_toplevel`'s menu | the system's | none |
+| maximize button | — | — | answered as `HTMAXBUTTON`: snap layouts | — |
+| shadow and snapping | `_GTK_FRAME_EXTENTS`: the frame is snapped, not the shadow; none when maximized or tiled; none without a compositor | the compositor's | the system's | the system's |
+
+Linux X11 is run here; Windows and macOS are written to their documented interfaces and not run
+(`docs/release.platforms.xdef.json`, `own-frame`). SDL's GPU device does not claim a transparent
+window (SDL_ClaimWindowForGPUDevice, SDL 3.4.18), so on Linux a window with the interface's frame is drawn by the
+CPU renderer.
 
 Frames are drawn by the GPU renderer (mrender.vector's `GpuRenderer` on an
 omui.rhi device that claimed the window) into a texture the swapchain shows,

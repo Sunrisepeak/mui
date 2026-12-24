@@ -4,9 +4,13 @@
 // window, whose system draws the frame. Its title bar moves the window and
 // its edges (the shadow's reach) resize it, through the system, so snapping
 // and fullscreen still work (window_area_at). It follows the window: no
-// shadow or corners when maximized or fullscreen, a muted title bar when
-// another window is active. Its actions are the window.* verbs, so a button,
-// a shortcut and an agent close it the same way.
+// shadow or corners when maximized, tiled or fullscreen, a muted title bar
+// when another window is active. Its actions are the window.* verbs, so a
+// button, a shortcut and an agent close it the same way. An application may
+// give it its own bar (`bar`): its first child, laid out as the title bar from
+// edge to edge, the buttons over the room it keeps clear (window().bar_room);
+// its empty parts move the window, what can be operated in it is operated. In
+// a native window it is the first row of the content.
 import { defineContract } from "openmui/define";
 
 export default defineContract({
@@ -16,18 +20,23 @@ export default defineContract({
     children: "any",
     doc: "A window's own frame: shadow, edge, title bar and buttons, drawn by the interface.",
     props: {
-      title: { type: "string", default: "", bindable: true, doc: "The title, shown in the title bar; also the window's accessible name." },
+      title: { type: "string", default: "", bindable: true, doc: "The title, shown in the title bar unless it has a bar; also the window's accessible name." },
+      bar: {
+        type: "bool",
+        default: false,
+        doc: "Its first child is the application's bar: laid out in the title bar's place, instead of the title.",
+      },
       controls: {
         type: "enum",
-        values: ["end", "start", "none"],
-        default: "end",
-        doc: "Where the buttons are: at the title bar's end (Windows, Linux), at its start (macOS), or nowhere.",
+        values: ["system", "end", "start", "none"],
+        default: "system",
+        doc: "Where the buttons are: where the system puts them (the start on macOS, else the end), the title bar's end or start, or nowhere.",
       },
       look: {
         type: "enum",
-        values: ["standard", "traffic"],
-        default: "standard",
-        doc: "The buttons' look: square glyph buttons, or three coloured circles.",
+        values: ["system", "standard", "traffic"],
+        default: "system",
+        doc: "The buttons' look: the system's (circles on macOS), square glyph buttons, or three coloured circles.",
       },
       title_bar: { type: "f64", default: 36, doc: "The title bar's height, logical pixels." },
       radius: { type: "f64", default: 10, doc: "The frame's corner radius, logical pixels (none when maximized)." },

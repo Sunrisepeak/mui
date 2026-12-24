@@ -43,6 +43,13 @@ struct AppSpec {
     std::string            title = "openmui";
     Size                   size{960, 640};
     std::function<View()>  view;                 // what the window shows (mounted at "main")
+    // The application's own bar: a row of its elements that is the window's title bar, at the slot "window" (its
+    // nodes under "window/bar"), `frame.title_bar` high. The window's frame is then the interface's unless `window` or
+    // --window says native, which keeps the system's, the bar the first row of the content; on the Web, headless and
+    // in a terminal it is the first row, without window buttons. Its empty parts move the window, what can be operated in
+    // it is operated. It keeps clear of the window's buttons by window().room_start() and room_end(); a view document
+    // by a `"provided": true` signal its host gives window().bar_room ({"start", "end"}).
+    std::function<View()>  bar;
     std::vector<VerbSpec>  verbs;                // the application's verbs (S-1: their effects classify actions)
     // Tasks to begin with (D-186): what an agent that has never seen the application can get done here, each
     // made of the verbs above and of nodes' actions; listed by `describe`, found by intent, run as written.
@@ -121,11 +128,12 @@ struct AppSpec {
     // NSAccessibility, AT-SPI). On by default; --no-accessibility turns it
     // off for a run.
     bool                     accessibility = true;
-    // Who draws the window's frame (D-75): "native" — the system (the
-    // default); "framework" — the interface (window_frame, its look in
-    // `frame`, its title `title` unless set); "switchable" — the system's,
-    // and the person may switch (the verb window.frame). --window overrides.
-    std::string              window = "native";
+    // Who draws the window's frame (D-75): "native" — the system; "framework"
+    // — the interface (window_frame, its look in `frame`, its title `title`
+    // unless set); "switchable" — the system's, and the person may switch
+    // (the verb window.frame). Empty: "framework" with a `bar`, else
+    // "native". --window overrides.
+    std::string              window;
     WindowFrameOptions       frame;
     // Who draws its frames, on the desktop and in a page: "automatic" (a
     // hardware GPU when there is one, else the CPU), "cpu" — the reference,

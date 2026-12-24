@@ -102,6 +102,13 @@ void SubjectSession::Doing::end(std::string_view code, std::string_view text) {
         act.text = std::string(text);
     }
     book->end(act);
+    // An agent that changed something somewhere is there: who shows participants without their way to it (a list, a window
+    // with less motion) has them where they last did something. What they pointed at within the same thing stands.
+    constexpr std::array<ActKind, 6> changing{ActKind::set, ActKind::type, ActKind::insert, ActKind::move, ActKind::run, ActKind::undo};
+    if (!presence || !code.empty() || act.targets.empty() || !act.actor.starts_with("agent:") || !std::ranges::contains(changing, act.kind)) return;
+    const Participant* const known = presence->of(act.actor);
+    if (known && known->pointer && known->pointer->target == act.targets.front()) return;
+    presence->point(act.actor, Pointed{.target = act.targets.front(), .place = act.place, .time = act.time, .doing = act.operation}, act.ended);
 }
 
 std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& request, std::string_view line) const {

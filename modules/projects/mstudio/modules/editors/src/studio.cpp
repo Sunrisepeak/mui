@@ -214,7 +214,6 @@ struct Studio::Impl {
     std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
     std::shared_ptr<void> hears;      // what is done is kept as acts, shown or not: where a value came from is read of them
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
-    std::vector<std::string>  came;                        // the others in the order they came: each one's colour
     // Who is not marked here: the person at the window, as its books name them; none where the window names none (a
     // spectator's: everyone is marked). With no window, the person the session is.
     [[nodiscard]] std::string self() const {
@@ -380,7 +379,7 @@ Studio::~Studio() {
 std::string Studio::command_set() const { return impl_->commands; }
 void Studio::follow(std::string_view actor) { impl_->along.with(*this, actor); }
 std::vector<Studio::Changed> Studio::changed_by_others(std::string_view address, std::string_view subject) {
-    return changed_in(impl_->workbench->governance(), impl_->self(), impl_->came, subject.empty() ? domain() : std::string(subject), address);
+    return changed_in(impl_->workbench->governance(), impl_->self(), subject.empty() ? domain() : std::string(subject), address);
 }
 
 std::string Studio::front() const {
@@ -541,7 +540,7 @@ std::int64_t Studio::hue_since(std::uint64_t seen) {
     if (changed.empty()) return -1;
     const std::string actor = meng::agent::participant_of(openas::format(changed.back().actor));
     if (actor == impl_->self()) return -1;
-    return static_cast<std::int64_t>(number_in(impl_->came, actor));
+    return rule.presence ? static_cast<std::int64_t>(rule.presence->number(actor)) : -1;
 }
 
 void Studio::after(double wait, std::function<void()> run) {
@@ -1023,8 +1022,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             [&](const meng::agent::Target& target, const meng::agent::Place*) -> std::optional<omui::Rect> {
                 if (subject && !target.subject.empty() && !impl_->designed(target.subject)) return std::nullopt;
                 return omui::Rect{};
-            },
-            &impl_->came);
+            });
         // Each with its participant's role here: a theme's mark may be a role's.
         if (rule.roles)
             for (omui::ParticipantMark& mark : marks)
@@ -1033,7 +1031,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         if (alone) marks.clear();
         presence.set(std::move(marks));
         if (alone) people.set({});
-        else people.set(people_in(impl_->workbench->governance(), impl_->self(), impl_->came));
+        else people.set(people_in(impl_->workbench->governance(), impl_->self()));
         if (const Governance& now = impl_->workbench->governance(); now.clock) minute.set(static_cast<std::int64_t>(now.clock() / 60));
     });
     impl_->along.go(*this);
@@ -1276,6 +1274,16 @@ bool Studio::Impl::stood(Viewed& held, std::string_view view, omui::Signal<std::
 }
 
 bool Studio::apart(std::string_view named) const { return impl_->drawn_elsewhere(impl_->designed(named)); }
+
+std::pair<bool, double> Studio::pictured() const {
+    std::pair<bool, double> out{true, 0};
+    for (const auto& [view, held] : impl_->viewed) {
+        if (!held.last || held.last->asked.boxes) continue;
+        out.first = out.first && !held.last->pending && !held.last->asked.quick && !held.asked;
+        out.second = std::max(out.second, held.last->seconds);
+    }
+    return out;
+}
 
 std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, std::string_view of, double time, double scale, std::string_view named, bool moving, double rate) {
     const meng::agent::Subject* const subject = impl_->designed(named);

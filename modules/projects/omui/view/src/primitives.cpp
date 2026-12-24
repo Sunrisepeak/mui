@@ -855,6 +855,9 @@ void common(Element& e, const BoxOptions& o) {
     e.prop("opacity", o.opacity).prop("translate_x", o.translate_x).prop("translate_y", o.translate_y);
     e.prop("scale", o.scale).prop("rotation", o.rotation);
     if (o.clip) e.prop("clip", Source{Value(true), {}, {}});
+    if (!o.overflow.empty()) e.prop("overflow", Source{Value(o.overflow), {}, {}});
+    if (o.priority > 0) e.prop("priority", Source{Value(static_cast<std::int64_t>(o.priority)), {}, {}});
+    if (o.when_folded) e.prop("when_folded", Source{Value(true), {}, {}});
     e.prop("visible", o.visible).prop("disabled", o.disabled);
     put(e, "label", o.label);
     put(e, "description", o.description);

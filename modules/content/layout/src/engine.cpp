@@ -29,7 +29,7 @@ bool operator==(const Style& a, const Style& b) noexcept {
            a.direction == b.direction && a.wrap == b.wrap && a.justify == b.justify && a.align_items == b.align_items &&
            a.align_content == b.align_content && a.row_gap == b.row_gap && a.column_gap == b.column_gap &&
            a.grow == b.grow && a.shrink == b.shrink && a.basis == b.basis && a.align_self == b.align_self &&
-           a.justify_self == b.justify_self && same_tracks(a.columns, b.columns) && same_tracks(a.rows, b.rows) &&
+           a.justify_self == b.justify_self && a.priority == b.priority && a.when_folded == b.when_folded && same_tracks(a.columns, b.columns) && same_tracks(a.rows, b.rows) &&
            same_track(a.auto_rows, b.auto_rows) && same_track(a.auto_columns, b.auto_columns) &&
            a.grid_flow == b.grid_flow && a.column_start.line == b.column_start.line &&
            a.column_start.span == b.column_start.span && a.row_start.line == b.row_start.line &&
@@ -86,6 +86,7 @@ void Engine::insert(NodeId parent, std::size_t index, NodeId child) {
     index = std::min(index, p.children.size());
     p.children.insert(p.children.begin() + static_cast<std::ptrdiff_t>(index), child);
     at(child).parent = parent;
+    at(child).folded = false;
     mark_dirty(parent);
 }
 

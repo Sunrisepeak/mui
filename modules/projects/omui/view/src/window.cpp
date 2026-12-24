@@ -20,7 +20,8 @@ std::string_view name(WindowState s) noexcept { return state_names[static_cast<s
 
 Window::Window()
     : state_name(signal(std::string("normal"))), is_active(signal(true)), is_closing(signal(false)), is_framework(signal(false)),
-      is_transparent(signal(true)), is_shown(signal(true)) {}
+      is_transparent(signal(true)), is_shown(signal(true)), is_tiled(signal(false)),
+      bar_room(signal(Value{}.set("start", 0.0).set("end", 0.0))), tools_changes(signal(0)) {}
 
 void Window::attach(WindowHost* host, Verbs& verbs) {
     host_ = host;
@@ -39,6 +40,17 @@ void Window::attach(WindowHost* host, Verbs& verbs) {
         h.set_fullscreen(a.get("on") ? a.get("on")->as_bool(true) : true);
     });
     add("window.close", "Close the window (the application may keep it to save first)", [](WindowHost& h, const Value&) { h.request_close(); });
+    if (!verbs.find("window.menu"))
+        (void)verbs.add({"window.menu", "Show the system's menu of the window at a point ({\"x\", \"y\"})", Effect::reversible, "",
+                         {{"x", "number"}, {"y", "number"}}},
+                        [this](const Value& args) -> VerbResult {
+                            if (!host_) return std::unexpected(std::string("no window: the interface is not shown in one"));
+                            const Value* x = args.get("x");
+                            const Value* y = args.get("y");
+                            if (!host_->show_menu({static_cast<float>(x ? x->as_double() : 0), static_cast<float>(y ? y->as_double() : 0)}))
+                                return std::unexpected(std::string("this system has no menu of a window"));
+                            return Value{};
+                        });
     if (!verbs.find("window.frame"))
         (void)verbs.add({"window.frame", "Draw the window's frame in the interface ({\"framework\": true}) or have the system draw it",
                          Effect::reversible, "", {{"framework", "bool"}}},
@@ -58,6 +70,17 @@ void Window::set_transparent(bool transparent) { is_transparent.set(transparent)
 void Window::set_shown(bool shown) {
     if (is_shown.peek() != shown) is_shown.set(shown);
 }
+void Window::set_tiled(bool tiled) {
+    if (is_tiled.peek() != tiled) is_tiled.set(tiled);
+}
+void Window::set_tools(std::function<View()> build) {
+    tools_ = std::move(build);
+    tools_changes.set(tools_changes.peek() + 1);
+}
+void Window::set_bar_room(float start, float end) {
+    Value next = Value{}.set("start", static_cast<double>(start)).set("end", static_cast<double>(end));
+    if (bar_room.peek() != next) bar_room.set(std::move(next));
+}
 
 WindowState Window::state() const {
     const std::string s = state_name.peek();
@@ -70,6 +93,15 @@ bool Window::closing() const { return is_closing.peek(); }
 bool Window::framework_drawn() const { return is_framework.peek(); }
 bool Window::transparent() const { return is_transparent.peek(); }
 bool Window::shown() const { return is_shown.peek(); }
+bool Window::tiled() const { return is_tiled.peek(); }
+float Window::room_start() const {
+    const Value* s = bar_room.get().get("start");
+    return s ? static_cast<float>(s->as_double()) : 0.0f;
+}
+float Window::room_end() const {
+    const Value* e = bar_room.get().get("end");
+    return e ? static_cast<float>(e->as_double()) : 0.0f;
+}
 
 namespace {
 thread_local Window* scoped = nullptr;
@@ -83,6 +115,12 @@ Window& window() {
 
 WindowScope::WindowScope(Window& window) noexcept : before_(std::exchange(scoped, &window)) {}
 WindowScope::~WindowScope() { scoped = before_; }
+
+bool window_drags_at(const Services& services, Point p) {
+    // The runtime is the one implementation of Services (runtime.cppm).
+    const Runtime& rt = static_cast<const Runtime&>(services);
+    return window_area_at(rt, p, rt.size()) == WindowArea::drag;
+}
 
 WindowArea window_area_at(const Runtime& rt, Point p, Size size, float margin) {
     // From the deepest node out: whether something under the point can be

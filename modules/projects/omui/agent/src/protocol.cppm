@@ -10,7 +10,8 @@
 // A request may carry "re": any JSON value, repeated in each of its records,
 // so a client can have several in flight. Operations: describe, snapshot,
 // changes, find, act, invoke (an application verb), wait, capture, and —
-// when the application allows it — input. The protocol is transport-free: the
+// when the application allows it — input. An answer's result also says what the
+// person did since that participant's last request (`person`, D-472). The protocol is transport-free: the
 // endpoint feeds it lines from local IPC; tests and the MCP bridge feed it
 // directly. It runs on the thread that owns the runtime.
 export module omui.agent:protocol;
@@ -144,6 +145,11 @@ public:
         ensure_session();
         return session_;
     }
+    // What the result of `actor`'s answer says beside its exit code of what the person did since that participant
+    // was last told (D-472): `person`, and `unanswered` — presses on what looks like a control and took nothing. Null:
+    // nothing, or it is not for this session to be told (outside development, not before the person said yes; not
+    // where they turned it off, the verb `agents.watch`).
+    [[nodiscard]] Value told(std::string_view actor);
     // The next frame's events from `input` requests, oldest first: the host
     // takes one batch a frame (an empty batch is a frame with none); none
     // when nothing waits.
@@ -154,7 +160,8 @@ public:
 
 private:
     struct Wait {
-        semantic::Condition                   condition;
+        std::optional<semantic::Condition>    condition;       // none: the person alone
+        bool                                  person = false;  // or what the person does, whichever comes first
         Value                                 re;
         std::chrono::steady_clock::time_point deadline;
         Reply                                 reply;
@@ -188,12 +195,16 @@ private:
         double              every = 1.0 / 30, at = 0;
         int                 left = 12, still = 0;
         bool                held = false;  // the protocol holds the time (the agent did not already)
+        std::string         who;           // the participant who asked
     };
     [[nodiscard]] std::optional<AgentInput> take_frame(std::uint64_t order);  // the next frame of that request
     void ensure_session();
     void poll_reloads();
     [[nodiscard]] std::optional<Envelope> denied(const Invocation& call, Effect effect) const;
-    void send(const Reply& reply, const Envelope& envelope, const Value& re) const;
+    // `who`: the participant the answer is to (its result says what the person did); "": no one.
+    void send(const Reply& reply, const Envelope& envelope, const Value& re, std::string_view who = {});
+    [[nodiscard]] bool person_watched() const;   // the person has not turned the telling off
+    [[nodiscard]] bool may_read_person() const;  // and it is this session's to be told: development, or their yes
     Envelope handle(const Value& req, const Value& re, const Reply& reply, bool& deferred);
 
     Runtime&          runtime_;
@@ -209,7 +220,15 @@ private:
     bool person_records_ = false;  // the person said yes to reading their input (W12)
 };
 
-// The record lines of an envelope, each with "re" when it is not null.
-[[nodiscard]] std::vector<std::string> lines(const Envelope& envelope, const Value& re = {});
+// The record lines of an envelope, each with "re" when it is not null; `beside`: members the result has as well.
+[[nodiscard]] std::vector<std::string> lines(const Envelope& envelope, const Value& re = {}, const Value& beside = {});
+
+}  // namespace omui::agent
+
+namespace omui::agent {
+
+// The person's verb `agents.watch` {on}: whether their agents are told what they do in this window (D-472), kept in
+// the runtime's policy (its user layer takes `agents.watch` out of what agents may do). Registered once a runtime.
+void offer_watch(Runtime& runtime);
 
 }  // namespace omui::agent

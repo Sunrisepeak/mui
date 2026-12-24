@@ -64,11 +64,15 @@ public:
     [[nodiscard]] std::span<const Participant> all() const noexcept { return participants_; }
     // Raised by every change to anyone's: what draws the marks reads again when it moved.
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
+    // The number a participant is told apart by — their colour —: 0, 1, … as they are first asked for, theirs from then
+    // on, here or gone. Everyone who draws them asks this book, so one is the same wherever they are seen.
+    [[nodiscard]] std::size_t number(std::string_view actor) const;
 
 private:
     Participant& entry(std::string_view actor);
 
-    std::vector<Participant> participants_;
+    std::vector<Participant>         participants_;
+    mutable std::vector<std::string> numbered_;
     std::uint64_t            revision_ = 0;
 };
 

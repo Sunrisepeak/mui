@@ -11,6 +11,7 @@ using parts::mix;
 namespace {
 
 constexpr float item_h = 32, item_pad = 10, shortcut_gap = 24;
+constexpr float more_size = 28;
 
 }  // namespace
 
@@ -158,6 +159,94 @@ ActResult MenuItem::activate(ActContext&) {
     // Choosing closes the menu (its verb, if any, runs after this).
     services().set(services().parent(node()), "open", Value(false));
     return ActResult::done();
+}
+
+// ── more ──
+
+void More::style(const Theme& theme, mlibs::layout::Style& s) const {
+    s.width = s.height = mlibs::layout::pt(theme.scaled(more_size));
+    s.shrink = 0;
+    s.when_folded = true;
+}
+
+void More::prop_changed(MoreProp) {
+    if (attached()) services().invalidate_semantics(node());
+}
+
+NodeId More::list() const {
+    for (NodeId child : services().children(node()))
+        if (parts::segment(services(), child) == "list") return child;
+    return {};
+}
+
+bool More::listed() const {
+    const NodeId menu = attached() ? list() : NodeId{};
+    return menu && services().get(menu, "open").as_bool();
+}
+
+void More::laid_out() {
+    std::vector<Left> now;
+    const auto gather = [&](this const auto& self, NodeId at) -> void {
+        if (services().pressable(at)) {
+            const Value label = services().get(at, "label"), text = services().get(at, "text");
+            const std::string_view name = label.as_string().empty() ? text.as_string() : label.as_string();
+            if (!name.empty()) now.push_back({services().path(at), std::string(name), services().state(at).disabled});
+            return;
+        }
+        for (NodeId inside : services().children(at)) self(inside);
+    };
+    for (NodeId beside : services().children(services().parent(node())))
+        if (beside != node() && services().folded(beside)) gather(beside);
+    if (now == left_) return;
+    left_ = std::move(now);
+    if (left_.empty() && listed()) services().set(list(), "open", Value(false));
+    services().recompose(node());
+    services().invalidate_semantics(node());
+}
+
+std::vector<Element> More::compose() {
+    std::vector<Element> items;
+    for (const Left& one : left_)
+        items.push_back(menu_item({.id = std::string(std::string_view(one.path).substr(one.path.rfind('/') + 1)),
+                                   .disabled = one.disabled,
+                                   .text = one.name,
+                                   .on_activated = [this, path = one.path] {
+                                       if (const NodeId it = services().find(path)) (void)services().perform(it, "activate", {});
+                                   }}));
+    return {menu({.id = "list", .label = props.label}, std::move(items))};
+}
+
+ActResult More::activate(ActContext&) {
+    const NodeId menu = list();
+    if (!menu || left_.empty()) return ActResult::fail("nothing is left out");
+    services().set(menu, "open", Value(!listed()));
+    services().invalidate_paint(node());
+    return ActResult::done();
+}
+
+void More::paint(PaintContext& ctx) const {
+    const Theme& theme = ctx.theme;
+    const bool open = listed();
+    if (open || ctx.state.hovered || ctx.state.pressed)
+        ctx.list.fill_round_rect({0, 0, ctx.size.width, ctx.size.height}, CornerRadii::all(theme.corner("small", 4)).fitted(ctx.size),
+                                 mrender::Paint::solid(theme.color(open ? "accent_subtle" : "surface_pressed")));
+    const mrender::Paint ink = mrender::Paint::solid(theme.color(open || ctx.state.hovered ? "text" : "text_muted"));
+    const Point middle{ctx.size.width / 2, ctx.size.height / 2};
+    constexpr float dot = 3, apart = 5;
+    for (const float x : {-apart, 0.0f, apart})
+        ctx.list.fill_round_rect({middle.x + x - dot / 2, middle.y - dot / 2, dot, dot}, CornerRadii::all(dot / 2), ink);
+}
+
+void More::paint_over(PaintContext& ctx) const {
+    parts::focus_ring(ctx, {0, 0, ctx.size.width, ctx.size.height}, CornerRadii::all(ctx.theme.corner("small", 4)));
+}
+
+void More::semantics(SemanticsContext&, spec::SemanticNode& node) const {
+    if (node.name.empty()) node.name = props.label;
+    std::string names;
+    for (const Left& one : left_) names += (names.empty() ? "" : "; ") + one.name;
+    if (node.description.empty()) node.description = std::move(names);
+    node.states.set(State::collapsible).set(State::expanded, listed());
 }
 
 }  // namespace omui

@@ -346,6 +346,12 @@ public:
     omui::Signal<Told> told = omui::signal(Told{});
     void tell(Told what);
     void say(std::string why) { tell({.text = std::move(why), .more = {}, .refused = true}); }
+    // The workbench at a glance as `workbench.status` answers it (mstudio:status), what the window's bar reads: read again
+    // (`read_status`) twice a second at most, told where it is another.
+    omui::Signal<omui::Value> status = omui::signal<omui::Value>({});
+    void read_status(double now);
+    // Whether every picture shown now is whole, and how long the slowest of them took (seconds).
+    [[nodiscard]] std::pair<bool, double> pictured() const;
     // What the person may take back now, and do again, each said by what it changed ("": nothing): the bar's two arrows.
     struct Steps {
         std::string back, again;
@@ -392,6 +398,8 @@ private:
     [[nodiscard]] omui::Element plugin_element(const Area& area);
     // `only`: the subjects whose states are read again, the others as they were read last (none: every one).
     void read_again(std::string_view operation, const std::set<std::string, std::less<>>* only);
+    double status_read_ = -1;
+    std::string status_said_;
 
 public:
 
@@ -631,11 +639,11 @@ constexpr float bar = 34, head = 28, tool = 22, tool_padding = 4, status = 24, r
 // An area under its head (heads.cpp): of a tab group the one in front, the group's tabs in the head (`group`); `main`,
 // in the main window; `maximized`, over the whole of its window.
 [[nodiscard]] omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* group, bool main, bool maximized);
-// The number an actor came in at (`came`, kept): their colour.
-[[nodiscard]] std::size_t number_in(std::vector<std::string>& came, std::string_view actor);
+// What a window that shows a studio knows and its workbench does not (status.cpp): how it runs, what its participants say they are at.
+[[nodiscard]] WindowStatus window_status(Studio& studio, const omui::Runtime& runtime);
 // Who else is here (people.cpp), and who set a place's properties last.
-[[nodiscard]] std::vector<Studio::Changed> changed_in(const Governance& rule, std::string_view self, std::vector<std::string>& came, std::string_view subject, std::string_view address);
-[[nodiscard]] std::vector<Studio::Person> people_in(const Governance& rule, std::string_view self, std::vector<std::string>& came);
+[[nodiscard]] std::vector<Studio::Changed> changed_in(const Governance& rule, std::string_view self, std::string_view subject, std::string_view address);
+[[nodiscard]] std::vector<Studio::Person> people_in(const Governance& rule, std::string_view self);
 // The window going along with another: the first preview on the nearest document around what they are at that is drawn.
 class Alongside {
 public:

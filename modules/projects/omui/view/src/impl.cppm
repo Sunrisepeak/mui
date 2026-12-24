@@ -404,6 +404,41 @@ struct FrameRing {
     [[nodiscard]] const FrameStats& back() const noexcept { return (*this)[count - 1]; }
 };
 
+// What the person did, kept for their agents (D-472; record.cpp): in order, each numbered, with how far each
+// participant has been told.
+struct PersonBook {
+    struct Deed {
+        std::uint64_t number = 0;
+        bool          unanswered = false;
+        PersonDeed    deed;
+    };
+    // A press from its pointer's down to its up: what it landed on, said at its release.
+    struct Press {
+        std::uint64_t down = 0, up = 0;  // the input events' causes (up 0: held still)
+        std::string   node;              // by its nearest node with an id
+        std::string   built;
+        bool          control = false;   // what looks like a control
+        bool          refused = false;   // nothing took it
+        bool          left = false;      // let go outside it
+    };
+    struct Still {
+        Point  at;
+        double since = 0;
+        bool   told = false;
+    };
+    std::deque<Deed>     deeds;
+    std::uint64_t        last = 0, forgotten = 0;  // the newest number; up to where no one is told
+    std::uint64_t        journal_read = 0;         // the id of the journal's last entry read
+    std::optional<Press> press;
+    std::optional<Still> still;  // where the pointer stopped
+    std::optional<Size>  size;   // the window's, as last seen
+    bool                 taken_over = false;
+    std::tuple<NodeId, std::size_t, NodeId, std::size_t> selected{};
+    std::map<std::string, std::uint64_t, std::less<>>    told;  // a participant → the last number told
+
+    void add(PersonDeed deed, bool unanswered = false);
+};
+
 // What `Runtime::frame_pacing` and `slow_frames` answer from: written once a frame shown, of a fixed size, read when asked.
 struct FrameWatch {
     static constexpr std::size_t kept = 2400, slowest_kept = 16;
@@ -722,6 +757,17 @@ struct Runtime::Impl {
     std::uint64_t               causes = 0, cause = 0;
     void record(RecordLevel least, std::string_view kind, NodeId node, std::string text, std::optional<Point> position = std::nullopt);
     void record_input(const InputEvent& event);
+    // The person's deeds (PersonBook): an input event of theirs, before it is dispatched; what was recorded of the
+    // press under way; what came of the events before now; where the pointer has stayed put.
+    PersonBook                  person_book;
+    void person_input(const InputEvent& event);
+    void person_record(std::string_view kind, NodeId node, std::string_view text);
+    void person_observe();
+    void person_rested();
+    void person_pressed(NodeId node);
+    void person_released(const std::vector<const ActionEntry*>& did);
+    [[nodiscard]] PersonDeed person_act(const ActionEntry& entry);
+    [[nodiscard]] NodeId     with_id(NodeId node) const;  // the nearest of it and its ancestors with an id of its own
     // Every frame at full: its shown time and its input (input_scenario), the last 2^20.
     struct RecordedFrame {
         double                  at = 0;
@@ -1004,6 +1050,7 @@ struct Runtime::Impl {
     void   place_overlays();
     [[nodiscard]] bool windows_own(NodeId id) const;  // an overlay of the window's own (Placement::window)
     void   trap_focus();
+    [[nodiscard]] bool placed_in(const Node& n) const;  // laid out: displayed as set, and not left out where its row folds
     [[nodiscard]] bool displayed(NodeId id) const;
     [[nodiscard]] NodeId topmost_modal() const;
     [[nodiscard]] bool contains(NodeId ancestor, NodeId id) const;
@@ -1034,6 +1081,7 @@ struct Runtime::Impl {
     [[nodiscard]] bool is_focusable(NodeId id) const;
     [[nodiscard]] std::vector<NodeId> focus_order() const;
     [[nodiscard]] NodeId focusable_ancestor(NodeId id) const;
+    [[nodiscard]] bool pressable(NodeId id) const;  // a press is something to it: it may be activated
     [[nodiscard]] NodeId activatable_ancestor(NodeId id) const;
     // Styles the glyph commands recorded since `first` by the node's glyph motion.
     void restyle_glyphs(NodeId id, std::size_t first);

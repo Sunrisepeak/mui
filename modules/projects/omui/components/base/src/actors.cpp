@@ -486,18 +486,18 @@ Rect place_of_step(const Services& services, std::string_view path) {
     return place_shown(services, {std::string(path.substr(0, slash)), std::string(path.substr(slash + 1))}, nullptr).value_or(Rect{});
 }
 
-// Each state its colour (the order in `came`) and its marks: the books' where they are on the page, and a pointer at
+// Each state its colour (the book's number) and its marks: the books' where they are on the page, and a pointer at
 // where it is when the book has none to place.
-void mark(const Services& services, std::vector<AgentPresenceState>& states, std::vector<std::string> came) {
-    std::vector<ParticipantMark> marks;
+void mark(const Services& services, std::vector<AgentPresenceState>& states) {
     const std::vector<meng::agent::Claim> claims = services.claims();
-    static const meng::agent::Presence nobody;
-    const meng::agent::Presence* book = services.presence();
-    marks = participant_marks(book ? *book : nobody, claims, own_participant, services.now().count(),
-                              [&](const meng::agent::Target& target, const meng::agent::Place* place) { return place_shown(services, target, place); }, &came);
+    const meng::agent::Presence nobody;
+    const meng::agent::Presence* const known = services.presence();
+    const meng::agent::Presence& book = known ? *known : nobody;
+    for (AgentPresenceState& state : states) state.hue = book.number(state.actor);
+    std::vector<ParticipantMark> marks = participant_marks(book, claims, own_participant, services.now().count(),
+                                                           [&](const meng::agent::Target& target, const meng::agent::Place* place) { return place_shown(services, target, place); });
     std::erase_if(marks, [&](const ParticipantMark& one) { return one.participant == services.window_person(); });
     for (AgentPresenceState& state : states) {
-        state.hue = static_cast<std::size_t>(std::ranges::find(came, state.actor) - came.begin());
         state.role = services.role_of(state.actor);
         for (const ParticipantMark& one : marks)
             if (one.participant == state.actor) state.marks.push_back(one);
@@ -533,7 +533,7 @@ AgentPresenceState last_state(const Services& services, const JournalRead& journ
     for (const JournalRead::One& one : journal.who)
         if (at_work(one.actor, actors) && !one.runs.empty() && one.runs.back().id > newest) newest = one.runs.back().id, last = one.actor;
     std::vector<AgentPresenceState> out{presence_of(services, journal, last, trail)};
-    mark(services, out, came.order);
+    mark(services, out);
     return std::move(out.front());
 }
 
@@ -545,7 +545,7 @@ std::vector<AgentPresenceState> all_states(const Services& services, const Journ
         shown.erase(std::ranges::min_element(shown, {}, [&](const std::string& actor) { return came.latest.at(actor); }));
     std::vector<AgentPresenceState> out;
     for (const std::string& actor : shown) out.push_back(presence_of(services, journal, actor, trail));
-    mark(services, out, std::move(came.order));
+    mark(services, out);
     return out;
 }
 
@@ -774,9 +774,10 @@ std::string brief(std::string_view words, int most) {
 
 // What one is doing, in a few words beside their name (D-470): what they said they are about to do, for as long as they
 // are at it, and how long that is; what they did, or the action's own word, for a moment. `again`: when it is another.
-constexpr double said_for = 4, counted_after = 5, given_up = 600;  // seconds
+constexpr double said_for = 4, given_up = 600;  // seconds
 bool at_it(const AgentPresenceState& now, double time) { return now.note && now.note->under_way && time < now.note->at + given_up; }
-std::string doing_words(const AgentPresenceState& now, double time, double& again) {
+// `counted_after`: from when the seconds are said, where the ring does not already show that it goes on.
+std::string doing_words(const AgentPresenceState& now, double time, double& again, double counted_after = 5) {
     constexpr int most = 34;  // columns
     const auto until = [&](double due) {
         if (time < due) again = std::min(again, due);
@@ -852,20 +853,12 @@ void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& la
 }
 
 std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, std::span<const meng::agent::Claim> claims, std::string_view self, double now,
-                                               const MarkPlace& place, std::vector<std::string>* came) {
+                                               const MarkPlace& place) {
     const std::string own = meng::agent::participant_of(self);
     std::vector<ParticipantMark> out;
-    std::vector<std::string> here;
-    std::vector<std::string>& order = came ? *came : here;
-    const auto hue = [&order](const std::string& actor) {
-        const auto found = std::ranges::find(order, actor);
-        if (found != order.end()) return static_cast<std::size_t>(found - order.begin());
-        order.push_back(actor);
-        return order.size() - 1;
-    };
     for (const meng::agent::Participant& one : book.all()) {
         if (one.actor == own) continue;
-        const std::size_t colour = hue(one.actor);
+        const std::size_t colour = book.number(one.actor);
         if (one.pointer) {
             const meng::agent::Place* within = one.pointer->place.count ? &one.pointer->place : nullptr;
             if (const std::optional<Rect> at = place(one.pointer->target, within))
@@ -884,7 +877,7 @@ std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book
     for (const meng::agent::Claim& held : claims) {
         const std::string actor = meng::agent::participant_of(held.actor);
         if (actor == own) continue;
-        const std::size_t colour = hue(actor);
+        const std::size_t colour = book.number(actor);
         // A claim's part is "<subject>/<address>", or a subject's name for the whole of it.
         const auto slash = held.part.find('/');
         const meng::agent::Target target{held.part.substr(0, slash), slash == std::string::npos ? std::string() : held.part.substr(slash + 1)};
@@ -1058,15 +1051,12 @@ const std::vector<AgentPresenceState>& AgentPresence::known() const {
         known_.states = states();
         return known_.states;
     }
-    std::vector<std::string> came;
     for (AgentPresenceState& state : known_.states) {
-        if (came.size() <= state.hue) came.resize(state.hue + 1);
-        came[state.hue] = state.actor;
         state.marks.clear();
         if (state.now) state.now->bounds = place_of_step(from, state.now->path);
         for (PresenceStep& step : state.trail) step.bounds = place_of_step(from, step.path);
     }
-    mark(from, known_.states, std::move(came));
+    mark(from, known_.states);
     return known_.states;
 }
 
@@ -1183,7 +1173,7 @@ void AgentPresence::paint_still(PaintContext& ctx, const AgentPresenceState& now
     for (ParticipantMark& one : drawn) {
         one.box = local(one.box);
         if (one.kind == MarkKind::pointer) {
-            one.doing = doing_words(now, time, again);
+            one.doing = doing_words(now, time, again, 1);  // nothing moves: the seconds say it goes on
             if (at_it(now, time)) one.rested = 0, paint_work(ctx.list, ink, one.box.center(), 0, 1);
         }
         paint_mark(ctx, one, tag_, &taken, one.named ? page.words() : std::span<const Rect>());
@@ -1255,11 +1245,19 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
         const float gone = style.stay > 0 && !working ? static_cast<float>(std::clamp((time - seen.since - style.stay) / 0.2, 0.0, 1.0)) : 0.0f;
         const bool whole = pointed && (pointed->box.width > 0 || pointed->box.height > 0) && seen.at && seen.at->at == pointed->address && seen.at->subject == pointed->subject;
         const Rect figure{at.x - style.figure.hot.x, at.y - style.figure.hot.y, style.figure.box.width, style.figure.box.height};
-        if (whole && seen.pieces.empty() && !pointed->framed) {
-            const Rect frame = corners_of(pointed->box);
-            const double drawn_in = std::clamp((time - seen.since) / 0.15, 0.0, 1.0);
+        // Corners round the whole thing it is at; of one it is on its way to, before the pointer is there: a request is
+        // seen at its place at once (F2), and the eye knows where to look.
+        std::optional<Rect> cornered;
+        if (seen.under_way && seen.act && !seen.act->targets.empty()) cornered = place()(seen.act->targets.front(), nullptr);
+        else if (whole && seen.pieces.empty() && !pointed->framed) cornered = pointed->box;
+        if (cornered && (cornered->width > 0 || cornered->height > 0)) {
+            const Rect frame = corners_of(*cornered);
+            if (!shown.cornered || shown.cornered->first != frame) shown.cornered = {frame, time};
+            const double drawn_in = std::clamp(0.4 + (time - shown.cornered->second) / 0.15, 0.0, 1.0);
             ctx.part({.role = "pointer", .id = std::format("{}|corners", now.actor), .allocation = frame, .kind = mrender::PartKind::box},
-                     [&] { parts::agent_corners(ctx.list, frame, faded(ink, drawn_in * there), arm_of(pointed->box), style.width); });
+                     [&] { parts::agent_corners(ctx.list, frame, faded(ink, drawn_in * there), arm_of(*cornered), style.width); });
+        } else {
+            shown.cornered.reset();
         }
         if (working && !seen.under_way) {
             ctx.part({.role = "pointer", .id = std::format("{}|work", now.actor), .allocation = {at.x - 14, at.y - 14, 28, 28}}, [&] { paint_work(ctx.list, ink, at, time - now.note->at, there); });

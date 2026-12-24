@@ -115,15 +115,15 @@ static UTest cases{"mstudio.host", [] {
         agent::SubjectSession session({&workbench});
         const std::string before = mstudio::write_layout(workbench.layout());
         expect(!workbench.in_designer());
-        const std::string entered = asked(session, R"({"op":"workbench.designer.enter","subject":"poster","of":"sky/sun"})");
-        expect(workbench.in_designer()) << entered;
+        const std::vector<std::string> entered = asked(session, R"({"op":"workbench.designer.enter","subject":"poster","of":"sky/sun"})");
+        expect(workbench.in_designer()) << (entered.empty() ? std::string() : entered.front());
         const auto areas = mstudio::areas_of(workbench.layout());
         expect(fatal(eq(areas.size(), std::size_t{2})));
         expect(areas[0]->editor == "layers" && areas[0]->of == "sky" && areas[0]->subject == "poster" && areas[1]->editor == "properties" && areas[1]->of.empty());
         (void)asked(session, R"({"op":"workbench.designer.leave"})");
         expect(!workbench.in_designer() && mstudio::write_layout(workbench.layout()) == before);
         // A tool has no interface to enter; a layout that does not read is a problem of the manifest, at its place.
-        expect(asked(session, R"({"op":"workbench.designer.enter","subject":"poster","of":"sky/sun","editor":"pen"})").contains("a tool of the canvas"));
+        expect(std::ranges::any_of(asked(session, R"({"op":"workbench.designer.enter","subject":"poster","of":"sky/sun","editor":"pen"})"), [](const std::string& record) { return record.contains("a tool of the canvas"); }));
         expect(!mstudio::designer_layout(R"({"split":"row","children":[]})").has_value());
     };
 

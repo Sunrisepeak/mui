@@ -907,7 +907,7 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
         if (const NodeId over = dismissable(); alive(over) && !contains(over, target)) {
             Invocation call;
             call.actor = dispatching->actor;
-            if (self.act(over, "dismiss", call).ok) return;
+            if (self.act(over, "dismiss", call).exit_code == spec::exit_code::success) return;
         }
     for (const NodeId start : starts) {
         for (NodeId cur = start; alive(cur) && !handled;) {

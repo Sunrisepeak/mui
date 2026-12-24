@@ -90,6 +90,13 @@ struct Trust {
     std::map<std::string, mlibs::crypto::PublicKey, std::less<>> bound;
     std::vector<mlibs::crypto::PublicKey> revoked;
     std::vector<std::string> withdrawn;
+    // Of an invitation a participant made: the one who made it, and the invitation they had joined on ("": a key the
+    // authority knows). Taken back with theirs.
+    struct Inviter {
+        std::string by, invitation;  // `by` as openas writes an actor
+        mlibs::crypto::PublicKey key;
+    };
+    std::map<std::string, Inviter, std::less<>> invited_by;
     [[nodiscard]] std::string json() const;
 };
 [[nodiscard]] std::expected<Trust, std::string> read_trust(std::string_view json);

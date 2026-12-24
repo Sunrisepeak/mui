@@ -30,7 +30,7 @@ namespace {
 const capability loopback_listening{
     "loopback listening", {.test = [] { return mcpplibs::os::net::loopback_listener::listen(0).has_value(); }}};
 
-// A tally: `tally.add` adds to it (reversible), `tally.read` reads it.
+// A tally: `tally.add` adds to it (reversible), `tally.read` reads it, `tally.wipe` begins it again (irreversible).
 class Tally final : public agent::Subject {
 public:
     std::string_view name() const noexcept override { return "tally"; }
@@ -38,9 +38,10 @@ public:
     agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
     std::span<const control::CatalogEntry> operations() const noexcept override {
         static constexpr std::array<control::Parameter, 1> parameters{{{"by", "integer", "how much", true}}};
-        static constexpr std::array<control::CatalogEntry, 2> all{{
+        static constexpr std::array<control::CatalogEntry, 3> all{{
             {{"tally.add", openas::Effect::reversible, false}, "Add to the tally", parameters, "json", control::Cost::instant, "tally.add of the opposite", false, false, false},
             {{"tally.read", openas::Effect::read, false}, "The tally", {}, "json", control::Cost::instant, "", false, false, false},
+            {{"tally.wipe", openas::Effect::irreversible, false}, "The tally begun again", {}, "json", control::Cost::instant, "", false, false, false},
         }};
         return all;
     }
@@ -50,6 +51,10 @@ public:
         if (operation == "tally.add") {
             count += request["by"].integer().value_or(1);
             answer.changed("", "count", "set", std::to_string(count));
+        }
+        if (operation == "tally.wipe") {
+            count = 0;
+            answer.changed("", "count", "set", "0");
         }
         answer.data(std::format(R"({{"count":{}}})", count));
     }
@@ -130,6 +135,13 @@ private:
 struct Said {
     std::vector<std::string> records;
     [[nodiscard]] bool done() const { return !records.empty() && records.back().contains("\"exitCode\":0"); }
+    // What it was answered with (its `data`).
+    [[nodiscard]] std::optional<mlibs::json::Document> data() const {
+        for (const std::string& record : records)
+            if (const auto read = mlibs::json::Document::parse(record, "record"); read && read->root()["kind"].text() == "data")
+                if (auto held = mlibs::json::Document::parse(read->root()["data"].dump(), "data")) return std::move(*held);
+        return std::nullopt;
+    }
     [[nodiscard]] std::string all() const {
         std::string out;
         for (const std::string& record : records) out += record + "\n";
@@ -264,8 +276,9 @@ struct World {
     std::shared_ptr<agent::Changes> changes = std::make_shared<agent::Changes>();
     crypto::SigningKey ada = crypto::SigningKey::generate();
     crypto::SigningKey owner = crypto::SigningKey::generate();
+    std::shared_ptr<agent::Approvals> approvals;
     std::unique_ptr<remote::Authority> authority;
-    explicit World(control::Restrictions restrictions = {}) {
+    explicit World(control::Restrictions restrictions = {}, std::shared_ptr<agent::Approvals> keeps = {}) : approvals(std::move(keeps)) {
         auto started = remote::Authority::start({&tally}, {.identity = crypto::SigningKey::generate(),
                                                            .owner = owner.public_key(),
                                                            .at = {mcpplibs::os::net::address::loopback_v4(), 0},
@@ -280,7 +293,7 @@ struct World {
                                                            .facts = facts,
                                                            .changes = changes,
                                                            .claims = {},
-                                                           .approvals = {},
+                                                           .approvals = approvals,
                                                            .levels = levels,
                                                            .clock = {},
                                                            .wait = std::chrono::milliseconds(5000)});
@@ -860,6 +873,109 @@ static UTest cases{"agent.remote", loopback_listening, [] {
         const Said by_wildcard = asked(*world.authority, **wildcard, R"({"op":"authority.invite","grant":"agent:eve=read"})");
         expect(!by_wildcard.done() && by_wildcard.all().contains("refused")) << by_wildcard.all();
         expect(asked(*world.authority, **wildcard, R"({"op":"tally.add"})").done());
+    };
+
+    "a person who joined is not the one whose program this is: an approval, a standing yes and what is theirs to decide stay theirs"_test = [] {
+        World world({}, std::make_shared<agent::Approvals>());
+        const crypto::SigningKey ben = crypto::SigningKey::generate();
+        auto session = remote::RemoteSession::join(world.invited("person:ben=external@*", ben.public_key()).invitation, ben);
+        expect(fatal(session.has_value())) << (session ? "" : session.error());
+        const std::uint64_t waits = world.approvals->ask({.id = 0, .subject = "tally", .operation = "tally.wipe", .request = "{}", .actor = {openas::Kind::agent, "helper", {}},
+                                                          .effect = openas::Effect::irreversible, .basis = {}, .state = {}, .scope = {}, .by = {}, .through = {}, .via = {}, .about = {}});
+        for (const char* scope : {"once", "always"}) {
+            const Said answered = asked(*world.authority, **session, std::format(R"({{"op":"approve","approval":{},"answer":"yes","scope":"{}"}})", waits, scope));
+            expect(!answered.done() && answered.all().contains("refused")) << answered.all();
+        }
+        expect(world.approvals->find(waits)->state == agent::Approval::State::waiting);
+        // A yes to one is not a yes to another of the same name that somebody else brought.
+        (void)world.approvals->answer(waits, true, "always", "person:host");
+        expect(world.approvals->admits({}, "agent:helper", "tally.wipe").has_value());
+        expect(!world.approvals->admits({}, "agent:helper;via=agent:bea", "tally.wipe").has_value());
+        // What asks for the owner first is not let by the asker's own "yes".
+        for (const bool joined : {false, true}) {
+            Tally tally;
+            const auto access = std::make_shared<control::Access>(control::policy_of(control::Level::open, std::vector<std::string>{}));
+            agent::SubjectSession session({&tally}, agent::SessionOptions{.access = access, .actor = {openas::Kind::person, "ben", {}}, .proven = true, .joined = joined});
+            const Said itself = local(session, R"({"op":"tally.wipe","answer":"yes"})");
+            const Said before = local(session, R"({"op":"tally.wipe"})");
+            if (joined) expect(!itself.done() && itself.all().contains("owner")) << itself.all();
+            else expect(itself.done() || before.done()) << itself.all();
+        }
+    };
+
+    "whom a participant brings acts for it, within what it has: no person, no counted runs, no owner's operation by a wildcard, no revoked key; taken back with it"_test = [] {
+        World world;
+        const crypto::SigningKey bea = crypto::SigningKey::generate(), cy = crypto::SigningKey::generate(), dee = crypto::SigningKey::generate();
+        const remote::Invited beas = world.invited("agent:bea=reversible@tally.*,!tally.wipe,authority.invite,authority.who", bea.public_key());
+        auto session = remote::RemoteSession::join(beas.invitation, bea);
+        expect(fatal(session.has_value())) << (session ? "" : session.error());
+        const auto invite = [&](std::string_view grant, const crypto::PublicKey& to) {
+            return asked(*world.authority, **session, std::format(R"({{"op":"authority.invite","grant":"{}","to":"{}"}})", grant, to.hex()));
+        };
+        expect(!invite("person:cy=read@tally.*", cy.public_key()).done());
+        expect(!invite("agent:cy=reversible@authority.revoke", cy.public_key()).done());
+        const Said brought = invite("agent:cy=reversible@tally.*,authority.invite", cy.public_key());
+        expect(fatal(brought.done())) << brought.all();
+        const auto read = brought.data();
+        const auto invitation = remote::read_invitation(read->root()["invitation"].dump());
+        expect(fatal(invitation.has_value())) << (invitation ? "" : invitation.error());
+        expect(openas::format(invitation->grant.actor) == "agent:cy;via=agent:bea") << openas::format(invitation->grant.actor);
+        expect(std::ranges::contains(invitation->grant.scope, std::string("!tally.wipe"))) << "what hers leaves out, this leaves out";
+        auto cys = remote::RemoteSession::join(*invitation, cy);
+        expect(fatal(cys.has_value())) << (cys ? "" : cys.error());
+        expect(asked(*world.authority, **cys, R"({"op":"tally.add"})").done());
+        // And whom that one brings.
+        const Said further = asked(*world.authority, **cys, std::format(R"({{"op":"authority.invite","grant":"agent:dee=read@tally.*","to":"{}"}})", dee.public_key().hex()));
+        expect(fatal(further.done())) << further.all();
+        const auto third = remote::read_invitation(further.data()->root()["invitation"].dump());
+        expect(fatal(third.has_value()));
+        auto dees = remote::RemoteSession::join(*third, dee);
+        expect(fatal(dees.has_value())) << (dees ? "" : dees.error());
+        const auto kept = remote::read_trust(world.authority->trust().json());
+        expect(kept.has_value() && kept->invited_by.size() == 2u && kept->json() == world.authority->trust().json());
+        // The first taken back: all three are.
+        auto host = world.host();
+        const Said revoked = local(*host, std::format(R"({{"op":"authority.revoke","invitation":"{}"}})", beas.invitation.number));
+        expect(revoked.done() && revoked.all().contains("\"closed\":3")) << revoked.all();
+        expect(polled_until(*world.authority, [&] { return world.authority->connected() == 0u; }));
+        expect(world.access->given().empty());
+        expect(!remote::RemoteSession::join(*third, dee).has_value());
+        // A key revoked is the owner's to admit again.
+        expect(local(*host, std::format(R"({{"op":"authority.revoke","key":"{}"}})", dee.public_key().hex())).done());
+        const crypto::SigningKey eve = crypto::SigningKey::generate();
+        auto eves = remote::RemoteSession::join(world.invited("agent:eve=reversible@tally.*,authority.invite", eve.public_key()).invitation, eve);
+        expect(fatal(eves.has_value()));
+        const Said again = asked(*world.authority, **eves, std::format(R"({{"op":"authority.invite","grant":"agent:dee=read@tally.*","to":"{}"}})", dee.public_key().hex()));
+        expect(!again.done() && again.all().contains("was revoked")) << again.all();
+        // Runs counted are not shared out.
+        const crypto::SigningKey fay = crypto::SigningKey::generate();
+        auto fays = remote::RemoteSession::join(world.invited("agent:fay=reversible@tally.*,authority.invite|runs=4", fay.public_key()).invitation, fay);
+        expect(fatal(fays.has_value()));
+        expect(!asked(*world.authority, **fays, R"({"op":"authority.invite","grant":"agent:gus=read@tally.*|runs=2"})").done());
+    };
+
+    "a budget of runs is one for the invitation, however often it is joined; a grant that ends closes what it let in"_test = [] {
+        World world;
+        const crypto::SigningKey bea = crypto::SigningKey::generate();
+        const remote::Invited invited = world.invited("agent:bea=reversible@tally.*|runs=2", bea.public_key());
+        std::size_t ran = 0;
+        for (int joined = 0; joined < 3; ++joined) {
+            auto session = remote::RemoteSession::join(invited.invitation, bea);
+            expect(fatal(session.has_value())) << (session ? "" : session.error());
+            ran += asked(*world.authority, **session, R"({"op":"tally.add"})").done() ? 1 : 0;
+        }
+        expect(eq(ran, std::size_t{2}));
+        const auto soon = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()) + std::chrono::seconds(2);
+        const crypto::SigningKey cy = crypto::SigningKey::generate();
+        auto until = remote::RemoteSession::join(world.invited(std::format("agent:cy=read@tally.*|until={}", openas::format_time(soon)), cy.public_key()).invitation, cy);
+        expect(fatal(until.has_value())) << (until ? "" : until.error());
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+        while (world.authority->connected() > 0u && std::chrono::steady_clock::now() < deadline) {
+            until.value()->poll({});
+            world.authority->poll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        expect(world.authority->connected() == 0u);
     };
 
     "a participant over the network is seated and plays as one here: the same seats, the same pace, the same bits"_test = [] {

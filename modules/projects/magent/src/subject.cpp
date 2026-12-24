@@ -932,7 +932,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         // Asked first: with a book of approvals, queued (the agent goes on) — or run, approved.
         if (decision == openas::Decision::ask && options_.approvals) {
             const std::uint64_t approval = approval_of(request);
-            if (const auto admitted = options_.approvals->admits(approval ? std::optional(approval) : std::nullopt, openas::short_form(options_.actor), request.op, via())) {
+            if (const auto admitted = options_.approvals->admits(approval ? std::optional(approval) : std::nullopt, openas::format(options_.actor), request.op, via())) {
                 decision = openas::Decision::run;
                 basis += std::format("; {}", approved_text(*admitted));
                 approved = admitted->id;
@@ -956,7 +956,14 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                      : ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", subject->name()), describing_subject(subject->name()))}));
             return;
         }
-        if (decision == openas::Decision::ask && request.answer != "yes") {
+        if (decision == openas::Decision::ask && (request.answer != "yes" || options_.joined)) {
+            if (options_.joined) {
+                fail(found->operation.effect, openas::error_code::refused,
+                     std::format("`{}` ({}) is asked of the workspace's owner first, and nothing here keeps what waits for their answer: a grant that allows it runs it", request.op,
+                                 openas::name(found->operation.effect)),
+                     openas::exit_code::failed, ways({way_out("who you are here and your grant", R"({"op":"authority.who"})")}));
+                return;
+            }
             fail(found->operation.effect, openas::error_code::needs_answer,
                  std::format("`{}` ({}) asks its person first: send it again with \"answer\":\"yes\" once they agree", request.op, openas::name(found->operation.effect)),
                  openas::exit_code::needs_answer, ways({way_out("the same request, once its person agrees", answered(request))}));
@@ -1054,6 +1061,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     Request decided = request;
     decided.actor = options_.session ? options_.session->attribute(options_.actor) : options_.actor;
     decided.through = on_behalf();
+    decided.joined = options_.joined;
     decided.approved = approved;
     // What a delegated operation runs is decided where it runs, by this session's access too (the stricter wins).
     // An effect asked about first runs only as the operation itself would: answered yes, or approved (an approval
@@ -1065,7 +1073,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     };
     if (found->delegated && (options_.access || !options_.acting.by.empty()))
         decided.may_run = [under = rules(), asking, actor = options_.actor, through = via(), served = std::string(subject->name()), text = std::string(line),
-                           again = answered(request), approval = approval_of(request), agreed = request.answer == "yes", asked = std::make_shared<Asked>(),
+                           again = answered(request), approval = approval_of(request), agreed = request.answer == "yes" && !options_.joined, asked = std::make_shared<Asked>(),
                            acting = options_.acting, op = request.op, place](openas::Effect effect, std::string_view what, Answer& answer) -> bool {
             if (!acting.by.empty() && effect > acting.most) {
                 answer.fail(openas::error_code::refused, std::format("{} is {}, and `{}`, which asks it, declares no more than {}", what, openas::name(effect), acting.by, openas::name(acting.most)));
@@ -1088,7 +1096,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 return false;
             }
             if (!asked->admitted)
-                asked->admitted = approvals->admits(approval ? std::optional(approval) : std::nullopt, openas::short_form(actor), op, through).has_value();
+                asked->admitted = approvals->admits(approval ? std::optional(approval) : std::nullopt, openas::format(actor), op, through).has_value();
             if (*asked->admitted) return true;
             if (!asked->queued)
                 asked->queued = approvals->ask({.id = 0, .subject = served, .operation = op, .request = text, .actor = actor, .effect = effect,
@@ -1420,11 +1428,11 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
 
 SubjectSession::ReadsPerson SubjectSession::reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked,
                                                          std::string_view theirs, Answer& answer) const {
-    // A person reads anyone's; an agent reads a person's in development, or once that person has agreed.
+    // The person here reads anyone's; one who joined reads as an agent does; an agent reads a person's in development, or once that person has agreed.
     const ReadsPerson anyone = [](std::string_view) { return true; };
-    if (options_.actor.kind == openas::Kind::person) return anyone;
+    if (options_.actor.kind == openas::Kind::person && !options_.joined) return anyone;
     if (options_.access && options_.access->effective(options_.session.get()).development_grant) return anyone;
-    const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
+    const std::string self = openas::format(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
     const std::uint64_t approval = approval_of(request);
     const auto id = approval ? std::optional(approval) : std::nullopt;
     if (!asked.starts_with("person")) {
@@ -1751,9 +1759,9 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
     if (!options_.approvals)
         return answer.fail(openas::error_code::not_found, "nothing here waits for a person's answer: a request that asks is answered needs-answer", openas::exit_code::failed);
     Approvals& book = *options_.approvals;
-    const bool person = options_.actor.kind == openas::Kind::person;
+    const bool person = options_.actor.kind == openas::Kind::person && !options_.joined;
     const openas::Actor answering = options_.session ? options_.session->attribute(options_.actor) : options_.actor;
-    // The approval by which this connection, no person's, answers one in the person's stead (openas §5.9): none, it
+    // The approval by which this connection, not the person's here, answers one in the person's stead (openas §5.9): none, it
     // does not. A grant of the connection's own — a name takes up no one else's — and never for what it asked itself,
     // under whatever name.
     const openas::Actor& connection = through_ ? through_->actor : options_.actor;
@@ -1791,7 +1799,7 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
         if (asked) approver = approver_of(*asked);
         if (!approver)
             return answer.fail(openas::error_code::refused,
-                               "only a person, or an approver holding an approval for the asker's request, answers an approval: an agent reads them (`approvals`) and goes on "
+                               "only the person here, or an approver holding an approval for the asker's request, answers an approval: anyone else reads their own (`approvals`) and goes on "
                                "with other work",
                                openas::exit_code::failed, ways({way_out("yours, and those you answer as an approver", R"({"op":"approvals"})")}));
         if (scope != "once")

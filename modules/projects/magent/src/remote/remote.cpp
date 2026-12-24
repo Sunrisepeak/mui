@@ -24,6 +24,9 @@ namespace {
 
 constexpr mlibs::log::Log remote_log{"agent.remote"};
 
+// What of one participant waits for the owner at most, and how long one turn of serving lasts.
+constexpr std::size_t most_requests = 256, most_waiting = 8u << 20;
+constexpr std::chrono::milliseconds longest_turn{8};
 // The operations that change who may do what: the owner's, the host's, and a participant's whose grant names them.
 constexpr std::array<std::string_view, 4> owners_operations{"authority.invite", "authority.revoke", "authority.policy.set", "authority.handoff"};
 
@@ -108,19 +111,22 @@ std::expected<std::string, std::string> text_member(mlibs::json::Node object, st
     return *value;
 }
 
-// Whether `inner` grants no more than `outer` (openas §5): no higher effect, operations its patterns cover, places
-// its places hold, an end no later, a budget no larger.
+// Whether `inner` grants no more than `outer` (openas §5): no higher effect, operations its patterns cover — the owner's
+// by their names, as they are granted —, places its places hold, an end no later.
 bool within(const openas::Grant& inner, const openas::Grant& outer) {
     if (static_cast<int>(inner.effect) > static_cast<int>(outer.effect)) return false;
-    for (const std::string& pattern : inner.scope)
-        if (!std::ranges::any_of(outer.scope, [&](const std::string& held) { return control::covers(held, pattern); })) return false;
+    if (inner.scope.empty()) return false;
+    for (const std::string& pattern : inner.scope) {
+        if (pattern.starts_with('!')) continue;
+        const bool owners = std::ranges::contains(owners_operations, pattern);
+        if (!std::ranges::any_of(outer.scope, [&](const std::string& held) { return owners ? held == pattern : control::covers(held, pattern); })) return false;
+    }
     if (!outer.places.empty()) {
         if (inner.places.empty()) return false;
         for (const std::string& place : inner.places)
             if (!control::holds(outer.places, place)) return false;
     }
     if (outer.until && (!inner.until || *inner.until > *outer.until)) return false;
-    if (outer.runs && (!inner.runs || *inner.runs > *outer.runs)) return false;
     return !inner.answers || (outer.answers && (*outer.answers == "*" || *outer.answers == *inner.answers));
 }
 
@@ -206,7 +212,13 @@ std::string Trust::json() const {
     for (std::size_t index = 0; index < revoked.size(); ++index) out += std::format("{}{}", index ? "," : "", json_text(revoked[index].hex()));
     out += R"(],"withdrawn":[)";
     for (std::size_t index = 0; index < withdrawn.size(); ++index) out += std::format("{}{}", index ? "," : "", json_text(withdrawn[index]));
-    return out + "]}}";
+    out += R"(],"invited_by":{)";
+    first = true;
+    for (const auto& [number, inviter] : invited_by) {
+        out += std::format(R"({}{}:{{"by":{},"invitation":{},"key":{}}})", first ? "" : ",", json_text(number), json_text(inviter.by), json_text(inviter.invitation), json_text(inviter.key.hex()));
+        first = false;
+    }
+    return out + "}}}";
 }
 
 std::expected<Trust, std::string> read_trust(std::string_view json) {
@@ -228,6 +240,11 @@ std::expected<Trust, std::string> read_trust(std::string_view json) {
         trust.revoked.push_back(*read);
     }
     for (const auto& number : body["withdrawn"].items()) trust.withdrawn.push_back(number.text().value_or(""));
+    for (const auto& [number, inviter] : body["invited_by"].members()) {
+        auto read = crypto::PublicKey::from_hex(inviter["key"].text().value_or(""));
+        if (!read) return std::unexpected(std::format("{}/key: {}", inviter.pointer(), read.error().text()));
+        trust.invited_by.emplace(number, Trust::Inviter{.by = inviter["by"].text().value_or(""), .invitation = inviter["invitation"].text().value_or(""), .key = *read});
+    }
     return trust;
 }
 
@@ -325,6 +342,7 @@ struct Connection {
     std::vector<std::uint8_t> binding;
     std::mutex mutex;
     std::deque<std::string> asked, answered;
+    std::size_t asked_bytes = 0;           // of `asked`: past `most_waiting` no more is read until some is served
     std::size_t pushing = 0;               // changes pushed and not yet acknowledged by the participant
     std::optional<double> round_trip;      // milliseconds, as the last ping measured it
     bool closed = false;
@@ -372,6 +390,10 @@ struct Authority::State {
     std::vector<std::shared_ptr<Connection>> connections;
     Trust trust;
     std::map<std::string, std::uint64_t, std::less<>> given;  // an invitation's grant as the access numbers it
+    // An invitation's layer, whoever joins on it and however often: what was spent of its budget stays spent.
+    std::map<std::string, std::shared_ptr<const control::Session>, std::less<>> layers;
+    std::chrono::steady_clock::time_point refusal_noted{};  // the last refused joining put on record …
+    std::size_t refusals_left_out = 0;                      // … and how many since then were not
     std::optional<Handoff> moved;      // the workspace handed on from here (under the lock)
     std::optional<Handoff> took_over;  // the handoff this authority holds the workspace by
     std::deque<Fact> noted;
@@ -395,6 +417,21 @@ struct Authority::State {
         std::scoped_lock lock(mutex);
         noted.push_back({.id = 0, .subject = "authority", .operation = std::string(operation), .effect = effect, .actor = actor, .outcome = std::string(outcome),
                          .text = std::move(text), .request = std::move(request), .at = {}, .basis = {}, .seal = {}});
+    }
+
+    // A joining refused, on record: anyone may try, so one a second is, bounded, and how many were left out since the last.
+    void note_refusal(std::string_view why) {
+        std::size_t left_out = 0;
+        {
+            std::scoped_lock lock(mutex);
+            const auto at = std::chrono::steady_clock::now();
+            if (at - refusal_noted < 1s) return void(++refusals_left_out);
+            refusal_noted = at, left_out = std::exchange(refusals_left_out, 0);
+        }
+        std::string text(why.substr(0, 400));
+        while (!text.empty() && text.size() < why.size() && (static_cast<unsigned char>(why[text.size()]) & 0xC0) == 0x80) text.pop_back();  // (whole characters)
+        if (left_out) text += std::format(" (and {} more since the last on record)", left_out);
+        note("join", openas::Effect::read, {openas::Kind::agent, "unadmitted", {}}, "refused", std::move(text), R"({"op":"join"})");
     }
 
     struct Admitted {
@@ -491,7 +528,7 @@ struct Authority::State {
         auto admitted = admit(shown, *peer);
         if (!admitted) {
             remote_log.info("a peer was refused: {}", admitted.error());
-            note("join", openas::Effect::read, {openas::Kind::agent, "unadmitted", {}}, "refused", admitted.error(), R"({"op":"join"})");
+            note_refusal(admitted.error());
             std::string went;
             {
                 std::scoped_lock lock(mutex);
@@ -506,11 +543,25 @@ struct Authority::State {
         connection->grant = std::move(admitted->grant);
         connection->identity = admitted->identity;
         connection->binding = std::move(binding);
+        // Listed as it is given its grant, both under the lock a revocation takes: one either finds it here, or is found by it.
         // An invitation's grant is given once, whenever its participant joins again: its budget is not renewed.
-        if (connection->grant && options.access) {
+        std::string ended;
+        {
             std::scoped_lock lock(mutex);
-            const auto found = given.find(connection->invitation);
-            connection->given = found != given.end() ? found->second : given.emplace(connection->invitation, options.access->give(*connection->grant)).first->second;
+            if (moved) ended = std::format("the workspace's authority moved to {} (key {}…): connect there", moved->at, short_key(moved->to));
+            else if (std::ranges::contains(trust.revoked, connection->identity) || std::ranges::contains(trust.withdrawn, connection->invitation))
+                ended = "this was revoked as it joined: ask the workspace's owner for a new invitation";
+            else {
+                if (connection->grant && options.access) {
+                    const auto found = given.find(connection->invitation);
+                    connection->given = found != given.end() ? found->second : given.emplace(connection->invitation, options.access->give(*connection->grant)).first->second;
+                }
+                connections.push_back(connection);
+            }
+        }
+        if (!ended.empty()) {
+            (void)send_sealed(*transport, socket, std::format(R"({{"kind":"refused","text":{}}})", json_text(ended)));
+            return (void)socket.close(1008, "not admitted");
         }
         const std::string actor = openas::format(connection->participant.actor);
         note("join", openas::Effect::read, connection->participant.actor, "done",
@@ -519,12 +570,12 @@ struct Authority::State {
              std::format(R"({{"op":"join","key":{}{}}})", json_text(connection->identity.hex()),
                          connection->invitation.empty() ? std::string() : std::format(R"(,"invitation":{})", json_text(connection->invitation))));
         const std::string welcome = std::format(R"({{"kind":"admitted","actor":{}}})", json_text(actor));
-        if (!send_sealed(*transport, socket, welcome)) return;
-        Pieces pieces;
-        {
-            std::scoped_lock lock(mutex);
-            connections.push_back(connection);
+        if (!send_sealed(*transport, socket, welcome)) {
+            std::scoped_lock lock(connection->mutex);
+            connection->closed = true;
+            return;
         }
+        Pieces pieces;
         remote_log.info("{} joined", actor);
         // A ping a second: the link's round trip, measured here and told to the participant with the next ping.
         std::uint64_t pings = 0;
@@ -567,6 +618,12 @@ struct Authority::State {
                     break;
                 }
                 if (connection->closed) break;
+                // As much as is let wait is waiting: the rest stays on the net, until the owner has served some.
+                if (connection->asked.size() >= most_requests || connection->asked_bytes >= most_waiting) {
+                    lock.unlock();
+                    std::this_thread::sleep_for(2ms);
+                    continue;
+                }
             }
             auto got = socket.receive(std::chrono::steady_clock::now() - used < 1s ? 1ms : 10ms);
             if (!got) break;
@@ -594,6 +651,7 @@ struct Authority::State {
                     connection->round_trip = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pinged).count();
                 continue;
             }
+            connection->asked_bytes += message.size();
             connection->asked.emplace_back(message);
         }
         {
@@ -673,7 +731,12 @@ struct Authority::State {
     // A participant's session, made when it first asks.
     SubjectSession& session_of(Connection& connection) {
         if (!connection.session) {
-            connection.layer = options.access ? options.access->open_session(connection.participant.restrictions) : nullptr;
+            if (options.access && !connection.layer) {
+                std::scoped_lock lock(mutex);
+                auto& kept = layers[connection.invitation];
+                if (connection.invitation.empty() || !kept) kept = options.access->open_session(connection.participant.restrictions);
+                connection.layer = kept;
+            }
             connection.session = std::make_unique<SubjectSession>(subjects, SessionOptions{.carried = {},
                                                                                            .access = options.access,
                                                                                            .session = connection.layer,
@@ -694,7 +757,8 @@ struct Authority::State {
                                                                                                if (took_over) out.insert(out.size() - 1, std::format(R"(,"handoff":{})", took_over->json()));
                                                                                                return out;
                                                                                            },
-                                                                                           .proven = true});
+                                                                                           .proven = true,
+                                                                                           .joined = connection.identity != owner});
         }
         return *connection.session;
     }
@@ -780,24 +844,33 @@ struct Authority::State {
     // The keys or the invitation revoked: refused from now on, the sessions they admitted closed, their grants taken back.
     std::size_t revoke(std::optional<crypto::PublicKey> key, std::string_view invitation, std::string_view why) {
         std::vector<std::shared_ptr<Connection>> closing;
-        std::uint64_t withdrawn = 0;
+        std::vector<std::uint64_t> withdrawn;
         {
             std::scoped_lock lock(mutex);
             if (key && !std::ranges::contains(trust.revoked, *key)) trust.revoked.push_back(*key);
-            if (!invitation.empty() && !std::ranges::contains(trust.withdrawn, invitation)) trust.withdrawn.emplace_back(invitation);
-            if (const auto found = given.find(invitation); !invitation.empty() && found != given.end()) {
-                withdrawn = found->second;
-                given.erase(found);
+            // The invitations taken back: the one named, those its participant made, and those of these again.
+            std::vector<std::string> back;
+            if (!invitation.empty()) back.emplace_back(invitation);
+            for (const auto& [number, inviter] : trust.invited_by)
+                if (key && inviter.key == *key) back.push_back(number);
+            for (std::size_t index = 0; index < back.size(); ++index)
+                for (const auto& [number, inviter] : trust.invited_by)
+                    if (inviter.invitation == back[index] && !std::ranges::contains(back, number)) back.push_back(number);
+            for (const std::string& number : back) {
+                if (!std::ranges::contains(trust.withdrawn, number)) trust.withdrawn.push_back(number);
+                if (const auto found = given.find(number); found != given.end()) withdrawn.push_back(found->second), given.erase(found);
+                layers.erase(number);
             }
             for (const auto& connection : connections)
-                if ((key && connection->identity == *key) || (!invitation.empty() && connection->invitation == invitation)) closing.push_back(connection);
+                if ((key && connection->identity == *key) || (!connection->invitation.empty() && std::ranges::contains(back, connection->invitation))) closing.push_back(connection);
         }
-        if (withdrawn && options.access) options.access->revoke(withdrawn);
+        if (options.access)
+            for (const std::uint64_t number : withdrawn) options.access->revoke(number);
         for (const auto& connection : closing) {
             {
                 std::scoped_lock lock(connection->mutex);
                 connection->revoked = std::string(why);
-                connection->asked.clear();
+                connection->asked.clear(), connection->asked_bytes = 0;
             }
             if (options.access) {
                 if (connection->given) options.access->revoke(connection->given);
@@ -833,7 +906,8 @@ struct Authority::State {
         return handoff;
     }
 
-    std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<crypto::PublicKey> to) {
+    // `by`: the participant who invites (none: the owner).
+    std::expected<Invited, std::string> invite(openas::Grant grant, std::optional<crypto::PublicKey> to, const Connection* by = nullptr) {
         if (grant.actor.name.empty()) return std::unexpected(std::format("the grant `{}` names no actor: an invitation admits one (`agent:ada=…`)", openas::format(grant)));
         Invited invited;
         Invitation& invitation = invited.invitation;
@@ -848,9 +922,15 @@ struct Authority::State {
             invited.code = new_code();
             invitation.code = mlibs::hash::sha256_hex(invited.code);
         } else {
-            // An invitation for a revoked key is the owner's decision to admit it again.
+            // An invitation for a revoked key is the owner's decision to admit it again, and nobody else's.
             std::scoped_lock lock(mutex);
+            if (by && std::ranges::contains(trust.revoked, *to))
+                return std::unexpected(std::format("the key {}… was revoked: the workspace's owner alone admits it again", short_key(*to)));
             std::erase(trust.revoked, *to);
+        }
+        if (by) {
+            std::scoped_lock lock(mutex);
+            trust.invited_by.emplace(invitation.number, Trust::Inviter{.by = openas::format(by->participant.actor), .invitation = by->invitation, .key = by->identity});
         }
         invitation.signature = options.identity.sign(invitation.signed_text());
         return invited;
@@ -905,13 +985,25 @@ void AuthoritySubject::operate(std::string_view operation, const Request& reques
             if (!read) return answer.fail(openas::error_code::invalid_argument, std::format("`to` is no key: {}", read.error().text()));
             to = *read;
         }
-        // A participant's invitation grants no more than its own grant does: delegation never widens.
+        // A participant's invitation grants no more than its own grant does — delegation never widens — and what it leaves out
+        // its own leaves out too. Whom it brings acts for it, and is on record so; who is a person, and how a counted
+        // grant is shared out, is the owner's to say.
         if (!owner && (!asker->grant || !within(*grant, *asker->grant)))
             return answer.fail(openas::error_code::refused,
                                asker->grant ? std::format("an invitation grants no more than its inviter's grant (`{}`): narrow `{}` within it", openas::format(*asker->grant), text)
                                             : std::string("a participant admitted without a grant invites no one: the workspace's owner does, or one invited with a grant"),
                                openas::exit_code::failed, std::format("[{}]", way_out("who you are here and your grant", R"({"op":"authority.who"})")));
-        auto invited = state_.invite(std::move(*grant), to);
+        if (!owner && (grant->actor.kind == openas::Kind::person || asker->grant->runs))
+            return answer.fail(openas::error_code::refused,
+                               asker->grant->runs ? std::string("a grant counted in runs is its holder's own: the workspace's owner shares runs out")
+                                                  : std::string("the workspace's owner says who a person is: a participant invites an agent, a program or a service, which acts for it"),
+                               openas::exit_code::failed, std::format("[{}]", way_out("who you are here and your grant", R"({"op":"authority.who"})")));
+        if (!owner) {
+            grant->actor = openas::delegate(asker->participant.actor, grant->actor.kind, grant->actor.name);
+            for (const std::string& pattern : asker->grant->scope)
+                if (pattern.starts_with('!') && !std::ranges::contains(grant->scope, pattern)) grant->scope.push_back(pattern);
+        }
+        auto invited = state_.invite(std::move(*grant), to, owner ? nullptr : asker);
         if (!invited) return answer.fail(openas::error_code::invalid_argument, invited.error(), openas::exit_code::failed, example);
         const std::string undo = std::format(R"({{"op":"authority.revoke","invitation":{}}})", json_text(invited->invitation.number));
         answer.changed(std::format("invitations/{}", invited->invitation.number), {}, "insert");
@@ -1076,16 +1168,35 @@ std::size_t Authority::poll() {
     }
     for (Fact& fact : noted) state_->options.facts->record(std::move(fact));
     std::size_t served = 0;
+    const auto began = std::chrono::steady_clock::now();
     for (const auto& connection : connections) {
+        // Its grant has ended: so has what it admitted.
+        if (connection->grant && connection->grant->until && state_->now() >= *connection->grant->until) {
+            std::scoped_lock lock(connection->mutex);
+            if (connection->revoked.empty())
+                connection->revoked = std::format("the grant ended at {}: ask the workspace's owner for a new invitation", openas::format_time(*connection->grant->until));
+        }
         std::deque<std::string> asked;
         {
+            // In turns: of each at least one, and more while this turn is short. The rest waits for the next.
             std::scoped_lock lock(connection->mutex);
             if (!connection->revoked.empty()) continue;
-            asked.swap(connection->asked);
+            while (!connection->asked.empty() && (asked.empty() || (asked.size() < most_requests && std::chrono::steady_clock::now() - began < longest_turn))) {
+                connection->asked_bytes -= std::min(connection->asked_bytes, connection->asked.front().size());
+                asked.push_back(std::move(connection->asked.front()));
+                connection->asked.pop_front();
+            }
         }
-        for (const std::string& message : asked) {
+        for (auto message = asked.begin(); message != asked.end(); ++message) {
+            // A turn that has grown long ends here; what is left goes back to the front, in its order.
+            if (message != asked.begin() && std::chrono::steady_clock::now() - began >= longest_turn) {
+                std::scoped_lock lock(connection->mutex);
+                if (connection->revoked.empty())
+                    for (auto left = asked.end(); left != message;) connection->asked_bytes += (--left)->size(), connection->asked.push_front(std::move(*left));
+                break;
+            }
             // An answer may come later (a subject that is a program of its own): the connection's, whenever it does.
-            state_->serve_request(*connection, message, [connection](std::string_view record) {
+            state_->serve_request(*connection, *message, [connection](std::string_view record) {
                 std::scoped_lock lock(connection->mutex);
                 connection->answered.emplace_back(record);
             });

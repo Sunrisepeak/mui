@@ -55,7 +55,7 @@ std::expected<Approval, std::string> Approvals::answer(std::uint64_t id, bool ye
     found->scope = yes ? std::string(scope.empty() ? "once" : scope) : std::string();
     found->by = std::string(by);
     found->through = std::string(through);
-    if (yes && found->scope != "once") standing_.insert_or_assign({openas::short_form(found->actor), found->operation, found->about, found->via}, *found);
+    if (yes && found->scope != "once") standing_.insert_or_assign({openas::format(found->actor), found->operation, found->about, found->via}, *found);
     return *found;
 }
 
@@ -68,7 +68,7 @@ std::optional<Approval> Approvals::admits(std::optional<std::uint64_t> id, std::
         return standing->second;
     if (!id) return std::nullopt;
     const auto found = std::ranges::find(kept_, *id, &Approval::id);
-    if (found == kept_.end() || found->state != Approval::State::granted || openas::short_form(found->actor) != actor || found->operation != operation ||
+    if (found == kept_.end() || found->state != Approval::State::granted || openas::format(found->actor) != actor || found->operation != operation ||
         found->about != about || (!via.empty() && found->via != via))
         return std::nullopt;
     const Approval used = *found;

@@ -585,7 +585,7 @@ bool persons_yes(const meng::agent::Request& request, meng::agent::Answer& answe
         return false;
     }
     const auto given = request["approval"].integer();
-    const std::string who = openas::short_form(request.actor);
+    const std::string who = openas::format(request.actor);
     if (rule.approvals->admits(given && *given > 0 ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*given)) : std::nullopt, who, request.op, request.through, yes.about))
         return true;
     const std::uint64_t waits = rule.approvals->ask({.id = 0, .subject = "workbench", .operation = request.op, .request = request.document->root().dump(), .actor = request.actor,
@@ -1394,7 +1394,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             const auto given = rule.access->given();
             const auto found = std::ranges::find(given, static_cast<std::uint64_t>(*number), &control::Given::number);
             if (found == given.end()) return missing(std::format("no grant {} here (ask workbench.grants)", *number));
-            if (request.actor.kind != openas::Kind::person && !openas::acts_for(request.actor, found->grant.actor))
+            if (!request.persons_own() && !openas::acts_for(request.actor, found->grant.actor))
                 return answer.fail(openas::error_code::refused, std::format("grant {} is {}'s: a person takes it back, or the agent it was given to", *number,
                                                                             openas::short_form(found->grant.actor)),
                                    openas::exit_code::failed);

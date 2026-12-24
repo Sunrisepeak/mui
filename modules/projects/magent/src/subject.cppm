@@ -284,6 +284,10 @@ struct SessionOptions {
     // `actor` is who asks, taken for what it says — a person only where the session's own is one (D-419) — and
     // never raises: what is asked in another's name is decided as the stricter of the two.
     bool proven = false;
+    // Whoever asks here joined from elsewhere (a remote participant other than the workspace's owner). One who joined as a
+    // person is a person — writes over an agent's claim, reviews — and not the one whose program this is: what is that
+    // one's to decide (a level, a grant, a role, a plugin agreed to, an approval) is not theirs by asking, nor their "yes".
+    bool joined = false;
     // The session asks on `actor`'s behalf, for another who acts (a plugin): it names nobody else, answers no
     // question, does nothing of the session's own that changes something (`undo`, `approve`, …) nor what is a person's
     // alone, and nothing above `acting.most`. `acting.by` empty: the session is its actor's own.

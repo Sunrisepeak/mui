@@ -20,6 +20,7 @@ export import omui.core;
 export import omui.view;
 export import :parts;
 export import :button_contract;
+export import :tool_button_contract;
 export import :toggle_contract;
 export import :checkbox_contract;
 export import :slider_contract;
@@ -83,6 +84,7 @@ export import :file_drop_contract;
 export import :web_view_contract;
 export import :timeline_contract;
 export import :path_contract;
+export import :icon_contract;
 export import :button;
 export import :toggle;
 export import :slider;
@@ -121,13 +123,13 @@ export namespace omui {
 // registry picks from by name (B7b).
 template <class... Component>
 struct ComponentList {};
-using BaseComponents = ComponentList<Button, Toggle, Checkbox, Slider, TextBox, Progress,
+using BaseComponents = ComponentList<Button, ToolButton, Toggle, Checkbox, Slider, TextBox, Progress,
                                      Radio, Select, SelectPopup, SelectOption, Tabs, Tab,
                                      Menu, MenuItem, More, Dialog, Tooltip, List, ListItem,
                                      Badge, Avatar, Skeleton, Card, Accordion, Toast,
                                      Popover, Breadcrumb, Pagination, NumberInput, ActorLog, AgentPresence,
                                      Segmented, Chip, RangeSlider, Alert, Stepper, Timeline,
-                                     Path, DatePicker, TimePicker, ColorPicker, SplitView, Drawer,
+                                     Path, Icon, DatePicker, TimePicker, ColorPicker, SplitView, Drawer,
                                      TreeView, DataGrid, Combobox, TagInput, CodeEditor, Kbd,
                                      Separator, Link, DescriptionList, Spinner, Rating, OtpInput,
                                      FormField, SearchBox, ToggleGroup, ContextMenu, HoverCard, CommandPalette,

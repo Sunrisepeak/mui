@@ -859,11 +859,17 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
     bool handled = false;
     // Nothing focused: the keys go to what is mounted — each view, the last
     // mounted first, its own handlers (an Esc that closes the page's menu) —
-    // then to the root.
+    // then to the root. A chord that nothing around the focus takes goes to the
+    // other views as well: a window's shortcuts are its own whatever its bar has
+    // focused. (A key alone is the focus's: it may be typing.)
     std::vector<NodeId> starts;
-    if (target == root && alive(root))
-        for (auto c = at(root).children.rbegin(); c != at(root).children.rend(); ++c) starts.push_back(*c);
-    starts.push_back(target);
+    const bool unfocused = target == root;
+    const bool chord = e.mods.has(Modifier::ctrl) || e.mods.has(Modifier::meta) || e.mods.has(Modifier::alt);
+    if (!unfocused) starts.push_back(target);
+    if (alive(root) && (unfocused || chord))
+        for (auto c = at(root).children.rbegin(); c != at(root).children.rend(); ++c)
+            if (unfocused || !contains(*c, target)) starts.push_back(*c);
+    if (unfocused) starts.push_back(target);
     for (const NodeId start : starts) {
         for (NodeId cur = start; alive(cur) && !handled;) {
             if (blocked(cur, false)) break;
@@ -893,7 +899,7 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
         const bool redo = e.key == Key::y || e.mods.has(Modifier::shift);
         // (With nothing focused, of what is mounted as any key: the last with something to take back, then the root.)
         for (const NodeId start : starts) {
-            if (!alive(start)) continue;
+            if (!alive(start) || (!unfocused && start != target)) continue;
             const NodeId scope = scope_of(start);
             const ScopeHistory* h = find_history(scope);
             if (!h || (redo ? h->redo : h->undo).empty()) continue;

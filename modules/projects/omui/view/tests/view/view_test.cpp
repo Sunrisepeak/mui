@@ -1791,6 +1791,22 @@ static UTest cases{"view", [] {
         expect(eq(value(a), std::int64_t{1})) << "nothing left there: the window's";
         rt.frame({std::nullopt, {key(Key::z, Modifiers(Modifier::ctrl) | Modifier::shift)}});
         rt.unmount("over");
+        // A chord that nothing around the focus takes goes to the other views; a key alone stays the focus's.
+        std::string heard;
+        const auto listens = [&heard](std::string name) {
+            return row({.id = name, .on = {{"key_down", [&heard, name](const Value& e) { heard += std::format("{}:{} ", name, e.get("key") ? e.get("key")->as_string() : ""); }}}}, {});
+        };
+        const NodeId bar = rt.mount("bar", row({.id = "bar"}, {tally("press")}));
+        rt.mount("under", listens("under"));
+        rt.focus(rt.find("bar/press"));
+        rt.frame({std::nullopt, {key(Key::k, Modifier::ctrl)}});
+        expect(heard.contains("under:")) << heard;
+        heard.clear();
+        rt.frame({std::nullopt, {key(Key::k)}});
+        expect(heard.empty()) << heard;
+        rt.focus({});
+        rt.unmount("under"), rt.unmount("bar");
+        (void)bar;
         // An irreversible action is a barrier: undo across it is refused and changes nothing.
         Invocation yes;
         yes.answer = "yes";

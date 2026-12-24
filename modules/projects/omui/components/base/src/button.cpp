@@ -15,6 +15,7 @@ constexpr float height = 36;
 constexpr float padding_x = 16;
 constexpr float padding_y = 6;  // a label wrapped onto more lines keeps off the edge
 constexpr float icon_beside = 16, icon_alone = 18, icon_gap = 6;
+constexpr float tool_height = 28, tool_padding = 7, tool_gap = 6;
 
 }  // namespace
 
@@ -144,6 +145,46 @@ std::size_t Button::effect_shapes(Size size, Rect, std::span<mrender::EffectShap
 }
 
 ActResult Button::activate(ActContext&) {
+    emit_activated();
+    return ActResult::done();
+}
+
+// ── tool button ──
+
+void ToolButton::prop_changed(ToolButtonProp) {
+    if (!attached()) return;
+    services().invalidate_paint(node());
+    services().invalidate_semantics(node());
+}
+
+void ToolButton::style(const Theme& theme, mlibs::layout::Style& s) const {
+    const float beside = theme.scaled(tool_padding);
+    s.align_items = mlibs::layout::Align::center;
+    s.padding = {0, beside, 0, beside};
+    s.column_gap = theme.scaled(tool_gap);
+    s.height = mlibs::layout::pt(theme.scaled(tool_height));
+    s.shrink = 0;
+    s.overflow_x = mlibs::layout::Overflow::fold;
+}
+
+void ToolButton::paint(PaintContext& ctx) const {
+    if (props.disabled || !(props.selected || ctx.state.hovered || ctx.state.pressed)) return;
+    ctx.list.fill_round_rect({0, 0, ctx.size.width, ctx.size.height}, CornerRadii::all(ctx.theme.corner("medium", 8)).fitted(ctx.size),
+                             mrender::Paint::solid(ctx.theme.color(props.selected ? "accent_subtle" : "surface_pressed")));
+}
+
+void ToolButton::paint_over(PaintContext& ctx) const {
+    if (ctx.state.focused && ctx.state.focus_visible)
+        focus_ring(ctx, {0, 0, ctx.size.width, ctx.size.height}, CornerRadii::all(ctx.theme.corner("medium", 8)).fitted(ctx.size));
+}
+
+void ToolButton::semantics(SemanticsContext&, spec::SemanticNode& node) const {
+    if (node.name.empty()) node.name = props.label;
+    if (props.disabled) node.states.set(State::disabled);
+    if (props.selected) node.states.set(State::selected);
+}
+
+ActResult ToolButton::activate(ActContext&) {
     emit_activated();
     return ActResult::done();
 }

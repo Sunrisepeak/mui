@@ -63,4 +63,33 @@ void Path::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     if (node.name.empty()) node.name = props.label;
 }
 
+// ── icon ──
+
+void Icon::mounted() { restyle(); }
+
+void Icon::restyle() {
+    if (attached()) (void)icon_.set(services().theme(), props.name);  // a style's icons are its own
+}
+
+void Icon::prop_changed(IconProp p) {
+    if (!attached()) return;
+    if (p == IconProp::name) restyle();
+    if (p == IconProp::size) services().restyle(node());
+    if (p == IconProp::label) services().invalidate_semantics(node());
+    services().invalidate_paint(node());
+}
+
+void Icon::style(const Theme& theme, mlibs::layout::Style& s) const {
+    s.width = s.height = mlibs::layout::pt(theme.scaled(static_cast<float>(std::max(0.0, props.size))));
+    s.shrink = 0;
+}
+
+void Icon::paint(PaintContext& ctx) const {
+    ctx.part({.role = "shape", .allocation = ctx.content}, [&] { icon_.paint(ctx, ctx.content, ctx.theme.color(props.color)); });
+}
+
+void Icon::semantics(SemanticsContext&, spec::SemanticNode& node) const {
+    if (node.name.empty()) node.name = props.label;
+}
+
 }  // namespace omui

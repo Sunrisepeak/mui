@@ -276,6 +276,10 @@ struct SessionOptions {
     // `actor` is who asks, taken for what it says — a person only where the session's own is one (D-419) — and
     // never raises: what is asked in another's name is decided as the stricter of the two.
     bool proven = false;
+    // The session asks on `actor`'s behalf, for another who acts (a plugin): it names nobody else, answers no
+    // question, does nothing of the session's own that changes something (`undo`, `approve`, …) nor what is a person's
+    // alone, and nothing above `acting.most`. `acting.by` empty: the session is its actor's own.
+    Acting acting;
     // The role of whoever a request names, where that is not the session's own (`role` is its). None: `role` stands.
     std::function<std::shared_ptr<const Role>(const openas::Actor& actor)> role_of;
 };
@@ -371,6 +375,10 @@ private:
     [[nodiscard]] std::string spoken_through() const;
     // … and where that name could let it do more: not a person's, whom no name raises.
     [[nodiscard]] std::string via() const;
+    // Who the record names beside the asker: the one acting for them, else the connection asking in their name.
+    [[nodiscard]] std::string on_behalf() const;
+    // The approval a request is sent again with: its own, else the one the request it is sent for came with (0: none).
+    [[nodiscard]] std::uint64_t approval_of(const Request& request) const;
     // What the access, and each one's level and role, decide of an effect asked by `askers`: the strictest of
     // them. `also`: the grant another of them would run within too (0: none), spent with it.
     struct Verdict {
@@ -422,6 +430,7 @@ private:
     std::shared_ptr<const Asker> through_;            // the connection's own, while it asks in another's name
     std::shared_ptr<Doing>       doing_;              // the act under way, if the request is one
     bool                         inner_ = false;      // sending a request for one under way: part of its act, none of its own
+    std::uint64_t                approved_ = 0;       // `approval_of` a request sent for another one that had it
     std::shared_ptr<void>        follows_;            // this session's following of the book of acts
     std::shared_ptr<Pending>     open_;               // the transaction under way, if one
     // The transaction under way where it is the asker's own.

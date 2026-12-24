@@ -80,14 +80,19 @@ struct PluginEntry {
 
 struct HostOptions {
     int workbench_major = mstudio::workbench_major;
-    // How a script plugin's request is answered: the workbench's session for that plugin (as its author). None: every
-    // request is answered refused.
+    // How a request a script plugin makes unasked is answered (`answer_plugin`): the manifest it is given declares the
+    // most it may do then. None: every such request is answered refused.
     std::function<std::string(const Manifest& plugin, std::string_view request)> request;
     ScriptLimits limits;
     // A service plugin's bounds, within which its own budget lies, and the directory it runs in (the project's; empty:
     // this program's).
     ServiceLimits service_limits;
     std::filesystem::path project;
+    // What this user agreed to run (D-455): the file it is kept in, in their own directory (`user_agreements`); empty:
+    // kept for this run alone. With a file, a service whose code is another than agreed to does not start.
+    std::filesystem::path agreements;
+    // Where the plugins the tool ships are laid: those need no agreement, as built-in ones need none.
+    std::filesystem::path shipped;
     // What happened to a plugin — "enabled", "activated", "deactivated", "disabled", "refused", "failed", "reloaded" —
     // for the book of facts. The host logs each under `studio.plugin.<name>` itself, and what it found under
     // `studio.host`; each call of a plugin's operation is a trace span in the category `studio.plugin`.
@@ -98,13 +103,19 @@ struct HostOptions {
     std::function<openas::Cap(const openas::Actor& author)> author_cap;
 };
 
-// What a plugin's request of the workbench is answered with (`HostOptions::request`): asked of these subjects in a
-// session as the plugin's author — as a program of its name, when it names none —, its answer waited for a moment where
-// it comes later: `{"data":…}`, or `{"error":{"code","text"}}`. On record in `facts`, the workbench's book (none: in
-// none); what it points at and selects in `presence`, and what it did in `acts`, the workbench's (none: kept for the request alone).
+// What a request a plugin makes unasked is answered with (`HostOptions::request`; its start, a facet of its design —
+// what it asks while it answers somebody's request is that somebody's, `meng::agent::Request::delegate`): asked of these
+// subjects as `program:<plugin>`, within its declared effects, nothing a person must answer for, never as a person or as
+// its manifest's `author`; its answer waited for a moment where it comes later: `{"data":…}`, or
+// `{"error":{"code","text"}}`. `books`: the workbench's — its access, levels, claims, changes and record (none: every
+// declared operation runs).
 [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects,
-                                        std::shared_ptr<meng::agent::Facts> facts = {}, std::shared_ptr<meng::agent::Presence> presence = {},
-                                        std::shared_ptr<meng::agent::Acts> acts = {});
+                                        meng::agent::SessionOptions books = {});
+
+// The file this user's agreements to run plugins are kept in, in their configuration directory (empty: they have none).
+[[nodiscard]] std::filesystem::path user_agreements();
+// Kept in `file` from now on (empty: the configuration directory again): a program that keeps them elsewhere, a test.
+void user_agreements_at(std::filesystem::path file);
 
 class PluginHost {
 public:
@@ -134,6 +145,15 @@ public:
     std::expected<void, std::string> reload(std::string_view name);
     // Whether what it was found as (its manifest, its entry and its catalogs; its own files beside them) changed since.
     [[nodiscard]] bool changed(std::string_view name) const;
+    // Whether this user agreed to run it (D-455): built in, shipped, or its code as it is now (a sha-256 of its manifest
+    // and every file of its directory) recorded under its name. What a project lists is no agreement.
+    [[nodiscard]] bool agreed(std::string_view name) const;
+    // Records its code as it is now: enabling or installing it here is the agreement. Error: it cannot be written.
+    std::expected<void, std::string> agree(std::string_view name);
+    // No agreement is made through this host from now on (`agree` errors): a program that plays what others did.
+    void agrees_to_nothing() noexcept;
+    // The project's directory (HostOptions::project).
+    [[nodiscard]] const std::filesystem::path& project() const noexcept;
     // Its authors' bound, given after the host was made (the workbench's, once it governs).
     void bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap);
     // Who changed a plugin through its design (its design subject's edits): its author from now on.

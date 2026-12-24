@@ -103,7 +103,7 @@ int connect(const meng::agent::Arguments& arguments, std::ostream& out, std::ost
 // mstudio pack | install (bundle.cpp): a plugin or a project's assets as a signed bundle; a bundle checked, a plugin held
 // to the suite before it is placed and enabled. The plugins a project installed and enabled, which `open` enables.
 int pack(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
-int install(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int install(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
 std::vector<std::string> installed_plugins(const std::filesystem::path& project);
 // mstudio join | relay, open --share (remote.cpp; CO1): a participant without a window, a relay carrying ciphertext, and
 // the window made the workspace's authority (listening at `listen`, reached at `address`).

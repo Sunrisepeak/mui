@@ -131,12 +131,14 @@ static UTest cases{"mstudio.host", [] {
         const auto subjects = host.subjects();
         expect(eq(subjects.size(), std::size_t{1}) && subjects.front()->name() == "notes");
         if (subjects.empty()) return;
-        agent::SubjectSession session(subjects);
+        std::vector<agent::Subject*> theirs = subjects;
+        theirs.push_back(&poster);  // as a window's session holds what there is
+        agent::SubjectSession session(theirs);
         const auto added = asked(session, R"({"op":"notes.add","at":"sky/sun","text":"warmer"})");
         expect(added.front().contains(R"("last":{"at":"sky/sun","text":"WARMER"})")) << added.front();
         const auto counted = asked(session, R"({"op":"notes.count"})");
         expect(counted.front().contains(R"("nodes":2)")) << counted.front();
-        expect(eq(requests.size(), std::size_t{1}) && requests.front().starts_with("notes: ")) << "its one way out is the host";
+        expect(requests.empty()) << "what it asks while it answers is asked by its asker, in their session; the host answers what it asks unasked";
         // Its catalog is what it serves: described, decided, on record as any subject's.
         expect(asked(session, R"({"op":"describe","operation":"notes.add"})").front().contains(R"("effect":"reversible")"));
         // Its usage: the calls its operations answered, their time, and what its QuickJS runtime holds.

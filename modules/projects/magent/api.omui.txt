@@ -608,6 +608,8 @@ namespace meng::agent {
     std::vector<std::string> undos;
     std::uint64_t since = 0;
     std::string taken_by;
+    std::vector<std::string> answered;
+    bool closed = false;
   };
   class Changes {
     explicit Changes(std::size_t capacity = 4096) : capacity_(capacity);
@@ -914,13 +916,21 @@ namespace meng::agent {
   [[nodiscard]] std::string json_text(std::string_view text);
   [[nodiscard]] std::string way_out(std::string_view why, std::string_view request);
   class Answer;
+  struct Acting {
+    std::string by;
+    openas::Effect most = openas::Effect::read;
+  };
   struct Request {
     std::string op;
     std::string re;
     std::string answer;
     openas::Actor actor{…};
+    std::string through;
+    std::uint64_t approved = 0;
+    [[nodiscard]] bool persons_own() const noexcept;
     std::shared_ptr<const mlibs::json::Document> document;
     std::function<bool(openas::Effect effect, std::string_view what, Answer& answer)> may_run;
+    std::function<std::shared_ptr<Session>(const Acting& as)> delegate;
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const;
   };
   [[nodiscard]] std::expected<Request, std::string> parse_request(std::string_view line);
@@ -1415,6 +1425,7 @@ namespace meng::agent {
     bool command_line = false;
     std::function<std::string(const mlibs::hash::Head& head)> sign_head;
     bool proven = false;
+    Acting acting;
     std::function<std::shared_ptr<const Role>(const openas::Actor& actor)> role_of;
   };
   struct Found {

@@ -282,7 +282,7 @@ export default defineOps({
     {
       name: "mstudio.install",
       effect: "irreversible",
-      summary: "Install a bundle in a project: its signature and every file checked first; a plugin unpacked apart, held to Meng Studio's suite there, and only then placed among the project's plugins (.mstudio/plugins) and enabled; assets put into the project's store by their hashes, their descriptions beside the project's",
+      summary: "Install a bundle in a project: its signature and every file checked first; a plugin unpacked apart, held to Meng Studio's suite there, and only then placed among the project's plugins (.mstudio/plugins) and enabled; assets put into the project's store by their hashes, their descriptions beside the project's. A plugin a person installs is one they agreed to run; installed by another, it waits for them",
       keywords: "bundle add plugin assets verify signature",
       params: [
         { name: "file", type: "path", doc: "the bundle; with `from`, a plugin's name in that catalogue" },

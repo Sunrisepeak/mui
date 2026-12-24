@@ -32,6 +32,14 @@ export namespace meng::agent {
 
 class Answer;
 
+// Who sends a request on an asker's behalf, and how far: a plugin, answering somebody's request, asks another. What
+// is asked so is the asker's — their access, level, role, claims and approvals — and never above `most`, what the one
+// acting declared; on record both are named (AGENTS §2.5: delegation does not widen).
+struct Acting {
+    std::string    by;  // as openas writes an actor (`program:<plugin>`); empty: the asker itself
+    openas::Effect most = openas::Effect::read;
+};
+
 struct Request {
     std::string op;
     std::string re;      // its `re` as JSON text; empty: it gave none
@@ -39,6 +47,14 @@ struct Request {
     // Who asks, as the session answers it: the line's `actor` where it may name one, else the session's own (CONTRACT, "Who asks").
     // A subject records it with what it changes.
     openas::Actor actor{openas::Kind::agent, {}, {}};
+    // Who sends it for `actor`, where that is not `actor`'s own hand: the connection that asks in its name, or the one
+    // acting for it (`Acting::by`); empty: `actor` itself.
+    std::string through;
+    // The approval that let it run, where it was asked about first (0: none was asked).
+    std::uint64_t approved = 0;
+    // Whether a person asks it, by their own hand (their connection, or one of a person's that names them): what is a
+    // person's to decide is taken from this, or from an approval — never from what asks in their name.
+    [[nodiscard]] bool persons_own() const noexcept { return actor.kind == openas::Kind::person && (through.empty() || through.starts_with("person:")); }
     std::shared_ptr<const mlibs::json::Document> document;
     // For an operation whose effect is what it runs (`delegated`: a node's action, a verb): whether it may run an
     // effect, decided as an operation's own decision is (the session's access and the agent's own level; one asked
@@ -47,6 +63,10 @@ struct Request {
     // on — and the subject returns; `what` names what would have run. A subject that also decides by an access of
     // its own asks this first: the stricter of the two wins. Empty: no access decides in the session.
     std::function<bool(openas::Effect effect, std::string_view what, Answer& answer)> may_run;
+    // A session that asks for this request's asker, on behalf of whom `as` names (nested further, the narrower bound
+    // holds). What it changes is this operation's: published with its own changes, one batch, taken back by one undo.
+    // Used while the operation is under way. Empty: no session answers this request.
+    std::function<std::shared_ptr<Session>(const Acting& as)> delegate;
     // The request's own members, to read its arguments (an absent one is a node that is false).
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const { return document->root()[key]; }
 };

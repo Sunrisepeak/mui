@@ -38,6 +38,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/work/*.cppm", "
 [dependencies]
 # The tool kernel (T0): the subject `mstudio`, its command line and MCP entries.
 meng.agent      = { path = "../../../magent", features = ["code", "remote", "host"] }  # mstudio join | relay (CO1)
+"meng.agent.control" = { path = "../../../magent/modules/control" }  # what a film of work may do (D-455)
 openlifa.openas  = "0.2.8"
 # The development player found as omui dev finds it (design film).
 mlibs.project    = { path = "../../../../base/project" }
@@ -92,7 +93,6 @@ programs = "directory"  # tests/cli/: one program, each file run and filtered as
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 omui.mcp       = { path = "../../../omui/tools/mcp" }
-meng.agent.control = { path = "../../../magent/modules/control" }
 # The domains themselves, where a test looks at one beside the window: documents, worlds, a material lab, behaviours, vector operations.
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }

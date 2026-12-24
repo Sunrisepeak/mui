@@ -340,14 +340,20 @@ struct Project::Impl {
         if (store && store->save) store->save();
     }
 
-    // What a script plugin asks of the workbench is answered by a session over what the window holds now (the
-    // workbench and the active plugins' subjects, asked at each request: a stopped plugin's are gone), as its author.
+    // What a script plugin asks unasked is answered by a session over what the window holds now (the workbench and the
+    // active plugins' subjects, asked at each request: a stopped plugin's are gone), as the program it is, under the
+    // workbench's rules.
     [[nodiscard]] std::string answered(const Manifest& plugin, std::string_view request) const {
         std::vector<meng::agent::Subject*> held;
         if (workbench) held.push_back(workbench.get());
         if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
-        return answer_plugin(plugin, request, std::move(held), workbench ? workbench->governance().facts : nullptr,
-                             workbench ? workbench->governance().presence : nullptr, workbench ? workbench->governance().acts : nullptr);
+        meng::agent::SessionOptions books;
+        if (workbench) {
+            const Governance& rule = workbench->governance();
+            books = {.access = rule.access, .facts = rule.facts, .changes = rule.changes, .annotations = rule.annotations, .claims = rule.claims, .clock = rule.clock,
+                     .presence = rule.presence, .acts = rule.acts, .levels = rule.levels};
+        }
+        return answer_plugin(plugin, request, std::move(held), std::move(books));
     }
 };
 
@@ -394,6 +400,8 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
                                                                   .limits = {},
                                                                   .service_limits = {},
                                                                   .project = dir,
+                                                                  .agreements = opening.agreements,
+                                                                  .shipped = opening.carried,
                                                                   .told = {},
                                                                   .author_cap = {}});
     PluginHost& plugins = *impl.plugins;
@@ -434,12 +442,25 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         std::vector<std::string> found;
         for (const PluginEntry* entry : plugins.plugins())
             if (!entry->builtin) found.push_back(entry->manifest.name);
-        for (const std::string& name : found) enable(name);
+        // Given by who opens it: that is their agreement to run them.
+        for (const std::string& name : found) {
+            if (auto kept = plugins.agree(name); !kept) told(kept.error());
+            enable(name);
+        }
     }
+    // What the project lists as installed is its own say: enabled where this user agreed to it (D-455).
+    std::string unagreed;
     if (const auto installed = dir / ".mstudio" / "plugins"; std::filesystem::is_directory(installed, error)) {
         discover(installed);
-        for (const std::string& name : opening.installed) enable(name);
+        for (const std::string& name : opening.installed) {
+            if (!plugins.find(name) || plugins.agreed(name)) enable(name);
+            else unagreed += std::format("{}`{}`", unagreed.empty() ? "" : ", ", name);
+        }
     }
+    if (!unagreed.empty())
+        told(std::format("this project lists {} as installed and you have not agreed to run it: found, not enabled. Enabling it in the window (Plugins) is the agreement, or "
+                         "{{\"op\":\"workbench.plugin.enable\",\"name\":…,\"answer\":\"yes\"}} asked as a person",
+                         unagreed));
     if (!opening.carried.empty())
         for (const auto& folder : std::filesystem::directory_iterator(opening.carried, error)) {
             if (!folder.is_directory()) continue;
@@ -520,6 +541,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     const openas::Actor person = impl.follows ? impl.follows->invitation.grant.actor : opening.person.value_or(openas::Actor{openas::Kind::person, "you", {}});
     impl.studio = std::make_unique<editors::Studio>(*impl.workbench, std::move(domains), person);
     impl.studio->leads(starting_in);
+    if (!unagreed.empty()) impl.studio->say(std::format("Not enabled, you have not agreed to run it: {} (enable it in Plugins)", unagreed));
     for (const Domain& domain : opening.domains) {
         if (!domain.draws) continue;
         // Asked of what serves the domain then: a plugin stopped and started again is another.

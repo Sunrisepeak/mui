@@ -12,6 +12,11 @@ import :reading;
 
 namespace mstudio {
 
+bool dotted_name(std::string_view name) {
+    if (name.empty() || name.front() == '.' || name.back() == '.' || name.contains("..")) return false;
+    return std::ranges::all_of(name, [](char letter) { return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '-' || letter == '.' || letter == '_'; });
+}
+
 namespace {
 
 constexpr std::array plugin_fields = std::to_array<std::string_view>(
@@ -19,12 +24,6 @@ constexpr std::array plugin_fields = std::to_array<std::string_view>(
 constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings", "acts", "messages"});
 constexpr std::array activation_fields = std::to_array<std::string_view>({"kinds", "operations", "domains"});
 constexpr std::array places = std::to_array<std::string_view>({"left", "right", "bottom", "floating"});
-
-// A name of words: lowercase letters, digits and '-', '.' between words.
-bool dotted_name(std::string_view name) {
-    if (name.empty() || name.front() == '.' || name.back() == '.' || name.contains("..")) return false;
-    return std::ranges::all_of(name, [](char letter) { return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '-' || letter == '.' || letter == '_'; });
-}
 
 using Reading = TextReader;
 

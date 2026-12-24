@@ -143,8 +143,11 @@ fs::path project_of(const agent::Arguments& arguments, const fs::path& file) {
 
 work::Opens opens_here(std::shared_ptr<std::vector<std::string>> told, std::shared_ptr<Drawing> drawing) {
     return [told = std::move(told), drawing = std::move(drawing)](const fs::path& copy) {
-        Opening opening{.directory = copy, .domains = domains([drawing] { return drawing->device(); }), .plugins = {}, .installed = installed_plugins(copy), .carried = {}, .document = "", .follows = {}, .person = {},
-                        .told = [told](std::string_view what) { told->emplace_back(what); }};
+        Opening opening{.directory = copy, .domains = domains([drawing] { return drawing->device(); }), .plugins = {}, .installed = installed_plugins(copy), .agreements = user_agreements(), .carried = {}, .document = "", .follows = {}, .person = {},
+                        // (A film opens the project more than once: each thing is said once.)
+                        .told = [told, said = std::make_shared<std::set<std::string, std::less<>>>()](std::string_view what) {
+                            if (said->emplace(what).second) told->emplace_back(what);
+                        }};
         if (auto carried = designers(os::dirs::cache().value_or(fs::temp_directory_path()) / "mstudio")) opening.carried = std::move(*carried);
         return opening;
     };
@@ -279,6 +282,13 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole,
 int failed(std::ostream& err, std::string_view command, const Wrong& wrong) {
     err << std::format("mstudio work {}: {}\n", command, wrong.what);
     return wrong.code;
+}
+
+// The answer's `left_out`: what of the work its runs did not do (none: no member).
+std::string left_out_of(const work::Work& work) {
+    std::string said;
+    for (const std::string& one : *work.left_out) said += std::format("{}{}", said.empty() ? "" : ",", mlibs::quote::json(one));
+    return said.empty() ? said : std::format(R"(,"left_out":[{}])", said);
 }
 
 // What opening the project had to say, once.
@@ -672,8 +682,8 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto written = os::fs::write_atomic(file, hanim::timeline::write_timeline(of->cut)); !written) return failed(err, "cut", {std::format("`{}` is not written: {}", utf8(file), written.error().message())});
-    out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}}})", mlibs::quote::json(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),
-                       track == of->cut.tracks.end() ? 0 : track->clips.size())
+    out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}{}}})", mlibs::quote::json(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),
+                       track == of->cut.tracks.end() ? 0 : track->clips.size(), left_out_of(of->work))
         << '\n';
     return 0;
 }
@@ -703,8 +713,8 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto saved = mlibs::image::save_png(file, view_of(**picture)); !saved) return failed(err, "still", {saved.error()});
-    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}],"drawn_on":{}}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height(),
-                       mlibs::quote::json(played->of.drawing->on()))
+    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}],"drawn_on":{}{}}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height(),
+                       mlibs::quote::json(played->of.drawing->on()), left_out_of(played->of.work))
         << '\n';
     return 0;
 }
@@ -741,9 +751,9 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
         for (const work::ActSound& one : heard.acts) acts += std::format(R"({}{{"sample":{},"sound":{}}})", acts.empty() ? "" : ",", std::llround(one.at * 48000), mlibs::quote::json(one.sound));
         sounded = std::format(R"({{"lufs":{},"peak":{:.3f},"acts":[{}]}})", std::isfinite(heard.loudness) ? std::format("{:.1f}", heard.loudness) : std::string("null"), heard.peak, acts);
     }
-    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{},"drawn_on":{},"sound":{}}})", said, bytes, (*film)->count(), fps,
+    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{},"drawn_on":{},"sound":{}{}}})", said, bytes, (*film)->count(), fps,
                        mlibs::time::to_seconds(of->cut.duration()), of->look.window.width, of->look.window.height, of->look.scale, of->look.shown, of->seen.acts.size(), of->work.record.requests.size(),
-                       mlibs::quote::json(of->drawing->on()), sounded)
+                       mlibs::quote::json(of->drawing->on()), sounded, left_out_of(of->work))
         << '\n';
     return 0;
 }

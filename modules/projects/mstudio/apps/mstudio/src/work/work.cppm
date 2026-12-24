@@ -33,6 +33,8 @@ struct Work {
     // too: the project's files as they were when it began, and what each step left in them.
     meng::agent::Requests record;
     std::filesystem::path texts;    // of a record: where its files' texts are kept, by their hashes
+    // What of it was left out of the runs made of it, each request once (D-455): said in the answer.
+    std::shared_ptr<std::set<std::string>> left_out = std::make_shared<std::set<std::string>>();
 };
 
 // The requests of a file: a list declared (`<name>.requests.xdef.ts`, or its snapshot), or a session's record

@@ -577,7 +577,7 @@ static UTest cases{"mstudio.acceptance", [] {
         };
         expect(text_of(desk.project).contains(R"("rotation": 20)")) << "the first request ran, as the person";
         expect(text("console.con.answer.1").contains("\"subjects\"")) << text("console.con.answer.1");
-        expect(text("console.con.answer.2").starts_with("not-found") || text("console.con.answer.2").contains(":")) << "the failure said: " << text("console.con.answer.2");
+        expect(text("console.con.answer.2").starts_with("not-found")) << "the failure said: " << text("console.con.answer.2");
         // Its log: the lines `log` answers, fact by fact, up to the last it shows.
         std::vector<std::string> shown;
         for (std::size_t index = 0; !text(std::format("console.con.log.{}", index)).empty(); ++index) shown.push_back(text(std::format("console.con.log.{}", index)));

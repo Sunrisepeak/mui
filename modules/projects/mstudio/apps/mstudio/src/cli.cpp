@@ -125,7 +125,7 @@ int operation(std::string_view op, const meng::agent::Arguments& a, const openas
     }
     if (name == "connect") return connect(a, out, err);
     if (name == "pack") return pack(a, out, err);
-    if (name == "install") return install(a, out, err);
+    if (name == "install") return install(a, actor, out, err);
     if (name == "join") return join(a, out, err);
     if (name == "relay") return relay(a, out, err);
     err << std::format("`{}` is no operation of mstudio's\n", op);

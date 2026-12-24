@@ -46,6 +46,10 @@ struct Pending {
     std::vector<std::string> undos;  // each change's request that takes it back, in the order made
     std::uint64_t since = 0;         // the book's cursor when it began
     std::string taken_by;
+    // Of what an operation's own requests changed (Request::delegate): the subjects that said a way back, and whether
+    // the operation has ended — what comes later is published by itself.
+    std::vector<std::string> answered;
+    bool closed = false;
 };
 
 class Changes {

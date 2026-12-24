@@ -9,6 +9,8 @@ import openas;
 import omui.core;
 import mlibs.delivery;
 import mlibs.delivery.bundle;
+import mlibs.crypto;
+import mstudio;
 import mstudio.cli;
 import mstudio.assets;
 
@@ -49,6 +51,7 @@ static UTest cases{"mstudio.bundle", [] {
         const fs::path root = fs::temp_directory_path() / std::format("mstudio-bundle-{}", std::random_device{}());
         fs::remove_all(root);
         fs::create_directories(root / "project");
+        mstudio::user_agreements_at(root / "user" / "agreed-plugins.json");  // never this machine's user's
         (void)os::fs::write(root / "key.hex", publisher_seed);
         const std::string key = os::fs::utf8(root / "key.hex");
         expect(fatal(eq(invoke({"mstudio", "plugin", "new", "notes", "--role", "view", "--dir", os::fs::utf8(root / "notes")}).code, 0)));
@@ -63,6 +66,8 @@ static UTest cases{"mstudio.bundle", [] {
         expect(fatal(eq(installed.code, 0))) << installed.out << installed.err;
         const Value done = answer_of(installed.out);
         expect(done.get("enabled")->as_bool() && done.get("passed")->as_int() > 0) << done.json();
+        // Installed by the person at the command line: theirs to run, kept in their own directory.
+        expect(done.get("agreed")->as_bool() && os::fs::read(root / "user" / "agreed-plugins.json").value_or("").contains(R"("name":"notes")")) << done.json();
         expect(fs::exists(root / "project" / ".mstudio" / "plugins" / "notes") && !fs::exists(root / "project" / ".mstudio" / "staging" / "notes-0.1.0"));
         expect(os::fs::read(root / "project" / ".mstudio" / "installed.json").value_or("").contains(R"("name":"notes")"));
         // The same bundle again is refused while it is installed, unless it replaces it.
@@ -124,6 +129,30 @@ static UTest cases{"mstudio.bundle", [] {
         std::string listed;
         session.request(R"({"op":"asset.list"})", [&](std::string_view record) { listed += record; });
         expect(listed.contains(R"("id":"dot")")) << listed;
+        fs::remove_all(root);
+    };
+    "a bundle's name and version are claims: one that is a path removes nothing and installs nothing"_test = [] {
+        const fs::path root = fs::temp_directory_path() / std::format("mstudio-bundle-path-{}", std::random_device{}());
+        fs::remove_all(root);
+        fs::create_directories(root / "project" / ".mstudio" / "plugins");
+        fs::create_directories(root / "victim");
+        mstudio::user_agreements_at(root / "user" / "agreed-plugins.json");
+        (void)os::fs::write(root / "project" / "keep.txt", "mine");
+        (void)os::fs::write(root / "victim" / "keep.txt", "mine too");
+        expect(fatal(eq(invoke({"mstudio", "plugin", "new", "notes", "--role", "view", "--dir", os::fs::utf8(root / "notes")}).code, 0)));
+        const auto files = mlibs::delivery::files_of(root / "notes");
+        const auto seed = mlibs::crypto::from_hex(publisher_seed);
+        expect(fatal(files.has_value() && seed.has_value()));
+        const auto key = mlibs::crypto::SigningKey::from_seed(*seed);
+        expect(fatal(key.has_value()));
+        const std::string absolute = os::fs::generic_utf8(root / "victim");
+        for (const auto& [name, version] : std::vector<std::pair<std::string, std::string>>{{"../..", "0.1.0"}, {absolute, "0.1.0"}, {"notes", "/../../.."}, {"other", "0.1.0"}}) {
+            (void)os::fs::write(root / "claim.bundle", mlibs::delivery::write_bundle({.kind = "plugin", .name = name, .version = version, .files = *files, .publisher = {}}, *key));
+            const Ran ran = invoke({"mstudio", "install", os::fs::utf8(root / "claim.bundle"), "--dir", os::fs::utf8(root / "project"), "--replace"});
+            expect(ran.code != 0) << name << version << ran.out;
+            expect(os::fs::read(root / "project" / "keep.txt").value_or("") == "mine" && os::fs::read(root / "victim" / "keep.txt").value_or("") == "mine too") << name << version << ran.err;
+        }
+        expect(!fs::exists(root / "project" / ".mstudio" / "installed.json") && !fs::exists(root / "user" / "agreed-plugins.json"));
         fs::remove_all(root);
     };
 }};

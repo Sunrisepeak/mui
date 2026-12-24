@@ -282,18 +282,35 @@ std::shared_ptr<AgentAccess> agent_access_of(const AppSpec& app, const RunOption
     return access;
 }
 
-// Who draws the window's frame: --window, else the application's choice.
-std::string window_mode(const AppSpec& app, const RunOptions& o) { return o.window.empty() ? app.window : o.window; }
+// Who draws the window's frame: --window; else, with a bar, the system where there are no window buttons to draw
+// (headless, a page, a terminal); else the application's choice, a bar's own frame where it says none.
+std::string window_mode(const AppSpec& app, const RunOptions& o) {
+    if (!o.window.empty()) return o.window;
+    if (app.bar && (o.headless || o.terminal || !hosting::frames_window)) return "native";
+    if (!app.window.empty()) return app.window;
+    return app.bar ? "framework" : "native";
+}
 
-// The framework's frame around the application, when it may show (D-75).
-// A page is its own window: none there (hosting::frames_window).
+// The bar as the first row, where no frame is drawn (a page, a terminal): the slot "window" above the view, the
+// nodes where the frame has them.
+void mount_bar(Runtime& rt, const AppSpec& app) {
+    const WindowFrameProps fallback;
+    const double height = app.frame.title_bar.is_set() ? untracked([&] { return app.frame.title_bar.source().current(); }).as_double(fallback.title_bar) : fallback.title_bar;
+    rt.mount_beneath("window", column({}, {window_bar(app.bar(), height, 0)}));
+    rt.set_slot_insets("main", Insets{static_cast<float>(height), 0, 0, 0});
+}
+
+// The framework's frame around the application, when it may show (D-75), and the application's bar in it. A page is its
+// own window: no frame there (hosting::frames_window), its bar the first row.
 std::unique_ptr<FramedWindow> frame_of(Runtime& rt, const AppSpec& app, std::string_view mode) {
     if constexpr (!hosting::frames_window) {
+        if (app.bar) mount_bar(rt, app);
         return nullptr;
     } else {
-        if (mode == "native") return nullptr;
+        if (mode == "native" && !app.bar) return nullptr;
         WindowFrameOptions f = app.frame;
         if (!f.title.is_set()) f.title = app.title;
+        if (app.bar) return std::make_unique<FramedWindow>(rt, std::move(f), app.bar());
         return std::make_unique<FramedWindow>(rt, std::move(f));
     }
 }
@@ -496,17 +513,18 @@ int headless(AppSpec app, const RunOptions& o, const std::shared_ptr<AgentAccess
     const std::string mode = window_mode(app, o);
     HeadlessWindow shown;
     shown.framework = mode == "framework";
-    if (mode != "native") window().attach(&shown, host.runtime().verbs());
+    const bool windowed = mode != "native" || app.bar;  // a bar's buttons and verbs have a window to speak to
+    if (windowed) window().attach(&shown, host.runtime().verbs());
     struct Detach {
         bool attached;
         ~Detach() {
             if (attached) window().detach();
         }
-    } detach{mode != "native"};
+    } detach{windowed};
     if (!opened(app)) return 1;
     const auto prepared = prepare(host.runtime(), app, access);
-    const TearDown teardown(app, host.runtime());
     const auto framed = frame_of(host.runtime(), app, mode);
+    const TearDown teardown(app, host.runtime());  // first to go: the application sees its window as it was
     if (!o.replay.empty() || o.frames) host.hold_requests(false);  // a run of given frames is as it was told
     if (!o.replay.empty()) return replay(host, app, o.replay);
     if (o.frames) {
@@ -649,11 +667,15 @@ int run(AppSpec given, const RunOptions& o) {
                 Kept(AppSpec& a, Runtime& r, Prepared p) : prepared(std::move(p)), teardown(a, r) {}
             };
             if (!opened(app)) return nullptr;
-            return std::make_shared<Kept>(app, rt, prepare(rt, app, access));
+            auto prepared = prepare(rt, app, access);
+            if (app.bar) mount_bar(rt, app);
+            return std::make_shared<Kept>(app, rt, std::move(prepared));
         });
     // A window on the desktop, the page's canvas on the Web (src/host/<where>/shown.cpp).
     const std::string mode = window_mode(app, o);
-    return hosting::shown(app, o, [&](Runtime& rt) -> std::shared_ptr<void> {
+    RunOptions resolved = o;  // the host reads who draws the frame from it
+    resolved.window = mode;
+    return hosting::shown(app, resolved, [&](Runtime& rt) -> std::shared_ptr<void> {
         if (!opened(app)) return nullptr;
         auto prepared = prepare(rt, app, access);
         // Other actors at work, over the application (D-160): where agents can reach it at all (its agent surface).

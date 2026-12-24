@@ -346,6 +346,15 @@ struct DesktopWindow::Impl final : WindowHost {
     std::optional<std::chrono::steady_clock::time_point> closed_at;  // closed, dissolving until then
 
     bool framework_drawn() const noexcept override { return framework; }
+    bool controls_at_start() const noexcept override { return mcpplibs::os::is_macos; }
+    bool system_edge() const noexcept override { return mcpplibs::os::is_macos || mcpplibs::os::is_windows; }
+    bool show_menu(Point at) override { return window && platform::window_menu(*window, at); }
+    void set_shadow_reach(float reach) override {
+        if (window) platform::shadow_reach(*window, reach);
+    }
+    void set_maximize_button(Rect at) override {
+        if (window) platform::maximize_button(*window, at);
+    }
     void minimize() override {
         if (window) platform::minimize(*window);
     }
@@ -386,6 +395,11 @@ struct DesktopWindow::Impl final : WindowHost {
         if (!window) return;
         ui_window->set_transparent(framework && platform::transparent(*window));
         ui_window->set_state(platform::state(*window));
+        tile_state();
+    }
+
+    void tile_state() {
+        if (window) ui_window->set_tiled(framework && platform::tiled(*window));
     }
 
     // Closed at once, and gone when the dissolve ends: input from now on is
@@ -393,7 +407,7 @@ struct DesktopWindow::Impl final : WindowHost {
     // can send it there), and the agent's requests see a closing window.
     // Until the first frame (`DesktopOptions::launch_picture`): what the window showed last, else its theme's ground.
     void show_launch() {
-        if (gpu || framework || !platform::take_framebuffer(*window)) return;
+        if (gpu || !platform::take_framebuffer(*window)) return;
         const mlibs::trace::Span span("start.launch_picture", "host");
         const float scale = runtime->scale();
         const int width = static_cast<int>(std::lround(runtime->size().width * scale)), height = static_cast<int>(std::lround(runtime->size().height * scale));
@@ -402,13 +416,15 @@ struct DesktopWindow::Impl final : WindowHost {
             if (const auto kept = mcpplibs::os::fs::read(options.launch_picture))
                 if (const auto picture = mrender::raster::unpacked(*kept); picture && picture->width() == width && picture->height() == height)
                     return platform::present(*window, *picture);
+        // What a framework-drawn window leaves clear is not the theme's ground: it shows nothing until its first frame.
+        if (framework) return;
         const Color ground = runtime->theme().color("background", options.background);
         mrender::raster::Surface empty(width, height);
         empty.clear(mrender::raster::premultiply(ground));
         platform::present(*window, empty);
     }
     void keep_launch() {
-        if (options.launch_picture.empty() || framework || frames_shown == 0) return;
+        if (options.launch_picture.empty() || frames_shown == 0) return;
         const auto shown = pixels();
         if (!shown) return;
         std::error_code error;
@@ -1512,6 +1528,8 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     const WindowScope scope(*d.ui_window);  // what the frame builds and reads of its window is this one's
     d.take_over(was_idle && polled.events.empty());  // the device, when it became ready meanwhile (UI9)
     if (polled.state) d.ui_window->set_state(*polled.state);
+    // A side or a quarter of the screen taken or left: the window manager says so by the window's size.
+    if (polled.state || std::ranges::any_of(polled.events, [](const InputEvent& event) { return std::holds_alternative<ResizeEvent>(event); })) d.tile_state();
     if (polled.shown) d.ui_window->set_shown(*polled.shown);
     if (polled.quit || d.close_requested) {
         d.close_requested = false;

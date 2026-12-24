@@ -2293,6 +2293,7 @@ namespace omui {
     std::vector<Element> compose();
     bool on_event(EventContext& ctx, const InputEvent& e);
     [[nodiscard]] std::optional<WindowArea> window_area(Point local, Size size) const;
+    void laid_out();
     ActResult minimize(ActContext& ctx);
     ActResult toggle_maximize(ActContext& ctx);
     ActResult close(ActContext& ctx);
@@ -2300,6 +2301,7 @@ namespace omui {
     [[nodiscard]] float inset() const;
     [[nodiscard]] Rect title_bar() const;
     [[nodiscard]] static Insets content_insets(const WindowFrameProps& props);
+    [[nodiscard]] static bool square();
   };
   class CaptionButton : public CaptionButtonContract<CaptionButton> {
     void mounted();
@@ -2307,11 +2309,15 @@ namespace omui {
     void paint(PaintContext& ctx) const;
     void paint_over(PaintContext& ctx) const;
     void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    void laid_out();
     ActResult activate(ActContext& ctx);
     [[nodiscard]] std::string_view verb() const noexcept;
   };
+  [[nodiscard]] Element window_bar(View bar, double height, double radius);
+  [[nodiscard]] Element window_frame(WindowFrameOptions options, View bar, std::vector<Element> content, std::source_location where = std::source_location::current());
   class FramedWindow {
     FramedWindow(Runtime& runtime, WindowFrameOptions options, std::string slot = "main");
+    FramedWindow(Runtime& runtime, WindowFrameOptions options, View bar, std::string slot = "main");
     ~FramedWindow();
     FramedWindow(const FramedWindow&) = delete;
     FramedWindow& operator=(const FramedWindow&) = delete;

@@ -187,6 +187,11 @@ struct Window {
     std::deque<std::string> synthesized_text;  // text of synthesized events, alive until polled
     std::vector<InputEvent> synthesized_pads;  // gamepad events as given, delivered at the next poll
     std::function<WindowArea(Point)> hit;      // a frameless window's parts (set_hit_test)
+    WindowArea              pointed = WindowArea::client;  // what `hit` said last, and where (logical pixels)
+    Point                   pointed_at{};
+    std::uint64_t           pressed_ns = 0;    // the last press on a part that moves the window (X11), and where
+    Point                   pressed_at{};
+    std::uint32_t           reach = 0;         // the shadow's reach told to the window manager, pixels
 
     // Window coordinates → logical pixels.
     [[nodiscard]] float to_logical() const {
@@ -347,6 +352,22 @@ void ask_no_keyboard(SDL_Window* window) {
     change(display, id, intern(display, "_NET_WM_USER_TIME", 0), cardinal, 32, 0, reinterpret_cast<const unsigned char*>(&never), 1);
 }
 
+system::X11 x11_of(SDL_Window* window) {
+    const SDL_PropertiesID props = SDL_GetWindowProperties(window);
+    return {SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr),
+            static_cast<unsigned long>(SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0))};
+}
+
+void* hwnd_of(SDL_Window* window) { return SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr); }
+void* nswindow_of(SDL_Window* window) { return SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr); }
+
+// A window without the system's frame: macOS keeps the system's own with its title bar clear over the content, Windows
+// keeps its frame's shadow and corners; elsewhere the window has none and shows what is behind what the interface leaves clear.
+void system_edge(SDL_Window* window) {
+    if (video_driver() == "cocoa") system::cocoa_frame(nswindow_of(window), true);
+    if (video_driver() == "windows") system::keep_shadow(hwnd_of(window));
+}
+
 // Where a run beside a person's work puts its windows (`OMUI_OPEN_AT=x,y`), where a display has that place.
 std::optional<std::array<int, 2>> open_at() {
     const auto asked = mcpplibs::os::env::get("OMUI_OPEN_AT");
@@ -391,7 +412,8 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     WindowPtr w(new Window);
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
-    if (o.framework) flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_TRANSPARENT;
+    if (o.framework && video_driver() != "cocoa") flags |= SDL_WINDOW_BORDERLESS;
+    if (o.framework && video_driver() != "cocoa" && video_driver() != "windows") flags |= SDL_WINDOW_TRANSPARENT;
     if (!o.focusable) flags |= SDL_WINDOW_NOT_FOCUSABLE;
     const auto beside = open_at();
     const bool quiet = o.quiet || beside.has_value();
@@ -425,6 +447,7 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
         if (!SDL_SetWindowParent(w->window, o.parent->window)) mlibs::log::warn("the window's parent: {}", SDL_GetError());
         else if (o.modal && !SDL_SetWindowModal(w->window, true)) mlibs::log::warn("a modal window: {}", SDL_GetError());
     }
+    if (o.framework) system_edge(w->window);
     if (quiet) {
         ask_no_keyboard(w->window);
         if (!o.hidden) SDL_ShowWindow(w->window);
@@ -483,11 +506,43 @@ void toggle_maximize(Window& w) {
 void set_fullscreen(Window& w, bool on) { SDL_SetWindowFullscreen(w.window, on); }
 
 void set_framed(Window& w, bool framed) {
-    SDL_SetWindowBordered(w.window, framed);
+    if (video_driver() == "cocoa") system::cocoa_frame(nswindow_of(w.window), !framed);
+    else SDL_SetWindowBordered(w.window, framed);
     if (framed) (void)set_hit_test(w, {});
+    else if (video_driver() == "windows") system::keep_shadow(hwnd_of(w.window));
 }
 
-bool transparent(Window& w) { return (SDL_GetWindowFlags(w.window) & SDL_WINDOW_TRANSPARENT) != 0; }
+bool transparent(Window& w) {
+    return (SDL_GetWindowFlags(w.window) & SDL_WINDOW_TRANSPARENT) != 0 && (video_driver() != "x11" || system::composited(x11_of(w.window)));
+}
+
+bool tiled(Window& w) {
+    if (video_driver() == "x11") return system::tiled(x11_of(w.window));
+    if (video_driver() == "windows") return system::arranged(hwnd_of(w.window));
+    return false;
+}
+
+bool window_menu(Window& w, Point at) {
+    const float k = w.to_logical();
+    return SDL_ShowWindowSystemMenu(w.window, static_cast<int>(std::lround(at.x / k)), static_cast<int>(std::lround(at.y / k)));
+}
+
+void shadow_reach(Window& w, float reach) {
+    if (video_driver() != "x11") return;
+    const auto pixels = static_cast<std::uint32_t>(std::lround(std::max(0.0f, reach) * pixel_scale(w)));
+    if (pixels == w.reach) return;
+    w.reach = pixels;
+    system::frame_extents(x11_of(w.window), pixels);
+}
+
+void maximize_button(Window& w, Rect at) {
+    if (video_driver() != "windows") return;
+    const float k = w.to_logical();
+    const auto pixel = [k](float v) { return static_cast<int>(std::lround(v / k)); };
+    const bool none = at.width <= 0 || at.height <= 0;
+    system::maximize_button(hwnd_of(w.window), none ? std::array<int, 4>{}
+                                                    : std::array<int, 4>{pixel(at.x), pixel(at.y), pixel(at.x + at.width), pixel(at.y + at.height)});
+}
 
 namespace {
 
@@ -495,7 +550,9 @@ SDL_HitTestResult hit_area(SDL_Window*, const SDL_Point* area, void* data) {
     Window& w = *static_cast<Window*>(data);
     if (!w.hit) return SDL_HITTEST_NORMAL;
     const float k = w.to_logical();
-    switch (w.hit({static_cast<float>(area->x) * k, static_cast<float>(area->y) * k})) {
+    w.pointed_at = {static_cast<float>(area->x) * k, static_cast<float>(area->y) * k};
+    w.pointed = w.hit(w.pointed_at);
+    switch (w.pointed) {
         case WindowArea::drag: return SDL_HITTEST_DRAGGABLE;
         case WindowArea::resize_top_left: return SDL_HITTEST_RESIZE_TOPLEFT;
         case WindowArea::resize_top: return SDL_HITTEST_RESIZE_TOP;
@@ -677,6 +734,31 @@ void translate(Window& w, Polled& out, const SDL_Event& e) {
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED: out.events.push_back(FocusEvent{true}); break;
         case SDL_EVENT_WINDOW_FOCUS_LOST: out.events.push_back(FocusEvent{false}); break;
+        // X11: SDL takes a press on a part that moves the window for the window manager and tells only that there was one,
+        // so two of them close together and soon are the interface's double click (Windows and macOS do it themselves).
+        case SDL_EVENT_WINDOW_HIT_TEST: {
+            if (video_driver() != "x11" || w.pointed != WindowArea::drag) break;
+            const char* hint = SDL_GetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_TIME);
+            std::uint64_t within = 500;
+            if (hint) (void)std::from_chars(hint, hint + std::string_view(hint).size(), within);
+            const bool again = w.pressed_ns != 0 && e.window.timestamp - w.pressed_ns <= within * 1'000'000 &&
+                               std::abs(w.pointed_at.x - w.pressed_at.x) <= 8 && std::abs(w.pointed_at.y - w.pressed_at.y) <= 8;
+            w.pressed_ns = again ? 0 : e.window.timestamp;
+            w.pressed_at = w.pointed_at;
+            if (!again) break;
+            PointerEvent p;
+            p.kind = PointerKind::down;
+            p.position = w.pointed_at;
+            p.button = MouseButton::left;
+            p.buttons = 1;
+            p.clicks = 2;
+            p.mods = mods_of(SDL_GetModState());
+            out.events.push_back(p);
+            p.kind = PointerKind::up;
+            p.buttons = 0;
+            out.events.push_back(p);
+            break;
+        }
         case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
             PointerEvent p;
             p.kind = PointerKind::leave;

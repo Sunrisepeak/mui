@@ -51,6 +51,9 @@ Color traffic_color(CaptionButtonKind k, bool active, const Theme& theme) {
 
 mrender::Paint solid(Color c) { return mrender::Paint::solid(c); }
 
+// A property of the frame's options as it is now.
+double number(const Prop<double>& p, double fallback) { return p.is_set() ? untracked([&] { return p.source().current(); }).as_double(fallback) : fallback; }
+
 }  // namespace
 
 // ── window_frame ─────────────────────────────────────────────────────────
@@ -67,13 +70,16 @@ void WindowFrame::mounted() {
         (void)window().is_framework.get();
         (void)window().is_active.get();
         (void)window().is_transparent.get();
+        (void)window().is_tiled.get();
         if (std::exchange(first, false)) return;
         untracked([this] {
             services().restyle(node());
             services().recompose(node());
             services().invalidate_paint(node());
+            tell_window();
         });
     });
+    tell_window();
 }
 
 void WindowFrame::prop_changed(WindowFrameProp p) {
@@ -86,31 +92,69 @@ void WindowFrame::prop_changed(WindowFrameProp p) {
             services().restyle(node());
             services().recompose(node());
             services().invalidate_paint(node());
+            tell_window();
     }
 }
 
-void WindowFrame::restyle() { title_.set_style("label"); }
+void WindowFrame::restyle() {
+    title_.set_style("label");
+    if (attached()) tell_window();
+}
 
 bool WindowFrame::drawn() const { return window().framework_drawn(); }
 
-bool WindowFrame::fills_screen() const {
-    const WindowState s = window().state();
-    return s == WindowState::maximized || s == WindowState::fullscreen;
+float WindowFrame::shadow_reach(const WindowFrameProps& p) {
+    const WindowState state = window().state();
+    const bool none = state == WindowState::maximized || state == WindowState::fullscreen || window().tiled() || !window().transparent() ||
+                      window().system_edge();
+    return none ? 0.0f : static_cast<float>(std::max(0.0, p.shadow));
 }
 
-float WindowFrame::inset() const { return content_insets(props).left; }
+bool WindowFrame::square() {
+    const WindowState state = window().state();
+    return state == WindowState::maximized || state == WindowState::fullscreen || window().tiled() || window().system_edge();
+}
+
+bool WindowFrame::buttons_at_start() const {
+    return props.controls == WindowFrameControls::start || (props.controls == WindowFrameControls::system && window().controls_at_start());
+}
+
+bool WindowFrame::traffic() const {
+    return props.look == WindowFrameLook::traffic || (props.look == WindowFrameLook::system && window().controls_at_start());
+}
+
+bool WindowFrame::has_buttons() const {
+    return drawn() && props.controls != WindowFrameControls::none && window().state() != WindowState::fullscreen;
+}
+
+void WindowFrame::tell_window() {
+    float start = 0, end = 0;
+    if (has_buttons()) {
+        const Theme& theme = services().theme();
+        const int count = 1 + (props.minimizable ? 1 : 0) + (props.maximizable ? 1 : 0);
+        const float width = traffic() ? 2 * edge_inset + static_cast<float>(count) * theme.scaled(traffic_size) + static_cast<float>(count - 1) * traffic_gap
+                                      : static_cast<float>(count) * theme.scaled(standard_width);
+        (buttons_at_start() ? start : end) = width;
+    }
+    window().set_bar_room(start, end);
+    if (WindowHost* host = window().host()) {
+        host->set_shadow_reach(inset());
+        if (!has_buttons() || !props.maximizable) host->set_maximize_button({});
+    }
+}
+
+float WindowFrame::inset() const { return drawn() ? shadow_reach(props) : 0.0f; }
 
 Insets WindowFrame::content_insets(const WindowFrameProps& p) {
-    if (!window().framework_drawn()) return {};
-    const WindowState s = window().state();
-    const bool fills = s == WindowState::maximized || s == WindowState::fullscreen;
-    const float i = !fills && window().transparent() ? static_cast<float>(std::max(0.0, p.shadow)) : 0;
-    const float bar = s == WindowState::fullscreen ? 0 : static_cast<float>(std::max(0.0, p.title_bar));
-    return {i + bar, i, i, i};
+    const float bar = static_cast<float>(std::max(0.0, p.title_bar));
+    if (!window().framework_drawn()) return p.bar ? Insets{bar, 0, 0, 0} : Insets{};
+    const float i = shadow_reach(p);
+    const bool titled = p.bar || window().state() != WindowState::fullscreen;
+    return {i + (titled ? bar : 0), i, i, i};
 }
 
 Rect WindowFrame::title_bar() const {
-    if (!drawn() || window().state() == WindowState::fullscreen || !attached()) return {};
+    if (!attached() || (!drawn() && !props.bar) || window().state() == WindowState::fullscreen) return {};
     const Rect b = services().bounds(node());
     const float i = inset();
     return {i, i, std::max(0.0f, b.width - 2 * i), static_cast<float>(props.title_bar)};
@@ -119,18 +163,26 @@ Rect WindowFrame::title_bar() const {
 void WindowFrame::style(const Theme&, mlibs::layout::Style& s) const {
     s.direction = mlibs::layout::Direction::column;
     const float i = inset();
-    const float bar = drawn() && window().state() != WindowState::fullscreen ? static_cast<float>(props.title_bar) : 0;
-    s.padding = {i + bar, i, i, i};
+    // A bar is in the flow, as the first child; a title is painted above the content.
+    const bool titled = drawn() && !props.bar && window().state() != WindowState::fullscreen;
+    s.padding = {i + (titled ? static_cast<float>(props.title_bar) : 0), i, i, i};
 }
 
 void WindowFrame::paint(PaintContext& ctx) const {
-    if (!drawn()) return;
     const Theme& t = ctx.theme;
+    if (!drawn()) {
+        // A native window: the system draws the frame; the bar keeps its surface.
+        const Rect bar = title_bar();
+        if (!props.bar || bar.height <= 0) return;
+        ctx.list.fill_rect(bar, solid(t.color("surface_variant")));
+        ctx.list.fill_rect({bar.x, bar.y + bar.height - 1, bar.width, 1}, t.color("border"), mrender::PixelAlign::device);
+        return;
+    }
     active_ = window().active() ? 1.0 : 0.0;
     const float active = static_cast<float>(active_);
     const float i = inset();
     const Rect edge{i, i, std::max(0.0f, ctx.size.width - 2 * i), std::max(0.0f, ctx.size.height - 2 * i)};
-    const float r = fills_screen() ? 0 : static_cast<float>(std::max(0.0, props.radius));
+    const float r = square() ? 0 : static_cast<float>(std::max(0.0, props.radius));
     const CornerRadii radii = CornerRadii::all(r).fitted({edge.width, edge.height});
     if (i > 0) {
         // Deeper for the active window, as the systems draw it.
@@ -144,14 +196,16 @@ void WindowFrame::paint(PaintContext& ctx) const {
         top.bottom_left = top.bottom_right = 0;
         ctx.list.fill_round_rect(bar, top, solid(mix(t.color("surface_variant"), t.color("surface"), 1 - active)));
         ctx.list.fill_rect({bar.x, bar.y + bar.height - 1, bar.width, 1}, t.color("border"), mrender::PixelAlign::device);
-        const Color text = mix(t.color("text_muted"), t.color("text"), active);
-        const Size s = title_.measure(ctx.services, text);
-        // Centred on the window, as macOS and GNOME do; never under the buttons.
-        float x = bar.x + (bar.width - s.width) / 2;
-        const float reserve = props.controls == WindowFrameControls::none ? 0 : props.look == WindowFrameLook::traffic ? edge_inset + 3 * traffic_size + 2 * traffic_gap + 12 : 3 * standard_width;
-        if (props.controls == WindowFrameControls::end) x = std::min(x, bar.x + bar.width - reserve - s.width - 8);
-        if (props.controls == WindowFrameControls::start) x = std::max(x, bar.x + reserve + 8);
-        if (!props.title.empty()) title_.paint(ctx, {std::max(bar.x + 8, x), bar.y + (bar.height - s.height) / 2}, text);
+        if (!props.bar && !props.title.empty()) {
+            const Color text = mix(t.color("text_muted"), t.color("text"), active);
+            const Size s = title_.measure(ctx.services, text);
+            // Centred on the window, as macOS and GNOME do; never under the buttons.
+            float x = bar.x + (bar.width - s.width) / 2;
+            const float reserve = props.controls == WindowFrameControls::none ? 0 : traffic() ? edge_inset + 3 * traffic_size + 2 * traffic_gap + 12 : 3 * standard_width;
+            if (props.controls != WindowFrameControls::none && !buttons_at_start()) x = std::min(x, bar.x + bar.width - reserve - s.width - 8);
+            if (props.controls != WindowFrameControls::none && buttons_at_start()) x = std::max(x, bar.x + reserve + 8);
+            title_.paint(ctx, {std::max(bar.x + 8, x), bar.y + (bar.height - s.height) / 2}, text);
+        }
     }
     ctx.list.stroke_round_rect({edge.x + 0.5f, edge.y + 0.5f, edge.width - 1, edge.height - 1}, radii, 1,
                                solid(mix(t.color("border"), t.color("border_strong"), active * 0.5f)), mrender::PixelAlign::device);
@@ -162,10 +216,10 @@ void WindowFrame::semantics(SemanticsContext&, spec::SemanticNode& node) const {
 }
 
 std::vector<Element> WindowFrame::compose() {
-    if (!drawn() || props.controls == WindowFrameControls::none || window().state() == WindowState::fullscreen) return {};
-    const bool traffic = props.look == WindowFrameLook::traffic;
-    const bool start = props.controls == WindowFrameControls::start;
-    const std::string look = traffic ? "traffic" : "standard";
+    if (!has_buttons()) return {};
+    const bool circles = traffic();
+    const bool start = buttons_at_start();
+    const std::string look = circles ? "traffic" : "standard";
     const bool active = window().active();
     auto button = [&](std::string id, std::string kind, std::string verb) {
         Element b;
@@ -188,20 +242,26 @@ std::vector<Element> WindowFrame::compose() {
     if (start) std::ranges::rotate(buttons, buttons.end() - 1);
     const float i = inset();
     const float h = static_cast<float>(props.title_bar);
-    Element bar = row({.id = "controls", .height = Dim(h), .gap = traffic ? traffic_gap : 0.0f, .align = "center"}, std::move(buttons));
+    Element bar = row({.id = "controls", .height = Dim(h), .gap = circles ? traffic_gap : 0.0f, .align = "center"}, std::move(buttons));
     bar.prop("position", Source{Value("absolute"), {}, {}});
     bar.prop("top", Source{Value(static_cast<double>(i)), {}, {}});
-    bar.prop(start ? "left" : "right", Source{Value(static_cast<double>(i + (traffic ? edge_inset : 0))), {}, {}});
+    bar.prop(start ? "left" : "right", Source{Value(static_cast<double>(i + (circles ? edge_inset : 0))), {}, {}});
     return {std::move(bar)};
 }
 
 bool WindowFrame::on_event(EventContext& ctx, const InputEvent& e) {
-    // A double click on the title bar maximizes, or restores (where the
-    // system does not do it itself).
+    // A double click on the title bar maximizes, or restores, and a right click asks the system for the window's menu
+    // (where the system does not do it itself); an element of a bar that can be operated keeps its own.
     const auto* p = std::get_if<PointerEvent>(&e);
-    if (!p || p->kind != PointerKind::down || p->clicks != 2 || !props.maximizable) return false;
-    if (!title_bar().contains(ctx.local)) return false;
-    (void)run("window.toggle_maximize");
+    if (!p || !drawn() || !title_bar().contains(ctx.local)) return false;
+    const bool twice = p->kind == PointerKind::down && p->button == MouseButton::left && p->clicks == 2 && props.maximizable;
+    const bool menu = p->kind == PointerKind::up && p->button == MouseButton::right;
+    if (!twice && !menu) return false;
+    const Rect box = services().bounds(node());
+    const Point at{box.x + ctx.local.x, box.y + ctx.local.y};
+    if (!window_drags_at(services(), at)) return false;
+    if (twice) (void)run("window.toggle_maximize");
+    else (void)run("window.menu", Value{}.set("x", at.x).set("y", at.y));
     return true;
 }
 
@@ -229,8 +289,10 @@ std::optional<WindowArea> WindowFrame::window_area(Point local, Size size) const
     return std::nullopt;
 }
 
-ActResult WindowFrame::run(std::string_view verb) {
-    Envelope e = services().verbs().invoke(verb, Invocation{});
+void WindowFrame::laid_out() { tell_window(); }
+
+ActResult WindowFrame::run(std::string_view verb, Value args) {
+    Envelope e = services().verbs().invoke(verb, Invocation{std::move(args), {}, {}, false});
     if (e.exit_code().value_or(1) == 0) return ActResult::done();
     for (const auto& r : e.records())
         if (r.kind == spec::RecordKind::error)
@@ -245,6 +307,11 @@ ActResult WindowFrame::close(ActContext&) { return run("window.close"); }
 // ── caption_button ───────────────────────────────────────────────────────
 
 void CaptionButton::mounted() { hover_ = 0; }
+
+void CaptionButton::laid_out() {
+    if (props.kind != CaptionButtonKind::maximize && props.kind != CaptionButtonKind::restore) return;
+    if (WindowHost* host = window().host()) host->set_maximize_button(services().bounds(node()));
+}
 
 std::string_view CaptionButton::verb() const noexcept {
     switch (props.kind) {
@@ -336,16 +403,54 @@ ActResult CaptionButton::activate(ActContext&) {
     return ActResult::done();
 }
 
+Element window_bar(View bar, double height, double radius) {
+    if (!std::ranges::any_of(bar.props, [](const auto& property) { return property.first == "grow"; })) bar.prop("grow", Source{Value(1.0), {}, {}});
+    Element wrapper = row({.id = "bar", .height = Dim(static_cast<float>(height)), .align = "stretch", .clip = true}, {std::move(bar)});
+    // Rounded as the frame's top corners, so that what the bar paints stays inside them.
+    wrapper.prop("radii", derive([radius] {
+        const Window& shown = window();
+        (void)shown.state_name.get();
+        (void)shown.is_framework.get();
+        (void)shown.is_tiled.get();
+        if (!shown.framework_drawn() || WindowFrame::square()) return Value{};
+        const double r = std::max(0.0, radius);
+        return Value(Value::List{Value(r), Value(r), Value(0.0), Value(0.0)});
+    }));
+    return wrapper;
+}
+
+Element window_frame(WindowFrameOptions options, View bar, std::vector<Element> content, std::source_location where) {
+    const WindowFrameProps fallback;
+    content.insert(content.begin(), window_bar(std::move(bar), number(options.title_bar, fallback.title_bar), number(options.radius, fallback.radius)));
+    options.bar = true;
+    return window_frame(std::move(options), std::move(content), where);
+}
+
 FramedWindow::FramedWindow(Runtime& runtime, WindowFrameOptions options, std::string slot) : runtime_(&runtime), slot_(std::move(slot)) {
+    mount(runtime, std::move(options), std::nullopt);
+}
+
+FramedWindow::FramedWindow(Runtime& runtime, WindowFrameOptions options, View bar, std::string slot) : runtime_(&runtime), slot_(std::move(slot)) {
+    mount(runtime, std::move(options), std::move(bar));
+}
+
+void FramedWindow::mount(Runtime& runtime, WindowFrameOptions options, std::optional<View> bar) {
     // The properties the insets come from, as the frame will have them.
-    const auto number = [](const Prop<double>& p, double fallback) { return p.is_set() ? untracked([&] { return p.source().current(); }).as_double(fallback) : fallback; };
     props_.shadow = number(options.shadow, props_.shadow);
     props_.title_bar = number(options.title_bar, props_.title_bar);
-    runtime.mount_beneath("window", window_frame(std::move(options)));
+    props_.radius = number(options.radius, props_.radius);
+    props_.bar = bar.has_value();
+    std::vector<Element> content;
+    if (bar) {
+        options.bar = true;
+        content.push_back(window_bar(std::move(*bar), props_.title_bar, props_.radius));
+    }
+    runtime.mount_beneath("window", window_frame(std::move(options), std::move(content)));
     watch_ = Watch([this] {
         (void)window().state_name.get();
         (void)window().is_framework.get();
         (void)window().is_transparent.get();
+        (void)window().is_tiled.get();
         const Insets insets = WindowFrame::content_insets(props_);
         untracked([&] { runtime_->set_slot_insets(slot_, insets); });
     });
@@ -355,6 +460,11 @@ FramedWindow::~FramedWindow() {
     watch_.dispose();
     runtime_->set_slot_insets(slot_, {});
     runtime_->unmount("window");
+    window().set_bar_room(0, 0);
+    if (WindowHost* host = window().host()) {
+        host->set_shadow_reach(0);
+        host->set_maximize_button({});
+    }
 }
 
 void register_window_components() {

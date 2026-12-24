@@ -43,6 +43,7 @@ namespace omui {
     enum class Frame : std::uint8_t { native, framework };
     Frame frame = Frame::native;
     double close_dissolve = 0.24;
+    std::filesystem::path launch_picture;
   };
   using WindowId = std::uint32_t;
   struct WindowOptions {

@@ -89,8 +89,17 @@ void toggle_maximize(Window& w);
 void set_fullscreen(Window& w, bool on);
 // With the system's frame, or without it (the interface's own).
 void set_framed(Window& w, bool framed);
-// Whether what the interface leaves transparent shows what is behind.
+// Whether what the interface leaves transparent shows what is behind: the window says so and, on X11, a compositor runs.
 [[nodiscard]] bool transparent(Window& w);
+// Whether the window manager holds it at a side or a quarter of the screen.
+[[nodiscard]] bool tiled(Window& w);
+// The system's menu of the window at a point (logical pixels); false where it has none.
+bool window_menu(Window& w, Point at);
+// Where the frame the interface draws begins, logical pixels in from the window's edge (its shadow's reach): X11's
+// _GTK_FRAME_EXTENTS, by which the window manager snaps and tiles the frame.
+void shadow_reach(Window& w, float reach);
+// Where the interface draws its maximize button, logical pixels (empty: none): Windows answers that point as its button.
+void maximize_button(Window& w, Rect at);
 // What lies under a point (logical pixels), for the system's moving and
 // resizing of a frameless window; none: the system's own. False when the
 // system cannot ask.
@@ -159,5 +168,20 @@ void start_gamepads();
 [[nodiscard]] std::vector<std::string> preferred_locales();
 void synthesize(Window& w, std::span<const InputEvent> events);
 std::expected<mrender::raster::Surface, std::string> read_back(Window& w);
+
+// What SDL does not say to a system (native/system_frame.cpp), by the handles SDL gives.
+namespace system {
+struct X11 {
+    void*         display = nullptr;
+    unsigned long window = 0;
+};
+void frame_extents(const X11& w, std::uint32_t reach);
+[[nodiscard]] bool tiled(const X11& w);
+[[nodiscard]] bool composited(const X11& w);
+void maximize_button(void* hwnd, std::array<int, 4> at);  // left, top, right, bottom, client pixels; all 0: none
+void keep_shadow(void* hwnd);
+[[nodiscard]] bool arranged(void* hwnd);
+void cocoa_frame(void* window, bool framework);
+}  // namespace system
 
 }  // namespace omui::platform

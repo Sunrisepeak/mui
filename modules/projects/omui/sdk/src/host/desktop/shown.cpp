@@ -39,8 +39,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     if (o.gpu) d.renderer = *o.gpu ? DesktopOptions::Renderer::gpu : DesktopOptions::Renderer::cpu;
     else if (app.renderer == "cpu") d.renderer = DesktopOptions::Renderer::cpu;
     else if (app.renderer == "gpu") d.renderer = DesktopOptions::Renderer::gpu;
-    const std::string_view mode = o.window.empty() ? std::string_view(app.window) : std::string_view(o.window);
-    d.frame = mode == "framework" ? DesktopOptions::Frame::framework : DesktopOptions::Frame::native;
+    d.frame = o.window == "framework" ? DesktopOptions::Frame::framework : DesktopOptions::Frame::native;  // resolved (omui::run)
     const auto asked = std::chrono::steady_clock::now();
     Desktop desktop(d);
     if (auto r = desktop.open(); !r) {
@@ -56,12 +55,14 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     struct Opener final : Windows {
         Desktop& desktop;
         DesktopOptions options;
-        explicit Opener(Desktop& host, DesktopOptions given) : desktop(host), options(std::move(given)) {}
+        bool           bar;  // the application's bar is the first window's: the others keep the system's frame
+        explicit Opener(Desktop& host, DesktopOptions given, bool with_bar) : desktop(host), options(std::move(given)), bar(with_bar) {}
         std::expected<Runtime*, std::string> open(std::string_view id, std::string_view title) override {
             WindowOptions window;
             window.name = std::string(id);
             window.title = std::string(title);
             window.size = options.size;
+            if (bar) window.frame = DesktopOptions::Frame::native;
             auto made = desktop.open_window(std::move(window));
             if (!made) return std::unexpected(made.error().message);
             return &(*made)->runtime();
@@ -70,7 +71,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
             if (DesktopWindow* window = desktop.window(id)) window->close();
         }
     };
-    Opener opener(desktop, d);
+    Opener opener(desktop, d, static_cast<bool>(app.bar));
     if (app.windows) app.windows(opener);
     if (o.frames) {
         // --frames N: N frames stepped, as a headless run steps them, and as many more as it takes for the first to

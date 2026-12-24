@@ -496,6 +496,31 @@ UTest cases{"viewdoc", [] {
                   "provided by the host");
     };
 
+    "a document placed among other elements, before there is a window: its slots filled, a new text put in place, one without a slot the program needs not taken"_test = [] {
+        const auto of = [](std::string_view children) { return view_of(std::format(R"j({{"type": "row", "id": "bar", "children": [{}]}})j", children)); };
+        Signal<std::string> text = signal(of(R"j({"type": "text", "id": "name", "props": {"text": "Notes"}}, {"slot": "people"})j"));
+        std::vector<std::string> refused;
+        Element placed = vd::placed(text, {.load = {.file = "bar.view.xdef.ts"},
+                                           .slots = {{"people", button({.id = "people", .text = "Two"})}},
+                                           .needs = {"people"},
+                                           .refused = [&](const std::vector<vd::Diagnostic>& wrong) { refused.push_back(wrong.at(0).text()); }});
+        Host h(options());
+        h.runtime().mount("main", column({.id = "page"}, {std::move(placed), box({.id = "rest"})}));
+        h.step();
+        const auto there = [&](std::string_view id) { return h.runtime().valid(h.runtime().find(std::format("main/page/{}", id))); };
+        expect(there("bar") && there("bar/people") && there("rest"));
+        const NodeId people = h.runtime().find("main/page/bar/people");
+        text.set(of(R"j({"slot": "people"}, {"type": "text", "id": "branch", "props": {"text": "main"}})j"));
+        h.settle();
+        expect(there("bar/branch") && !there("bar/name") && h.runtime().find("main/page/bar/people") == people) << "in place: what stays is the same node";
+        text.set(of(R"j({"type": "text", "id": "alone", "props": {"text": "No one"}})j"));
+        h.settle();
+        expect(there("bar/branch") && there("bar/people") && !there("bar/alone") && refused.size() == 1u && refused.front().contains("people")) << (refused.empty() ? std::string() : refused.front());
+        text.set("{");
+        h.settle();
+        expect(there("bar/people") && refused.size() == 2u) << "a text that does not read changes nothing";
+    };
+
     "slots are filled by code, before or after mounting"_test = [] {
         Host h(options());
         auto view = load(h, view_of(R"j({"type": "column", "children": [{"slot": "toolbar"}, {"type": "text", "id": "body", "props": {"text": "Body"}}]})j"));

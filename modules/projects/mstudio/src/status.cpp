@@ -57,9 +57,9 @@ std::optional<Activity> activity_of(const Governance& rule, const std::vector<Wi
     return out;
 }
 
-std::string activity_json(const std::optional<Activity>& now) {
+std::string activity_json(const std::optional<Activity>& now, std::size_t number) {
     if (!now) return "null";
-    return std::format(R"({{"who":{},"name":{},"kind":{},"subject":{},"at":{},"words":{},"since":{:.2f},"under_way":{}}})", json_text(now->who), json_text(name_in(now->who)), json_text(now->kind),
+    return std::format(R"({{"who":{},"name":{},"number":{},"kind":{},"subject":{},"at":{},"words":{},"since":{:.2f},"under_way":{}}})", json_text(now->who), json_text(name_in(now->who)), number, json_text(now->kind),
                        json_text(now->subject), json_text(now->at), json_text(now->words), now->since, now->under_way);
 }
 
@@ -77,8 +77,8 @@ std::string people_json(const Governance& rule, std::string_view self, std::size
             const std::uint64_t read_to = rule.acts ? rule.acts->read_to() : 0;
             const std::vector<meng::agent::Act> later = rule.acts ? rule.acts->read(read_to, one.actor) : std::vector<meng::agent::Act>{};
             const auto unread = std::ranges::count(later, meng::agent::ActKind::say, &meng::agent::Act::kind);
-            out += std::format(R"({}{{"participant":{},"name":{},"person":{},"subject":{},"at":{},"level":{},"waiting":{},"unread":{},"since":{:.2f}}})", out.size() > 1 ? "," : "", json_text(one.actor),
-                               json_text(name_in(one.actor)), person, json_text(place ? place->subject : std::string()), json_text(place ? place->at : std::string()),
+            out += std::format(R"({}{{"participant":{},"name":{},"number":{},"person":{},"subject":{},"at":{},"level":{},"waiting":{},"unread":{},"since":{:.2f}}})", out.size() > 1 ? "," : "", json_text(one.actor),
+                               json_text(name_in(one.actor)), rule.presence->number(one.actor), person, json_text(place ? place->subject : std::string()), json_text(place ? place->at : std::string()),
                                person || !rule.levels || !actor ? std::string("null") : json_text(meng::agent::control::level_name(rule.levels->of(*actor))), theirs, unread,
                                std::max({one.came, one.pointed, one.focused, one.selected}));
         }
@@ -107,7 +107,8 @@ std::string status_of(Workbench& workbench, std::string_view self) {
     std::size_t waiting = 0;
     const std::string people = people_json(rule, self, waiting);
     const WindowStatus window = workbench.window_status().value_or(WindowStatus{.runs = "null", .doing = {}});
-    return std::format(R"({{"project":{},"activity":{},"people":{},"waiting":{},"level":{},"plugins":{},"window":{}}})", project_json(workbench), activity_json(activity_of(rule, window.doing)),
+    const std::optional<Activity> now = activity_of(rule, window.doing);
+    return std::format(R"({{"project":{},"activity":{},"people":{},"waiting":{},"level":{},"plugins":{},"window":{}}})", project_json(workbench), activity_json(now, now && rule.presence ? rule.presence->number(now->who) : 0),
                        people, waiting, rule.levels ? json_text(meng::agent::control::level_name(rule.levels->level)) : std::string("null"), plugins_json(workbench), window.runs);
 }
 

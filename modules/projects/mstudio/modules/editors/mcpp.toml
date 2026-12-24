@@ -47,6 +47,9 @@ omui.lang.ts   = { path = "../../../omui/lang/ts" }  # … its declaration (`def
 mlibs.ts       = { path = "../../../../base/ts" }  # … by mlibs.ts, in a window and in a page
 mcpplibs.os    = "0.4.22"
 
+[build-dependencies]
+omui.build = { path = "../../../../../mcpp/build", host-module = true }  # ui/*.view.xdef.ts, carried evaluated
+
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 omui.host.headless = { path = "../../../omui/host/headless" }

@@ -554,6 +554,88 @@ const Document& View::document() const noexcept { return *state_->doc; }
 
 std::span<const Diagnostic> View::warnings() const noexcept { return state_->warnings; }
 
+// ── a document among other elements ───────────────────────────────────────
+
+namespace {
+
+void slots_in(const Node& node, std::set<std::string, std::less<>>& into) {
+    if (node.kind == Node::Kind::slot) into.insert(node.slot);
+    for (const Node& child : node.children) slots_in(child, into);
+    for (const Node& child : node.otherwise) slots_in(child, into);
+}
+
+struct Placed {
+    static constexpr std::string_view name = "view_document";
+
+    PlacedOptions       options;
+    std::string         text;
+    Services*           services = nullptr;
+    std::optional<View> view;
+
+    void mount(Services& given, NodeId) { services = &given; }
+    // Its content's own size along the page, the room it is given across it.
+    void style(const Theme&, mlibs::layout::Style& s) const {
+        s.direction = mlibs::layout::Direction::column;
+        s.align_items = mlibs::layout::Align::stretch;
+    }
+    bool set_prop(std::string_view property, const Value& value) {
+        if (property != "document") return false;
+        text = std::string(value.as_string());
+        if (!view) return true;
+        if (std::vector<Diagnostic> wrong = lacking(); !wrong.empty()) tell(wrong);
+        else if (const auto taken = view->reload(text); !taken) tell(taken.error());
+        return true;
+    }
+    [[nodiscard]] Value get_prop(std::string_view property) const { return property == "document" ? Value(text) : Value{}; }
+    [[nodiscard]] std::vector<Element> compose() {
+        if (!view && services) {
+            std::vector<Diagnostic> wrong = lacking();
+            auto read = wrong.empty() ? View::load(*services, text, options.load) : std::unexpected(std::move(wrong));
+            if (!read) {
+                tell(read.error());
+                return {};
+            }
+            view.emplace(std::move(*read));
+            for (const auto& [slot, content] : options.slots) view->slot(slot, content);
+        }
+        return view ? std::vector<Element>{view->element()} : std::vector<Element>{};
+    }
+
+private:
+    // The slots it needs that the text has not. A text that does not read is told by who reads it next.
+    [[nodiscard]] std::vector<Diagnostic> lacking() const {
+        std::vector<Diagnostic> out;
+        if (options.needs.empty()) return out;
+        const ReadResult made = read(text, {.file = options.load.file, .verbs = &services->verbs()});
+        if (!made.ok()) return out;
+        std::set<std::string, std::less<>> has;
+        slots_in(made.document->root, has);
+        for (const std::string& slot : options.needs) {
+            if (has.contains(slot)) continue;
+            Diagnostic one;
+            one.code = "slot";
+            one.pointer = "/view/root";
+            one.message = std::format("the slot `{}` is needed here and the document has none", slot);
+            out.push_back(std::move(one));
+        }
+        return out;
+    }
+    void tell(const std::vector<Diagnostic>& wrong) const {
+        if (options.refused) return options.refused(wrong);
+        for (const Diagnostic& one : wrong) log.warn("{}", one.text(options.load.file));
+    }
+};
+
+}  // namespace
+
+Element placed(Prop<std::string> document, PlacedOptions options) {
+    Element out;
+    out.type = &component_type<Placed>();
+    out.prop("document", document);
+    out.configure = [options = std::move(options)](void* instance) { static_cast<Placed*>(instance)->options = options; };
+    return out;
+}
+
 // ── components ─────────────────────────────────────────────────────────────
 
 namespace {

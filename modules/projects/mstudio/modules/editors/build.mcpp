@@ -1,0 +1,6 @@
+// The window's own view documents (ui/), carried in the library as what they evaluate to: the bar is there with the
+// window's first frame, no file read for it.
+import std;
+import omui.build.embed;
+
+int main() { return omui::build::embed({.module = "mstudio.editors", .ns = "mstudio::editors", .dir = "ui", .suffix = ".view.xdef.ts", .tag = "view"}) ? 0 : 1; }

@@ -14,6 +14,7 @@
 export module mstudio.editors;
 
 export import :pictures;
+export import :bar_view;  // ui/bar.view.xdef.ts, carried
 import std;
 export import omui.view;
 export import mstudio;
@@ -260,17 +261,17 @@ public:
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     // Every domain's state, hashed together: what a view of all of them follows (the outline, the assets).
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
-    // The agents' level and how many requests wait for the person ("" the workbench governs none): the status bar's.
+    // The agents' level and how many requests wait for the person ("" the workbench governs none).
     omui::Signal<std::string> policy = omui::signal<std::string>("");
-    // What of the project is not saved yet (none: nothing told how its files are kept): the status bar's.
+    // What of the project is not saved yet (none: nothing told how its files are kept): the bar's dot.
     omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
-    // Whether what is not saved has stood a second, or cannot be saved: only then does the status bar say it (a write
+    // Whether what is not saved has stood a second, or cannot be saved: only then does the bar say it (a write
     // takes a moment, and its coming and going is no news).
     omui::Signal<bool> unsaved_stands = omui::signal(false);
-    // Whether a live window draws on the CPU, some seconds after it opened: no graphics device was found, and the status bar
+    // Whether a live window draws on the CPU, some seconds after it opened: no graphics device was found, and the bar
     // says so.
     omui::Signal<bool> on_cpu = omui::signal(false);
-    // How this window follows a project shared elsewhere (`Following::link`), as the status bar says it ("" it follows none).
+    // How this window follows a project shared elsewhere (`Following::link`), as the bar's card of the project says it ("" it follows none).
     omui::Signal<std::string> followed = omui::signal<std::string>("");
     // Who else is where (the design 2026-12-20, O2): every other participant's selection and every claim held, by
     // address, each actor in the colour of the order it came in. What shows an address marks it (presence_at).
@@ -336,7 +337,7 @@ public:
     // plugins come and go. `finding`: whether the palette that finds them is open.
     [[nodiscard]] std::string command_set() const;
     omui::Signal<bool> finding = omui::signal(false);
-    // What the status bar tells the person of what they asked for last, for a moment, whatever gesture, key or command
+    // What the window's foot tells the person of what they asked for last, for a moment, whatever gesture, key or command
     // asked: why it was not done, or what else changed with it (`more`: which). `say`: why it was not.
     struct Told {
         std::string text, more;
@@ -350,6 +351,12 @@ public:
     // (`read_status`) twice a second at most, told where it is another.
     omui::Signal<omui::Value> status = omui::signal<omui::Value>({});
     void read_status(double now);
+    // Whether what was done last is no news any more, nobody being at it: the bar says what the window is about again. And
+    // while someone is at something, for how many whole seconds (0: nobody is).
+    omui::Signal<bool> quiet = omui::signal(true);
+    omui::Signal<std::int64_t> at_it_for = omui::signal<std::int64_t>(0);
+    // The view document of the bar (`bar`): the one carried, until it is designed here.
+    omui::Signal<std::string> bar_document = omui::signal(std::string(bar_view));
     // Whether every picture shown now is whole, and how long the slowest of them took (seconds).
     [[nodiscard]] std::pair<bool, double> pictured() const;
     // What the person may take back now, and do again, each said by what it changed ("": nothing): the bar's two arrows.
@@ -360,7 +367,7 @@ public:
     omui::Signal<Steps> steps = omui::signal(Steps{});
     // ── What was missed while the person was away (catching_up.cpp; D-445) ──
     // Away is a minute of nothing from their devices, then something again. Where others changed something meanwhile,
-    // the status bar offers it; pressed, that stretch plays in the preview as a short film, and then the areas are as
+    // the window's foot offers it; pressed, that stretch plays in the preview as a short film, and then the areas are as
     // they were. Everything it does is a request an agent can send too (`work.*`, `workbench.area.*`).
     struct Missed {
         enum class State : std::uint8_t { none, offered, playing, paused };
@@ -496,8 +503,12 @@ struct FirstLayout {
 };
 [[nodiscard]] Layout first_layout(const FirstLayout& with);
 // The workbench's main window as a view: its splits as rows and columns, its tab groups with their tabs, each area
-// its editor's view under a title. Laid out again after each change.
-[[nodiscard]] omui::Element window(Studio& studio);
+// its editor's view under a title. Laid out again after each change. `barred`: under its bar; not, where the bar is the
+// window's own title bar (`bar`, an application's `AppSpec::bar`).
+[[nodiscard]] omui::Element window(Studio& studio, bool barred = true);
+// The bar over the window, its title bar and its state in one (bar.cpp; the window's design §8): what stands where is the
+// view document's (`Studio::bar_document`); who is here, what they may and how they are stopped always has its place.
+[[nodiscard]] omui::Element bar(Studio& studio);
 // One window of the layout as a view (WB1): its splits, tabs and areas, as `window` lays out the main one; an empty
 // view saying so when the layout has no such window.
 [[nodiscard]] omui::Element window_of(Studio& studio, std::string_view window);
@@ -618,7 +629,7 @@ void take_words(const PluginHost& plugins);
 namespace mstudio::editors {
 // The window's own measures, at the theme's density; no editor writes its own.
 namespace measures {
-constexpr float bar = 34, head = 28, tool = 22, tool_padding = 4, status = 24, row = 24, gap = 6;
+constexpr float head = 28, tool = 22, tool_padding = 4, row = 24, gap = 6;
 }
 // A button as low as a bar's, `padding` at its sides.
 [[nodiscard]] omui::Element low(omui::Element button, float height, float padding);
@@ -656,14 +667,12 @@ private:
     meng::agent::Target led_to_;
     bool going_ = false;
 };
-// They at the window's top, and what waits for the person: the requests waiting, a row each with their answers.
-[[nodiscard]] omui::Element people_of(Studio& studio);
-[[nodiscard]] omui::Element waiting_of(Studio& studio);
+// What waits for the person, a row each with its answers.
 [[nodiscard]] std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base);
 // The studio's command set filled: every operation of the subjects it holds, and the window's own (commands.cpp).
 void make_commands(Studio& studio);
 // Each pump of a window: whether the person was away and is back, what they missed offered, and the film's step
-// (catching_up.cpp). `missed_of`: the status bar's words and buttons for it.
+// (catching_up.cpp). `missed_of`: the words and buttons for it.
 void attend(Studio& studio, omui::Runtime& runtime);
 [[nodiscard]] omui::Element missed_of(Studio& studio);
 // The palette over the window that finds a command and asks for what it wants.

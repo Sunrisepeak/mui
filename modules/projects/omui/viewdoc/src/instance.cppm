@@ -74,6 +74,20 @@ private:
     std::shared_ptr<State> state_;
 };
 
+// A view document among other elements, read with the services of the window it stands in: what an application carries
+// and fills may be placed before there is a window.
+struct PlacedOptions {
+    LoadOptions load;
+    // What code puts into its slots, by name.
+    std::vector<std::pair<std::string, Element>> slots;
+    // The slots a text must have to be taken: what the program will not have left out of it.
+    std::vector<std::string> needs;
+    // Told of a text that was not taken (none: the log). What stood before it stays.
+    std::function<void(const std::vector<Diagnostic>&)> refused;
+};
+// `document`: its text — a signal's: each new one is put in place, what it keeps keeping its state.
+[[nodiscard]] Element placed(Prop<std::string> document, PlacedOptions options = {});
+
 // Defines (or, again, redefines) the component of a document with an
 // interface. A redefinition rebuilds every instance in place.
 [[nodiscard]] std::expected<const ComponentType*, std::vector<Diagnostic>> define_component(std::string_view json,

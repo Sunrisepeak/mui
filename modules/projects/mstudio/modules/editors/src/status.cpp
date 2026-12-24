@@ -18,6 +18,7 @@ namespace {
 
 constexpr double read_every = 0.5;  // seconds
 constexpr double still_after = 0.6;  // seconds without a frame: nothing moves
+constexpr double news_for = 20;      // seconds: what was done last is no news after them
 constexpr std::size_t moving_from = 8;  // frames in a second: fewer are a caret's, or this bar's own
 
 // The last frames' intervals as a line in a square of 100 by 40, the display's own at its middle.
@@ -81,10 +82,17 @@ WindowStatus window_status(Studio& studio, const omui::Runtime& runtime) {
 void Studio::read_status(double now) {
     if (now - status_read_ < read_every && now >= status_read_) return;
     status_read_ = now;
-    std::string said = status_of(workbench(), meng::agent::participant_of(person()));
-    if (said == status_said_) return;
-    status_said_ = std::move(said);
-    if (auto value = omui::parse_json(status_said_)) status.set(std::move(*value));
+    if (std::string said = status_of(workbench(), meng::agent::participant_of(person())); said != status_said_) {
+        status_said_ = std::move(said);
+        if (auto value = omui::parse_json(status_said_)) status.set(std::move(*value));
+    }
+    // What only the time tells: said by signals of their own, so that nothing else is read again for it.
+    const omui::Value* const doing = status.peek().get("activity");
+    const omui::Value* const since = doing ? doing->get("since") : nullptr;
+    const bool under_way = doing && doing->get("under_way") && doing->get("under_way")->as_bool();
+    const double lasts = since ? now - since->as_double() : 0;
+    quiet.set(!since || (!under_way && lasts > news_for));
+    at_it_for.set(under_way ? std::max<std::int64_t>(1, static_cast<std::int64_t>(lasts)) : 0);
 }
 
 }  // namespace mstudio::editors

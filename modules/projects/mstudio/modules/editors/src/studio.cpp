@@ -1285,6 +1285,7 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
         if (!drawn) return std::unexpected(std::move(drawn.error()));
         return Shown{.surface = std::move(*drawn), .whole = !pending};
     }
+    if (auto first = missed_picture(of, time)) return Shown{.surface = std::move(first), .whole = true};
     (void)settled.get();  // the view reading it reads again when another is there
     Impl::Viewed& held = impl_->viewed_by(view, *subject, of, time, scale);
     // Opened again on what it showed: that picture, until it is drawn.

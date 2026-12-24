@@ -219,7 +219,8 @@ static UTest cases{"meng", [] {
         const Ran framed = run({"video", "render", cut.generic_string(), "--frames", "2", "--out", (dir / "square").generic_string() + "/"});
         expect(fatal(eq(framed.code, 0))) << framed.out << framed.err;
         const auto square = mlibs::image::load(dir / "square" / "frame-00000.png");
-        expect(fatal(square.has_value()) && eq(square->width, 240) && eq(square->height, 200));
+        expect(fatal(square.has_value()));
+        expect(eq(square->width, 240) && eq(square->height, 200));
         const auto at = [&](int x, int y) { const auto pixel = square->row(y).subspan(static_cast<std::size_t>(x) * 4); return std::array{int{pixel[0]}, int{pixel[1]}, int{pixel[2]}}; };
         expect(at(2, 10) == std::array{0, 0, 0} && at(2, 190) == std::array{0, 0, 0} && at(2, 100) == std::array{0x10, 0x20, 0x30} && at(120, 100) == std::array{0xff, 0x88, 0x00});
     };

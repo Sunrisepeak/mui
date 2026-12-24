@@ -78,8 +78,8 @@ jobs:
           fetch-depth: 2  # a pull request's head commit, whose trailer names its lanes
       - name: Install xlings
         run: |
-          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/quick_install.sh" https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh
+          bash "$RUNNER_TEMP/quick_install.sh" "$XLINGS_VERSION"
           echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
       - name: Install mcpp
         run: |
@@ -140,8 +140,8 @@ jobs:
           submodules: true
       - name: Install xlings
         run: |
-          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/quick_install.sh" https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh
+          bash "$RUNNER_TEMP/quick_install.sh" "$XLINGS_VERSION"
           echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
       - name: Install mcpp
         run: |
@@ -180,8 +180,8 @@ jobs:
           submodules: true
       - name: Install xlings
         run: |
-          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/quick_install.sh" https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh
+          bash "$RUNNER_TEMP/quick_install.sh" "$XLINGS_VERSION"
           echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
       - name: Install mcpp
         run: |
@@ -233,8 +233,8 @@ jobs:
           submodules: true
       - name: Install xlings
         run: |
-          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/quick_install.sh" https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh
+          bash "$RUNNER_TEMP/quick_install.sh" "$XLINGS_VERSION"
           echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
       - name: Install mcpp
         run: |
@@ -279,8 +279,8 @@ jobs:
           submodules: true
       - name: Install xlings
         run: |
-          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/quick_install.sh" https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh
+          bash "$RUNNER_TEMP/quick_install.sh" "$XLINGS_VERSION"
           echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
       - name: Install mcpp
         run: |
@@ -338,8 +338,8 @@ jobs:
       - name: Install xlings (Unix)
         if: runner.os != 'Windows'
         run: |
-          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/quick_install.sh" https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh
+          bash "$RUNNER_TEMP/quick_install.sh" "$XLINGS_VERSION"
           echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
 
       - name: Install xlings (Windows)

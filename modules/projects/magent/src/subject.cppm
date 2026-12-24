@@ -417,6 +417,7 @@ private:
     // Moves the asker's pointer to the address a request of a subject's names, where it names one.
     void pointed_by(Subject& subject, const Request& request);
     void undo_request(const Request& request, Answer& answer);
+    static void no_dry_run(std::string_view asked, Answer& answer);
     void redo_request(const Request& request, Answer& answer);
     // A change of another's since `batch` at a place it changed: refused, naming who and the way to it. False: none.
     bool refused_for_other(std::uint64_t batch, std::uint64_t since, std::string_view self, std::string_view lost, Answer& answer) const;

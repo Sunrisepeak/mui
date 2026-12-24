@@ -144,6 +144,26 @@ struct World final : meng::agent::Subject {
     void operate(std::string_view, const meng::agent::Request&, meng::agent::Answer&) override {}
 };
 
+// A subject held beside the window whose changes say how they are taken back, as a document's do.
+struct Letter final : meng::agent::Subject {
+    std::string text = "Dear Ada";
+    [[nodiscard]] std::string_view name() const noexcept override { return "letter"; }
+    [[nodiscard]] std::string_view interface_name() const noexcept override { return "test.letter@0.1"; }
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override {
+        static const std::array<meng::agent::control::CatalogEntry, 1> listed{
+            {{{"letter.write", Effect::reversible, false}, "Write the letter", {}, "json", meng::agent::control::Cost::instant, "the text before", false, false, false}}};
+        return listed;
+    }
+    void operate(std::string_view, const meng::agent::Request& request, meng::agent::Answer& answer) override {
+        const std::string before = std::exchange(text, std::string(request["text"].text().value_or("")));
+        answer.changed("body", "text", "set", meng::agent::json_text(text));
+        answer.undo(std::format(R"({{"op":"letter.write","text":{}}})", meng::agent::json_text(before)));
+        answer.data("{}");
+        answer.result();
+    }
+};
+
 }  // namespace
 
 static UTest cases{"agent", [] {
@@ -399,6 +419,57 @@ static UTest cases{"agent", [] {
         expect(exit_of_env(app.rt.act(app.rt.find("notes/save"), "activate", own)) == 0);
         access.set_cap({});
         access.revoke_all();
+    };
+
+    "undo that names nothing is the asker's last, in the window or in a subject beside it; a request asked about says it is one"_test = [] {
+        Letter letter;
+        Notes app;
+        app.rt.mount("counts", row({.gap = 4}, {count("a"), count("b")}));
+        app.rt.add_subject(letter);
+        double at = 0;
+        const auto later = [&] { app.rt.frame({seconds(at += 0.1), {}}); };
+        later();
+        agent::ProcessSession session(app.rt, {.default_actor = "agent:kit"});
+        const auto ask = [&](std::string_view line) {
+            std::string answer;
+            session.request(line, [&](std::string_view record) { answer += record, answer += '\n'; });
+            later();
+            return answer;
+        };
+        const auto done = [&](std::string_view line) {
+            const std::string answer = ask(line);
+            expect(answer.contains(R"("exitCode":0)")) << line << answer;
+        };
+        const auto counted = [&] { return app.rt.semantic_node(app.rt.find("counts/a")).value.as_int(); };
+        done(R"({"op":"act","node":"counts/a","action":"increment"})");
+        done(R"({"op":"letter.write","text":"Dear Bo"})");
+        const std::string would = ask(R"({"op":"undo","dry_run":true})");
+        expect(would.contains("would_undo") && would.contains(R"("subject":"letter")") && letter.text == "Dear Bo") << "told, not done: " << would;
+        done(R"({"op":"undo"})");
+        expect(letter.text == "Dear Ada" && counted() == 1) << "the letter was written last";
+        done(R"({"op":"redo"})");
+        expect(letter.text == "Dear Bo");
+        done(R"({"op":"act","node":"counts/a","action":"increment"})");
+        done(R"({"op":"undo"})");
+        expect(letter.text == "Dear Bo" && counted() == 1) << "the step in the window was the last";
+        done(R"({"op":"undo","scope":"app"})");
+        expect(letter.text == "Dear Bo" && counted() == 0) << "a scope is the window's";
+        // Another's step in the window is not what one's own `undo` is about.
+        done(R"({"op":"act","node":"counts/a","action":"increment","actor":"agent:bo"})");
+        done(R"({"op":"undo"})");
+        expect(letter.text == "Dear Ada" && counted() == 1);
+        // What cannot say what it would do is refused, not done.
+        const std::string unsaid = ask(R"({"op":"letter.write","text":"Dear Cy","dry_run":true})");
+        expect(unsaid.contains("no dry run") && unsaid.contains(R"("op":"begin")") && letter.text == "Dear Ada") << unsaid;
+        // What is held is listed, by either way of asking; the place by either name.
+        done(R"({"op":"claim","subject":"letter","node":"body"})");
+        for (const std::string_view asked : {R"({"op":"claims"})", R"({"op":"claim","list":true})"}) {
+            const std::string held = ask(asked);
+            expect(held.contains("letter/body") && held.contains("agent:kit")) << held;
+        }
+        expect(ask(R"({"op":"history","subject":"letter"})").contains(R"({"op":"changes","subject":"letter"})"));
+        const std::string told = ask(R"({"op":"describe","operation":"undo"})");
+        expect(told.contains("a request of the session itself") && told.contains(R"("op":"undo")")) << told;
     };
 
     "undo, redo, history, transactions and dry runs over the bus (S-12, S-13)"_test = [] {

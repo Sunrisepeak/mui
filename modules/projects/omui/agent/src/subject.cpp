@@ -231,6 +231,18 @@ ProcessSession::ProcessSession(Runtime& runtime, ProtocolOptions options)
       protocol_(runtime, options),
       interface_(runtime, protocol_, {.traces_pixels = static_cast<bool>(options.pixel_owner)}) {}
 
+// Whether what `actor` did last here is a change to a subject held beside the interface (code, a scene) and no step in
+// the window: an `undo` that names neither a subject nor a scope is of the later of the two.
+bool ProcessSession::last_beside(bool redo, std::string_view actor) const {
+    const std::shared_ptr<meng::agent::Changes> book = runtime_.kernel_books().changes;
+    if (!book) return false;
+    if (redo) return !book->last_taken_back(actor).by.empty();
+    const std::vector<meng::agent::Delta> last = book->last_of(actor);
+    if (last.empty()) return false;
+    const std::vector<HistoryItem> steps = runtime_.history(runtime_.root()).undo;
+    return steps.empty() || steps.back().by != actor || steps.back().at < last.front().at;
+}
+
 void ProcessSession::request(std::string_view line, const meng::agent::Reply& reply) {
     // The kernel's requests: `subjects` (and `help`, which is asked first), an operation by its whole name (a
     // dot), `describe` a subject or an operation, `log`, and `find` by what is wanted (a `q` in words; the
@@ -246,9 +258,11 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
         // kernel's where they name a subject held beside it.
         const std::string named = asked["subject"].text().value_or("");
         const bool beside = !named.empty() && std::ranges::any_of(runtime_.subjects(), [&](const meng::agent::Subject* held) { return held->name() == named; });
-        constexpr std::array<std::string_view, 7> of_both{"describe", "find", "preview", "changes", "undo", "claim", "release"};
+        constexpr std::array<std::string_view, 8> of_both{"describe", "find", "preview", "changes", "undo", "redo", "claim", "release"};
         kernels = op.contains('.') || (op == "describe" && (asked["subject"] || asked["operation"])) || (op == "find" && asked["q"].is_string()) ||
-                  (meng::agent::session_request(op) && (beside || !std::ranges::contains(of_both, op)));
+                  (meng::agent::session_request(op) && (beside || !std::ranges::contains(of_both, op))) ||
+                  (op == "claim" && (asked["list"] || asked["at"])) ||
+                  ((op == "undo" || op == "redo") && named.empty() && !asked["scope"] && last_beside(op == "redo", asked["actor"].text().value_or(default_actor_)));
         // A designer's verb by the protocol's plain `invoke` (what its MCP server sends) is `ui.invoke`: one way of
         // making a participant's act (D-434).
         if (op == "invoke" && asked["verb"].text().value_or("").starts_with("design."))

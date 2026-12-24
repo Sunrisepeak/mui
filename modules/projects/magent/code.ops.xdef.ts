@@ -32,7 +32,7 @@ export default defineOps({
       undo: "the answer's code.write, which takes the lines it changed back; refused where they changed since",
       keywords: ["edit", "program", "add", "change"],
       examples: [{ op: "code.write", file: "src/film.ts", was: "seconds: 4,", now: "seconds: 5," }],
-      next: [{ why: "the module as it is now", request: { op: "code.read", file: "src/film.ts" } }],
+      next: [{ why: "the module as it is now", request: { op: "code.read", file: { $last: "/written/0" } } }],
     },
     {
       name: "code.edit", effect: "reversible", places: true, summary: "Several passages as one change, each as code.write's, each on the text the ones before it left",

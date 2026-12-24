@@ -37,7 +37,7 @@ inline constexpr std::array<std::string_view, 1> examples_code_edit{{
     "{\"op\":\"code.edit\",\"edits\":[{\"file\":\"src/film.ts\",\"was\":\"a\",\"now\":\"b\"},{\"file\":\"src/sounds.ts\",\"was\":\"c\",\"now\":\"d\"}]}",
 }};
 inline constexpr std::array<meng::agent::control::Way, 1> next_code_write{{
-    {"the module as it is now", "{\"op\":\"code.read\",\"file\":\"src/film.ts\"}"},
+    {"the module as it is now", "{\"op\":\"code.read\",\"file\":{\"$last\":\"/written/0\"}}"},
 }};
 
 // A project's code as a design: its modules, and what each exports. A change replaces a passage that stands in a module exactly once, is evaluated with the whole project before anything is written, and says which exports' data changed; the other subjects show their nodes as changed by who wrote it.
@@ -60,7 +60,7 @@ inline constexpr meng::agent::control::Guide guide{"A project's code as a design
 // The listing (code.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace meng::agent::documents::code::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3470\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3479\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "code",
@@ -71,7 +71,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3470\0" "" R"lis
      "keywords": ["source", "module", "typescript"],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "its path from the project's root: `src/film.ts`"}, "from": {"type": "integer", "description": "the first line, from 1"}, "lines": {"type": "integer", "description": "how many lines"}}, "required": ["file"]}},
     {"name": "code.write", "description": "Replace a passage of a module: `was` stands in it exactly once, `now` takes its place; `was` left out, `now` is the whole module; `was` empty makes a new file, a file left empty is taken away. The project is evaluated with it first", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's code.write, which takes the lines it changed back; refused where they changed since", "undoable": false, "cancellable": false, "result": "json", "places": true,
-     "next": [{"why": "the module as it is now", "request": {"op":"code.read","file":"src/film.ts"}}],
+     "next": [{"why": "the module as it is now", "request": {"op":"code.read","file":{"$last":"/written/0"}}}],
      "examples": [{"op":"code.write","file":"src/film.ts","was":"seconds: 4,","now":"seconds: 5,"}],
      "keywords": ["edit", "program", "add", "change"],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "the module's path from the project's root"}, "was": {"type": "string", "description": "the passage as it stands, byte for byte; empty: a new file; left out: the whole module"}, "now": {"type": "string", "description": "what stands there instead"}}, "required": ["file", "now"]}},
@@ -91,5 +91,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3470\0" "" R"lis
 }  // namespace meng::agent::documents::code::catalog::carried
 
 export namespace meng::agent::documents::code::catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 3470};
+inline constexpr std::string_view listing{carried::listing + 22, 3479};
 }  // namespace meng::agent::documents::code::catalog

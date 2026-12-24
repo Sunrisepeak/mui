@@ -32,6 +32,7 @@ struct Delta {
     std::uint64_t batch = 0;   // the batch it came in: what one request (or one transaction) changed
     bool undone = false;       // taken back since
     bool reviewed = false;     // a person looked at it (an agent's change; a person's is reviewed as it is made)
+    double at = 0;             // when it was published, on the host's clock (seconds)
 };
 
 // A change as JSON, what `changes` answers.

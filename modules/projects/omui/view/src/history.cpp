@@ -195,8 +195,15 @@ History Runtime::history(NodeId scope) const {
     History out;
     out.scope = scope == d.root ? std::string("app") : path(scope);
     if (const Impl::ScopeHistory* h = d.find_history(scope)) {
-        for (const Impl::UndoEntry& e : h->undo) out.undo.push_back({e.label, e.steps.empty() ? 1 : e.steps.size(), e.barrier});
-        for (const Impl::UndoEntry& e : h->redo) out.redo.push_back({e.label, e.steps.size(), false});
+        const auto told = [&](const Impl::UndoEntry& e) {
+            HistoryItem item{.label = e.label, .steps = std::max<std::size_t>(e.steps.size(), 1), .barrier = e.barrier};
+            const std::uint64_t id = e.steps.empty() ? 0 : e.steps.back().entry;
+            const auto entry = std::ranges::lower_bound(d.journal, id, {}, &ActionEntry::id);
+            if (id != 0 && entry != d.journal.end() && entry->id == id) item.by = entry->actor, item.at = entry->at;
+            return item;
+        };
+        for (const Impl::UndoEntry& e : h->undo) out.undo.push_back(told(e));
+        for (const Impl::UndoEntry& e : h->redo) out.redo.push_back(told(e));
     }
     return out;
 }

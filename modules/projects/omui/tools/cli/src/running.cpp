@@ -7,9 +7,11 @@ module omui.cli;
 
 import std;
 import mlibs.base64;
+import mlibs.image;
 import mcpplibs.os;
 import omui.core;
 import omui.agent;
+import meng.agent;
 
 namespace omui::cli {
 
@@ -115,6 +117,16 @@ std::string kept(std::string_view line, const std::string& file, std::ostream& e
     auto record = parse_json(line);
     if (!record || !record->get("kind") || record->get("kind")->as_string() != "data" || !record->get("data") || !record->get("data")->map()) return std::string(line);
     Value data = *record->get("data");
+    // A moment's raw pixels (`preview`) are kept as a picture a program opens.
+    if (const Value* format = data.get("format"); format && format->as_string() == meng::agent::rgba8 && data.get("bytes") && data.get("width") && data.get("height"))
+        if (const auto pixels = mlibs::base64::decode(data.get("bytes")->as_string())) {
+            const mlibs::image::Image picture{.width = static_cast<int>(data.get("width")->as_int()), .height = static_cast<int>(data.get("height")->as_int()), .rgba = {pixels->begin(), pixels->end()}};
+            if (picture.rgba.size() == static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height) * 4)
+                if (const auto png = mlibs::image::encode_png(mlibs::image::view(picture))) {
+                    std::erase_if(*data.map(), [](const auto& member) { return member.first == "bytes" || member.first == "encoding"; });
+                    data.set("format", "image/png").set("base64", mlibs::base64::encode(*png));
+                }
+        }
     for (const std::string_view key : {"base64", "svg", "chrome"}) {
         const Value* held = data.get(key);
         if (!held) continue;

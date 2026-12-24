@@ -757,6 +757,8 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
     }
     if (op == "history") {
         const std::string_view scope = text_of(req, "scope");
+        if (const std::string_view subject = text_of(req, "subject"); !subject.empty() && subject != "ui")
+            return invalid(std::format("`history` is the window's; what changed in `{}`, and whose it was, is its `changes`", subject), std::format(R"({{"op":"changes","subject":"{}"}})", subject));
         NodeId n = scope.empty() ? runtime_.root() : runtime_.find(scope);
         if (!runtime_.valid(n)) {
             e.error(spec::error_code::not_found, std::format("no node '{}'", scope)).result(spec::exit_code::failure);
@@ -1063,6 +1065,9 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         if (op == "claims") {
             Value::List held;
             for (const meng::agent::Claim& one : runtime_.claims()) held.push_back(claim_value(one));
+            // … and what is held of the subjects beside the window: its place as `<subject>/<address>`.
+            if (const auto book = runtime_.kernel_books().claims)
+                for (const meng::agent::Claim& one : book->held(runtime_.now().count())) held.push_back(claim_value(one));
             return e.data(Value{}.set("claims", Value(std::move(held)))).result(spec::exit_code::success);
         }
         const std::string_view node = text_of(req, "node");

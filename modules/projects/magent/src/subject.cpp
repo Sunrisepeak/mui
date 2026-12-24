@@ -432,7 +432,15 @@ void SubjectSession::request(std::string_view line, const Reply& reply) {
     // What this answers is what the next request may take a value from.
     const Reply kept = [reply, last = last_](std::string_view record) {
         if (record.starts_with("{\"kind\":\"data\"")) *last = std::string(record);
-        if (reply) reply(record);
+        if (!reply) return;
+        // What follows a result names what this answer said: given with its values, for one who asks a request at a time.
+        if (record.starts_with("{\"kind\":\"result\"") && record.contains("\"$last\"")) {
+            const auto result = mlibs::json::Document::parse(record, "record"), data = mlibs::json::Document::parse(*last, "record");
+            std::string missing;
+            const std::string whole = result && data ? with_last(result->root(), data->root()["data"], missing) : std::string();
+            if (!whole.empty() && missing.empty()) return reply(whole);
+        }
+        reply(record);
     };
     // A value from the answer before: put in before anything is decided.
     if (line.contains("\"$last\"")) {
@@ -529,6 +537,12 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         return answer.fail(openas::error_code::refused,
                            std::format("`{}` is `{}`'s own to ask: `{}` does not ask it for them", request.op, openas::short_form(options_.actor), options_.acting.by),
                            openas::exit_code::failed, ways({way_out("what may be asked: the subjects and their operations", who_is_here)}));
+
+    // Asked what it would do, it does nothing: `undo` and `redo` say what they would take back; what has no such answer
+    // is refused rather than done.
+    if (request["dry_run"].boolean().value_or(false) && session_request(request.op) && !design_request(request.op) && request.op != "undo" && request.op != "redo" &&
+        !std::ranges::contains(asked_for, request.op))
+        return no_dry_run(request.op, answer);
 
     // `help`: what an agent that knows nothing asks first — answered as `subjects` is.
     if (request.op == "subjects" || request.op == "help") {
@@ -726,6 +740,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (!candidate) {
             const std::string here = ways({way_out("who is here", who_is_here)});
             if (named) return answer.fail(openas::error_code::not_found, std::format("no subject here is named `{}` (ask `subjects`)", *named), openas::exit_code::failed, here);
+            // A request of the session's own (`undo`, `changes`, …): asked as it is, no subject's operation.
+            if (operation && session_request(*operation))
+                return answer.fail(openas::error_code::not_found, std::format("`{}` is a request of the session itself, no subject's operation: it is asked as it is", *operation),
+                                   openas::exit_code::failed, ways({way_out("ask it", std::format("{{\"op\":{}}}", json_text(*operation))), way_out("who is here, and what the session answers", who_is_here)}));
             if (operation)
                 return answer.fail(openas::error_code::not_found, std::format("no subject here has an operation `{}` (ask `subjects`)", *operation),
                                    openas::exit_code::failed, nearest(all, *operation));
@@ -954,6 +972,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                    way_out(std::format("what `{}` takes and answers", found->operation.name), describing(found->operation.name))}));
         return;
     }
+    // An operation that cannot say what it would do does not do it instead.
+    if (found->operation.effect != openas::Effect::read && request["dry_run"].boolean().value_or(false) &&
+        !std::ranges::contains(found->parameters, std::string_view("dry_run"), &meng::agent::control::Parameter::name))
+        return no_dry_run(request.op, answer);
     // The review mark this write is made for (`mark`), where the operation has no parameter of that name.
     std::uint64_t mark = 0;
     if (found->operation.effect != openas::Effect::read && !std::ranges::contains(found->parameters, std::string_view("mark"), &meng::agent::control::Parameter::name)) {
@@ -1138,6 +1160,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                     for (Delta& delta : batch) delta.undo = whole;
                 }
                 if (annotations) annotations->follow(batch);
+                for (Delta& delta : batch) delta.at = now();
                 const std::uint64_t published = book->publish(std::move(batch));
                 if (annotations && mark != 0) annotations->made(mark, published);
                 if (annotations && claims) annotations->hold(*claims);
@@ -1456,7 +1479,8 @@ void SubjectSession::claim_request(const Request& request, Answer& answer, bool 
                            ways({way_out("who is here", R"({"op":"subjects"})")}));
     Claims& claims = *options_.claims;
     const std::string subject = request["subject"].text().value_or("");
-    const std::string at = request["at"].text().value_or("");
+    // (`node` is what the interface's own claims call a place: the same here.)
+    const std::string at = request["at"].text().value_or(request["node"].text().value_or(""));
     const std::string part = subject.empty() ? at : std::format("{}/{}", subject, at);
     const std::string property = request["property"].text().value_or("");
     const auto listed = [&] {
@@ -1696,7 +1720,7 @@ void SubjectSession::end_transaction(Pending& pending, bool discard, Answer& ans
     std::string undo = "[";
     for (std::size_t index = pending.undos.size(); index-- > 0;) undo += std::format("{}{}", undo.size() > 1 ? "," : "", pending.undos[index]);
     undo += "]";
-    for (Delta& delta : pending.deltas) delta.undo = undo;
+    for (Delta& delta : pending.deltas) delta.undo = undo, delta.at = now();
     const std::size_t count = pending.deltas.size();
     options_.annotations->follow(pending.deltas);
     const std::uint64_t batch = options_.changes->publish(std::move(pending.deltas));
@@ -1950,7 +1974,23 @@ bool SubjectSession::refused_inside_transaction(std::string_view asked, Answer& 
     return true;
 }
 
-void SubjectSession::undo_request(const Request&, Answer& answer) {
+namespace {
+std::string changes_json(std::span<const Delta> changes) {
+    std::string out;
+    for (const Delta& delta : changes) out += (out.empty() ? "" : ",") + json_of(delta);
+    return out;
+}
+}  // namespace
+
+void SubjectSession::no_dry_run(std::string_view asked, Answer& answer) {
+    if (session_request(asked))
+        return answer.fail(openas::error_code::invalid_argument, std::format("`{}` has no dry run, and was not done", asked), openas::exit_code::failed,
+                           ways({way_out("who is here, and what the session answers", who_is_here)}));
+    answer.fail(openas::error_code::invalid_argument, std::format("`{}` has no dry run, and was not done: in a transaction it can be looked at and dropped", asked), openas::exit_code::failed,
+                ways({way_out("begin one: what follows is held back until `commit`", R"({"op":"begin"})"), way_out("drop it, with all that was changed in it", R"({"op":"discard"})")}));
+}
+
+void SubjectSession::undo_request(const Request& request, Answer& answer) {
     // What is taken back is what was published: inside a transaction it would be marked as taken back whether the
     // transaction is kept or dropped.
     if (refused_inside_transaction("undo", answer)) return;
@@ -1965,6 +2005,10 @@ void SubjectSession::undo_request(const Request&, Answer& answer) {
     if (first.undo.empty())
         return answer.fail(openas::error_code::refused, std::format("`{}`'s change (fact {}) does not say how it is taken back", first.subject, first.fact), openas::exit_code::failed,
                            ways({way_out("the operation's own undo, in its description", std::format(R"({{"op":"log","subject":{}}})", json_text(first.subject)))}));
+    if (request["dry_run"].boolean().value_or(false)) {
+        answer.data(std::format(R"({{"would_undo":{},"fact":{},"changes":[{}],"request":{}}})", first.batch, first.fact, changes_json(last), first.undo));
+        return answer.result();
+    }
     // The request that takes it back (a transaction's: its requests, in order), sent as this participant's.
     std::vector<std::string> lines = requests_of(first.undo);
     const std::size_t count = lines.size();
@@ -1999,7 +2043,7 @@ std::vector<std::string> SubjectSession::requests_of(const std::string& undo) {
 
 // What was taken back is done again by taking the taking back back: its batches' own ways back, the latest first — in a
 // transaction where they are several, so that one `undo` takes back what one `redo` did.
-void SubjectSession::redo_request(const Request&, Answer& answer) {
+void SubjectSession::redo_request(const Request& request, Answer& answer) {
     // A redo is a transaction of its own, discarded where it fails: inside one, that would be the asker's.
     if (refused_inside_transaction("redo", answer)) return;
     Changes& book = *options_.changes;
@@ -2018,6 +2062,12 @@ void SubjectSession::redo_request(const Request&, Answer& answer) {
                                ways({way_out("the change, to ask again", std::format(R"({{"op":"log","subject":{}}})", json_text(first.subject)))}));
         std::ranges::move(requests_of(first.undo), std::back_inserter(lines));
         batches.push_back(first.batch);
+    }
+    if (request["dry_run"].boolean().value_or(false)) {
+        std::string again;
+        for (const std::string& line : lines) again += (again.empty() ? "" : ",") + line;
+        answer.data(std::format(R"({{"would_redo":{},"changes":[{}],"requests":[{}]}})", batches.front(), changes_json(last.changes), again));
+        return answer.result();
     }
     if (lines.size() > 1 && !open_) {
         lines.insert(lines.begin(), R"({"op":"begin"})");

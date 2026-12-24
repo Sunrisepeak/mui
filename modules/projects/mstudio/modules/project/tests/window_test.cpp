@@ -12,6 +12,7 @@ import openas;
 import omui.host.headless;
 import omui.ui.window;
 import mstudio.project;
+import mstudio.project.behaviors;
 import mstudio.project.designers;
 
 using namespace mcpplibs::mtest;
@@ -224,14 +225,16 @@ UTest cases{"mstudio.project.window", [] {
     "what has no picture lies on the canvas as its designer shows it, seen and not worked on; entered it fills the window, by its name on the bar; what cannot be drawn says why in its place"_test = [] {
         const auto carried = mstudio::designers(temp_dir() / "canvas-designers.carried");
         expect(fatal(carried.has_value())) << (carried ? "" : carried.error());
-        const auto directory = in_code("canvas-designers", dot);
+        const auto directory = temp_dir() / "canvas-designers";
+        std::filesystem::remove_all(directory);
         const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
         std::filesystem::create_directories(directory / "data");
+        write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"omui.behaviors\"]\n");
         write("data/door.machine.xdef.json", R"({"$format": "machine@1", "machine": {"sources": ["shut", "open"], "inputs": [{"name": "near", "type": "boolean"}], "initial": "closed",
             "states": [{"name": "closed", "play": {"source": "shut"}}, {"name": "opened", "play": {"source": "open"}}],
             "transitions": [{"from": "closed", "to": "opened", "when": {"input": "near", "is": true}}, {"from": "opened", "to": "closed", "when": {"not": {"input": "near", "is": true}}}]}})");
         write("data/torn.animation.xdef.json", R"({"$format": "animation@1", "animation": {"size": [200, 100]}, "world": {"nodes": [{"id": "figure", "mesh": {"gltf": "nowhere.glb"}}]}})");
-        auto opened = mstudio::Project::open({.directory = directory, .name = "hello", .domains = {mstudio::animation()}, .carried = *carried, .record = false});
+        auto opened = mstudio::Project::open({.directory = directory, .name = "hello", .domains = {mstudio::animation(), mstudio::behaviors()}, .carried = *carried, .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         mstudio::Project& project = **opened;
         omui::HeadlessOptions options;

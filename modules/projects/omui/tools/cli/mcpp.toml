@@ -37,6 +37,7 @@ meng.agent      = { path = "../../../magent", features = ["host"] }
 omui.mcp         = { path = "../mcp" }
 omui.viewdoc     = { path = "../../viewdoc" }
 omui.lang.ts     = { path = "../../lang/ts" }
+mlibs.image      = { path = "../../../../base/image" }  # a moment's raw pixels kept as a picture (`--out`)
 mlibs.ts         = { path = "../../../../base/ts" }  # strip_types: a data module's syntax checked (typecheck)
 omui.ui.base     = { path = "../../components/base" }
 omui.ui.markdown = { path = "../../components/markdown" }

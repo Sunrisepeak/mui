@@ -106,6 +106,8 @@ public:
     [[nodiscard]] Protocol& protocol() noexcept { return protocol_; }
 
 private:
+    [[nodiscard]] bool last_beside(bool redo, std::string_view actor) const;
+
     Runtime&         runtime_;
     std::string      default_actor_;
     // The connection's latest answer from the kernel's side, kept across its requests (a kernel session is made

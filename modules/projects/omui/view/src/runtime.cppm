@@ -309,6 +309,8 @@ struct HistoryItem {
     std::string label;          // "toggle on 'main/dark'", or a transaction's own
     std::size_t steps = 1;      // the actions in it (a transaction's several)
     bool        barrier = false;  // irreversible or external: nothing before it can be undone
+    std::string by = {};          // who did it, as the journal has it ("" where it no longer does)
+    double      at = 0;           // … and when, in seconds of the runtime's clock
 };
 struct History {
     std::string              scope;  // the scope's path ("app": the window)

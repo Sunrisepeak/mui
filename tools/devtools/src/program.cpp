@@ -184,7 +184,17 @@ int blocks_test(const cmd::ParsedArgs& options, const fs::path& root) {
             return 2;
         }
     }
-    const auto split = ws::blocks(members, count);
+    // Those asked for apart are a block each, after the others (a member whose build program shares a package with others
+    // in its block takes that package's features with it: mcpp#1134).
+    const auto wanted_apart = options.option_or_empty("apart").values;
+    std::vector<std::string> together, apart;
+    for (const auto& member : members) (std::ranges::contains(wanted_apart, member) ? apart : together).push_back(member);
+    if (apart.size() != wanted_apart.size()) {
+        std::cerr << run::program_name() << " ci test: --apart names a member by its path in the workspace, each once\n";
+        return 2;
+    }
+    auto split = ws::blocks(together, count);
+    for (const auto& member : apart) split.push_back({member});
     if (const auto problem = ws::cover_problem(members, split); !problem.empty()) {
         std::cerr << run::program_name() << " ci test: the blocks are not the workspace: " << problem << '\n';
         return 2;
@@ -902,6 +912,7 @@ std::vector<Command> generic() {
                             .description("The workspace's tests as several `mcpp test`s, one a block of members (RC0.10: a failure's report and the disk a build takes held to a block; mcpp#945, which stopped the whole run, fixed in 2026.11.17.2): the blocks are checked to be the members each once; every block runs; `workspace result ok` when all pass")
                             .option(Option("blocks").takes_value().value_name("N").help("how many (default: 12)"))
                             .option(Option("exclude").takes_value().multiple().value_name("PACKAGE").help("a member left out, by its package's name or path"))
+                            .option(Option("apart").takes_value().multiple().value_name("MEMBER").help("a member that is a block of its own, by its path"))
                             .option(Option("profile").takes_value().value_name("P").help("the build profile (default: dev)"))
                             .option(Option("list").help("say the blocks; run nothing")))
                        .action([](const cmd::ParsedArgs& given) { return ci(given, root()); })});

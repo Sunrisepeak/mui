@@ -7,7 +7,7 @@ mstudio open --dir <project> --plugins modules/plugins     an area of the editor
 mstudio plugin check modules/plugins/part                  Meng Studio's suite on it
 ```
 
-![The designer in the workbench, a hole chosen, headless](media/designer.png)
+![A plate in the designer: its parameters, the part, a sketch whose points are dragged](media/designer.webp)
 
 ## What an edit becomes
 

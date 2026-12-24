@@ -5,9 +5,7 @@ This is a script plugin of Meng Studio's workbench (view role, the plan's DS5). 
 - **a rig in the plane** (`hanim.skeleton.rig`, the `rig` subject; the area's `of` is its name): its bones as a tree, a mesh with what each vertex has of the chosen bone, its constraints, its clips and the chosen one's tracks;
 - **a character in space** (a skinned glTF in a document's world, the `document` subject; `of` is `<doc>/world/<node>/joints`): its joints in a viewport beside the tree, what they look at and reach for, the file's clips and what plays when.
 
-![A character's left arm turned by the viewport's handle](media/figure.png)
-
-![The hand's weights of the upper arm while a stroke is drawn along its edge](media/weights.png)
+![A character in space: its joints as a tree and in the viewport, what it looks at and reaches for, the file's clips](media/figure.webp)
 
 The plugin reads as an agent does, with `tree`, `props`, `rig.weights` and `document.character`, and changes only through the subject's own requests. Each answer's `undo` is the request that takes the change back. It keeps which bone, mesh and clip the view works on (`skeleton.designer.choose`).
 

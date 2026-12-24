@@ -364,7 +364,7 @@ PL1 ─► PL4 ─► SD3
 | 9 三维骨骼 | 已测 | `space_test`、`inertia_test`、`reach_test`、`matching_test` |
 | 10 公式 | 已测 | `math_test`、`formula_test`；声明 text.formula-layout |
 | 11 变形目标 | 已测 | `mrender.mesh.gpu.cts`：lavapipe、RTX 4080、WebGPU、WebGL2 |
-| 12 部件与编辑器 | 待测 | 用例已有；真实窗口上各态的图像在做 |
+| 12 部件与编辑器 | 已测 | 用例；`mstudio-devtools check states`：13 个部件与设计器在真实窗口上的 61 个状态，全部通过（2026-12-24） |
 | 13 直接操作 | 已测 | `manipulate_test`、`editors_test` |
 | 14 三维视口 | 待测 | 红灯 198：安静的机器上按 D-402 的门重测 |
 | 15 设计器 | 已测 | 五个设计器的用例、`designers_live_test`、`mstudio.plugin.cts` |
@@ -382,7 +382,7 @@ PL1 ─► PL4 ─► SD3
 | 27 证据 | 待测 | [对比报告 §6](2026-12-21-hanim-mstudio-comparison-report.md)：每格一行；差 5、14、24 的数 |
 | 28 一处实现与第三方 | 待矩阵 | 本仓库 lint 0；各仓库切出后重跑。mwrap 已发布（2026.12.23.1，在索引里）；收尾时各成员改用这一版本 |
 | 29 工程 | 待矩阵 | 各仓库的 CI |
-| 30 双视角 | 待测 | 每个目录有任务，插件的任务进套件（`plugin.guide`）；差真实窗口的图像 |
+| 30 双视角 | 已测 | 每个目录有任务，插件的任务进套件（`plugin.guide`）；真实窗口的图像见 12 |
 | 31 预算 | 待测 | 体积与帧的预算在全量里重跑；与 D-247 的十二项一起在安静的机器上量 |
 | 32 平台表 | 待矩阵 | 十项新能力各有一行；未验证的格由最终矩阵确认 |
 

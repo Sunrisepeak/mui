@@ -435,13 +435,14 @@ cmd::App tree_of(const Known& known, const CommandLine& how) {
     for (const Mount& mount : how.mounts) root.under.push_back({mount.name, mount.summary, {}, {}, Branch::Words::passed_on});
     // The session's own words, their parameters their MCP tools' (session_tools).
     std::string rarer;
-    for (const auto& [index, own] : std::views::enumerate(session_tools)) {
+    std::size_t index = 0;
+    for (const auto& own : session_tools) {
         Branch word{std::string(own[0]), std::string(own[1]), {}, {}, Branch::Words::in_order};
         if (const auto schema = parsed(own[2]))
             for (const auto& [name, property] : schema->root()["properties"].members())
                 word.options.push_back({name, property["description"].text().value_or(""), property["type"].text() == "boolean", {}});
         // Those a reader begins with are in the help; the rest are named under it.
-        if (index >= begun_with) {
+        if (index++ >= begun_with) {
             word.hidden = true;
             rarer += std::format("{}{}", rarer.empty() ? "" : ", ", own[0]);
         }

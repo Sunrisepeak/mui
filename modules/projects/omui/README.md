@@ -8,11 +8,11 @@ A UI framework in which one semantic tree drives pixels, strong motion, accessib
 
 | Feature | Label | Evidence |
 |---|---|---|
-| One semantic tree drives pixels, accessibility, agents and tests, so they cannot disagree | stable | [semantic_test](semantic/tests/semantic_test.cpp), [sdl3_test](host/sdl3/tests/sdl3/sdl3_test.cpp) |
-| Agent-native: transactions, undo, dry runs, region pixels and authorisation (openas) built into the protocol, with tiers for development and release | stable | [agent_session_test](agent/tests/agent/agent_session_test.cpp) |
-| Strong motion with no animation code in components: any state change morphs (by node, meaning or glyph), interruptible and reducible, sampled at any time | stable | [motion_test](view/tests/view/motion_test.cpp), [component_motion_sweep_test](viewdoc/tests/component_motion_sweep_test.cpp) |
-| Headless pixels byte-identical across platforms and the Web | stable | [headless_test](components/base/tests/headless_test.cpp), [the Web's drawing_test](host/web/tests/drawing_test.cpp) |
-| One tree, many renderings: window, terminal cells, a page's own HTML and Markdown read back without loss | stable | [terminal host](host/terminal/README.md), [ui.markdown](components/markdown/README.md) |
+| One semantic tree drives pixels, accessibility, agents and tests, so they cannot disagree | stable | [semantic_test](tests/semantic/semantic_test.cpp), [sdl3_test](modules/host/sdl3/tests/sdl3/sdl3_test.cpp) |
+| Agent-native: transactions, undo, dry runs, region pixels and authorisation (openas) built into the protocol, with tiers for development and release | stable | [agent_session_test](modules/agent/tests/agent/agent_session_test.cpp) |
+| Strong motion with no animation code in components: any state change morphs (by node, meaning or glyph), interruptible and reducible, sampled at any time | stable | [motion_test](tests/view/motion_test.cpp), [component_motion_sweep_test](modules/viewdoc/tests/component_motion_sweep_test.cpp) |
+| Headless pixels byte-identical across platforms and the Web | stable | [headless_test](modules/components/base/tests/headless_test.cpp), [the Web's drawing_test](modules/host/web/tests/drawing_test.cpp) |
+| One tree, many renderings: window, terminal cells, a page's own HTML and Markdown read back without loss | stable | [terminal host](modules/host/terminal/README.md), [ui.markdown](modules/components/markdown/README.md) |
 
 ## Start
 
@@ -36,7 +36,7 @@ ui.column({.padding = 24, .gap = 12}, [&] {
 
 ## Agent surface
 
-Every application is a subject `ui` at its agent endpoint ([omui.agent](agent)): the tree as snapshots and deltas, queries, actions, waits and checks, region pixels and SVG, `ui.timeline` and `ui.explain` for causes, transactions and dry runs, decided by openas. Catalogs: [omui.ops.xdef.ts](agent/omui.ops.xdef.ts), [jobs](agent/jobs.ops.xdef.ts), [generate](agent/generate.ops.xdef.ts); the command `omui` and `omui mcp` offer them; `describe` answers first. Tasks: [omui.ops.md](agent/src/catalog/omui.ops.md).
+Every application is a subject `ui` at its agent endpoint ([omui.agent](modules/agent)): the tree as snapshots and deltas, queries, actions, waits and checks, region pixels and SVG, `ui.timeline` and `ui.explain` for causes, transactions and dry runs, decided by openas. Catalogs: [omui.ops.xdef.ts](modules/agent/omui.ops.xdef.ts), [jobs](modules/agent/jobs.ops.xdef.ts), [generate](modules/agent/generate.ops.xdef.ts); the command `omui` and `omui mcp` offer them; `describe` answers first. Tasks: [omui.ops.md](modules/agent/src/catalog/omui.ops.md).
 
 ## Packages
 
@@ -44,14 +44,14 @@ Thirty-six library and tool packages, by group (with them: two size samples, a p
 
 | Group | Packages |
 |---|---|
-| The tree and views | [core](core), [semantic](semantic), [view](view), [viewdoc](viewdoc), [expr](expr), [theme](theme) |
-| Components | [components](components): `omui.ui.base`, `ui.canvas`, `ui.markdown`, `ui.timeline` |
-| Scripts | [lang](lang): `omui.lang`, `lang.js`, `lang.ts` (TypeScript over the C ABI); [native](native) modules; [abi](abi) (`openmui.h`) |
-| Hosts | [host](host): headless, SDL3 (and its GPU path), Web, terminal, Android |
-| Agents and accessibility | [agent](agent), [accessibility](accessibility) (AT-SPI, UIA, NSAccessibility through AccessKit) |
-| Running applications | [sdk](sdk) (`import omui;`), [player](player) and its designer slot's suite, [entry](entry) (the player and launcher programs) |
-| Tools | [tools](tools): `omui`, `omui-gen`, `omui-mcp`, the build plugin, `omui-devtools` |
-| Conformance and C++26 | [cts](cts) (the specification's level S), [reflect](reflect) |
+| The tree and views | [core](src/core), [semantic](src/semantic), [view](src/view), [viewdoc](modules/viewdoc), [expr](modules/expr), [theme](modules/theme) |
+| Components | [components](modules/components): `omui.ui.base`, `ui.canvas`, `ui.markdown`, `ui.timeline` |
+| Scripts | [lang](modules/lang): `omui.lang`, `lang.js`, `lang.ts` (TypeScript over the C ABI); [native](modules/native) modules; [abi](modules/abi) (`openmui.h`) |
+| Hosts | [host](modules/host): headless, SDL3 (and its GPU path), Web, terminal, Android |
+| Agents and accessibility | [agent](modules/agent), [accessibility](modules/accessibility) (AT-SPI, UIA, NSAccessibility through AccessKit) |
+| Running applications | [sdk](modules/sdk) (`import omui;`), [player](modules/player) and its designer slot's suite |
+| Programs and tools | [apps](apps): `omui`, `omui-gen`, `omui-mcp`, the player and the launcher; [tools](tools): the build plugin, `omui-devtools` |
+| Conformance and C++26 | [cts](modules/cts) (the specification's level S), [reflect](modules/reflect) |
 
 ## Status
 

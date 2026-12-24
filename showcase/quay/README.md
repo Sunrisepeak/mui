@@ -19,7 +19,7 @@ A watchkeeper on a harbour at night, in the rain, has to light the beacon at the
 
 ## How the wardens know
 
-A warden never reads where the watchkeeper is. Each step's noises (a shot, running feet a step at a time, a walk's quieter ones) reach it by [`meng.audio.space`](../../modules/projects/meng/kernel/audio)'s `reach` — the rule the player's speakers play sound by: the distance, and each surface of the containers on the way letting 0.15 of it by and dulling it above 800 Hz. One loud enough (−58 dB against full) is heard; it turns the warden toward where it seems to have come from — further than it was when steel dulled it, so it walks that way 25 m at most and listens again. It sees within 28 m and 65° of its facing when a ray from its eye to the watchkeeper's head meets nothing on the way.
+A warden never reads where the watchkeeper is. Each step's noises (a shot, running feet a step at a time, a walk's quieter ones) reach it by [`meng.audio.space`](../../modules/projects/meng/modules/kernel/audio)'s `reach` — the rule the player's speakers play sound by: the distance, and each surface of the containers on the way letting 0.15 of it by and dulling it above 800 Hz. One loud enough (−58 dB against full) is heard; it turns the warden toward where it seems to have come from — further than it was when steel dulled it, so it walks that way 25 m at most and listens again. It sees within 28 m and 65° of its facing when a ray from its eye to the watchkeeper's head meets nothing on the way.
 
 ## An agent playing as a person
 

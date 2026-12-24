@@ -50,8 +50,8 @@ mlibs-devtools incremental -p mlibs.math
 A package's exported surface as text: the declarations its module interface units export, a class's public members, re-exported modules; bodies, initialisers and raw strings left out, one declaration a line. Committed beside a stable package as `api.omui.txt` (release plan §2.1: its API is v1), a change to the surface is a change to that file in the same commit; the tool's test holds every committed file to its package. It reads text, not the compiler's model. mrender's 2D packages (raster, vector, text, graph, frame, effect) hold theirs.
 
 ```sh
-mlibs-devtools api -p modules/projects/mrender/vector            # print
-mlibs-devtools api -p modules/projects/mrender/vector --write    # after a change meant to be one
+mlibs-devtools api -p modules/projects/mrender            # print
+mlibs-devtools api -p modules/projects/mrender --write    # after a change meant to be one
 ```
 
 ## lint
@@ -91,7 +91,7 @@ The lead ledger (Part 2 plan §2, D-135): our side against the strongest competi
 ```text
 mlibs-devtools bench apps --screen HDMI-0 --no-build --rounds 10
 mlibs-devtools bench competitors --ledger --rounds 15
-mlibs-devtools lead capability --project omui --feature C --about "…" --test modules/projects/omui/tools/mcp/tests/mcp_test.cpp --competitor webmcp=app-defined
+mlibs-devtools lead capability --project omui --feature C --about "…" --test modules/projects/omui/apps/omui-mcp/tests/mcp_test.cpp --competitor webmcp=app-defined
 mlibs-devtools lead docs
 ```
 

@@ -37,8 +37,8 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
-omui.ui.base      = { path = "../../modules/projects/omui/components/base" }
+omui.entry.player = { path = "../../modules/projects/omui/apps/omui-player" }
+omui.ui.base      = { path = "../../modules/projects/omui/modules/components/base" }
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }
@@ -47,7 +47,7 @@ openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.utils  = { path = "../../modules/base/utils" }
-omui.player   = { path = "../../modules/projects/omui/player" }
-omui.lang.js  = { path = "../../modules/projects/omui/lang/js" }
-omui.abi      = { path = "../../modules/projects/omui/abi" }
-omui.viewdoc  = { path = "../../modules/projects/omui/viewdoc" }
+omui.player   = { path = "../../modules/projects/omui/modules/player" }
+omui.lang.js  = { path = "../../modules/projects/omui/modules/lang/js" }
+omui.abi      = { path = "../../modules/projects/omui/modules/abi" }
+omui.viewdoc  = { path = "../../modules/projects/omui/modules/viewdoc" }

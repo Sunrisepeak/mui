@@ -37,10 +37,10 @@ static UTest cases{"devtools.split", [] {
         const auto lands = [&](std::string_view here, std::string_view there) {
             return std::ranges::contains(planned->members, std::pair<std::string, std::string>(here, there));
         };
-        expect(lands("modules/projects/omui/core", "modules/core") && lands("examples/01-hello-im", "examples/01-hello-im"));
+        expect(lands("modules/projects/omui", "") && lands("modules/projects/omui/modules/agent", "modules/agent") && lands("examples/01-hello-im", "examples/01-hello-im"));
         const auto has = [&](std::string_view member) { return std::ranges::contains(planned->members, member, &std::pair<std::string, std::string>::first); };
         expect(!has("modules/base/json") && !has("spec") && !has("modules/projects/hanim/modules/visual")) << "a lower repository's members stay there";
-        expect(!has("modules/projects/meng/game/world") && !has("showcase/fighting") && !has("tools/devtools")) << "and a higher one's";
+        expect(!has("modules/projects/meng/modules/game/world") && !has("showcase/fighting") && !has("tools/devtools")) << "and a higher one's";
         const auto file = [&](std::string_view here, std::string_view there) {
             return std::ranges::contains(planned->files, std::pair<std::string, std::string>(here, there));
         };
@@ -71,7 +71,7 @@ static UTest cases{"devtools.split", [] {
         if (!planned) return;
         const auto out = out_dir() / "beside" / "mrender";
         expect(splitting::write(root(), *planned, out).has_value());
-        const std::string manifest = read(out / "modules" / "vector" / "mcpp.toml");
+        const std::string manifest = read(out / "modules" / "text" / "mcpp.toml");
         expect(manifest.contains("path = \"../../../mlibs/modules/base/")) << manifest;
         expect(!manifest.contains("\"../../../base/") && !manifest.contains("modules/projects")) << manifest;
         const std::string root_manifest = read(out / "mcpp.toml");
@@ -85,7 +85,7 @@ static UTest cases{"devtools.split", [] {
         // mrender's lower repositories: mlibs and the agent kernel (magent, D-326).
         expect(splitting::write(root(), *planned, out, {.revisions = {{"mlibs", "0123456789abcdef0123456789abcdef01234567"},
                                                                      {"magent", "89abcdef0123456789abcdef0123456789abcdef"}}}).has_value());
-        const std::string manifest = read(out / "modules" / "vector" / "mcpp.toml");
+        const std::string manifest = read(out / "modules" / "text" / "mcpp.toml");
         expect(manifest.contains("git = \"https://github.com/meng-engine/mlibs\", rev = \"0123456789abcdef0123456789abcdef01234567\"")) << manifest;
         expect(!manifest.contains("path = \"../../../mlibs")) << manifest;
         expect(!splitting::write(root(), *planned, out_dir() / "no-commit", {.revisions = {{"hanim", "0"}}}).has_value())

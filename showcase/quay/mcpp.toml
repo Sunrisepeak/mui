@@ -32,16 +32,16 @@ sources  = ["src/*/*.cppm", "src/*/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-meng.input    = { path = "../../modules/projects/meng/game/input" }
-meng.nav      = { path = "../../modules/projects/meng/game/nav" }
-meng.runtime  = { path = "../../modules/projects/meng/game/runtime" }
-meng.dynamics = { path = "../../modules/projects/meng/kernel/dynamics", features = ["rigid3"] }
-meng.audio    = { path = "../../modules/projects/meng/kernel/audio" }
-mrender.mesh     = { path = "../../modules/projects/mrender/mesh" }
-"mrender.mesh.gpu" = { path = "../../modules/projects/mrender/mesh/gpu" }
-mrender.particle = { path = "../../modules/projects/mrender/particle" }
-"mrender.particle.gpu" = { path = "../../modules/projects/mrender/particle/gpu" }
-mrender.scene    = { path = "../../modules/projects/mrender/scene" }
+meng.input    = { path = "../../modules/projects/meng/modules/game/input" }
+meng.nav      = { path = "../../modules/projects/meng/modules/game/nav" }
+meng.runtime  = { path = "../../modules/projects/meng/modules/game/runtime" }
+meng.dynamics = { path = "../../modules/projects/meng/modules/kernel/dynamics", features = ["rigid3"] }
+meng.audio    = { path = "../../modules/projects/meng/modules/kernel/audio" }
+mrender.mesh     = { path = "../../modules/projects/mrender/modules/mesh" }
+"mrender.mesh.gpu" = { path = "../../modules/projects/mrender/modules/mesh/gpu" }
+mrender.particle = { path = "../../modules/projects/mrender/modules/particle" }
+"mrender.particle.gpu" = { path = "../../modules/projects/mrender/modules/particle/gpu" }
+mrender.scene    = { path = "../../modules/projects/mrender/modules/scene" }
 sunrisepeak.hanim.skeleton   = { path = "../../modules/projects/hanim/modules/skeleton" }
 mlibs.rhi        = { path = "../../modules/gfx/rhi" }
 mlibs.simulation = { path = "../../modules/base/simulation" }
@@ -58,5 +58,5 @@ mcpplibs.os      = "0.4.23"
 meng.agent      = { path = "../../modules/projects/magent" }
 mlibs.json       = { path = "../../modules/base/json" }
 mlibs.image      = { path = "../../modules/base/image" }
-meng.playtest = { path = "../../modules/projects/meng/game/playtest" }
-mrender.rhi.webgpu = { path = "../../modules/projects/mrender/rhi/webgpu" }
+meng.playtest = { path = "../../modules/projects/meng/modules/game/playtest" }
+mrender.rhi.webgpu = { path = "../../modules/projects/mrender/modules/rhi/webgpu" }

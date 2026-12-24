@@ -37,8 +37,8 @@ cxx_runtime = "host-coupled"
 cxx_runtime = "host-coupled"
 
 [dependencies]
-omui.host.terminal = { path = "../../../modules/projects/omui/host/terminal" }
-omui.ui.base       = { path = "../../../modules/projects/omui/components/base" }
+omui.host.terminal = { path = "../../../modules/projects/omui/modules/host/terminal" }
+omui.ui.base       = { path = "../../../modules/projects/omui/modules/components/base" }
 
 # The tier as it is built (terminal design §5): -Oz, and neither exceptions nor RTTI, the unwind tables kept, so a
 # crash still says where. An application of this tier neither throws nor catches. taskflow, in omui.core's pool, is told.

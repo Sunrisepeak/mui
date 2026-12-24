@@ -6,8 +6,8 @@ Each package's manifest says its label (`maturity`, D-189); lint `maturity` hold
 
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
-| 2D: raster, vector, text, effects, frames, the render graph, device backends | stable | `mrender.raster`, `mrender.vector`, `mrender.text`, `mrender.effect`, `mrender.frame`, `mrender.graph`, `mrender.rhi.*` | [raster_test](../raster/tests/raster_test.cpp), [the conformance suite](../cts) |
-| 3D core: scenes, the mesh pass (metal-roughness, shadows, environment, fog, glow, temporal antialiasing), glTF core, particles, sprites | preview | `mrender.scene`, `mrender.mesh`, `mrender.mesh.gpu`, `mrender.asset`, `mrender.particle`, `mrender.tool` | [mesh_test](../mesh/tests/mesh_test.cpp), [the mesh pass on WebGPU](../mesh/gpu/cts/tests/mesh_webgpu_test.cpp) |
+| 2D: raster, vector, text, effects, frames, the render graph, device backends | stable | `mrender.raster`, `mrender.vector`, `mrender.text`, `mrender.effect`, `mrender.frame`, `mrender.graph`, `mrender.rhi.*` | [raster_test](../tests/raster/raster_test.cpp), [the conformance suite](../modules/cts) |
+| 3D core: scenes, the mesh pass (metal-roughness, shadows, environment, fog, glow, temporal antialiasing), glTF core, particles, sprites | preview | `mrender.scene`, `mrender.mesh`, `mrender.mesh.gpu`, `mrender.asset`, `mrender.particle`, `mrender.tool` | [mesh_test](../modules/mesh/tests/mesh_test.cpp), [the mesh pass on WebGPU](../modules/mesh/gpu/cts/tests/mesh_webgpu_test.cpp) |
 | Transmission and volume, the rest of clearcoat, sheen and anisotropy on devices, files' own lights, morph targets | experimental (inside the preview packages, not claimed) | — | the platform table |
 
 ## Platforms

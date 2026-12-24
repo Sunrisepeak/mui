@@ -10,7 +10,7 @@ A deterministic, rollback-ready fighting-game framework whose characters are dat
 | The deterministic, rollback-ready match: fixed-point frames, inputs and commands, hits, a save in one copy | experimental | `gongfu` | [gongfu_test](../tests/gongfu_test.cpp) |
 | Fighters and rules as data, checked on compile | experimental | `gongfu.data`, `gongfu.rules` | [rules_test](../tests/rules_test.cpp) |
 | Opponents and training | experimental | `gongfu` | [ai_test](../tests/ai_test.cpp), [training_test](../tests/training_test.cpp) |
-| The studio and 2D presentation | experimental | `gongfu.studio`, `gongfu.present2d` | [studio_test](../studio/tests/studio_test.cpp) |
+| The studio and 2D presentation | experimental | `gongfu.studio`, `gongfu.present2d` | [studio_test](../apps/gongfu-studio/tests/studio_test.cpp) |
 
 The core, `gongfu` (D-85): a match between two fighters, one frame (1/60 s) at a time, in fixed-point numbers, with rollback. It depends on the standard library alone; drawing (2D now, 3D later), sound, devices and the network read its state and its events from outside.
 
@@ -86,7 +86,7 @@ A round ends at a K.O. or when the clock runs out (`over`, `winner`). It then pl
 
 ## Inside
 
-- [present2d](../present2d) (`gongfu.present2d`): a match drawn in 2D: skeletons with vector parts posed by clips, the camera, and impact profiles (shake, punch in, flash, sparks). Looks are files (`*.look.gongfu.toml`). Every picture is a pure function of the state and its events.
+- [present2d](../modules/present2d) (`gongfu.present2d`): a match drawn in 2D: skeletons with vector parts posed by clips, the camera, and impact profiles (shake, punch in, flash, sparks). Looks are files (`*.look.gongfu.toml`). Every picture is a pure function of the state and its events.
 - [training](../src/training) (`gongfu.training`, a module of the core package): what training mode shows, measured from the match after each frame:
   - each player's input history;
   - the frame meter: startup, active, recovery and stun, with hitstop not counted;
@@ -102,12 +102,12 @@ A round ends at a K.O. or when the clock runs out (`over`, `winner`). It then pl
   - Rounds and records: wins, damage (by move), round length and supers, with the sides swapped every other round.
 
   The fighting game's tests hold the roster to its balance gates with it.
-- [studio](../studio) (`gongfu.studio`): making fighters. The library and the command line (`gongfu-studio`, JSON output and exit codes) for people, agents and CI:
+- [studio](../apps/gongfu-studio) (`gongfu.studio`): making fighters. The library and the command line (`gongfu-studio`, JSON output and exit codes) for people, agents and CI:
   - `bake` writes each fighter's hurtboxes from its look's animation (`<name>.boxes.gongfu.toml`): where a limb reaches out of the stance's box, frame by frame (G-5);
   - `check` says whether those files are current;
   - `embed` gives a program its fighters;
   - `versus` has bots play every pair of a directory's fighters, and reports each pair's record and where each fighter's damage comes from.
 
   The graphical studio comes later, on the same library.
-- [rules](../rules) (`gongfu.rules`): the build rule. A program's fighters (with their looks and baked hurtboxes) become a module partition it carries, and a stale bake fails the build, naming the command to run. The simulation never samples an animation.
-- [data](../data) (`gongfu.data`): characters and rules as files — `*.fighter.gongfu.toml`, `*.system.gongfu.toml` — read with every problem at its line and column, moves in numpad notation (`236P`, `[4]6P`, `2LK`, `LP+LK`).
+- [rules](../modules/rules) (`gongfu.rules`): the build rule. A program's fighters (with their looks and baked hurtboxes) become a module partition it carries, and a stale bake fails the build, naming the command to run. The simulation never samples an animation.
+- [data](../modules/data) (`gongfu.data`): characters and rules as files — `*.fighter.gongfu.toml`, `*.system.gongfu.toml` — read with every problem at its line and column, moves in numpad notation (`236P`, `[4]6P`, `2LK`, `LP+LK`).

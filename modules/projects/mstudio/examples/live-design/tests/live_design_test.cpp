@@ -87,7 +87,7 @@ UTest cases{"example.live-design", [] {
         // The application as `omui new` leaves it (design/start.ts is the template's text for it), in a scratch copy
         // (the scenario, the film and the replay are written beside it).
         const std::string start = without_docs(file_text(here() / "design" / "start.ts"));
-        // omui's template: beside Meng Studio in this tree (modules/projects/omui/sdk/templates), or omui's checkout beside
+        // omui's template: beside Meng Studio in this tree (modules/projects/omui/modules/sdk/templates), or omui's checkout beside
         // Meng Studio's repository (../omui/templates).
         std::filesystem::path template_file;
         std::error_code missing;

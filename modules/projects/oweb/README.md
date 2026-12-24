@@ -11,7 +11,7 @@ No picture of its own yet: the documents template it builds is published as a pa
 | One content, three readings: the canvas, the HTML and the Markdown are writings of one tree, each route read back to its source's document | preview | [site_test](tests/site/site_test.cpp), [template_test](tests/site/template_test.cpp) |
 | An agent arrives as a person does: an address is enough — `llms.txt`, a page's Markdown, the page's own tools, a connection — four doors, one answer | preview | [doors_test](tests/site/doors_test.cpp) |
 | A route is one request of 2.4 kB painted at 238 ms: against Starlight 22× fewer bytes and 2.0× sooner; the build 27 ms where mdBook's takes 41 (2026-11-27) <!-- claim:oweb.docs-route --> | preview | [site_test](tests/site/site_test.cpp) |
-| A page takes the program that draws it only when its route says, and the program reads the page's own HTML back: no Markdown, state or parser shipped twice | preview | [layer_test](tests/site/layer_test.cpp), [reader](reader/README.md) |
+| A page takes the program that draws it only when its route says, and the program reads the page's own HTML back: no Markdown, state or parser shipped twice | preview | [layer_test](tests/site/layer_test.cpp), [reader](modules/reader/README.md) |
 
 ## Start
 
@@ -33,16 +33,16 @@ expect(built->routes.size() == 3u && built->delivery.files.size() == 12u) << bui
 
 ## Agent surface
 
-The subject `site` (interface `oweb@1`) behind the tool kernel: `site.build` (reversible), `site.describe`, `site.routes`, `site.page`, `site.search`; catalog [oweb.ops.xdef.ts](oweb.ops.xdef.ts), tasks [oweb.ops.md](src/catalog/oweb.ops.md), `oweb mcp`. The reading operations answer the same of a source or a built site; a page that has taken its program answers them from inside (the subject `site` of [oweb.reader](reader)). A built site is itself a surface: `llms.txt`, each route's `index.md`, the routes, search and delivery tables, with no engine and no script.
+The subject `site` (interface `oweb@1`) behind the tool kernel: `site.build` (reversible), `site.describe`, `site.routes`, `site.page`, `site.search`; catalog [oweb.ops.xdef.ts](oweb.ops.xdef.ts), tasks [oweb.ops.md](src/catalog/oweb.ops.md), `oweb mcp`. The reading operations answer the same of a source or a built site; a page that has taken its program answers them from inside (the subject `site` of [oweb.reader](modules/reader)). A built site is itself a surface: `llms.txt`, each route's `index.md`, the routes, search and delivery tables, with no engine and no script.
 
 ## Packages
 
 | Package | Label | What it is |
 |---|---|---|
 | `oweb` | preview | The builder, the command `oweb` and its catalog |
-| [oweb.rules](rules) | preview | The build rule: a package that is a site has its site written at each build |
-| [oweb.reader](reader) | preview | The program a site's pages load: it reads the page's own HTML back and draws it |
-| [oweb.shell](shell) | preview | A page's shell as a view, one function for the builder and the program; search |
+| [oweb.rules](modules/rules) | preview | The build rule: a package that is a site has its site written at each build |
+| [oweb.reader](modules/reader) | preview | The program a site's pages load: it reads the page's own HTML back and draws it |
+| [oweb.shell](modules/shell) | preview | A page's shell as a view, one function for the builder and the program; search |
 | [oweb.devtools](tools) | preview | `oweb-devtools`: this repository's checks |
 
 The documents template (`templates/docs`, `omui new N --template oweb:docs`) is the sample and the start of a site. In depth: [docs/guide.md](docs/guide.md).

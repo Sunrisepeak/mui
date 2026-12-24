@@ -19,7 +19,7 @@ export default defineProject({
             // the breakout on its own: its simulation and the runtime, nothing of omui's interface
             {
                 package: "showcase.widget_breakout.headless",
-                never: ["omui.core", "omui.view", "omui.semantic", "omui.agent", "omui.viewdoc", "omui.player", "mstudio.designer", "omui.sdk", "omui.host",
+                never: ["omui.core", "omui.agent", "omui.viewdoc", "omui.player", "mstudio.designer", "omui.sdk", "omui.host",
                         "omui.ui", "omui.theme", "omui.lang", "meng.ui"],
             },
         ],

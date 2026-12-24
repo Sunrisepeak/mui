@@ -1,0 +1,55 @@
+# mrender.film — a picture made of light (D-427; closing design 2026-12-22 §18): the instants of a shutter exposed onto one
+# film, then developed. The chain — the world, its points, light in the air, planes over all, the instants added, the
+# developing — is written once over a set of passes, the reference's or a device's; every producer of such a picture (an
+# animation's film, a game's frame, a model's look) says what is there and orders nothing.
+#
+# A package of its own rather than part of mrender.frame: a frame composes an interface's layers in the display's numbers
+# and is in every program with a window; this takes the 3D passes and their shaders.
+[package]
+namespace   = "mrender"
+name        = "film"
+version     = "0.1.0"
+description = "A picture made of light: a world, points, light in the air and planes exposed at a shutter's instants, then developed"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "build-stage: its shaders compiled to each device's language at build time; the 3D passes kept out of the frame every window links"
+reexports = ["mlibs.rhi", "mrender.mesh", "mrender.particle"]  # what its interface re-exports (lint module-closure)
+kind  = "module"
+agent = { part = "mrender.frame" }
+
+[targets.mrender-film]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp"]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+# The film's conformance suite (src/cts/, module mrender.film.cts; mlibs.cts): what a film on any backend of mlibs.rhi must
+# draw of the same instants, held to the reference. A backend's tests take it (mrender.rhi.sdl's).
+[features]
+cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
+
+[feature-deps.cts]
+mlibs.cts = { path = "../../../../base/cts" }
+
+[build-dependencies]
+mlibs.shader.rules = { path = "../../../../gfx/shader/rules", host-module = true }  # shaders/*.slang → :<name>_shaders
+
+[dependencies]
+"mrender.mesh"   = { path = "../mesh" }
+"mrender.mesh.gpu" = { path = "../mesh/gpu" }
+"mrender.particle" = { path = "../particle" }
+"mrender.particle.gpu" = { path = "../particle/gpu" }
+mrender          = { path = "../.." }
+"mrender.scene"  = { path = "../scene" }
+mlibs.rhi        = { path = "../../../../gfx/rhi" }
+mlibs.geom       = { path = "../../../../base/geom" }
+mlibs.math       = { path = "../../../../base/math" }
+mlibs.utils      = { path = "../../../../base/utils" }  # mlibs.trace: where a picture's time goes
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

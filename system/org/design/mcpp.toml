@@ -32,7 +32,7 @@ kind = "bin"
 main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
 
 [dependencies]
-omui.entry.player = { path = "../../../modules/projects/omui/entry/player" }
+omui.entry.player = { path = "../../../modules/projects/omui/apps/omui-player" }
 
 [build-dependencies]
 omui.build = { path = "../../../mcpp/build", host-module = true }
@@ -40,5 +40,5 @@ omui.build = { path = "../../../mcpp/build", host-module = true }
 # Its test drives it without a window, as an agent does: every part and every repository on its boards.
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
-omui.player    = { path = "../../../modules/projects/omui/player" }
-omui.lang.js   = { path = "../../../modules/projects/omui/lang/js" }
+omui.player    = { path = "../../../modules/projects/omui/modules/player" }
+omui.lang.js   = { path = "../../../modules/projects/omui/modules/lang/js" }

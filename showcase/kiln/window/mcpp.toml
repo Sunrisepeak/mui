@@ -34,17 +34,16 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [dependencies]
 mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
 showcase.kiln = { path = ".." }
-meng.runtime  = { path = "../../../modules/projects/meng/game/runtime", features = ["lines"] }  # kiln-play's
+meng.runtime  = { path = "../../../modules/projects/meng/modules/game/runtime", features = ["lines"] }  # kiln-play's
 meng.agent      = { path = "../../../modules/projects/magent" }
-omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
-meng.ui       = { path = "../../../modules/projects/meng/game/ui", features = ["game"] }
-mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
-mrender.vector   = { path = "../../../modules/projects/mrender/vector" }
+omui.sdk         = { path = "../../../modules/projects/omui/modules/sdk" }
+meng.ui       = { path = "../../../modules/projects/meng/modules/game/ui", features = ["game"] }
+mrender          = { path = "../../../modules/projects/mrender" }
 mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.23"
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
 mcpplibs.mtest = "0.11.7"
-omui.host.headless = { path = "../../../modules/projects/omui/host/headless" }
+omui.host.headless = { path = "../../../modules/projects/omui/modules/host/headless" }
 mlibs.json     = { path = "../../../modules/base/json" }

@@ -173,14 +173,14 @@ Throwaway scripts were used once — to turn world-angle key poses into tracks b
 
 | Tool | What it does | Where |
 |---|---|---|
-| `gongfu-studio art.cut` | Sheet → masked pieces, packed atlas (PNG or WebP), JSON manifest with regions, atlas regions, long axes and an alpha histogram | `modules/projects/gongfu/studio` |
+| `gongfu-studio art.cut` | Sheet → masked pieces, packed atlas (PNG or WebP), JSON manifest with regions, atlas regions, long axes and an alpha histogram | `modules/projects/gongfu/apps/gongfu-studio` |
 | `gongfu-studio art.picture` | Key out, trim, scale, encode a picture (PNG or WebP by its name) | same |
 | `gongfu-studio fighter.sheet` | Contact sheets of clips at chosen frames, with boxes, the look's drawn art included | same |
 | `gongfu-studio fighter.bake` / `fighter.check` | Hurtboxes from the animation; checks that bakes are current | same |
 | `gongfu-studio roster.versus` | Every pair played by bots: win rates and where damage comes from | same |
 | `gongfu-studio stage.picture` | A stage file's painted layers as a frame, with two fighters for scale, framed as the game frames them | same |
-| `omui.build.embed` `embed(.index = true)` | Every embedded file of a tag in one generated table by name (`<tag>_files`), so a program finds its art without a list kept by hand | `mcpp/rules`, `modules/projects/omui/tools/gen` |
-| `omui-music check / render / stats / fmt` | A piece checked, rendered to WAV at an intensity, measured (loudness, bands, per instrument) | `modules/projects/meng/kernel/audio` |
+| `omui.build.embed` `embed(.index = true)` | Every embedded file of a tag in one generated table by name (`<tag>_files`), so a program finds its art without a list kept by hand | `mcpp/rules`, `modules/projects/omui/apps/omui-gen` |
+| `omui-music check / render / stats / fmt` | A piece checked, rendered to WAV at an intensity, measured (loudness, bands, per instrument) | `modules/projects/meng/modules/kernel/audio` |
 | `omui-devtools media` | Copies what the tests drew into each showcase's `media/`; in CI, checks they match | `tools/ci` |
 | `openmui.image` | PNG, WebP (still and animated), key out, pieces, pack, crop, scale, principal axis | `modules/base/image` |
 

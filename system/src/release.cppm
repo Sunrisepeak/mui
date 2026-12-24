@@ -11,7 +11,7 @@ export namespace meng::system::release {
 
 struct Package {
     std::string name;      // omui.core
-    std::string path;      // modules/projects/omui/core, from the root
+    std::string path;      // modules/projects/omui/src/core, from the root
     std::string version;   // its [package] version
     std::string maturity;  // stable, preview, experimental (empty: not labelled)
     std::string description, license, repo;

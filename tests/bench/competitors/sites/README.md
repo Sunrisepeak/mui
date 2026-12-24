@@ -12,7 +12,7 @@ showcase-devtools bench sites --no-install --ledger
 | Side | What builds it | As set up |
 |---|---|---|
 | `oweb` | the `oweb` command of this repository, a release build | documents alone: no program is loaded (the default) |
-| `oweb-engine` | the same, with `--engine` (the newest world of [`oweb.reader`](../../../../modules/projects/oweb/reader) packed here) | every page written as its frame looks, and taking the program that draws and operates it once opened |
+| `oweb-engine` | the same, with `--engine` (the newest world of [`oweb.reader`](../../../../modules/projects/oweb/modules/reader) packed here) | every page written as its frame looks, and taking the program that draws and operates it once opened |
 | `vitepress` | VitePress 1.6.4 ([vitepress/](vitepress)) | its default theme, two locales, its local search |
 | `starlight` | Astro 7.4.13 with Starlight 0.43.2 ([starlight/](starlight)) | its default theme, two locales, its search (Pagefind) |
 | `mdbook` | mdBook 0.5.2 ([mdbook/](mdbook)) | its default theme and search |

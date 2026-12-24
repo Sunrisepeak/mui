@@ -11,7 +11,7 @@ No picture of its own yet: its fighters are drawn by the fighting work in [meng-
 | A fixed-point rollback core on the standard library alone: 10,000 random-depth rollbacks replay byte-identical, the run's hash pinned on every platform | experimental | [gongfu_test](tests/gongfu_test.cpp) |
 | Fighters and rules as data, compiled with every problem named at its move, field, line and column | experimental | [rules_test](tests/rules_test.cpp) |
 | Opponents and training measured from the match: bots, the frame meter, frame advantage, a recorded dummy | experimental | [ai_test](tests/ai_test.cpp), [training_test](tests/training_test.cpp) |
-| Fighters made headless by people and agents: baked boxes, contact sheets, every pair played for balance | experimental | [studio_test](studio/tests/studio_test.cpp) |
+| Fighters made headless by people and agents: baked boxes, contact sheets, every pair played for balance | experimental | [studio_test](apps/gongfu-studio/tests/studio_test.cpp) |
 
 ## Start
 
@@ -40,17 +40,17 @@ expect(rollbacks >= 9990 && mismatches == 0) << std::format("{} rollbacks, {} fr
 
 ## Agent surface
 
-The command `gongfu-studio` is the subject `gongfu` behind the tool kernel: `fighter.bake`, `fighter.check`, `fighter.embed`, `fighter.sheet`, `roster.versus`; catalog [gongfu.ops.xdef.ts](studio/gongfu.ops.xdef.ts), tasks [gongfu.ops.md](studio/src/catalog/gongfu.ops.md), `gongfu-studio mcp`; `meng` finds it at run time as its `gongfu` toolkit. A match is played by agents as a game of meng's runtime, on a person's tier (the fighting work).
+The command `gongfu-studio` is the subject `gongfu` behind the tool kernel: `fighter.bake`, `fighter.check`, `fighter.embed`, `fighter.sheet`, `roster.versus`; catalog [gongfu.ops.xdef.ts](apps/gongfu-studio/gongfu.ops.xdef.ts), tasks [gongfu.ops.md](apps/gongfu-studio/src/catalog/gongfu.ops.md), `gongfu-studio mcp`; `meng` finds it at run time as its `gongfu` toolkit. A match is played by agents as a game of meng's runtime, on a person's tier (the fighting work).
 
 ## Packages
 
 | Package | Label | What it is |
 |---|---|---|
 | `gongfu` | experimental | The core: a match one 1/60 s frame at a time in fixed point, with rollback; training and the computer opponent as its modules; the standard library alone |
-| [gongfu.data](data) | experimental | Characters and rules as files, read with every problem at its line and column; moves in numpad notation |
-| [gongfu.rules](rules) | experimental | The build rule: a program's fighters (looks and baked hurtboxes) carried as a module partition; a stale bake fails the build |
-| [gongfu.present2d](present2d) | experimental | A match drawn in 2D: skeletons with vector parts, the camera, impact profiles; a pure function of the state |
-| [gongfu.studio](studio) | experimental | Making fighters: the library and the command `gongfu-studio` |
+| [gongfu.data](modules/data) | experimental | Characters and rules as files, read with every problem at its line and column; moves in numpad notation |
+| [gongfu.rules](modules/rules) | experimental | The build rule: a program's fighters (looks and baked hurtboxes) carried as a module partition; a stale bake fails the build |
+| [gongfu.present2d](modules/present2d) | experimental | A match drawn in 2D: skeletons with vector parts, the camera, impact profiles; a pure function of the state |
+| [gongfu.studio](apps/gongfu-studio) | experimental | Making fighters: the library and the command `gongfu-studio` |
 | [gongfu.devtools](tools) | experimental | `gongfu-devtools`: this repository's checks |
 
 In depth: [docs/framework.md](docs/framework.md).

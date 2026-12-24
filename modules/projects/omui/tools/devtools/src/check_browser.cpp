@@ -232,7 +232,7 @@ int browser_checks(const fs::path& root) {
     const auto scripts = built({"omui.lang.js"}, "the script binding's tests");
     if (!scripts) return 1;
     std::vector<std::pair<fs::path, std::string>> read;
-    for (const char* directory : {"spec/conformance/S", "modules/projects/omui/lang/js/tests", "modules/content/text/fonts"}) {
+    for (const char* directory : {"spec/conformance/S", "modules/projects/omui/modules/lang/js/tests", "modules/content/text/fonts"}) {
         const fs::path where = fs::absolute(root / directory).lexically_normal();
         read.emplace_back(where, mcpplibs::os::fs::utf8(where));
     }
@@ -339,10 +339,10 @@ int web(const fs::path& root, std::string_view profile) {
         if (installed.empty()) return failed("no node for the page's tests");
         node = mcpplibs::os::fs::utf8(*std::ranges::max_element(installed));
     }
-    const auto page = run::program(root, node, {"--test", "modules/projects/omui/host/web/tests/js/page.test.mjs", "modules/projects/omui/host/web/tests/js/wasm.test.mjs"},
+    const auto page = run::program(root, node, {"--test", "modules/projects/omui/modules/host/web/tests/js/page.test.mjs", "modules/projects/omui/modules/host/web/tests/js/wasm.test.mjs"},
                                    {.shown = true, .variables = {{"OMUI_PAGE_TEST", mcpplibs::os::fs::utf8(*page_test)}}});
     if (!page || page->status != 0) return failed("the page's half of host.web failed its tests");
-    const auto backends = run::program(root, node, {"--test", "modules/projects/mrender/rhi/webgpu/tests/js/webgpu.test.mjs", "modules/projects/mrender/rhi/webgl/tests/js/webgl.test.mjs"},
+    const auto backends = run::program(root, node, {"--test", "modules/projects/mrender/modules/rhi/webgpu/tests/js/webgpu.test.mjs", "modules/projects/mrender/modules/rhi/webgl/tests/js/webgl.test.mjs"},
                                        {.shown = true});
     if (!backends || backends->status != 0) return failed("the page's halves of rhi.webgpu and rhi.webgl failed their tests");
 

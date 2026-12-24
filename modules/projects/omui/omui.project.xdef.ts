@@ -15,22 +15,26 @@ export default defineProject({
     dependsOn: ["mlibs", "mpal", "magent", "mrender", "hanim", "spec"],
     // What the lint keeps of its paths (design 2026-12-17 §5.1), each a path of this repository.
     lint: {
-        // The interface's layers (D-82): its hosts, components, languages and SDK above its core; its build plugins are
-        // build code; its programs, examples and works are the composition roots.
+        // The interface's layers (D-82): the root package (the runtime), then its hosts, components, languages and SDK
+        // above it; its build plugins are build code; the player and the launcher, the examples and the works are the
+        // composition roots.
         layers: {
+            ".": "ui",
             modules: "ui",
             "modules/host": "host",
             "modules/lang": "lang",
             "modules/sdk": "sdk",
-            "modules/entry": "app",
-            components: "components",
+            "modules/components": "components",
+            apps: "tools",
+            "apps/omui-player": "app",
+            "apps/omui-launch": "app",
             tools: "tools",
             "tools/build": "mcpp",
             examples: "app",
             gallery: "app",
             tests: "app",
         },
-        deterministic: ["modules/native", "modules/view"],
+        deterministic: [".", "modules/native"],
         closures: [
             // a terminal's host links no shaper and no window's host (terminal design §9: the host brings its text measure)
             { package: "omui.host.terminal", never: ["mlibs.text.harfbuzz", "omui.host.sdl3", "omui.host.headless", "omui.host.web", "omui.host.android"] },
@@ -40,7 +44,7 @@ export default defineProject({
             { package: "omui.host.web", never: ["mrender.mesh", "mrender.scene"] },
             { package: "omui.host.headless", never: ["mrender.mesh", "mrender.scene"] },
         ],
-        agentSurface: ["modules", "components", "tools"],
+        agentSurface: ["src", "modules", "apps", "tools"],
         scripts: [
             { pattern: "modules/**/src/js/*.js", kind: "platform-glue", why: "the Web host's JavaScript half: what the browser requires in its own language" },
             { pattern: "modules/**/tests/js/*.mjs", kind: "platform-glue", why: "that half tested under node's test runner with a fake DOM" },

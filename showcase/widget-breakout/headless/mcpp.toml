@@ -27,9 +27,9 @@ sources  = ["src/*/*.cppm", "src/*/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-meng.runtime = { path = "../../../modules/projects/meng/game/runtime" }
-meng.input   = { path = "../../../modules/projects/meng/game/input" }
-meng.world   = { path = "../../../modules/projects/meng/game/world" }
+meng.runtime = { path = "../../../modules/projects/meng/modules/game/runtime" }
+meng.input   = { path = "../../../modules/projects/meng/modules/game/input" }
+meng.world   = { path = "../../../modules/projects/meng/modules/game/world" }
 mlibs.dynamics   = { path = "../../../modules/base/dynamics" }
 mlibs.simulation = { path = "../../../modules/base/simulation" }
 mlibs.math      = { path = "../../../modules/base/math" }

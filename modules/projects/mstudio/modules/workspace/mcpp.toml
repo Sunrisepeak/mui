@@ -34,4 +34,4 @@ mcpplibs.os     = "0.4.23"
 # workspace_test: the adapters' contract (meng.agent.sources@1) on the composition.
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 mlibs.json      = { path = "../../../../base/json" }
-omui.ui.base    = { path = "../../../omui/components/base" }
+omui.ui.base    = { path = "../../../omui/modules/components/base" }

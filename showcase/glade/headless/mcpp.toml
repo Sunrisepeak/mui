@@ -29,12 +29,12 @@ sources  = ["src/*/*.cppm", "src/*/*.cpp", "src/sim/generated/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math", "-O2"]  # stepped many times a test, as the kernels it steps are
 
 [dependencies]
-meng.dynamics  = { path = "../../../modules/projects/meng/kernel/dynamics", features = ["rigid3-scene"] }
-meng.matter    = { path = "../../../modules/projects/meng/kernel/matter" }
-meng.field     = { path = "../../../modules/projects/meng/kernel/field" }
-meng.particles = { path = "../../../modules/projects/meng/kernel/particles" }
-meng.runtime   = { path = "../../../modules/projects/meng/game/runtime" }
-meng.input     = { path = "../../../modules/projects/meng/game/input" }
+meng.dynamics  = { path = "../../../modules/projects/meng/modules/kernel/dynamics", features = ["rigid3-scene"] }
+meng.matter    = { path = "../../../modules/projects/meng/modules/kernel/matter" }
+meng.field     = { path = "../../../modules/projects/meng/modules/kernel/field" }
+meng.particles = { path = "../../../modules/projects/meng/modules/kernel/particles" }
+meng.runtime   = { path = "../../../modules/projects/meng/modules/game/runtime" }
+meng.input     = { path = "../../../modules/projects/meng/modules/game/input" }
 mlibs.simulation  = { path = "../../../modules/base/simulation" }
 mlibs.math        = { path = "../../../modules/base/math" }
 mlibs.utils       = { path = "../../../modules/base/utils" }

@@ -2,17 +2,17 @@
 
 An agent-native game engine system in which people and agents develop and play as equals.
 
-![A hearth in a cavern of matter: fire on wood, sand and water, every pixel a cell under the same laws](kernel/matter/media/hearth.png)
+![A hearth in a cavern of matter: fire on wood, sand and water, every pixel a cell under the same laws](modules/kernel/matter/media/hearth.png)
 
 ## Signature features
 
 | Feature | Label | Evidence |
 |---|---|---|
-| Deterministic simulation, replay and branching by default: a world is a value, restored and run again to the same bits frame by frame | preview | [coupling_test](kernel/matter/cts/tests/cts/coupling_test.cpp), [runtime_test](game/runtime/tests/runtime_test.cpp) |
-| Laws, not scripts: physics moves, chemistry changes state; a law names properties, never a material, and runs on cells, bodies, particles and the air alike | preview | [the matter suite](kernel/matter/cts), [ladder_test](kernel/matter/cts/tests/cts/ladder_test.cpp) |
-| Agents play as people do: the same actions, declared fairness tiers, authorised through openas | preview | [runtime_test](game/runtime/tests/runtime_test.cpp), [playtest_test](game/playtest/tests/playtest_test.cpp) |
-| Agents develop as people do: a game runs headless, every subsystem a subject an agent observes and controls | preview | [world.ops.xdef.ts](game/runtime/world.ops.xdef.ts), [the Inspector](tools/inspector/README.md) |
-| One command over every project's toolkit: `meng` | experimental | [meng.cli](tools/cli/README.md) |
+| Deterministic simulation, replay and branching by default: a world is a value, restored and run again to the same bits frame by frame | preview | [coupling_test](modules/kernel/matter/cts/tests/cts/coupling_test.cpp), [runtime_test](modules/game/runtime/tests/runtime_test.cpp) |
+| Laws, not scripts: physics moves, chemistry changes state; a law names properties, never a material, and runs on cells, bodies, particles and the air alike | preview | [the matter suite](modules/kernel/matter/cts), [ladder_test](modules/kernel/matter/cts/tests/cts/ladder_test.cpp) |
+| Agents play as people do: the same actions, declared fairness tiers, authorised through openas | preview | [runtime_test](modules/game/runtime/tests/runtime_test.cpp), [playtest_test](modules/game/playtest/tests/playtest_test.cpp) |
+| Agents develop as people do: a game runs headless, every subsystem a subject an agent observes and controls | preview | [world.ops.xdef.ts](modules/game/runtime/world.ops.xdef.ts), [the Inspector](apps/meng-inspector/README.md) |
+| One command over every project's toolkit: `meng` | experimental | [meng.cli](apps/meng/README.md) |
 
 ## Start
 
@@ -41,7 +41,7 @@ std::unique_ptr<bodies::MatterWorld> cavern() {
 
 ## Agent surface
 
-Every subsystem is a subject of the agent kernel with its catalog: `world` (a running game: state, steps, an agent player's lane; [world.ops.xdef.ts](game/runtime/world.ops.xdef.ts)), `matter` and `field` (cells; [kernel/cellular](kernel/cellular)), `body` and `rigid3` ([kernel/dynamics](kernel/dynamics)), `air` ([kernel/field](kernel/field)), `particles`, `nav`. Each answers `describe`; a world forks, so an agent tries a verb on a branch before doing it. The command `meng` (and `meng mcp`) reaches them all.
+Every subsystem is a subject of the agent kernel with its catalog: `world` (a running game: state, steps, an agent player's lane; [world.ops.xdef.ts](modules/game/runtime/world.ops.xdef.ts)), `matter` and `field` (cells; [kernel/cellular](modules/kernel/cellular)), `body` and `rigid3` ([kernel/dynamics](modules/kernel/dynamics)), `air` ([kernel/field](modules/kernel/field)), `particles`, `nav`. Each answers `describe`; a world forks, so an agent tries a verb on a branch before doing it. The command `meng` (and `meng mcp`) reaches them all.
 
 ## Packages
 
@@ -49,9 +49,10 @@ Twenty-seven packages in two halves with omui between them, and the tools; one r
 
 | Half | Packages |
 |---|---|
-| [kernel](kernel/README.md) (below the UI) | simulation: [matter](kernel/matter) (laws, its suite, the lab), [cellular](kernel/cellular) (and its device kernel), [dynamics](kernel/dynamics), [field](kernel/field), [particles](kernel/particles); media: [audio](kernel/audio), [video](kernel/video) |
-| [game](game/README.md) (above the UI) | [world](game/world), [runtime](game/runtime), [playtest](game/playtest), [input](game/input), [nav](game/nav), [ui](game/ui) (the bridge, the one package that knows omui) |
-| [tools](tools/README.md) | `meng` (the total entry), `meng-inspector`, `meng-audition`, `meng-devtools` |
+| [kernel](modules/kernel/README.md) (below the UI) | simulation: [matter](modules/kernel/matter) (laws, its suite, the lab), [cellular](modules/kernel/cellular) (and its device kernel), [dynamics](modules/kernel/dynamics), [field](modules/kernel/field), [particles](modules/kernel/particles); media: [audio](modules/kernel/audio), [video](modules/kernel/video) |
+| [game](modules/game/README.md) (above the UI) | [world](modules/game/world), [runtime](modules/game/runtime), [playtest](modules/game/playtest), [input](modules/game/input), [nav](modules/game/nav), [ui](modules/game/ui) (the bridge, the one package that knows omui) |
+| [apps](apps/README.md) | `meng` (the total entry), `meng-inspector` |
+| [tools](tools/README.md) | `meng-devtools` |
 
 ## Status
 

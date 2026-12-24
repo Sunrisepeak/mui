@@ -1,0 +1,61 @@
+# meng.cli — the toolchain's total entry, the command `meng` (D-305; convergence plan §4.5, D-203): one entry over every project's toolkit. A thin
+# composition: each toolkit's library and catalog are its own project's (omui.cli, hanim.studio,
+# mrender.tool); this program puts their subjects in one session of the tool kernel (meng.agent, T0). The toolkits above
+# the engine's layers (gongfu.studio, Meng Studio's mstudio) are found at run time by their contributions, never linked.
+[package]
+namespace   = "meng"
+name        = "cli"
+version     = "0.1.0"
+description = "The toolchain's total entry: one command and one MCP server over every project's toolkit"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the meng command over every toolkit"
+kind = "tool"
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure)
+agent = { library = "a composition: each toolkit's subject and catalog are its own project's package (omui.cli, hanim.studio, mrender.tool; gongfu.studio and mstudio found at run time)" }
+
+[targets.meng-cli-core]
+kind = "lib"
+
+[targets.meng]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mlibs.text.fonts = { path = "../../../../content/text/fonts" }  # every script it shows carried with it (D-214)
+meng.agent           = { path = "../../../magent", features = ["host"] }
+# The toolkits above it (gongfu's studio, Meng Studio), found at run time in the project's graph (D-305, D-313).
+mlibs.project         = { path = "../../../../base/project" }
+omui.cli            = { path = "../../../omui/apps/omui" }
+sunrisepeak.hanim.studio        = { path = "../../../hanim/apps/hanim" }
+"mrender.film"  = { path = "../../../mrender/modules/film" }      # what a film's animations are drawn on (src/animation.cpp)
+"mrender.rhi.sdl" = { path = "../../../mrender/modules/rhi/sdl" }
+mlibs.rhi       = { path = "../../../../gfx/rhi" }
+"mrender.tool"      = { path = "../../../mrender/apps/mrender" }
+meng.audition     = { path = "../../modules/audition" }
+# films (films.cpp, animation.cpp): the video toolkit with omui's sources — a view's frames on a headless host, its
+# data kinds — and hanim's: an animation document's frames
+meng.video          = { path = "../../modules/kernel/video" }
+"meng.video.tool"   = { path = "../../modules/kernel/video/tool" }
+omui.core            = { path = "../../../omui", default-features = false }
+omui.viewdoc         = { path = "../../../omui/modules/viewdoc" }
+omui.host.headless   = { path = "../../../omui/modules/host/headless" }
+omui.lang.ts         = { path = "../../../omui/modules/lang/ts" }
+omui.ui.base         = { path = "../../../omui/modules/components/base" }
+omui.ui.markdown     = { path = "../../../omui/modules/components/markdown" }
+mrender               = { path = "../../../mrender", default-features = false }
+mlibs.image           = { path = "../../../../base/image" }
+mcpplibs.os           = "0.4.23"
+
+[test]
+programs = "directory"  # tests/tool/: one program, each file run and filtered as before (not named as the program `meng`: mcpp#1028)
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

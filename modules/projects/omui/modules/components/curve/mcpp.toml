@@ -1,0 +1,43 @@
+# omui.ui.curve — curves edited by hand, as a component: keys with the easing to the next (hanim's `Ease`),
+# the Bézier handles of each easing, several curves, zoom, snapping and the keyboard; every gesture one action
+# of the person's. Contract-first: contract/curve_editor.contract.xdef.ts becomes the base, the builder, the
+# stubs and the schema when it builds (omui.build.contracts).
+[package]
+namespace   = "omui.ui"
+name        = "curve"
+version     = "0.1.0"
+description = "Curves to edit by hand: keys, the Bézier handles of their easings, several curves, zoom, snapping and the keyboard"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: hanim's easing (its core) and the curves' drawing, kept out of every application the base components make"
+kind = "component"
+agent = { part = "omui.agent" }
+
+[targets.openmui-ui-curve]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp"]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+omui.core          = { path = "../../..", default-features = false, features = ["view"] }
+mrender            = { path = "../../../../mrender" }
+omui.ui.base       = { path = "../base" }
+sunrisepeak.hanim  = { path = "../../../../hanim", default-features = false }  # `Ease`: hanim owns easing (the core only)
+
+[build-dependencies]
+omui.build = { path = "../../../../../../mcpp/build", host-module = true }
+openlifa.openmui = { path = "../../../../../../spec" }  # its registry/: what the contracts are generated against
+
+[dev-dependencies]
+mlibs.text.harfbuzz = { path = "../../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest = "0.11.7"
+mlibs.utils       = { path = "../../../../../base/utils" }
+omui.host.headless = { path = "../../host/headless" }
+omui.core          = { path = "../../.." }
+omui.accessibility = { path = "../../accessibility" }  # the tree as a screen reader reads it
+mlibs.i18n.cldr     = { path = "../../../../../content/i18n/cldr" }

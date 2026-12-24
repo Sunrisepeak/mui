@@ -54,15 +54,14 @@ sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["mac
 "sunrisepeak.hanim.skeleton" = { path = "../../../modules/projects/hanim/modules/skeleton" }  # the seeks beside three.js and Blender
 mlibs.lottie = { path = "../../../modules/base/lottie" }
 mlibs.json = { path = "../../../modules/base/json" }
-mrender.vector = { path = "../../../modules/projects/mrender/vector" }
-mrender.raster = { path = "../../../modules/projects/mrender/raster" }
+mrender        = { path = "../../../modules/projects/mrender" }
 mlibs.geom = { path = "../../../modules/base/geom" }
 mlibs.utils = { path = "../../../modules/base/utils" }
 mlibs.math = { path = "../../../modules/base/math" }
 mlibs.image = { path = "../../../modules/base/image" }
 mlibs.markdown = { path = "../../../modules/content/markdown" }
 mlibs.signal = { path = "../../../modules/base/signal" }
-meng.audio = { path = "../../../modules/projects/meng/kernel/audio", default-features = false }  # read_wav
+meng.audio = { path = "../../../modules/projects/meng/modules/kernel/audio", default-features = false }  # read_wav
 mcpplibs.os = "0.4.23"  # omui-bench-beats: curl and gzip run, the corpus's files
 
 # The Web's programs read their input (the markdown corpus) from node's file system.

@@ -243,7 +243,7 @@ namespace omui::devtools::support {
 }
 == omui.devtools.templates
 namespace omui::devtools::templates {
-  inline constexpr std::string_view templates_directory = "modules/projects/omui/sdk/templates";
+  inline constexpr std::string_view templates_directory = "modules/projects/omui/modules/sdk/templates";
   inline constexpr std::string_view template_package = "omui.sdk";
   inline constexpr std::array<std::string_view, 6> template_names{…};
   [[nodiscard]] std::map<std::string, std::string> member_paths(const std::filesystem::path& root);

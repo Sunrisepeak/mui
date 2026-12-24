@@ -6,13 +6,13 @@ Each package's manifest says its label (`maturity`, D-189). Preview: complete wi
 
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
-| Matter, the lattice, 2D and 3D rigid bodies, audio and space, the material lab | preview | `meng.matter`, `meng.cellular`, `meng.dynamics`, `meng.audio*`, `meng.matter.lab` | [the matter suite's coupling_test](../kernel/matter/cts/tests/cts/coupling_test.cpp), [rigid_test](../kernel/dynamics/tests/rigid_test.cpp), [rigid3_test](../kernel/dynamics/tests/rigid3_test.cpp) |
-| Video: frames and a sound track encoded on exact counts | preview | `meng.video`, `meng.video.webm`, `meng.video.tool` | [video](../kernel/video/README.md) |
-| The game layer: runtime, playtest, input, the UI bridge, navigation, chunked worlds | preview | `meng.runtime`, `meng.playtest`, `meng.input`, `meng.ui`, `meng.nav`, `meng.world` | [runtime_test](../game/runtime/tests/runtime_test.cpp), [playtest_test](../game/playtest/tests/playtest_test.cpp), [chunked_test](../game/world/tests/chunked_test.cpp) |
-| The air as a carrier, particles as matter, 3D emergence | experimental | `meng.field`, `meng.particles` | [field](../kernel/field/README.md), [particles](../kernel/particles/README.md) |
-| Rollback netcode | experimental | `meng.net` (`meng.runtime`'s feature `net`) | [runtime](../game/runtime/README.md), [net_test](../game/runtime/tests/net_test.cpp) |
-| The total entry, the audition | experimental | `meng.cli`, `meng.audition` | [meng.cli](../tools/cli/README.md), [audition](../tools/audition/README.md) |
-| The Inspector | stable | `meng.inspector` | [inspector](../tools/inspector/README.md) |
+| Matter, the lattice, 2D and 3D rigid bodies, audio and space, the material lab | preview | `meng.matter`, `meng.cellular`, `meng.dynamics`, `meng.audio*`, `meng.matter.lab` | [the matter suite's coupling_test](../modules/kernel/matter/cts/tests/cts/coupling_test.cpp), [rigid_test](../modules/kernel/dynamics/tests/rigid_test.cpp), [rigid3_test](../modules/kernel/dynamics/tests/rigid3_test.cpp) |
+| Video: frames and a sound track encoded on exact counts | preview | `meng.video`, `meng.video.webm`, `meng.video.tool` | [video](../modules/kernel/video/README.md) |
+| The game layer: runtime, playtest, input, the UI bridge, navigation, chunked worlds | preview | `meng.runtime`, `meng.playtest`, `meng.input`, `meng.ui`, `meng.nav`, `meng.world` | [runtime_test](../modules/game/runtime/tests/runtime_test.cpp), [playtest_test](../modules/game/playtest/tests/playtest_test.cpp), [chunked_test](../modules/game/world/tests/chunked_test.cpp) |
+| The air as a carrier, particles as matter, 3D emergence | experimental | `meng.field`, `meng.particles` | [field](../modules/kernel/field/README.md), [particles](../modules/kernel/particles/README.md) |
+| Rollback netcode | experimental | `meng.net` (`meng.runtime`'s feature `net`) | [runtime](../modules/game/runtime/README.md), [net_test](../modules/game/runtime/tests/net_test.cpp) |
+| The total entry, the audition | experimental | `meng.cli`, `meng.audition` | [meng.cli](../apps/meng/README.md), [audition](../modules/audition/README.md) |
+| The Inspector | stable | `meng.inspector` | [inspector](../apps/meng-inspector/README.md) |
 
 `meng.dynamics`' core (springs, collision, XPBD) is used by stable `hanim`; its families (2D, 3D, scene) are preview.
 

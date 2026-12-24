@@ -34,11 +34,10 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [dependencies]
 mlibs.text.fonts = { path = "../../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
 showcase.swarm.headless = { path = "../headless" }
-meng.runtime  = { path = "../../../modules/projects/meng/game/runtime", features = ["lines"] }  # swarm-play's
-omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
-meng.ui       = { path = "../../../modules/projects/meng/game/ui", features = ["game"] }
-mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
-mrender.vector   = { path = "../../../modules/projects/mrender/vector" }
+meng.runtime  = { path = "../../../modules/projects/meng/modules/game/runtime", features = ["lines"] }  # swarm-play's
+omui.sdk         = { path = "../../../modules/projects/omui/modules/sdk" }
+meng.ui       = { path = "../../../modules/projects/meng/modules/game/ui", features = ["game"] }
+mrender          = { path = "../../../modules/projects/mrender" }
 mlibs.geom       = { path = "../../../modules/base/geom" }
 mcpplibs.cmdline = "0.7.0"
 mcpplibs.os      = "0.4.23"
@@ -48,4 +47,4 @@ mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the
 mcpplibs.mtest = "0.11.7"
 mlibs.utils    = { path = "../../../modules/base/utils" }
 mlibs.json     = { path = "../../../modules/base/json" }
-omui.host.headless = { path = "../../../modules/projects/omui/host/headless" }
+omui.host.headless = { path = "../../../modules/projects/omui/modules/host/headless" }

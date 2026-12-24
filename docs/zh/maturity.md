@@ -14,9 +14,9 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
-| omui | 31 | 7 | 1 |
+| omui | 29 | 7 | 1 |
 | hanim | 3 | 6 | 2 |
-| mrender | 12 | 12 | 0 |
+| mrender | 10 | 12 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
 | mlibs | 35 | 14 | 1 |
@@ -34,45 +34,43 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `omui.abi` | [modules/projects/omui/abi](../../modules/projects/omui/abi) | 稳定 |
-| `omui.accessibility` | [modules/projects/omui/accessibility](../../modules/projects/omui/accessibility) | 稳定 |
-| `omui.accessibility.bridge` | [modules/projects/omui/accessibility/bridge](../../modules/projects/omui/accessibility/bridge) | 稳定 |
-| `omui.agent` | [modules/projects/omui/agent](../../modules/projects/omui/agent) | 稳定 |
-| `omui.core` | [modules/projects/omui/core](../../modules/projects/omui/core) | 稳定 |
-| `omui.sdk` | [modules/projects/omui/sdk](../../modules/projects/omui/sdk) | 稳定 |
-| `omui.expr` | [modules/projects/omui/expr](../../modules/projects/omui/expr) | 稳定 |
-| `omui.host.headless` | [modules/projects/omui/host/headless](../../modules/projects/omui/host/headless) | 稳定 |
-| `omui.host.terminal` | [modules/projects/omui/host/terminal](../../modules/projects/omui/host/terminal) | 预览 |
-| `omui.host.android` | [modules/projects/omui/host/android](../../modules/projects/omui/host/android) | 预览 |
-| `omui.host.sdl3` | [modules/projects/omui/host/sdl3](../../modules/projects/omui/host/sdl3) | 稳定 |
-| `omui.host.sdl3.gpu` | [modules/projects/omui/host/sdl3/gpu](../../modules/projects/omui/host/sdl3/gpu) | 稳定 |
-| `omui.host.web` | [modules/projects/omui/host/web](../../modules/projects/omui/host/web) | 稳定 |
-| `omui.native` | [modules/projects/omui/native](../../modules/projects/omui/native) | 稳定 |
-| `omui.player` | [modules/projects/omui/player](../../modules/projects/omui/player) | 稳定 |
-| `omui.player.cts` | [modules/projects/omui/player/cts](../../modules/projects/omui/player/cts) | 稳定 |
-| `omui.reflect` | [modules/projects/omui/reflect](../../modules/projects/omui/reflect) | 实验 |
-| `omui.semantic` | [modules/projects/omui/semantic](../../modules/projects/omui/semantic) | 稳定 |
-| `omui.theme` | [modules/projects/omui/theme](../../modules/projects/omui/theme) | 稳定 |
-| `omui.view` | [modules/projects/omui/view](../../modules/projects/omui/view) | 稳定 |
-| `omui.viewdoc` | [modules/projects/omui/viewdoc](../../modules/projects/omui/viewdoc) | 稳定 |
-| `omui.ui.base` | [modules/projects/omui/components/base](../../modules/projects/omui/components/base) | 稳定 |
-| `omui.ui.canvas` | [modules/projects/omui/components/canvas](../../modules/projects/omui/components/canvas) | 稳定 |
-| `omui.ui.curve` | [modules/projects/omui/components/curve](../../modules/projects/omui/components/curve) | 预览 |
-| `omui.ui.graph` | [modules/projects/omui/components/graph](../../modules/projects/omui/components/graph) | 预览 |
-| `omui.ui.viewport` | [modules/projects/omui/components/viewport](../../modules/projects/omui/components/viewport) | 预览 |
-| `omui.ui.manipulate` | [modules/projects/omui/components/manipulate](../../modules/projects/omui/components/manipulate) | 预览 |
-| `omui.ui.markdown` | [modules/projects/omui/components/markdown](../../modules/projects/omui/components/markdown) | 稳定 |
-| `omui.ui.timeline` | [modules/projects/omui/components/timeline](../../modules/projects/omui/components/timeline) | 稳定 |
-| `omui.lang` | [modules/projects/omui/lang](../../modules/projects/omui/lang) | 稳定 |
-| `omui.lang.js` | [modules/projects/omui/lang/js](../../modules/projects/omui/lang/js) | 稳定 |
-| `omui.lang.ts` | [modules/projects/omui/lang/ts](../../modules/projects/omui/lang/ts) | 稳定 |
-| `omui.cli` | [modules/projects/omui/tools/cli](../../modules/projects/omui/tools/cli) | 稳定 |
+| `omui.abi` | [modules/projects/omui/modules/abi](../../modules/projects/omui/modules/abi) | 稳定 |
+| `omui.accessibility` | [modules/projects/omui/modules/accessibility](../../modules/projects/omui/modules/accessibility) | 稳定 |
+| `omui.accessibility.bridge` | [modules/projects/omui/modules/accessibility/bridge](../../modules/projects/omui/modules/accessibility/bridge) | 稳定 |
+| `omui.agent` | [modules/projects/omui/modules/agent](../../modules/projects/omui/modules/agent) | 稳定 |
+| `omui.core` | [modules/projects/omui](../../modules/projects/omui) | 稳定 |
+| `omui.sdk` | [modules/projects/omui/modules/sdk](../../modules/projects/omui/modules/sdk) | 稳定 |
+| `omui.expr` | [modules/projects/omui/modules/expr](../../modules/projects/omui/modules/expr) | 稳定 |
+| `omui.host.headless` | [modules/projects/omui/modules/host/headless](../../modules/projects/omui/modules/host/headless) | 稳定 |
+| `omui.host.terminal` | [modules/projects/omui/modules/host/terminal](../../modules/projects/omui/modules/host/terminal) | 预览 |
+| `omui.host.android` | [modules/projects/omui/modules/host/android](../../modules/projects/omui/modules/host/android) | 预览 |
+| `omui.host.sdl3` | [modules/projects/omui/modules/host/sdl3](../../modules/projects/omui/modules/host/sdl3) | 稳定 |
+| `omui.host.sdl3.gpu` | [modules/projects/omui/modules/host/sdl3/gpu](../../modules/projects/omui/modules/host/sdl3/gpu) | 稳定 |
+| `omui.host.web` | [modules/projects/omui/modules/host/web](../../modules/projects/omui/modules/host/web) | 稳定 |
+| `omui.native` | [modules/projects/omui/modules/native](../../modules/projects/omui/modules/native) | 稳定 |
+| `omui.player` | [modules/projects/omui/modules/player](../../modules/projects/omui/modules/player) | 稳定 |
+| `omui.player.cts` | [modules/projects/omui/modules/player/cts](../../modules/projects/omui/modules/player/cts) | 稳定 |
+| `omui.reflect` | [modules/projects/omui/modules/reflect](../../modules/projects/omui/modules/reflect) | 实验 |
+| `omui.theme` | [modules/projects/omui/modules/theme](../../modules/projects/omui/modules/theme) | 稳定 |
+| `omui.viewdoc` | [modules/projects/omui/modules/viewdoc](../../modules/projects/omui/modules/viewdoc) | 稳定 |
+| `omui.ui.base` | [modules/projects/omui/modules/components/base](../../modules/projects/omui/modules/components/base) | 稳定 |
+| `omui.ui.canvas` | [modules/projects/omui/modules/components/canvas](../../modules/projects/omui/modules/components/canvas) | 稳定 |
+| `omui.ui.curve` | [modules/projects/omui/modules/components/curve](../../modules/projects/omui/modules/components/curve) | 预览 |
+| `omui.ui.graph` | [modules/projects/omui/modules/components/graph](../../modules/projects/omui/modules/components/graph) | 预览 |
+| `omui.ui.viewport` | [modules/projects/omui/modules/components/viewport](../../modules/projects/omui/modules/components/viewport) | 预览 |
+| `omui.ui.manipulate` | [modules/projects/omui/modules/components/manipulate](../../modules/projects/omui/modules/components/manipulate) | 预览 |
+| `omui.ui.markdown` | [modules/projects/omui/modules/components/markdown](../../modules/projects/omui/modules/components/markdown) | 稳定 |
+| `omui.ui.timeline` | [modules/projects/omui/modules/components/timeline](../../modules/projects/omui/modules/components/timeline) | 稳定 |
+| `omui.lang` | [modules/projects/omui/modules/lang](../../modules/projects/omui/modules/lang) | 稳定 |
+| `omui.lang.js` | [modules/projects/omui/modules/lang/js](../../modules/projects/omui/modules/lang/js) | 稳定 |
+| `omui.lang.ts` | [modules/projects/omui/modules/lang/ts](../../modules/projects/omui/modules/lang/ts) | 稳定 |
+| `omui.cli` | [modules/projects/omui/apps/omui](../../modules/projects/omui/apps/omui) | 稳定 |
 | `omui.devtools` | [modules/projects/omui/tools/devtools](../../modules/projects/omui/tools/devtools) | 稳定 |
-| `omui.gen` | [modules/projects/omui/tools/gen](../../modules/projects/omui/tools/gen) | 稳定 |
-| `omui.mcp` | [modules/projects/omui/tools/mcp](../../modules/projects/omui/tools/mcp) | 稳定 |
-| `omui.entry.player` | [modules/projects/omui/entry/player](../../modules/projects/omui/entry/player) | 稳定 |
-| `omui.entry.launcher` | [modules/projects/omui/entry/launcher](../../modules/projects/omui/entry/launcher) | 预览 |
-| `omui.cts` | [modules/projects/omui/cts](../../modules/projects/omui/cts) | 稳定 |
+| `omui.gen` | [modules/projects/omui/apps/omui-gen](../../modules/projects/omui/apps/omui-gen) | 稳定 |
+| `omui.mcp` | [modules/projects/omui/apps/omui-mcp](../../modules/projects/omui/apps/omui-mcp) | 稳定 |
+| `omui.entry.player` | [modules/projects/omui/apps/omui-player](../../modules/projects/omui/apps/omui-player) | 稳定 |
+| `omui.entry.launcher` | [modules/projects/omui/apps/omui-launch](../../modules/projects/omui/apps/omui-launch) | 预览 |
+| `omui.cts` | [modules/projects/omui/modules/cts](../../modules/projects/omui/modules/cts) | 稳定 |
 
 ### hanim
 
@@ -94,61 +92,59 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `mrender.raster` | [modules/projects/mrender/raster](../../modules/projects/mrender/raster) | 稳定 |
-| `mrender.text` | [modules/projects/mrender/text](../../modules/projects/mrender/text) | 稳定 |
-| `mrender.graph` | [modules/projects/mrender/graph](../../modules/projects/mrender/graph) | 稳定 |
-| `mrender.cts` | [modules/projects/mrender/cts](../../modules/projects/mrender/cts) | 稳定 |
-| `mrender.cells` | [modules/projects/mrender/cells](../../modules/projects/mrender/cells) | 预览 |
-| `mrender.display` | [modules/projects/mrender/display](../../modules/projects/mrender/display) | 稳定 |
-| `mrender.vector` | [modules/projects/mrender/vector](../../modules/projects/mrender/vector) | 稳定 |
-| `mrender.film` | [modules/projects/mrender/film](../../modules/projects/mrender/film) | 预览 |
-| `mrender.frame` | [modules/projects/mrender/frame](../../modules/projects/mrender/frame) | 稳定 |
-| `mrender.scene` | [modules/projects/mrender/scene](../../modules/projects/mrender/scene) | 预览 |
-| `mrender.mesh` | [modules/projects/mrender/mesh](../../modules/projects/mrender/mesh) | 预览 |
-| `mrender.overlay` | [modules/projects/mrender/overlay](../../modules/projects/mrender/overlay) | 预览 |
-| `mrender.overlay.gpu` | [modules/projects/mrender/overlay/gpu](../../modules/projects/mrender/overlay/gpu) | 预览 |
-| `mrender.particle` | [modules/projects/mrender/particle](../../modules/projects/mrender/particle) | 预览 |
-| `mrender.particle.gpu` | [modules/projects/mrender/particle/gpu](../../modules/projects/mrender/particle/gpu) | 预览 |
-| `mrender.mesh.gpu` | [modules/projects/mrender/mesh/gpu](../../modules/projects/mrender/mesh/gpu) | 预览 |
-| `mrender.mesh.gpu.cts` | [modules/projects/mrender/mesh/gpu/cts](../../modules/projects/mrender/mesh/gpu/cts) | 预览 |
-| `mrender.asset` | [modules/projects/mrender/asset](../../modules/projects/mrender/asset) | 预览 |
-| `mrender.effect` | [modules/projects/mrender/effect](../../modules/projects/mrender/effect) | 稳定 |
-| `mrender.rhi.sdl` | [modules/projects/mrender/rhi/sdl](../../modules/projects/mrender/rhi/sdl) | 稳定 |
-| `mrender.tool` | [modules/projects/mrender/tool](../../modules/projects/mrender/tool) | 预览 |
-| `mrender.rhi.webgpu` | [modules/projects/mrender/rhi/webgpu](../../modules/projects/mrender/rhi/webgpu) | 稳定 |
-| `mrender.rhi.webgl` | [modules/projects/mrender/rhi/webgl](../../modules/projects/mrender/rhi/webgl) | 稳定 |
+| `mrender` | [modules/projects/mrender](../../modules/projects/mrender) | 稳定 |
+| `mrender.text` | [modules/projects/mrender/modules/text](../../modules/projects/mrender/modules/text) | 稳定 |
+| `mrender.graph` | [modules/projects/mrender/modules/graph](../../modules/projects/mrender/modules/graph) | 稳定 |
+| `mrender.cts` | [modules/projects/mrender/modules/cts](../../modules/projects/mrender/modules/cts) | 稳定 |
+| `mrender.cells` | [modules/projects/mrender/modules/cells](../../modules/projects/mrender/modules/cells) | 预览 |
+| `mrender.film` | [modules/projects/mrender/modules/film](../../modules/projects/mrender/modules/film) | 预览 |
+| `mrender.frame` | [modules/projects/mrender/modules/frame](../../modules/projects/mrender/modules/frame) | 稳定 |
+| `mrender.scene` | [modules/projects/mrender/modules/scene](../../modules/projects/mrender/modules/scene) | 预览 |
+| `mrender.mesh` | [modules/projects/mrender/modules/mesh](../../modules/projects/mrender/modules/mesh) | 预览 |
+| `mrender.overlay` | [modules/projects/mrender/modules/overlay](../../modules/projects/mrender/modules/overlay) | 预览 |
+| `mrender.overlay.gpu` | [modules/projects/mrender/modules/overlay/gpu](../../modules/projects/mrender/modules/overlay/gpu) | 预览 |
+| `mrender.particle` | [modules/projects/mrender/modules/particle](../../modules/projects/mrender/modules/particle) | 预览 |
+| `mrender.particle.gpu` | [modules/projects/mrender/modules/particle/gpu](../../modules/projects/mrender/modules/particle/gpu) | 预览 |
+| `mrender.mesh.gpu` | [modules/projects/mrender/modules/mesh/gpu](../../modules/projects/mrender/modules/mesh/gpu) | 预览 |
+| `mrender.mesh.gpu.cts` | [modules/projects/mrender/modules/mesh/gpu/cts](../../modules/projects/mrender/modules/mesh/gpu/cts) | 预览 |
+| `mrender.asset` | [modules/projects/mrender/modules/asset](../../modules/projects/mrender/modules/asset) | 预览 |
+| `mrender.effect` | [modules/projects/mrender/modules/effect](../../modules/projects/mrender/modules/effect) | 稳定 |
+| `mrender.rhi.sdl` | [modules/projects/mrender/modules/rhi/sdl](../../modules/projects/mrender/modules/rhi/sdl) | 稳定 |
+| `mrender.tool` | [modules/projects/mrender/apps/mrender](../../modules/projects/mrender/apps/mrender) | 预览 |
+| `mrender.rhi.webgpu` | [modules/projects/mrender/modules/rhi/webgpu](../../modules/projects/mrender/modules/rhi/webgpu) | 稳定 |
+| `mrender.rhi.webgl` | [modules/projects/mrender/modules/rhi/webgl](../../modules/projects/mrender/modules/rhi/webgl) | 稳定 |
 | `mrender.devtools` | [modules/projects/mrender/tools/devtools](../../modules/projects/mrender/tools/devtools) | 稳定 |
 
 ### meng
 
 | 包 | 目录 | 标注 |
 |---|---|---|
-| `meng.dynamics` | [modules/projects/meng/kernel/dynamics](../../modules/projects/meng/kernel/dynamics) | 预览 |
-| `meng.cellular` | [modules/projects/meng/kernel/cellular](../../modules/projects/meng/kernel/cellular) | 预览 |
-| `meng.matter` | [modules/projects/meng/kernel/matter](../../modules/projects/meng/kernel/matter) | 预览 |
-| `meng.particles` | [modules/projects/meng/kernel/particles](../../modules/projects/meng/kernel/particles) | 实验 |
-| `meng.field` | [modules/projects/meng/kernel/field](../../modules/projects/meng/kernel/field) | 实验 |
-| `meng.matter.cts` | [modules/projects/meng/kernel/matter/cts](../../modules/projects/meng/kernel/matter/cts) | 预览 |
-| `meng.matter.lab` | [modules/projects/meng/kernel/matter/lab](../../modules/projects/meng/kernel/matter/lab) | 预览 |
-| `meng.cellular.present` | [modules/projects/meng/kernel/cellular/present](../../modules/projects/meng/kernel/cellular/present) | 预览 |
-| `meng.cellular.rhi` | [modules/projects/meng/kernel/cellular/rhi](../../modules/projects/meng/kernel/cellular/rhi) | 预览 |
-| `meng.cellular.rhi.cts` | [modules/projects/meng/kernel/cellular/rhi/cts](../../modules/projects/meng/kernel/cellular/rhi/cts) | 预览 |
-| `meng.audio` | [modules/projects/meng/kernel/audio](../../modules/projects/meng/kernel/audio) | 预览 |
-| `meng.audio.device` | [modules/projects/meng/kernel/audio/device](../../modules/projects/meng/kernel/audio/device) | 预览 |
-| `meng.video` | [modules/projects/meng/kernel/video](../../modules/projects/meng/kernel/video) | 预览 |
-| `meng.video.webm` | [modules/projects/meng/kernel/video/webm](../../modules/projects/meng/kernel/video/webm) | 预览 |
-| `meng.video.tool` | [modules/projects/meng/kernel/video/tool](../../modules/projects/meng/kernel/video/tool) | 预览 |
-| `meng.audio.timeline` | [modules/projects/meng/kernel/audio/timeline](../../modules/projects/meng/kernel/audio/timeline) | 预览 |
-| `meng.cli` | [modules/projects/meng/tools/cli](../../modules/projects/meng/tools/cli) | 实验 |
-| `meng.inspector` | [modules/projects/meng/tools/inspector](../../modules/projects/meng/tools/inspector) | 稳定 |
-| `meng.audition` | [modules/projects/meng/tools/audition](../../modules/projects/meng/tools/audition) | 实验 |
-| `meng.world` | [modules/projects/meng/game/world](../../modules/projects/meng/game/world) | 预览 |
-| `meng.runtime` | [modules/projects/meng/game/runtime](../../modules/projects/meng/game/runtime) | 预览 |
-| `meng.playtest` | [modules/projects/meng/game/playtest](../../modules/projects/meng/game/playtest) | 预览 |
-| `meng.input` | [modules/projects/meng/game/input](../../modules/projects/meng/game/input) | 预览 |
-| `meng.ui` | [modules/projects/meng/game/ui](../../modules/projects/meng/game/ui) | 预览 |
-| `meng.nav` | [modules/projects/meng/game/nav](../../modules/projects/meng/game/nav) | 预览 |
-| `meng.nav.cts` | [modules/projects/meng/game/nav/cts](../../modules/projects/meng/game/nav/cts) | 预览 |
+| `meng.dynamics` | [modules/projects/meng/modules/kernel/dynamics](../../modules/projects/meng/modules/kernel/dynamics) | 预览 |
+| `meng.cellular` | [modules/projects/meng/modules/kernel/cellular](../../modules/projects/meng/modules/kernel/cellular) | 预览 |
+| `meng.matter` | [modules/projects/meng/modules/kernel/matter](../../modules/projects/meng/modules/kernel/matter) | 预览 |
+| `meng.particles` | [modules/projects/meng/modules/kernel/particles](../../modules/projects/meng/modules/kernel/particles) | 实验 |
+| `meng.field` | [modules/projects/meng/modules/kernel/field](../../modules/projects/meng/modules/kernel/field) | 实验 |
+| `meng.matter.cts` | [modules/projects/meng/modules/kernel/matter/cts](../../modules/projects/meng/modules/kernel/matter/cts) | 预览 |
+| `meng.matter.lab` | [modules/projects/meng/modules/kernel/matter/lab](../../modules/projects/meng/modules/kernel/matter/lab) | 预览 |
+| `meng.cellular.present` | [modules/projects/meng/modules/kernel/cellular/present](../../modules/projects/meng/modules/kernel/cellular/present) | 预览 |
+| `meng.cellular.rhi` | [modules/projects/meng/modules/kernel/cellular/rhi](../../modules/projects/meng/modules/kernel/cellular/rhi) | 预览 |
+| `meng.cellular.rhi.cts` | [modules/projects/meng/modules/kernel/cellular/rhi/cts](../../modules/projects/meng/modules/kernel/cellular/rhi/cts) | 预览 |
+| `meng.audio` | [modules/projects/meng/modules/kernel/audio](../../modules/projects/meng/modules/kernel/audio) | 预览 |
+| `meng.audio.device` | [modules/projects/meng/modules/kernel/audio/device](../../modules/projects/meng/modules/kernel/audio/device) | 预览 |
+| `meng.video` | [modules/projects/meng/modules/kernel/video](../../modules/projects/meng/modules/kernel/video) | 预览 |
+| `meng.video.webm` | [modules/projects/meng/modules/kernel/video/webm](../../modules/projects/meng/modules/kernel/video/webm) | 预览 |
+| `meng.video.tool` | [modules/projects/meng/modules/kernel/video/tool](../../modules/projects/meng/modules/kernel/video/tool) | 预览 |
+| `meng.audio.timeline` | [modules/projects/meng/modules/kernel/audio/timeline](../../modules/projects/meng/modules/kernel/audio/timeline) | 预览 |
+| `meng.cli` | [modules/projects/meng/apps/meng](../../modules/projects/meng/apps/meng) | 实验 |
+| `meng.inspector` | [modules/projects/meng/apps/meng-inspector](../../modules/projects/meng/apps/meng-inspector) | 稳定 |
+| `meng.audition` | [modules/projects/meng/modules/audition](../../modules/projects/meng/modules/audition) | 实验 |
+| `meng.world` | [modules/projects/meng/modules/game/world](../../modules/projects/meng/modules/game/world) | 预览 |
+| `meng.runtime` | [modules/projects/meng/modules/game/runtime](../../modules/projects/meng/modules/game/runtime) | 预览 |
+| `meng.playtest` | [modules/projects/meng/modules/game/playtest](../../modules/projects/meng/modules/game/playtest) | 预览 |
+| `meng.input` | [modules/projects/meng/modules/game/input](../../modules/projects/meng/modules/game/input) | 预览 |
+| `meng.ui` | [modules/projects/meng/modules/game/ui](../../modules/projects/meng/modules/game/ui) | 预览 |
+| `meng.nav` | [modules/projects/meng/modules/game/nav](../../modules/projects/meng/modules/game/nav) | 预览 |
+| `meng.nav.cts` | [modules/projects/meng/modules/game/nav/cts](../../modules/projects/meng/modules/game/nav/cts) | 预览 |
 | `meng.devtools` | [modules/projects/meng/tools/devtools](../../modules/projects/meng/tools/devtools) | 稳定 |
 
 ### gongfu
@@ -156,10 +152,10 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 包 | 目录 | 标注 |
 |---|---|---|
 | `gongfu` | [modules/projects/gongfu](../../modules/projects/gongfu) | 实验 |
-| `gongfu.data` | [modules/projects/gongfu/data](../../modules/projects/gongfu/data) | 实验 |
-| `gongfu.present2d` | [modules/projects/gongfu/present2d](../../modules/projects/gongfu/present2d) | 实验 |
-| `gongfu.rules` | [modules/projects/gongfu/rules](../../modules/projects/gongfu/rules) | 实验 |
-| `gongfu.studio` | [modules/projects/gongfu/studio](../../modules/projects/gongfu/studio) | 实验 |
+| `gongfu.data` | [modules/projects/gongfu/modules/data](../../modules/projects/gongfu/modules/data) | 实验 |
+| `gongfu.present2d` | [modules/projects/gongfu/modules/present2d](../../modules/projects/gongfu/modules/present2d) | 实验 |
+| `gongfu.rules` | [modules/projects/gongfu/modules/rules](../../modules/projects/gongfu/modules/rules) | 实验 |
+| `gongfu.studio` | [modules/projects/gongfu/apps/gongfu-studio](../../modules/projects/gongfu/apps/gongfu-studio) | 实验 |
 | `gongfu.devtools` | [modules/projects/gongfu/tools/devtools](../../modules/projects/gongfu/tools/devtools) | 实验 |
 
 ### mlibs
@@ -275,9 +271,9 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 包 | 目录 | 标注 |
 |---|---|---|
 | `oweb` | [modules/projects/oweb](../../modules/projects/oweb) | 预览 |
-| `oweb.shell` | [modules/projects/oweb/shell](../../modules/projects/oweb/shell) | 预览 |
-| `oweb.reader` | [modules/projects/oweb/reader](../../modules/projects/oweb/reader) | 预览 |
-| `oweb.rules` | [modules/projects/oweb/rules](../../modules/projects/oweb/rules) | 预览 |
+| `oweb.shell` | [modules/projects/oweb/modules/shell](../../modules/projects/oweb/modules/shell) | 预览 |
+| `oweb.reader` | [modules/projects/oweb/modules/reader](../../modules/projects/oweb/modules/reader) | 预览 |
+| `oweb.rules` | [modules/projects/oweb/modules/rules](../../modules/projects/oweb/modules/rules) | 预览 |
 | `oweb.devtools` | [modules/projects/oweb/tools/devtools](../../modules/projects/oweb/tools/devtools) | 预览 |
 
 ### 作品（showcase）

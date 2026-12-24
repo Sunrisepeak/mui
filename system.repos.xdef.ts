@@ -17,10 +17,17 @@ const root = (from: string, names = ["README.md", "README.zh.md", "AGENTS.md", "
     [`${from}/repository`]: "",
 });
 
+// A project's tree here is its repository's, root for root (D-327, D-468); beside it, `repository/` holds what only
+// the export has: the READMEs of the directories other paths of this tree land in.
+const only = (project: string, names: string[]) => Object.fromEntries(names.map((name) => [`${project}/repository/${name}`, name]));
+
+const mrender = "modules/projects/mrender";
 const omui = "modules/projects/omui";
 const hanim = "modules/projects/hanim";
 const gongfu = "modules/projects/gongfu";
 const oweb = "modules/projects/oweb";
+const meng = "modules/projects/meng";
+const mstudio = "modules/projects/mstudio";
 const works = ["fighting", "glade", "kiln", "promo-video", "quay", "swarm", "widget-breakout"];
 
 export default defineRepos({
@@ -51,19 +58,11 @@ export default defineRepos({
         { name: "magent", paths: { "modules/projects/magent": "" } },
         {
             name: "mrender",
-            paths: {
-                "modules/projects/mrender": "modules",
-                ...root("modules/projects/mrender"),
-                "modules/projects/mrender/mrender.project.xdef.ts": "mrender.project.xdef.ts",
-                "modules/projects/mrender/tool": "tools/tool",
-                "modules/projects/mrender/tools/devtools": "tools/devtools",
-                "tests/size/yard": "tests/size/yard",
-            },
+            paths: { [mrender]: "", ...only(mrender, ["tests"]), "tests/size/yard": "tests/size/yard" },
         },
         {
             name: "hanim",
-            // The layout of a repository (D-327): its tree here is the repository's, root for root; its consumer
-            // probes, out-of-tree projects run by the repositories' tool, are its own checks (tools/consumers).
+            // Its consumer probes, out-of-tree projects run by the repositories' tool, are its own checks (tools/consumers).
             // Outside the organisation (its owner's, D-292): the cut-over pushes and merges with its owner's login.
             account: "Sunrisepeak",
             paths: {
@@ -77,12 +76,8 @@ export default defineRepos({
         {
             name: "omui",
             paths: {
-                [omui]: "modules",
-                ...root(omui),
-                [`${omui}/omui.project.xdef.ts`]: "omui.project.xdef.ts",
-                [`${omui}/components`]: "components",
-                ...each(`${omui}/tools`, "tools", ["cli", "devtools", "gen", "mcp"]),
-                [`${omui}/sdk/templates`]: "templates",
+                [omui]: "",
+                ...only(omui, ["gallery", "tests", "tools"]),
                 "mcpp/build": "tools/build",
                 examples: "examples",
                 ...each("showcase", "gallery", ["markdown-wall", "style-gallery"]),
@@ -91,47 +86,13 @@ export default defineRepos({
                 "tools/ci/omui-hanim-consumer": "tests/consumers/omui-hanim",
             },
         },
-        {
-            name: "gongfu",
-            paths: {
-                ...each(gongfu, "modules/gongfu", ["mcpp.toml", "src", "tests"]),
-                ...each(gongfu, "modules", ["data", "present2d", "rules"]),
-                ...root(gongfu),
-                [`${gongfu}/gongfu.project.xdef.ts`]: "gongfu.project.xdef.ts",
-                [`${gongfu}/studio`]: "tools/studio",
-                [`${gongfu}/tools/devtools`]: "tools/devtools",
-            },
-        },
-        {
-            name: "oweb",
-            paths: {
-                ...each(oweb, "modules/oweb", ["mcpp.toml", "build.mcpp", "api.omui.txt", "oweb.ops.xdef.ts", "src", "tests"]),
-                ...each(oweb, "modules", ["reader", "rules", "shell"]),
-                ...root(oweb),
-                [`${oweb}/tools`]: "tools",
-                [`${oweb}/oweb.project.xdef.ts`]: "oweb.project.xdef.ts",
-                [`${oweb}/templates`]: "templates",
-            },
-        },
-        {
-            name: "meng",
-            paths: {
-                "modules/projects/meng": "modules",
-                ...root("modules/projects/meng"),
-                "modules/projects/meng/meng.project.xdef.ts": "meng.project.xdef.ts",
-                "modules/projects/meng/tools": "tools",
-                "tools/ci/meng-consumer": "tests/consumers/meng",
-            },
-        },
+        { name: "gongfu", paths: { [gongfu]: "" } },
+        { name: "oweb", paths: { [oweb]: "" } },
+        { name: "meng", paths: { [meng]: "", ...only(meng, ["tests"]), "tools/ci/meng-consumer": "tests/consumers/meng" } },
         {
             name: "mstudio",
-            // Its tree here is the repository's, root for root (D-327); `repository/tests` holds the README of
-            // `tests/`, where the evaluations' data lands.
-            paths: {
-                "modules/projects/mstudio": "",
-                "modules/projects/mstudio/repository/tests": "tests",
-                "tools/eval": "tests/eval",
-            },
+            // `repository/tests` holds the README of `tests/`, where the evaluations' data lands.
+            paths: { [mstudio]: "", ...only(mstudio, ["tests"]), "tools/eval": "tests/eval" },
         },
         {
             name: "showcase",
@@ -161,9 +122,8 @@ export default defineRepos({
                 "system": "system",
                 "mcpp/README.md": "mcpp/README.md",
                 "modules/README.md": "modules/README.md",
-                // The tools' lists where each tool sits in this tree (a link `../tool`); the export's are in `repository/tools/`.
-                // hanim's tree is its repository's (D-327): its list is its own.
-                ...each("modules/projects", "modules/projects", ["gongfu", "mrender", "omui"].map((project) => `${project}/tools/README.md`)),
+                // omui's tools as they sit in this tree, its build plugins elsewhere; the export's list is in `repository/tools/`.
+                [`${omui}/tools/README.md`]: `${omui}/tools/README.md`,
                 "modules/projects/README.md": "modules/projects/README.md",
                 "tests/README.md": "tests/README.md",
                 "docs/release.claims.xdef.json": "docs/release.claims.xdef.json",

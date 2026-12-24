@@ -32,8 +32,7 @@ mcpplibs.cmdline = "0.7.0"
 sunrisepeak.hanim = { path = "../../../../modules/projects/hanim" }
 "sunrisepeak.hanim.math" = { path = "../../../../modules/projects/hanim/modules/math" }
 "sunrisepeak.hanim.visual" = { path = "../../../../modules/projects/hanim/modules/visual", features = ["svg"] }  # hanim.render.vector; hanim.svg draws MathJax's pictures
-mrender.vector = { path = "../../../../modules/projects/mrender/vector" }
-mrender.raster = { path = "../../../../modules/projects/mrender/raster" }
+mrender        = { path = "../../../../modules/projects/mrender" }
 mlibs.geom = { path = "../../../../modules/base/geom" }
 mlibs.image = { path = "../../../../modules/base/image" }
 mlibs.json = { path = "../../../../modules/base/json" }

@@ -33,9 +33,9 @@ meng.agent     = { path = "../../../../magent" }
 openlifa.openas = "0.2.8"
 mlibs.cts      = { path = "../../../../../base/cts" }
 mlibs.json     = { path = "../../../../../base/json" }
-omui.viewdoc   = { path = "../../../../omui/viewdoc" }
-omui.ui.base   = { path = "../../../../omui/components/base" }  # the components a view names, registered
-omui.lang.ts   = { path = "../../../../omui/lang/ts" }           # a view's `defineView` ("openmui/define") evaluated
+omui.viewdoc   = { path = "../../../../omui/modules/viewdoc" }
+omui.ui.base   = { path = "../../../../omui/modules/components/base" }  # the components a view names, registered
+omui.lang.ts   = { path = "../../../../omui/modules/lang/ts" }           # a view's `defineView` ("openmui/define") evaluated
 mlibs.ts       = { path = "../../../../../base/ts" }              # … by mlibs.ts, in a window and in a page
 mcpplibs.os    = "0.4.23"
 

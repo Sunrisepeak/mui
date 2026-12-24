@@ -38,8 +38,8 @@ mlibs.image     = { path = "../../../../base/image" }  # images read and written
 sunrisepeak.hanim.visual = { path = "../../../hanim/modules/visual", features = ["svg", "lottie"] }
 mlibs.svg       = { path = "../../../../base/svg" }
 mlibs.lottie    = { path = "../../../../base/lottie" }
-mrender.asset   = { path = "../../../mrender/asset" }
-mrender.raster  = { path = "../../../mrender/raster" }
+"mrender.asset" = { path = "../../../mrender/modules/asset" }
+mrender         = { path = "../../../mrender", default-features = false }
 # Sound (AS4): a WAV file read, and what it says of time found, by mlibs.signal.
 mlibs.signal    = { path = "../../../../base/signal" }
 mcpplibs.os     = "0.4.23"

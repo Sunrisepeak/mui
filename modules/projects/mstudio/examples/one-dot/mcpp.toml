@@ -27,7 +27,7 @@ teaser = "src/teaser.ts"  # fifteen seconds of it
 boards = { holds = "data", doc = "pictures of the stages it went through, oldest first" }
 
 [dev-dependencies]
-meng.cli       = { path = "../../../meng/tools/cli" }  # films as a subject: hanim's animations drawn, meng.video's cut
+meng.cli       = { path = "../../../meng/apps/meng" }  # films as a subject: hanim's animations drawn, meng.video's cut
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }  # the shots designed where they are made
 mlibs.json     = { path = "../../../../base/json" }
 mlibs.image    = { path = "../../../../base/image" }

@@ -14,7 +14,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
 separate = "dependency: the editors draw with omui, which the core (`mstudio`) does not take: a workbench held headless needs none of them"
 kind = "tool"
-reexports = ["omui.view", "meng.agent"]  # what its interface re-exports (lint module-closure; mstudio is its family): `authority_for` answers meng.agent.remote's Authority
+reexports = ["omui.core", "meng.agent"]  # what its interface re-exports (lint module-closure; mstudio is its family): `authority_for` answers meng.agent.remote's Authority
 agent = { library = "what it shows and changes is the workbench's and the domains' catalogs and facets, through the person's session: an agent asks the same requests" }
 
 [targets.mstudio-editors]
@@ -27,35 +27,35 @@ sources = ["src/*.cppm", "src/*.cpp"]
 mstudio       = { path = "../.." }
 meng.agent    = { path = "../../../magent", features = ["remote"] }  # the workbench shared with other machines (authority_for, share.cpp)
 openlifa.openas = "0.2.8"
-omui.view     = { path = "../../../omui/view" }
-omui.ui.base  = { path = "../../../omui/components/base", features = ["palette"] }  # buttons, tabs; the commands' palette and keys
-omui.theme    = { path = "../../../omui/theme" }  # the window's look: neutral, compact
-omui.ui.curve = { path = "../../../omui/components/curve" }  # the curve editor (`curves`)
-omui.ui.timeline = { path = "../../../omui/components/timeline" }  # the dope sheet (`keys`)
-omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # the boxes moved by hand over the preview
-omui.ui.canvas = { path = "../../../omui/components/canvas" }  # its camera: where a preview looks (world::Camera)
-omui.ui.graph = { path = "../../../omui/components/graph" }  # a plugin's view names `graph_editor` (a state machine's designer)
-omui.ui.viewport = { path = "../../../omui/components/viewport" }  # the 3D viewport (`viewport`)
+omui.core     = { path = "../../../omui", default-features = false, features = ["view"] }
+omui.ui.base  = { path = "../../../omui/modules/components/base", features = ["palette"] }  # buttons, tabs; the commands' palette and keys
+omui.theme    = { path = "../../../omui/modules/theme" }  # the window's look: neutral, compact
+omui.ui.curve = { path = "../../../omui/modules/components/curve" }  # the curve editor (`curves`)
+omui.ui.timeline = { path = "../../../omui/modules/components/timeline" }  # the dope sheet (`keys`)
+omui.ui.manipulate = { path = "../../../omui/modules/components/manipulate" }  # the boxes moved by hand over the preview
+omui.ui.canvas = { path = "../../../omui/modules/components/canvas" }  # its camera: where a preview looks (world::Camera)
+omui.ui.graph = { path = "../../../omui/modules/components/graph" }  # a plugin's view names `graph_editor` (a state machine's designer)
+omui.ui.viewport = { path = "../../../omui/modules/components/viewport" }  # the 3D viewport (`viewport`)
 mlibs.json    = { path = "../../../../base/json" }
 mlibs.i18n    = { path = "../../../../content/i18n" }  # the editors' catalogs (words.cpp)
 "mlibs.i18n.cldr" = { path = "../../../../content/i18n/cldr" }  # … and the languages' own rules
 mlibs.utils   = { path = "../../../../base/utils" }  # mlibs.base64: a picture's bytes in JSON; mlibs.trace: the console's trace
-mrender.raster = { path = "../../../mrender/raster" }
+mrender        = { path = "../../../mrender", default-features = false }
 mlibs.geom     = { path = "../../../../base/geom" }  # the form a node has itself, in a viewport
 mlibs.rhi      = { path = "../../../../gfx/rhi" }  # a world drawn on the window's device (Drawing::world)
-omui.viewdoc   = { path = "../../../omui/viewdoc" }  # a script plugin's view document, as the window's elements
+omui.viewdoc   = { path = "../../../omui/modules/viewdoc" }  # a script plugin's view document, as the window's elements
 mlibs.layout   = { path = "../../../../content/layout" }  # the lengths of the window's bar
-omui.lang.ts   = { path = "../../../omui/lang/ts" }  # … its declaration (`defineView`) evaluated
+omui.lang.ts   = { path = "../../../omui/modules/lang/ts" }  # … its declaration (`defineView`) evaluated
 mlibs.ts       = { path = "../../../../base/ts" }  # … by mlibs.ts, in a window and in a page
 mcpplibs.os    = "0.4.23"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
-omui.host.headless = { path = "../../../omui/host/headless" }
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
 sunrisepeak.hanim = { path = "../../../hanim" }  # pictures_test: a window on its own time (hanim::Clock)
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 # editors_test: an interface opened in the same editors (the design's §20 item 16).
-omui.agent = { path = "../../../omui/agent" }
+omui.agent = { path = "../../../omui/modules/agent" }
 # editors_test: the asset browser over a project's assets.
 mstudio.assets = { path = "../assets" }
 mlibs.image = { path = "../../../../base/image" }

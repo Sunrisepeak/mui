@@ -29,7 +29,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 sunrisepeak.hanim = { path = "../..", default-features = false, features = ["library"] }
-mrender.mesh      = { path = "../../../mrender/mesh" }
+mrender.mesh      = { path = "../../../mrender/modules/mesh" }
 mlibs.math        = { path = "../../../../base/math" }
 mlibs.utils       = { path = "../../../../base/utils" }
 
@@ -37,5 +37,5 @@ mlibs.utils       = { path = "../../../../base/utils" }
 mcpplibs.mtest = "0.11.7"
 mlibs.image    = { path = "../../../../base/image" }
 mlibs.geom     = { path = "../../../../base/geom" }
-mrender.frame  = { path = "../../../mrender/frame" }
-mrender.raster = { path = "../../../mrender/raster" }
+"mrender.frame"  = { path = "../../../mrender/modules/frame" }
+mrender        = { path = "../../../mrender", default-features = false }

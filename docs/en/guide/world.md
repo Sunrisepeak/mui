@@ -180,7 +180,7 @@ A session the lab's tests replay, its picture kept beside it (`media/`):
 
 `matter.explain` asks why a cell is what it is; the answer is the law that held, what it read, and who gave it its heat. A new material is one `lab.material` (coal, here), and the world is played again at once.
 
-More: [matter](../../../modules/projects/meng/kernel/matter/README.md), [the lattice and the world](../../../modules/projects/meng/kernel/cellular/README.md), [the lab](../../../modules/projects/meng/kernel/matter/lab/README.md). Two dimensions only, today.
+More: [matter](../../../modules/projects/meng/modules/kernel/matter/README.md), [the lattice and the world](../../../modules/projects/meng/modules/kernel/cellular/README.md), [the lab](../../../modules/projects/meng/modules/kernel/matter/lab/README.md). Two dimensions only, today.
 
 ## When something goes wrong
 

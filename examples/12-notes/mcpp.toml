@@ -39,12 +39,12 @@ sources = ["src/*.cpp"]
 
 [dependencies]
 mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
-omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
+omui.entry.player = { path = "../../modules/projects/omui/apps/omui-player" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.utils      = { path = "../../modules/base/utils" }
-omui.player       = { path = "../../modules/projects/omui/player" }
-omui.lang.js      = { path = "../../modules/projects/omui/lang/js" }
-omui.ui.markdown  = { path = "../../modules/projects/omui/components/markdown" }
-omui.native = { path = "../../modules/projects/omui/native" }  # with its modules (fuzzy, store)
+omui.player       = { path = "../../modules/projects/omui/modules/player" }
+omui.lang.js      = { path = "../../modules/projects/omui/modules/lang/js" }
+omui.ui.markdown  = { path = "../../modules/projects/omui/modules/components/markdown" }
+omui.native = { path = "../../modules/projects/omui/modules/native" }  # with its modules (fuzzy, store)

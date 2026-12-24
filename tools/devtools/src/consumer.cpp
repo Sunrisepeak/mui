@@ -340,9 +340,9 @@ Outcome meng_consumer(Probe& probe) {
     const fs::path fixture = probe.repo / "tools/ci/meng-consumer";
     fs::create_directories(probe.project / "src");
     std::string manifest = mcpplibs::os::fs::read(fixture / "mcpp.toml.in").value_or("");
-    for (const auto& [key, path] : {std::pair{"runtime_path", probe.repo / "modules/projects/meng/game/runtime"},
-                                    std::pair{"input_path", probe.repo / "modules/projects/meng/game/input"},
-                                    std::pair{"cellular_path", probe.repo / "modules/projects/meng/kernel/cellular"},
+    for (const auto& [key, path] : {std::pair{"runtime_path", probe.repo / "modules/projects/meng/modules/game/runtime"},
+                                    std::pair{"input_path", probe.repo / "modules/projects/meng/modules/game/input"},
+                                    std::pair{"cellular_path", probe.repo / "modules/projects/meng/modules/kernel/cellular"},
                                     std::pair{"agent_path", probe.repo / "modules/projects/magent"}, std::pair{"json_path", probe.repo / "modules/base/json"},
                                     std::pair{"utils_path", probe.repo / "modules/base/utils"}}) {
         const std::string mark = std::format("{{{{{}}}}}", key), value = json(mcpplibs::os::fs::generic_utf8(path)).dump();
@@ -353,7 +353,7 @@ Outcome meng_consumer(Probe& probe) {
     copy_file_to(probe.project / "mcpp.toml", probe.artifacts / "consumer.mcpp.toml");
     if (auto done = probe.run("bootstrap", {.argv = {"build", "--profile", "dev"}, .bootstrap = true}); !done) return std::unexpected(done.error());
     // What meng may bring: its own two layers and the foundation (D-231's tiers: mlibs below the engines).
-    const std::vector<fs::path> allowed{probe.project, probe.repo / "modules/projects/meng/kernel", probe.repo / "modules/projects/meng/game",
+    const std::vector<fs::path> allowed{probe.project, probe.repo / "modules/projects/meng/modules/kernel", probe.repo / "modules/projects/meng/modules/game",
                                         probe.repo / "modules/base"};
     std::string hash;
     for (const std::string profile : {"dev", "release"}) {
@@ -488,7 +488,7 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
     auto metadata = newest_metadata(probe.project);
     if (!metadata) return std::unexpected(metadata.error());
     const std::set<std::string> forbidden{"omui.core", "omui.sdk", "openmui.testing", "mlibs.testing", "openlifa.openmui", "openmui.spec"};
-    const std::set<std::string> required{"sunrisepeak.hanim", "sunrisepeak.hanim.visual", "mrender.vector", "mrender.raster", "mlibs.image", "meng.agent.control", "openlifa.openas"};
+    const std::set<std::string> required{"sunrisepeak.hanim", "sunrisepeak.hanim.visual", "mrender", "mlibs.image", "meng.agent.control", "openlifa.openas"};
     std::vector<std::string> names;
     for (const auto& package : metadata->data["graph"]["packages"]) {
         const json& item = package["package"];
@@ -552,7 +552,7 @@ Outcome hanim_play(Probe& probe, const fs::path& openas) {
     fs::create_directories(probe.project / "src");
     std::string manifest = mcpplibs::os::fs::read(fixture / "mcpp.toml.in").value_or("");
     for (const auto& [key, relative] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"engine", "projects/hanim"}, {"visual", "projects/hanim/modules/visual"}, {"raster", "projects/mrender/raster"}, {"image", "base/image"},
+             {"engine", "projects/hanim"}, {"visual", "projects/hanim/modules/visual"}, {"mrender", "projects/mrender"}, {"image", "base/image"},
              {"utils", "base/utils"}, {"control", "projects/magent/modules/control"}}) {
         const std::string mark = std::format("{{{{{}_path}}}}", key), value = json(mcpplibs::os::fs::utf8(probe.repo / "modules" / relative)).dump();
         for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
@@ -765,8 +765,8 @@ Outcome omui_hanim(Probe& probe, bool web) {
     fs::create_directories(probe.project / "src");
     std::string manifest = mcpplibs::os::fs::read(fixture / "mcpp.toml.in").value_or("");
     for (const auto& [key, relative] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"view", "modules/projects/omui/view"}, {"components", "modules/projects/omui/components/base"}, {"raster", "modules/projects/mrender/raster"},
-             {"image", "modules/base/image"}, {"utils", "modules/base/utils"}, {"mrender_text", "modules/projects/mrender/text"}, {"hanim", "modules/projects/hanim"},
+             {"omui", "modules/projects/omui"}, {"components", "modules/projects/omui/modules/components/base"}, {"mrender", "modules/projects/mrender"},
+             {"image", "modules/base/image"}, {"utils", "modules/base/utils"}, {"mrender_text", "modules/projects/mrender/modules/text"}, {"hanim", "modules/projects/hanim"},
              {"harfbuzz", "modules/content/text/harfbuzz"}}) {
         const std::string mark = std::format("{{{{{}_path}}}}", key), value = json(mcpplibs::os::fs::utf8(probe.repo / relative)).dump();
         for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
@@ -828,12 +828,12 @@ Outcome omui_hanim(Probe& probe, bool web) {
                 packages.push_back(canonical.substr(0, canonical.find('@')));
             }
         std::ranges::sort(packages);
-        if (!std::ranges::contains(packages, "omui.view") || !std::ranges::contains(packages, "sunrisepeak.hanim") || std::ranges::contains(packages, "omui.sdk") ||
+        if (!std::ranges::contains(packages, "omui.core") || !std::ranges::contains(packages, "sunrisepeak.hanim") || std::ranges::contains(packages, "omui.sdk") ||
             std::ranges::contains(packages, "site"))
             return std::unexpected("an unexpected application dependency closure");
         std::set<fs::path> sources;
         for (const auto& command : active->commands) sources.insert(source_of(command, probe.project));
-        if (!sources.contains(probe.repo / "modules/projects/omui/view/src/hanim/bridge.cpp") || !sources.contains(probe.repo / "modules/projects/hanim/src/engine/engine.cpp"))
+        if (!sources.contains(probe.repo / "modules/projects/omui/src/view/hanim/bridge.cpp") || !sources.contains(probe.repo / "modules/projects/hanim/src/engine/engine.cpp"))
             return std::unexpected("the optional public adapter's or player's sources are absent");
         save_active(*active, profile);
         json hashes = json::object();
@@ -1062,7 +1062,7 @@ Outcome hanim_features(Probe& probe) {
             std::ranges::any_of(std::initializer_list<std::string_view>{"omui.core", "omui.sdk", "mlibs.testing", "openlifa.openmui"},
                                 [&](std::string_view name) { return packages.contains(std::string(name)); }))
             return std::unexpected("a UI or test dependency in the public product");
-        if (has_prefix({"openmui.render", "mrender", "mlibs.rhi", "mrender.raster", "mlibs.shader"}))
+        if (has_prefix({"openmui.render", "mrender", "mlibs.rhi", "mlibs.shader"}))
             return std::unexpected("the renderer enabled without opting in");
         if ((item.name == "agent") != packages.contains("meng.agent.control")) return std::unexpected("the agent kernel's dependency did not follow the selected feature");
         // hanim.core measures its contours with mlibs.geom; the engine's solver is mlibs.dynamics (D-131, D-133, D-231).

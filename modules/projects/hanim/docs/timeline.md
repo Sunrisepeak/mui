@@ -27,7 +27,7 @@ Tests (`mcpp test -p sunrisepeak.hanim`, tests/timeline): exact frame and sample
 
 | Package | Purpose |
 |---|---|
-| [audio](../../meng/kernel/audio/timeline) | Frozen keys/clip fades on an audio sample clock; read-only visual queries and the mixer's prepared gain source. Neither parent imports the adapter. |
+| [audio](../../meng/modules/kernel/audio/timeline) | Frozen keys/clip fades on an audio sample clock; read-only visual queries and the mixer's prepared gain source. Neither parent imports the adapter. |
 
 Without a GUI: the [hanim command](../apps/hanim)'s subject `timeline` (module `hanim.timeline.tool`) — a timeline checked, read at a moment, edited and an edit taken back, with its operations' catalog (`timeline.ops.xdef.ts`):
 

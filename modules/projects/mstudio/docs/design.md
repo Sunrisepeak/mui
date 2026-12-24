@@ -121,7 +121,7 @@ A window's session is recorded as it goes, in `.mstudio/work/<when>.requests.jso
 ## Domains built in
 
 - **Worlds.** A project's `*.world.xdef.{json,ts}` are the domain `meng.world`, the subject `world`: outline, properties, timeline (its markers the world's consequences) and the 3D designer. The plugin `world.panel` plays a world from its document, lists its seats and seats the person (`studio.sit`).
-- **The material lab.** A project's `matter/` ([meng.matter.lab](../../meng/kernel/matter/lab)) is the domain `meng.matter.lab`: materials, laws and channels in the outline, a material's columns in the properties.
+- **The material lab.** A project's `matter/` ([meng.matter.lab](../../meng/modules/kernel/matter/lab)) is the domain `meng.matter.lab`: materials, laws and channels in the outline, a material's columns in the properties.
 - **A plugin being written.** Under `mstudio plugin dev DIR` a script plugin is the subject `plugin` (`plugin.ops.xdef.ts`): its files are its sources, with their history under `.mstudio/history`; an edit reloads it with its state kept, or is refused and changes nothing. Whoever edits it is its author from then on; operations beyond an author's level are refused, and a plugin an agent wrote is enabled by a person, shown its effects.
 
 ## Tests

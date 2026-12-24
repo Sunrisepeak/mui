@@ -16,7 +16,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [dependencies]
 sunrisepeak.hanim = { path = {{engine_path}}, features = ["agent"] }
 "sunrisepeak.hanim.visual" = { path = {{visual_path}} }  # hanim.render.vector, the bridge to mrender
-mrender.raster = { path = {{raster_path}} }
+mrender = { path = {{mrender_path}} }
 mlibs.image = { path = {{image_path}} }
 mlibs.utils = { path = {{utils_path}} }
 meng.agent.control = { path = {{control_path}} }

@@ -51,7 +51,7 @@ static UTest cases{"devtools.ci", [] {
         expect(rows.size() == 4u) << rows.size();
 
         const auto* web = row_named(rows, "test web wasm32-emscripten");
-        expect(web && paths(*web) == std::vector<std::string>{"modules/projects/meng/game/nav/cts"});
+        expect(web && paths(*web) == std::vector<std::string>{"modules/projects/meng/modules/game/nav/cts"});
         if (web) {
             const auto& failure = web->members[0].failures.at(0);
             expect(failure.program == "nav_test" && failure.why == "exit 1, 0.96s, 13 cases") << failure.program << failure.why;
@@ -60,7 +60,7 @@ static UTest cases{"devtools.ci", [] {
         }
 
         const auto* mac = row_named(rows, "test macos-15 llvm@23.1.3 ci");
-        expect(mac && paths(*mac) == std::vector<std::string>{"modules/projects/omui/sdk", "modules/projects/omui/host/sdl3", "showcase/quay/play"});
+        expect(mac && paths(*mac) == std::vector<std::string>{"modules/projects/omui/modules/sdk", "modules/projects/omui/modules/host/sdl3", "showcase/quay/play"});
         if (mac && mac->members.size() == 3) {
             const auto& timeout = mac->members[0].failures.at(0);
             expect(timeout.program == "present_test" && timeout.why == "timeout after 300s") << timeout.why;
@@ -72,7 +72,7 @@ static UTest cases{"devtools.ci", [] {
         }
 
         const auto* windows = row_named(rows, "test windows-2022 llvm@23.1.3 ci");
-        expect(windows && paths(*windows) == std::vector<std::string>{"modules/projects/meng/game/nav/cts", "tests/bench", "showcase/quay/picture"});
+        expect(windows && paths(*windows) == std::vector<std::string>{"modules/projects/meng/modules/game/nav/cts", "tests/bench", "showcase/quay/picture"});
         if (windows && windows->members.size() == 3) {
             const auto& unbuilt = windows->members[1].failures.at(0);
             expect(unbuilt.program.empty() && unbuilt.why == "did not build");
@@ -83,7 +83,7 @@ static UTest cases{"devtools.ci", [] {
         }
 
         const auto* arm = row_named(rows, "test ubuntu-24.04-arm llvm@23.1.3 ci");
-        expect(arm && paths(*arm) == std::vector<std::string>{"modules/projects/meng/kernel/dynamics/cts"});
+        expect(arm && paths(*arm) == std::vector<std::string>{"modules/projects/meng/modules/kernel/dynamics/cts"});
         if (arm) expect(arm->members[0].failures.at(0).why == "timeout after 300s");
     };
 
@@ -124,7 +124,7 @@ static UTest cases{"devtools.ci", [] {
     "one job's log as the API gives it (no job or step columns) is one row"_test = [] {
         const auto rows = ci::read_log("2026-11-15T10:52:33.1923284Z nav_test ... FAIL (exit 1, 0.69s, 13 cases)\n"
                                        "2026-11-15T10:52:33.1929533Z   FAIL nav/a crowd walks  (1 of 15 checks failed)\n"
-                                       "2026-11-15T10:52:34.0000000Z    Workspace member 'modules/projects/meng/game/nav/cts' (68/83) FAILED — 1 passed, 1 failed, run 0.69s\n");
+                                       "2026-11-15T10:52:34.0000000Z    Workspace member 'modules/projects/meng/modules/game/nav/cts' (68/83) FAILED — 1 passed, 1 failed, run 0.69s\n");
         expect(rows.size() == 1u && rows[0].name == "log" && rows[0].members.size() == 1u) << rows.size();
         if (rows.size() == 1u && rows[0].members.size() == 1u) expect(rows[0].members[0].failures.at(0).cases == std::vector<std::string>{"nav/a crowd walks"});
     };

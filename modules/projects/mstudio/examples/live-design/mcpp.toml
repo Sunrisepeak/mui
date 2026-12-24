@@ -41,7 +41,7 @@ kind = "bin"
 main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
 
 [dependencies]
-omui.entry.player = { path = "../../../omui/entry/player" }
+omui.entry.player = { path = "../../../omui/apps/omui-player" }
 
 # Its build program (build.mcpp): the page on the Web (omui build --web).
 [build-dependencies]
@@ -52,7 +52,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.stats: an edit's p95
 mcpplibs.mtest     = "0.11.7"
 mcpplibs.os        = "0.4.23"
 meng.agent        = { path = "../../../magent" }
-omui.player        = { path = "../../../omui/player" }
+omui.player        = { path = "../../../omui/modules/player" }
 mstudio.designer   = { path = "../../modules/designer" }
-omui.lang.js       = { path = "../../../omui/lang/js" }
-omui.lang.ts     = { path = "../../../omui/lang/ts" }
+omui.lang.js       = { path = "../../../omui/modules/lang/js" }
+omui.lang.ts     = { path = "../../../omui/modules/lang/ts" }

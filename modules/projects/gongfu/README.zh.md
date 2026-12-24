@@ -13,7 +13,7 @@ A deterministic, rollback-ready fighting-game framework whose characters are dat
 | 只用标准库的定点回滚内核：一万次随机深度的回滚逐字节重放一致，整局的哈希在每个平台上钉住 | 实验 | [gongfu_test](tests/gongfu_test.cpp) |
 | 角色与规则是数据，编译时每个问题都指明招式、字段、行与列 | 实验 | [rules_test](tests/rules_test.cpp) |
 | 从对局里量出的对手与训练：机器人、帧表、帧优势、录制的陪练 | 实验 | [ai_test](tests/ai_test.cpp)、[training_test](tests/training_test.cpp) |
-| 人与 Agent 无头地制作角色：烘焙判定框、总览图、两两对打检验平衡 | 实验 | [studio_test](studio/tests/studio_test.cpp) |
+| 人与 Agent 无头地制作角色：烘焙判定框、总览图、两两对打检验平衡 | 实验 | [studio_test](apps/gongfu-studio/tests/studio_test.cpp) |
 
 ## 开始
 
@@ -42,17 +42,17 @@ expect(rollbacks >= 9990 && mismatches == 0) << std::format("{} rollbacks, {} fr
 
 ## Agent 面
 
-命令 `gongfu-studio` 是工具内核之后的主体 `gongfu`：`fighter.bake`、`fighter.check`、`fighter.embed`、`fighter.sheet`、`roster.versus`；目录 [gongfu.ops.xdef.ts](studio/gongfu.ops.xdef.ts)，任务 [gongfu.ops.md](studio/src/catalog/gongfu.ops.md)，`gongfu-studio mcp`；`meng` 在运行时把它找作自己的 `gongfu` 工具包。对局作为 meng 运行时的游戏由 Agent 在人的等级上玩（格斗作品）。
+命令 `gongfu-studio` 是工具内核之后的主体 `gongfu`：`fighter.bake`、`fighter.check`、`fighter.embed`、`fighter.sheet`、`roster.versus`；目录 [gongfu.ops.xdef.ts](apps/gongfu-studio/gongfu.ops.xdef.ts)，任务 [gongfu.ops.md](apps/gongfu-studio/src/catalog/gongfu.ops.md)，`gongfu-studio mcp`；`meng` 在运行时把它找作自己的 `gongfu` 工具包。对局作为 meng 运行时的游戏由 Agent 在人的等级上玩（格斗作品）。
 
 ## 包
 
 | 包 | 标注 | 是什么 |
 |---|---|---|
 | `gongfu` | 实验 | 内核：以定点数一次一帧（1/60 秒）推进的对局，带回滚；训练与电脑对手是它的模块；只用标准库 |
-| [gongfu.data](data) | 实验 | 角色与规则是文件，读取时每个问题都在它的行与列；招式用数字键记法 |
-| [gongfu.rules](rules) | 实验 | 构建规则：程序的角色（外观与烘焙的受击框）作为模块分区带上；烘焙过期则构建失败 |
-| [gongfu.present2d](present2d) | 实验 | 2D 画出的对局：带矢量部件的骨骼、镜头、打击效果；状态的纯函数 |
-| [gongfu.studio](studio) | 实验 | 制作角色：库与命令 `gongfu-studio` |
+| [gongfu.data](modules/data) | 实验 | 角色与规则是文件，读取时每个问题都在它的行与列；招式用数字键记法 |
+| [gongfu.rules](modules/rules) | 实验 | 构建规则：程序的角色（外观与烘焙的受击框）作为模块分区带上；烘焙过期则构建失败 |
+| [gongfu.present2d](modules/present2d) | 实验 | 2D 画出的对局：带矢量部件的骨骼、镜头、打击效果；状态的纯函数 |
+| [gongfu.studio](apps/gongfu-studio) | 实验 | 制作角色：库与命令 `gongfu-studio` |
 | [gongfu.devtools](tools) | 实验 | `gongfu-devtools`：本仓库的检查 |
 
 深入：[docs/framework.md](docs/framework.md)。

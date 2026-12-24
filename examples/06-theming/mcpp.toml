@@ -36,11 +36,11 @@ main = "src/main.cpp"
 sources = ["src/*.cpp"]
 
 [dependencies]
-omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
+omui.entry.player = { path = "../../modules/projects/omui/apps/omui-player" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.utils       = { path = "../../modules/base/utils" }
-omui.player        = { path = "../../modules/projects/omui/player" }
-omui.lang.js       = { path = "../../modules/projects/omui/lang/js" }
-omui.theme = { path = "../../modules/projects/omui/theme" }  # with its packs
+omui.player        = { path = "../../modules/projects/omui/modules/player" }
+omui.lang.js       = { path = "../../modules/projects/omui/modules/lang/js" }
+omui.theme = { path = "../../modules/projects/omui/modules/theme" }  # with its packs

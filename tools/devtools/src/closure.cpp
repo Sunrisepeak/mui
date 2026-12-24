@@ -27,7 +27,7 @@ constexpr std::array<Place, 7> places{{
     {"omui", "modules/projects/omui/README.md", {"modules/projects/omui", "", ""}},
     {"meng", "modules/projects/meng/README.md", {"modules/projects/meng", "", ""}},
     {"gongfu", "modules/projects/gongfu/README.md", {"modules/projects/gongfu", "", ""}},
-    {"meng", "modules/projects/meng/tools/cli/README.md", {"modules/projects/meng/tools/cli", "", ""}},
+    {"meng", "modules/projects/meng/apps/meng/README.md", {"modules/projects/meng/apps/meng", "", ""}},
 }};
 
 // A bench scene's first segment → the project that owns what it measures.

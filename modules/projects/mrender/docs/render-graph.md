@@ -16,16 +16,16 @@ graph.pass({.name = "ui.composite", .reads = {*layer}, .writes = {target}}, [&](
 auto report = graph.record(list, {&target, 1});   // recorded, culled, transients
 ```
 
-`graph/tests/graph_test.cpp` holds the portable pool reuse and release, error wording, planning and trace cases on a recording device. The desktop device's bytes are checked in [cts](../cts), whose SDL dependency stays outside this portable runtime package. The package and its serial tests run on the Web.
+`graph/tests/graph_test.cpp` holds the portable pool reuse and release, error wording, planning and trace cases on a recording device. The desktop device's bytes are checked in [cts](../modules/cts), whose SDL dependency stays outside this portable runtime package. The package and its serial tests run on the Web.
 
 ## The rendering features
 
 | Package | |
 |---|---|
-| [vector](../vector) | 2D vector rendering: the display list, its CPU reference renderer and its GPU renderer, whose passes are this graph's |
-| [effect](../effect) | A program's own pixel effects (`*.effect.xdef.ts` and Slang), loaded and reloaded while it runs |
-| [mesh](../mesh), [particle](../particle) | 3D: their device passes record into the same graph |
-| [cts](../cts) | The render contract's suite on mlibs.cts, run by each backend's tests (D-118) |
+| [vector](../src/vector) | 2D vector rendering: the display list, its CPU reference renderer and its GPU renderer, whose passes are this graph's |
+| [effect](../modules/effect) | A program's own pixel effects (`*.effect.xdef.ts` and Slang), loaded and reloaded while it runs |
+| [mesh](../modules/mesh), [particle](../modules/particle) | 3D: their device passes record into the same graph |
+| [cts](../modules/cts) | The render contract's suite on mlibs.cts, run by each backend's tests (D-118) |
 
 The graph depends on `mlibs.rhi` and `mlibs.trace` alone.
 

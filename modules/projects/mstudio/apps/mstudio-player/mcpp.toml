@@ -27,5 +27,5 @@ kind = "bin"
 main = { from = "omui.entry.player/player" }
 
 [dependencies]
-omui.entry.player = { path = "../../../omui/entry/player" }
+omui.entry.player = { path = "../../../omui/apps/omui-player" }
 mstudio.designer  = { path = "../../modules/designer" }

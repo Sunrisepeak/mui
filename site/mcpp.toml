@@ -45,7 +45,7 @@ main = { from = "omui.entry.player/closure" }  # the components its scripts name
 exceptions = "wasm"
 
 [dependencies]
-omui.entry.player = { path = "../modules/projects/omui/entry/player", features = ["no-aat-text"] }  # its faces are packed with it: OpenType layout, set horizontally
+omui.entry.player = { path = "../modules/projects/omui/apps/omui-player", features = ["no-aat-text"] }  # its faces are packed with it: OpenType layout, set horizontally
 # Its designer ships with it (omui.config.ts designer.release): dormant until the person links their own agent (D-149).
 mstudio.designer = { path = "../modules/projects/mstudio/modules/designer" }
 
@@ -53,7 +53,7 @@ mstudio.designer = { path = "../modules/projects/mstudio/modules/designer" }
 [build-dependencies]
 omui.build = { path = "../mcpp/build", host-module = true }
 # The show's sound (AG8): the engine's video command renders what the show's timeline states when the page is packed.
-meng.video.tool = { path = "../modules/projects/meng/kernel/video/tool", tools = ["video"] }
+meng.video.tool = { path = "../modules/projects/meng/modules/kernel/video/tool", tools = ["video"] }
 
 # Its tests drive the page without a window, as an agent does (omui doctor's app.headless-test), and design it
 # from what omui new writes through the designer's verbs (tests/design_test.cpp).
@@ -62,6 +62,6 @@ mcpplibs.mtest = "0.11.7"
 mcpplibs.os    = "0.4.23"
 mlibs.utils    = { path = "../modules/base/utils" }
 meng.agent    = { path = "../modules/projects/magent" }
-omui.player    = { path = "../modules/projects/omui/player" }
-omui.lang.js   = { path = "../modules/projects/omui/lang/js" }
-omui.lang.ts   = { path = "../modules/projects/omui/lang/ts" }
+omui.player    = { path = "../modules/projects/omui/modules/player" }
+omui.lang.js   = { path = "../modules/projects/omui/modules/lang/js" }
+omui.lang.ts   = { path = "../modules/projects/omui/modules/lang/ts" }

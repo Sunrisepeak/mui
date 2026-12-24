@@ -34,7 +34,7 @@ mlibs.utils       = { path = "../../../../base/utils" }
 [dev-dependencies]
 mcpplibs.mtest           = "0.11.7"
 sunrisepeak.hanim.visual = { path = "../visual" }
-mrender.raster           = { path = "../../../mrender/raster" }
+mrender                  = { path = "../../../mrender", default-features = false }
 mlibs.image              = { path = "../../../../base/image" }
 mlibs.text.harfbuzz      = { path = "../../../../content/text/harfbuzz" }  # the shaper formula_test sets formulas with
 mlibs.text.fonts.math    = { path = "../../../../content/text/fonts/math" }  # Latin Modern Math

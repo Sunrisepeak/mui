@@ -188,8 +188,8 @@ int release_tool(const cmd::ParsedArgs& options, const fs::path& root) {
     struct Part {
         std::string_view program, member, features;
     };
-    constexpr std::array<Part, 4> parts{{{"omui", "modules/projects/omui/tools/cli", ""},
-                                         {"omui-player", "modules/projects/omui/entry/player", ""},
+    constexpr std::array<Part, 4> parts{{{"omui", "modules/projects/omui/apps/omui", ""},
+                                         {"omui-player", "modules/projects/omui/apps/omui-player", ""},
                                          {"mstudio-player", "modules/projects/mstudio/apps/mstudio-player", ""},
                                          {"mstudio-devhost", "modules/projects/mstudio/apps/mstudio-devhost", ""}}};
     // The release's version: the command's package's (the player it ships says the same).

@@ -11,7 +11,7 @@ export default defineProject({
     display: "meng",
     summary: "An agent-native game engine system in which people and agents develop and play as equals.",
     packages: "meng",
-    programs: ["matter-lab", "omui-music", "meng", "meng-inspector", "meng-audition"],
+    programs: ["matter-lab", "omui-music", "meng", "meng-inspector"],
     tier: "engine",
     layer: 4,
     repository: "https://github.com/meng-engine/meng",
@@ -23,7 +23,7 @@ export default defineProject({
         { path: "modules/game", name: "meng.game", dependsOn: [...kernels, "spec", "omui"], through: { omui: "modules/game/ui" } },
         // The toolchain's total entry (`meng`, meng.cli; D-305) and its tools: a composition of the toolkits below it; the
         // ones beside or above (gongfu's studio, Meng Studio) it finds at run time by their contributions (D-313). Nothing depends on it.
-        { path: "tools", name: "meng.tools", dependsOn: [...kernels, "spec", "omui", "meng.game"] },
+        ...["apps", "modules/audition", "tools"].map((path) => ({ path, name: "meng.tools", dependsOn: [...kernels, "spec", "omui", "meng.game"] })),
     ],
     // What the lint keeps of its paths (design 2026-12-17 §5.1).
     lint: {
@@ -42,6 +42,8 @@ export default defineProject({
             "modules/kernel/audio": "media",
             "modules/kernel/video": "media",
             "modules/game": "game",
+            "modules/audition": "tools",
+            apps: "tools",
             tools: "tools",
             ".": "app",
         },
@@ -71,7 +73,7 @@ export default defineProject({
             // a world is shown as a picture its owner drew: the bridge links nothing of three dimensions
             { package: "meng.ui", never: ["mrender.mesh", "mrender.scene"] },
         ],
-        agentSurface: ["modules", "tools"],
+        agentSurface: ["modules", "apps", "tools"],
         owed: {
             "modules/kernel/audio": "M6.4: what is sounding, each bus's loudness, a sound back to its event (the plan's §3.4: a structured way to listen)",
             "modules/game/world": "M6.2: entities and scenes as the game subject's addresses and observation by region and kind (§3.4)",

@@ -15,7 +15,7 @@ export default defineProject({
     // What the lint keeps of its paths (design 2026-12-17 §5.1): the framework is of the site layer, on omui and
     // beside the game layer (D-82).
     lint: {
-        layers: { modules: "site", tools: "tools" },
-        agentSurface: ["modules", "tools"],
+        layers: { ".": "site", modules: "site", tools: "tools" },
+        agentSurface: ["."],
     },
 });

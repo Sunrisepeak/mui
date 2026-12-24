@@ -1,0 +1,50 @@
+# omui.ui.viewport — a 3D scene seen from an orbiting camera, with a grid, outlines and handles that move, turn or
+# scale what is chosen; every gesture one action of the person's. Contract-first: contract/scene_viewport.contract.xdef.ts
+# becomes the base, the builder, the stubs and the schema when it builds (omui.build.contracts).
+[package]
+namespace   = "omui.ui"
+name        = "viewport"
+version     = "0.1.0"
+description = "A 3D viewport: an mrender scene seen from an orbiting camera, a grid, outlines, handles that move, turn and scale, a click that names the object"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: the 3D scene, the mesh pass and the overlays (mrender.scene, mesh, overlay) and mlibs.geom's projection, kept out of every application the base components make"
+kind = "component"
+agent = { part = "omui.agent" }
+
+[targets.openmui-ui-viewport]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp"]
+cxxflags = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+omui.core          = { path = "../../..", default-features = false, features = ["view"] }
+mrender            = { path = "../../../../mrender" }
+"mrender.scene"    = { path = "../../../../mrender/modules/scene" }
+"mrender.mesh"     = { path = "../../../../mrender/modules/mesh" }
+"mrender.overlay"  = { path = "../../../../mrender/modules/overlay" }
+"mrender.mesh.gpu" = { path = "../../../../mrender/modules/mesh/gpu" }  # the picture on the host's device
+"mrender.overlay.gpu" = { path = "../../../../mrender/modules/overlay/gpu" }  # and its grid
+mlibs.rhi          = { path = "../../../../../gfx/rhi" }
+mlibs.geom         = { path = "../../../../../base/geom" }
+mlibs.math         = { path = "../../../../../base/math" }
+mlibs.utils        = { path = "../../../../../base/utils" }  # mlibs.hash: the id's number
+omui.ui.base       = { path = "../base" }
+
+[build-dependencies]
+omui.build = { path = "../../../../../../mcpp/build", host-module = true }
+openlifa.openmui = { path = "../../../../../../spec" }  # its registry/: what the contracts are generated against
+
+[dev-dependencies]
+mlibs.text.harfbuzz = { path = "../../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest = "0.11.7"
+mlibs.utils       = { path = "../../../../../base/utils" }
+omui.host.headless = { path = "../../host/headless" }
+omui.core          = { path = "../../.." }
+omui.accessibility = { path = "../../accessibility" }  # the tree as a screen reader reads it
+mlibs.i18n.cldr     = { path = "../../../../../content/i18n/cldr" }

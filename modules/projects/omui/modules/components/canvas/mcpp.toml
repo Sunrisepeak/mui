@@ -1,0 +1,73 @@
+# omui.ui.canvas — the infinite canvas's core (canvas-markdown §1,
+# OMUI_EXT_canvas): a scene stored by column with a grid index, a camera in
+# double precision, tiers of detail per node kind (instanced boxes, a kind's
+# own drawing, a live component), pan / zoom about the cursor / pinch /
+# fling, named views on springs, and semantics that state what is on screen
+# and find anything in the scene. Beside it, src/kit (module omui.ui.canvas.kit,
+# canvas-markdown §1.1, the optional layer): select, drag, resize, snap
+# (alignment guides, a grid), connect, grid, minimap and delete, as behaviours a
+# canvas names in `behaviors`, each adding to the semantic tree what it makes
+# possible; and declarative ones, statecharts in *.behavior.xdef.ts run by C++.
+# src/design (module omui.ui.canvas.design, the feature `design`): a directory of those files as an agent's subject,
+# `behavior`, and a designed one (CV1.9).
+# Contract-first (omui.build.contracts).
+[package]
+namespace   = "omui.ui"
+name        = "canvas"
+version     = "0.1.0"
+description = "An infinite canvas (a columnar scene with a grid index, a double-precision camera, tiers of detail, live promotion, semantic queries) and its kit: selection, dragging, handles, snapping, connectors, minimap, declarative behaviours"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: the infinite canvas for applications and tools"
+reexports = ["mlibs.json", "omui.core"]  # what its interface re-exports (lint module-closure)
+lower = ["mlibs.statechart"]  # lower-labelled parts it uses, each marked in its README
+kind = "component"
+agent = { part = "omui.agent" }
+
+[targets.openmui-ui-canvas]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp", "src/kit/*.cppm", "src/kit/*.cpp"]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+"mrender.text" = { path = "../../../../mrender/modules/text" }
+omui.core   = { path = "../../..", default-features = false, features = ["view"] }
+mrender        = { path = "../../../../mrender" }
+mlibs.memory = { path = "../../../../../base/memory" }
+mlibs.geom   = { path = "../../../../../base/geom" }
+mlibs.text   = { path = "../../../../../content/text" }
+sunrisepeak.hanim          = { path = "../../../../hanim", default-features = false }
+mlibs.utils  = { path = "../../../../../base/utils" }
+omui.expr    = { path = "../../expr" }              # the kit's declarative behaviours: their operations' arguments
+mlibs.statechart = { path = "../../../../../base/statechart" }  # … compiled to a chart, run on its Run (CV1.4–CV1.5)
+mlibs.json   = { path = "../../../../../base/json" }   # … read as their JSON
+mlibs.xdef   = { path = "../../../../../base/xdef" }   # … their snapshot's format checked first (D-209)
+
+[features]
+# The behaviours' design (src/design/, module omui.ui.canvas.design; CV1.9): read, compiled and changed where each value
+# is written. A feature: an application that only runs behaviours links no agent kernel and no TypeScript through it.
+design = { sources = ["src/design/*.cppm", "src/design/*.cpp"] }
+
+[feature-deps.design]
+meng.agent           = { path = "../../../../magent", features = ["documents"] }  # a kind's files: the changes spliced into them
+"meng.agent.control" = { path = "../../../../magent/modules/control" }
+openlifa.openas      = "0.2.8"
+mcpplibs.os          = "0.4.23"
+mlibs.ts             = { path = "../../../../../base/ts" }  # a module evaluated, and where it writes each value
+
+[test]
+features = ["design"]
+
+[build-dependencies]
+omui.build = { path = "../../../../../../mcpp/build", host-module = true }
+openlifa.openmui = { path = "../../../../../../spec" }  # its registry/: what the contracts are generated against
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+omui.host.headless = { path = "../../host/headless" }
+meng.agent.cts = { path = "../../../../magent/modules/cts" }  # tests/design_test.cpp: the design service's suite

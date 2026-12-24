@@ -39,7 +39,7 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-omui.sdk = { path = "../../modules/projects/omui/sdk" }
+omui.sdk = { path = "../../modules/projects/omui/modules/sdk" }
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }

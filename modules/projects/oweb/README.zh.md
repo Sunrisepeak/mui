@@ -13,7 +13,7 @@ A site framework on omui: one semantic tree published as a site that people, sea
 | 一份内容，三种读法：画布、HTML 与 Markdown 是同一棵树的三种写出，每条路由都能读回它源文件的文档 | 预览 | [site_test](tests/site/site_test.cpp)、[template_test](tests/site/template_test.cpp) |
 | Agent 像人一样到达：有地址就够——`llms.txt`、页面的 Markdown、页面自己的工具、一次连接——四扇门，一个答案 | 预览 | [doors_test](tests/site/doors_test.cpp) |
 | 一条路由一次请求 2.4 kB，238 ms 画出；与 Starlight 相比字节少 22 倍、早 2.0 倍；构建 27 ms，mdBook 要 41 ms（2026-11-27） <!-- claim:oweb.docs-route --> | 预览 | [site_test](tests/site/site_test.cpp) |
-| 页面只在路由要求时才接手画它的程序，程序读回页面自己的 HTML：不重复发送 Markdown、状态或解析器 | 预览 | [layer_test](tests/site/layer_test.cpp)、[reader](reader/README.md) |
+| 页面只在路由要求时才接手画它的程序，程序读回页面自己的 HTML：不重复发送 Markdown、状态或解析器 | 预览 | [layer_test](tests/site/layer_test.cpp)、[reader](modules/reader/README.md) |
 
 ## 开始
 
@@ -35,16 +35,16 @@ expect(built->routes.size() == 3u && built->delivery.files.size() == 12u) << bui
 
 ## Agent 面
 
-工具内核之后的主体 `site`（接口 `oweb@1`）：`site.build`（可撤销）、`site.describe`、`site.routes`、`site.page`、`site.search`；目录 [oweb.ops.xdef.ts](oweb.ops.xdef.ts)，任务 [oweb.ops.md](src/catalog/oweb.ops.md)，`oweb mcp`。读取类操作对源目录与构建好的站点回答相同；接手了程序的页面从内部回答它们（[oweb.reader](reader) 的主体 `site`）。构建好的站点本身就是一个面：`llms.txt`、每条路由的 `index.md`、路由表、搜索表与分发表，不需要引擎和脚本。
+工具内核之后的主体 `site`（接口 `oweb@1`）：`site.build`（可撤销）、`site.describe`、`site.routes`、`site.page`、`site.search`；目录 [oweb.ops.xdef.ts](oweb.ops.xdef.ts)，任务 [oweb.ops.md](src/catalog/oweb.ops.md)，`oweb mcp`。读取类操作对源目录与构建好的站点回答相同；接手了程序的页面从内部回答它们（[oweb.reader](modules/reader) 的主体 `site`）。构建好的站点本身就是一个面：`llms.txt`、每条路由的 `index.md`、路由表、搜索表与分发表，不需要引擎和脚本。
 
 ## 包
 
 | 包 | 标注 | 是什么 |
 |---|---|---|
 | `oweb` | 预览 | 构建器、命令 `oweb` 与它的目录 |
-| [oweb.rules](rules) | 预览 | 构建规则：作为站点的包在每次构建时写出站点 |
-| [oweb.reader](reader) | 预览 | 站点页面加载的程序：读回页面自己的 HTML 并画出 |
-| [oweb.shell](shell) | 预览 | 页面的外壳作为视图，构建器与程序共用的一个函数；搜索 |
+| [oweb.rules](modules/rules) | 预览 | 构建规则：作为站点的包在每次构建时写出站点 |
+| [oweb.reader](modules/reader) | 预览 | 站点页面加载的程序：读回页面自己的 HTML 并画出 |
+| [oweb.shell](modules/shell) | 预览 | 页面的外壳作为视图，构建器与程序共用的一个函数；搜索 |
 | [oweb.devtools](tools) | 预览 | `oweb-devtools`：本仓库的检查 |
 
 文档模板（`templates/docs`，`omui new N --template oweb:docs`）是样例，也是一个站点的起点。深入：[docs/guide.md](docs/guide.md)。

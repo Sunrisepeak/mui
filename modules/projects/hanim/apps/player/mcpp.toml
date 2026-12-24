@@ -15,7 +15,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 primary-module = "hanim.player"  # the package is sunrisepeak.hanim.player; its module keeps the name (D-292)
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "product: the page's runtime, built for the Web and installed by npm"
-reexports = ["meng.agent", "mrender.raster"]  # what its interface re-exports (lint module-closure)
+reexports = ["meng.agent", "mrender"]  # what its interface re-exports (lint module-closure)
 kind = "tool"
 agent = "tool"
 
@@ -56,8 +56,7 @@ sunrisepeak.hanim = { path = "../..", features = ["machine"] }
 mlibs.lottie     = { path = "../../../../base/lottie" }
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 meng.agent       = { path = "../../../magent" }
-mrender.vector   = { path = "../../../mrender/vector" }
-mrender.raster   = { path = "../../../mrender/raster" }
+mrender          = { path = "../../../mrender" }
 mlibs.statechart = { path = "../../../../base/statechart" }
 mlibs.json       = { path = "../../../../base/json" }
 mlibs.image      = { path = "../../../../base/image" }  # a canvas takes straight alpha

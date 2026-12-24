@@ -10,11 +10,11 @@ A UI framework in which one semantic tree drives pixels, strong motion, accessib
 
 | 特性 | 标注 | 证据 |
 |---|---|---|
-| 一棵语义树驱动像素、无障碍、Agent 与测试，它们不会不一致 | 稳定 | [semantic_test](semantic/tests/semantic_test.cpp)、[sdl3_test](host/sdl3/tests/sdl3/sdl3_test.cpp) |
-| Agent 原生：事务、撤销、预演、区域像素与授权（openas）内建在协议里，开发与发布分级 | 稳定 | [agent_session_test](agent/tests/agent/agent_session_test.cpp) |
-| 强动画而组件不写动画：任何状态变化都能变形（按节点、语义或字形匹配），可打断、可减弱，任意时刻可采样 | 稳定 | [motion_test](view/tests/view/motion_test.cpp)、[component_motion_sweep_test](viewdoc/tests/component_motion_sweep_test.cpp) |
-| 无头像素在各平台与 Web 上逐字节一致 | 稳定 | [headless_test](components/base/tests/headless_test.cpp)、[Web 的 drawing_test](host/web/tests/drawing_test.cpp) |
-| 一棵树多种渲染：窗口、终端字符格、页面自己的 HTML，Markdown 可无损读回 | 稳定 | [终端宿主](host/terminal/README.md)、[ui.markdown](components/markdown/README.md) |
+| 一棵语义树驱动像素、无障碍、Agent 与测试，它们不会不一致 | 稳定 | [semantic_test](tests/semantic/semantic_test.cpp)、[sdl3_test](modules/host/sdl3/tests/sdl3/sdl3_test.cpp) |
+| Agent 原生：事务、撤销、预演、区域像素与授权（openas）内建在协议里，开发与发布分级 | 稳定 | [agent_session_test](modules/agent/tests/agent/agent_session_test.cpp) |
+| 强动画而组件不写动画：任何状态变化都能变形（按节点、语义或字形匹配），可打断、可减弱，任意时刻可采样 | 稳定 | [motion_test](tests/view/motion_test.cpp)、[component_motion_sweep_test](modules/viewdoc/tests/component_motion_sweep_test.cpp) |
+| 无头像素在各平台与 Web 上逐字节一致 | 稳定 | [headless_test](modules/components/base/tests/headless_test.cpp)、[Web 的 drawing_test](modules/host/web/tests/drawing_test.cpp) |
+| 一棵树多种渲染：窗口、终端字符格、页面自己的 HTML，Markdown 可无损读回 | 稳定 | [终端宿主](modules/host/terminal/README.md)、[ui.markdown](modules/components/markdown/README.md) |
 
 ## 开始
 
@@ -38,7 +38,7 @@ ui.column({.padding = 24, .gap = 12}, [&] {
 
 ## Agent 面
 
-每个应用在它的 Agent 端点（[omui.agent](agent)）上是主体 `ui`：树的快照与增量、查询、动作、等待与检查、区域像素与 SVG、查原因的 `ui.timeline` 与 `ui.explain`、事务与预演，由 openas 判定。目录：[omui.ops.xdef.ts](agent/omui.ops.xdef.ts)、[jobs](agent/jobs.ops.xdef.ts)、[generate](agent/generate.ops.xdef.ts)；命令 `omui` 与 `omui mcp` 提供它们；先回答 `describe`。任务：[omui.ops.md](agent/src/catalog/omui.ops.md)。
+每个应用在它的 Agent 端点（[omui.agent](modules/agent)）上是主体 `ui`：树的快照与增量、查询、动作、等待与检查、区域像素与 SVG、查原因的 `ui.timeline` 与 `ui.explain`、事务与预演，由 openas 判定。目录：[omui.ops.xdef.ts](modules/agent/omui.ops.xdef.ts)、[jobs](modules/agent/jobs.ops.xdef.ts)、[generate](modules/agent/generate.ops.xdef.ts)；命令 `omui` 与 `omui mcp` 提供它们；先回答 `describe`。任务：[omui.ops.md](modules/agent/src/catalog/omui.ops.md)。
 
 ## 包
 
@@ -46,14 +46,14 @@ ui.column({.padding = 24, .gap = 12}, [&] {
 
 | 组 | 包 |
 |---|---|
-| 树与视图 | [core](core)、[semantic](semantic)、[view](view)、[viewdoc](viewdoc)、[expr](expr)、[theme](theme) |
-| 组件 | [components](components)：`omui.ui.base`、`ui.canvas`、`ui.markdown`、`ui.timeline` |
-| 脚本 | [lang](lang)：`omui.lang`、`lang.js`、`lang.ts`（经 C ABI 的 TypeScript）；[native](native) 模块；[abi](abi)（`openmui.h`） |
-| 宿主 | [host](host)：无头、SDL3（及其 GPU 路径）、Web、终端、Android |
-| Agent 与无障碍 | [agent](agent)、[accessibility](accessibility)（经 AccessKit 接 AT-SPI、UIA、NSAccessibility） |
-| 运行应用 | [sdk](sdk)（`import omui;`）、[player](player) 与它的设计器槽的套件、[entry](entry)（播放器与启动器程序） |
-| 工具 | [tools](tools)：`omui`、`omui-gen`、`omui-mcp`、构建插件、`omui-devtools` |
-| 一致性与 C++26 | [cts](cts)（规范的 S 级）、[reflect](reflect) |
+| 树与视图 | [core](src/core)、[semantic](src/semantic)、[view](src/view)、[viewdoc](modules/viewdoc)、[expr](modules/expr)、[theme](modules/theme) |
+| 组件 | [components](modules/components)：`omui.ui.base`、`ui.canvas`、`ui.markdown`、`ui.timeline` |
+| 脚本 | [lang](modules/lang)：`omui.lang`、`lang.js`、`lang.ts`（经 C ABI 的 TypeScript）；[native](modules/native) 模块；[abi](modules/abi)（`openmui.h`） |
+| 宿主 | [host](modules/host)：无头、SDL3（及其 GPU 路径）、Web、终端、Android |
+| Agent 与无障碍 | [agent](modules/agent)、[accessibility](modules/accessibility)（经 AccessKit 接 AT-SPI、UIA、NSAccessibility） |
+| 运行应用 | [sdk](modules/sdk)（`import omui;`）、[player](modules/player) 与它的设计器槽的套件 |
+| 程序与工具 | [apps](apps)：`omui`、`omui-gen`、`omui-mcp`、播放器与启动器；[tools](tools)：构建插件、`omui-devtools` |
+| 一致性与 C++26 | [cts](modules/cts)（规范的 S 级）、[reflect](modules/reflect) |
 
 ## 状态
 

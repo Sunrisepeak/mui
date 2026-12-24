@@ -180,7 +180,7 @@ matter-lab run lab            # 一行一个请求
 
 `matter.explain` 问“这一格为什么是现在这样”，回答是哪条规律成立、它读到了什么、热是谁给的。加一种新材料是一条 `lab.material`（这里是煤），改完世界立刻重放。
 
-更多：[物质](../../../modules/projects/meng/kernel/matter/README.md)、[格点与世界](../../../modules/projects/meng/kernel/cellular/README.md)、[实验台](../../../modules/projects/meng/kernel/matter/lab/README.md)。现在只有 2D。
+更多：[物质](../../../modules/projects/meng/modules/kernel/matter/README.md)、[格点与世界](../../../modules/projects/meng/modules/kernel/cellular/README.md)、[实验台](../../../modules/projects/meng/modules/kernel/matter/lab/README.md)。现在只有 2D。
 
 ## 出了问题怎么办
 

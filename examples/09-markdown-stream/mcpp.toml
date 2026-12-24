@@ -31,8 +31,8 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
 mcpplibs.cmdline = "0.7.0"
-omui.sdk         = { path = "../../modules/projects/omui/sdk" }
-omui.ui.markdown = { path = "../../modules/projects/omui/components/markdown" }
+omui.sdk         = { path = "../../modules/projects/omui/modules/sdk" }
+omui.ui.markdown = { path = "../../modules/projects/omui/modules/components/markdown" }
 mcpplibs.os         = "0.4.23"
 
 [dev-dependencies]

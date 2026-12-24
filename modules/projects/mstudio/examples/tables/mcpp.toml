@@ -42,5 +42,5 @@ meng.agent.cts = { path = "../../../magent/modules/cts" }  # the subject's contr
 mlibs.cts       = { path = "../../../../base/cts" }
 mstudio         = { path = "../.." }
 "mstudio.project" = { path = "../../modules/project" }  # the tables in the workbench's window
-omui.host.headless = { path = "../../../omui/host/headless" }
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
 "mstudio.plugin.cts" = { path = "../../modules/plugin/cts" }

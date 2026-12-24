@@ -14,9 +14,9 @@ A capability below its package's label is marked in its project's feature table 
 
 | Project | stable | preview | experimental |
 |---|---|---|---|
-| omui | 31 | 7 | 1 |
+| omui | 29 | 7 | 1 |
 | hanim | 3 | 6 | 2 |
-| mrender | 12 | 12 | 0 |
+| mrender | 10 | 12 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
 | mlibs | 35 | 14 | 1 |
@@ -34,45 +34,43 @@ A capability below its package's label is marked in its project's feature table 
 
 | Package | Directory | Label |
 |---|---|---|
-| `omui.abi` | [modules/projects/omui/abi](../../modules/projects/omui/abi) | stable |
-| `omui.accessibility` | [modules/projects/omui/accessibility](../../modules/projects/omui/accessibility) | stable |
-| `omui.accessibility.bridge` | [modules/projects/omui/accessibility/bridge](../../modules/projects/omui/accessibility/bridge) | stable |
-| `omui.agent` | [modules/projects/omui/agent](../../modules/projects/omui/agent) | stable |
-| `omui.core` | [modules/projects/omui/core](../../modules/projects/omui/core) | stable |
-| `omui.sdk` | [modules/projects/omui/sdk](../../modules/projects/omui/sdk) | stable |
-| `omui.expr` | [modules/projects/omui/expr](../../modules/projects/omui/expr) | stable |
-| `omui.host.headless` | [modules/projects/omui/host/headless](../../modules/projects/omui/host/headless) | stable |
-| `omui.host.terminal` | [modules/projects/omui/host/terminal](../../modules/projects/omui/host/terminal) | preview |
-| `omui.host.android` | [modules/projects/omui/host/android](../../modules/projects/omui/host/android) | preview |
-| `omui.host.sdl3` | [modules/projects/omui/host/sdl3](../../modules/projects/omui/host/sdl3) | stable |
-| `omui.host.sdl3.gpu` | [modules/projects/omui/host/sdl3/gpu](../../modules/projects/omui/host/sdl3/gpu) | stable |
-| `omui.host.web` | [modules/projects/omui/host/web](../../modules/projects/omui/host/web) | stable |
-| `omui.native` | [modules/projects/omui/native](../../modules/projects/omui/native) | stable |
-| `omui.player` | [modules/projects/omui/player](../../modules/projects/omui/player) | stable |
-| `omui.player.cts` | [modules/projects/omui/player/cts](../../modules/projects/omui/player/cts) | stable |
-| `omui.reflect` | [modules/projects/omui/reflect](../../modules/projects/omui/reflect) | experimental |
-| `omui.semantic` | [modules/projects/omui/semantic](../../modules/projects/omui/semantic) | stable |
-| `omui.theme` | [modules/projects/omui/theme](../../modules/projects/omui/theme) | stable |
-| `omui.view` | [modules/projects/omui/view](../../modules/projects/omui/view) | stable |
-| `omui.viewdoc` | [modules/projects/omui/viewdoc](../../modules/projects/omui/viewdoc) | stable |
-| `omui.ui.base` | [modules/projects/omui/components/base](../../modules/projects/omui/components/base) | stable |
-| `omui.ui.canvas` | [modules/projects/omui/components/canvas](../../modules/projects/omui/components/canvas) | stable |
-| `omui.ui.curve` | [modules/projects/omui/components/curve](../../modules/projects/omui/components/curve) | preview |
-| `omui.ui.graph` | [modules/projects/omui/components/graph](../../modules/projects/omui/components/graph) | preview |
-| `omui.ui.viewport` | [modules/projects/omui/components/viewport](../../modules/projects/omui/components/viewport) | preview |
-| `omui.ui.manipulate` | [modules/projects/omui/components/manipulate](../../modules/projects/omui/components/manipulate) | preview |
-| `omui.ui.markdown` | [modules/projects/omui/components/markdown](../../modules/projects/omui/components/markdown) | stable |
-| `omui.ui.timeline` | [modules/projects/omui/components/timeline](../../modules/projects/omui/components/timeline) | stable |
-| `omui.lang` | [modules/projects/omui/lang](../../modules/projects/omui/lang) | stable |
-| `omui.lang.js` | [modules/projects/omui/lang/js](../../modules/projects/omui/lang/js) | stable |
-| `omui.lang.ts` | [modules/projects/omui/lang/ts](../../modules/projects/omui/lang/ts) | stable |
-| `omui.cli` | [modules/projects/omui/tools/cli](../../modules/projects/omui/tools/cli) | stable |
+| `omui.abi` | [modules/projects/omui/modules/abi](../../modules/projects/omui/modules/abi) | stable |
+| `omui.accessibility` | [modules/projects/omui/modules/accessibility](../../modules/projects/omui/modules/accessibility) | stable |
+| `omui.accessibility.bridge` | [modules/projects/omui/modules/accessibility/bridge](../../modules/projects/omui/modules/accessibility/bridge) | stable |
+| `omui.agent` | [modules/projects/omui/modules/agent](../../modules/projects/omui/modules/agent) | stable |
+| `omui.core` | [modules/projects/omui](../../modules/projects/omui) | stable |
+| `omui.sdk` | [modules/projects/omui/modules/sdk](../../modules/projects/omui/modules/sdk) | stable |
+| `omui.expr` | [modules/projects/omui/modules/expr](../../modules/projects/omui/modules/expr) | stable |
+| `omui.host.headless` | [modules/projects/omui/modules/host/headless](../../modules/projects/omui/modules/host/headless) | stable |
+| `omui.host.terminal` | [modules/projects/omui/modules/host/terminal](../../modules/projects/omui/modules/host/terminal) | preview |
+| `omui.host.android` | [modules/projects/omui/modules/host/android](../../modules/projects/omui/modules/host/android) | preview |
+| `omui.host.sdl3` | [modules/projects/omui/modules/host/sdl3](../../modules/projects/omui/modules/host/sdl3) | stable |
+| `omui.host.sdl3.gpu` | [modules/projects/omui/modules/host/sdl3/gpu](../../modules/projects/omui/modules/host/sdl3/gpu) | stable |
+| `omui.host.web` | [modules/projects/omui/modules/host/web](../../modules/projects/omui/modules/host/web) | stable |
+| `omui.native` | [modules/projects/omui/modules/native](../../modules/projects/omui/modules/native) | stable |
+| `omui.player` | [modules/projects/omui/modules/player](../../modules/projects/omui/modules/player) | stable |
+| `omui.player.cts` | [modules/projects/omui/modules/player/cts](../../modules/projects/omui/modules/player/cts) | stable |
+| `omui.reflect` | [modules/projects/omui/modules/reflect](../../modules/projects/omui/modules/reflect) | experimental |
+| `omui.theme` | [modules/projects/omui/modules/theme](../../modules/projects/omui/modules/theme) | stable |
+| `omui.viewdoc` | [modules/projects/omui/modules/viewdoc](../../modules/projects/omui/modules/viewdoc) | stable |
+| `omui.ui.base` | [modules/projects/omui/modules/components/base](../../modules/projects/omui/modules/components/base) | stable |
+| `omui.ui.canvas` | [modules/projects/omui/modules/components/canvas](../../modules/projects/omui/modules/components/canvas) | stable |
+| `omui.ui.curve` | [modules/projects/omui/modules/components/curve](../../modules/projects/omui/modules/components/curve) | preview |
+| `omui.ui.graph` | [modules/projects/omui/modules/components/graph](../../modules/projects/omui/modules/components/graph) | preview |
+| `omui.ui.viewport` | [modules/projects/omui/modules/components/viewport](../../modules/projects/omui/modules/components/viewport) | preview |
+| `omui.ui.manipulate` | [modules/projects/omui/modules/components/manipulate](../../modules/projects/omui/modules/components/manipulate) | preview |
+| `omui.ui.markdown` | [modules/projects/omui/modules/components/markdown](../../modules/projects/omui/modules/components/markdown) | stable |
+| `omui.ui.timeline` | [modules/projects/omui/modules/components/timeline](../../modules/projects/omui/modules/components/timeline) | stable |
+| `omui.lang` | [modules/projects/omui/modules/lang](../../modules/projects/omui/modules/lang) | stable |
+| `omui.lang.js` | [modules/projects/omui/modules/lang/js](../../modules/projects/omui/modules/lang/js) | stable |
+| `omui.lang.ts` | [modules/projects/omui/modules/lang/ts](../../modules/projects/omui/modules/lang/ts) | stable |
+| `omui.cli` | [modules/projects/omui/apps/omui](../../modules/projects/omui/apps/omui) | stable |
 | `omui.devtools` | [modules/projects/omui/tools/devtools](../../modules/projects/omui/tools/devtools) | stable |
-| `omui.gen` | [modules/projects/omui/tools/gen](../../modules/projects/omui/tools/gen) | stable |
-| `omui.mcp` | [modules/projects/omui/tools/mcp](../../modules/projects/omui/tools/mcp) | stable |
-| `omui.entry.player` | [modules/projects/omui/entry/player](../../modules/projects/omui/entry/player) | stable |
-| `omui.entry.launcher` | [modules/projects/omui/entry/launcher](../../modules/projects/omui/entry/launcher) | preview |
-| `omui.cts` | [modules/projects/omui/cts](../../modules/projects/omui/cts) | stable |
+| `omui.gen` | [modules/projects/omui/apps/omui-gen](../../modules/projects/omui/apps/omui-gen) | stable |
+| `omui.mcp` | [modules/projects/omui/apps/omui-mcp](../../modules/projects/omui/apps/omui-mcp) | stable |
+| `omui.entry.player` | [modules/projects/omui/apps/omui-player](../../modules/projects/omui/apps/omui-player) | stable |
+| `omui.entry.launcher` | [modules/projects/omui/apps/omui-launch](../../modules/projects/omui/apps/omui-launch) | preview |
+| `omui.cts` | [modules/projects/omui/modules/cts](../../modules/projects/omui/modules/cts) | stable |
 
 ### hanim
 
@@ -94,61 +92,59 @@ A capability below its package's label is marked in its project's feature table 
 
 | Package | Directory | Label |
 |---|---|---|
-| `mrender.raster` | [modules/projects/mrender/raster](../../modules/projects/mrender/raster) | stable |
-| `mrender.text` | [modules/projects/mrender/text](../../modules/projects/mrender/text) | stable |
-| `mrender.graph` | [modules/projects/mrender/graph](../../modules/projects/mrender/graph) | stable |
-| `mrender.cts` | [modules/projects/mrender/cts](../../modules/projects/mrender/cts) | stable |
-| `mrender.cells` | [modules/projects/mrender/cells](../../modules/projects/mrender/cells) | preview |
-| `mrender.display` | [modules/projects/mrender/display](../../modules/projects/mrender/display) | stable |
-| `mrender.vector` | [modules/projects/mrender/vector](../../modules/projects/mrender/vector) | stable |
-| `mrender.film` | [modules/projects/mrender/film](../../modules/projects/mrender/film) | preview |
-| `mrender.frame` | [modules/projects/mrender/frame](../../modules/projects/mrender/frame) | stable |
-| `mrender.scene` | [modules/projects/mrender/scene](../../modules/projects/mrender/scene) | preview |
-| `mrender.mesh` | [modules/projects/mrender/mesh](../../modules/projects/mrender/mesh) | preview |
-| `mrender.overlay` | [modules/projects/mrender/overlay](../../modules/projects/mrender/overlay) | preview |
-| `mrender.overlay.gpu` | [modules/projects/mrender/overlay/gpu](../../modules/projects/mrender/overlay/gpu) | preview |
-| `mrender.particle` | [modules/projects/mrender/particle](../../modules/projects/mrender/particle) | preview |
-| `mrender.particle.gpu` | [modules/projects/mrender/particle/gpu](../../modules/projects/mrender/particle/gpu) | preview |
-| `mrender.mesh.gpu` | [modules/projects/mrender/mesh/gpu](../../modules/projects/mrender/mesh/gpu) | preview |
-| `mrender.mesh.gpu.cts` | [modules/projects/mrender/mesh/gpu/cts](../../modules/projects/mrender/mesh/gpu/cts) | preview |
-| `mrender.asset` | [modules/projects/mrender/asset](../../modules/projects/mrender/asset) | preview |
-| `mrender.effect` | [modules/projects/mrender/effect](../../modules/projects/mrender/effect) | stable |
-| `mrender.rhi.sdl` | [modules/projects/mrender/rhi/sdl](../../modules/projects/mrender/rhi/sdl) | stable |
-| `mrender.tool` | [modules/projects/mrender/tool](../../modules/projects/mrender/tool) | preview |
-| `mrender.rhi.webgpu` | [modules/projects/mrender/rhi/webgpu](../../modules/projects/mrender/rhi/webgpu) | stable |
-| `mrender.rhi.webgl` | [modules/projects/mrender/rhi/webgl](../../modules/projects/mrender/rhi/webgl) | stable |
+| `mrender` | [modules/projects/mrender](../../modules/projects/mrender) | stable |
+| `mrender.text` | [modules/projects/mrender/modules/text](../../modules/projects/mrender/modules/text) | stable |
+| `mrender.graph` | [modules/projects/mrender/modules/graph](../../modules/projects/mrender/modules/graph) | stable |
+| `mrender.cts` | [modules/projects/mrender/modules/cts](../../modules/projects/mrender/modules/cts) | stable |
+| `mrender.cells` | [modules/projects/mrender/modules/cells](../../modules/projects/mrender/modules/cells) | preview |
+| `mrender.film` | [modules/projects/mrender/modules/film](../../modules/projects/mrender/modules/film) | preview |
+| `mrender.frame` | [modules/projects/mrender/modules/frame](../../modules/projects/mrender/modules/frame) | stable |
+| `mrender.scene` | [modules/projects/mrender/modules/scene](../../modules/projects/mrender/modules/scene) | preview |
+| `mrender.mesh` | [modules/projects/mrender/modules/mesh](../../modules/projects/mrender/modules/mesh) | preview |
+| `mrender.overlay` | [modules/projects/mrender/modules/overlay](../../modules/projects/mrender/modules/overlay) | preview |
+| `mrender.overlay.gpu` | [modules/projects/mrender/modules/overlay/gpu](../../modules/projects/mrender/modules/overlay/gpu) | preview |
+| `mrender.particle` | [modules/projects/mrender/modules/particle](../../modules/projects/mrender/modules/particle) | preview |
+| `mrender.particle.gpu` | [modules/projects/mrender/modules/particle/gpu](../../modules/projects/mrender/modules/particle/gpu) | preview |
+| `mrender.mesh.gpu` | [modules/projects/mrender/modules/mesh/gpu](../../modules/projects/mrender/modules/mesh/gpu) | preview |
+| `mrender.mesh.gpu.cts` | [modules/projects/mrender/modules/mesh/gpu/cts](../../modules/projects/mrender/modules/mesh/gpu/cts) | preview |
+| `mrender.asset` | [modules/projects/mrender/modules/asset](../../modules/projects/mrender/modules/asset) | preview |
+| `mrender.effect` | [modules/projects/mrender/modules/effect](../../modules/projects/mrender/modules/effect) | stable |
+| `mrender.rhi.sdl` | [modules/projects/mrender/modules/rhi/sdl](../../modules/projects/mrender/modules/rhi/sdl) | stable |
+| `mrender.tool` | [modules/projects/mrender/apps/mrender](../../modules/projects/mrender/apps/mrender) | preview |
+| `mrender.rhi.webgpu` | [modules/projects/mrender/modules/rhi/webgpu](../../modules/projects/mrender/modules/rhi/webgpu) | stable |
+| `mrender.rhi.webgl` | [modules/projects/mrender/modules/rhi/webgl](../../modules/projects/mrender/modules/rhi/webgl) | stable |
 | `mrender.devtools` | [modules/projects/mrender/tools/devtools](../../modules/projects/mrender/tools/devtools) | stable |
 
 ### meng
 
 | Package | Directory | Label |
 |---|---|---|
-| `meng.dynamics` | [modules/projects/meng/kernel/dynamics](../../modules/projects/meng/kernel/dynamics) | preview |
-| `meng.cellular` | [modules/projects/meng/kernel/cellular](../../modules/projects/meng/kernel/cellular) | preview |
-| `meng.matter` | [modules/projects/meng/kernel/matter](../../modules/projects/meng/kernel/matter) | preview |
-| `meng.particles` | [modules/projects/meng/kernel/particles](../../modules/projects/meng/kernel/particles) | experimental |
-| `meng.field` | [modules/projects/meng/kernel/field](../../modules/projects/meng/kernel/field) | experimental |
-| `meng.matter.cts` | [modules/projects/meng/kernel/matter/cts](../../modules/projects/meng/kernel/matter/cts) | preview |
-| `meng.matter.lab` | [modules/projects/meng/kernel/matter/lab](../../modules/projects/meng/kernel/matter/lab) | preview |
-| `meng.cellular.present` | [modules/projects/meng/kernel/cellular/present](../../modules/projects/meng/kernel/cellular/present) | preview |
-| `meng.cellular.rhi` | [modules/projects/meng/kernel/cellular/rhi](../../modules/projects/meng/kernel/cellular/rhi) | preview |
-| `meng.cellular.rhi.cts` | [modules/projects/meng/kernel/cellular/rhi/cts](../../modules/projects/meng/kernel/cellular/rhi/cts) | preview |
-| `meng.audio` | [modules/projects/meng/kernel/audio](../../modules/projects/meng/kernel/audio) | preview |
-| `meng.audio.device` | [modules/projects/meng/kernel/audio/device](../../modules/projects/meng/kernel/audio/device) | preview |
-| `meng.video` | [modules/projects/meng/kernel/video](../../modules/projects/meng/kernel/video) | preview |
-| `meng.video.webm` | [modules/projects/meng/kernel/video/webm](../../modules/projects/meng/kernel/video/webm) | preview |
-| `meng.video.tool` | [modules/projects/meng/kernel/video/tool](../../modules/projects/meng/kernel/video/tool) | preview |
-| `meng.audio.timeline` | [modules/projects/meng/kernel/audio/timeline](../../modules/projects/meng/kernel/audio/timeline) | preview |
-| `meng.cli` | [modules/projects/meng/tools/cli](../../modules/projects/meng/tools/cli) | experimental |
-| `meng.inspector` | [modules/projects/meng/tools/inspector](../../modules/projects/meng/tools/inspector) | stable |
-| `meng.audition` | [modules/projects/meng/tools/audition](../../modules/projects/meng/tools/audition) | experimental |
-| `meng.world` | [modules/projects/meng/game/world](../../modules/projects/meng/game/world) | preview |
-| `meng.runtime` | [modules/projects/meng/game/runtime](../../modules/projects/meng/game/runtime) | preview |
-| `meng.playtest` | [modules/projects/meng/game/playtest](../../modules/projects/meng/game/playtest) | preview |
-| `meng.input` | [modules/projects/meng/game/input](../../modules/projects/meng/game/input) | preview |
-| `meng.ui` | [modules/projects/meng/game/ui](../../modules/projects/meng/game/ui) | preview |
-| `meng.nav` | [modules/projects/meng/game/nav](../../modules/projects/meng/game/nav) | preview |
-| `meng.nav.cts` | [modules/projects/meng/game/nav/cts](../../modules/projects/meng/game/nav/cts) | preview |
+| `meng.dynamics` | [modules/projects/meng/modules/kernel/dynamics](../../modules/projects/meng/modules/kernel/dynamics) | preview |
+| `meng.cellular` | [modules/projects/meng/modules/kernel/cellular](../../modules/projects/meng/modules/kernel/cellular) | preview |
+| `meng.matter` | [modules/projects/meng/modules/kernel/matter](../../modules/projects/meng/modules/kernel/matter) | preview |
+| `meng.particles` | [modules/projects/meng/modules/kernel/particles](../../modules/projects/meng/modules/kernel/particles) | experimental |
+| `meng.field` | [modules/projects/meng/modules/kernel/field](../../modules/projects/meng/modules/kernel/field) | experimental |
+| `meng.matter.cts` | [modules/projects/meng/modules/kernel/matter/cts](../../modules/projects/meng/modules/kernel/matter/cts) | preview |
+| `meng.matter.lab` | [modules/projects/meng/modules/kernel/matter/lab](../../modules/projects/meng/modules/kernel/matter/lab) | preview |
+| `meng.cellular.present` | [modules/projects/meng/modules/kernel/cellular/present](../../modules/projects/meng/modules/kernel/cellular/present) | preview |
+| `meng.cellular.rhi` | [modules/projects/meng/modules/kernel/cellular/rhi](../../modules/projects/meng/modules/kernel/cellular/rhi) | preview |
+| `meng.cellular.rhi.cts` | [modules/projects/meng/modules/kernel/cellular/rhi/cts](../../modules/projects/meng/modules/kernel/cellular/rhi/cts) | preview |
+| `meng.audio` | [modules/projects/meng/modules/kernel/audio](../../modules/projects/meng/modules/kernel/audio) | preview |
+| `meng.audio.device` | [modules/projects/meng/modules/kernel/audio/device](../../modules/projects/meng/modules/kernel/audio/device) | preview |
+| `meng.video` | [modules/projects/meng/modules/kernel/video](../../modules/projects/meng/modules/kernel/video) | preview |
+| `meng.video.webm` | [modules/projects/meng/modules/kernel/video/webm](../../modules/projects/meng/modules/kernel/video/webm) | preview |
+| `meng.video.tool` | [modules/projects/meng/modules/kernel/video/tool](../../modules/projects/meng/modules/kernel/video/tool) | preview |
+| `meng.audio.timeline` | [modules/projects/meng/modules/kernel/audio/timeline](../../modules/projects/meng/modules/kernel/audio/timeline) | preview |
+| `meng.cli` | [modules/projects/meng/apps/meng](../../modules/projects/meng/apps/meng) | experimental |
+| `meng.inspector` | [modules/projects/meng/apps/meng-inspector](../../modules/projects/meng/apps/meng-inspector) | stable |
+| `meng.audition` | [modules/projects/meng/modules/audition](../../modules/projects/meng/modules/audition) | experimental |
+| `meng.world` | [modules/projects/meng/modules/game/world](../../modules/projects/meng/modules/game/world) | preview |
+| `meng.runtime` | [modules/projects/meng/modules/game/runtime](../../modules/projects/meng/modules/game/runtime) | preview |
+| `meng.playtest` | [modules/projects/meng/modules/game/playtest](../../modules/projects/meng/modules/game/playtest) | preview |
+| `meng.input` | [modules/projects/meng/modules/game/input](../../modules/projects/meng/modules/game/input) | preview |
+| `meng.ui` | [modules/projects/meng/modules/game/ui](../../modules/projects/meng/modules/game/ui) | preview |
+| `meng.nav` | [modules/projects/meng/modules/game/nav](../../modules/projects/meng/modules/game/nav) | preview |
+| `meng.nav.cts` | [modules/projects/meng/modules/game/nav/cts](../../modules/projects/meng/modules/game/nav/cts) | preview |
 | `meng.devtools` | [modules/projects/meng/tools/devtools](../../modules/projects/meng/tools/devtools) | stable |
 
 ### gongfu
@@ -156,10 +152,10 @@ A capability below its package's label is marked in its project's feature table 
 | Package | Directory | Label |
 |---|---|---|
 | `gongfu` | [modules/projects/gongfu](../../modules/projects/gongfu) | experimental |
-| `gongfu.data` | [modules/projects/gongfu/data](../../modules/projects/gongfu/data) | experimental |
-| `gongfu.present2d` | [modules/projects/gongfu/present2d](../../modules/projects/gongfu/present2d) | experimental |
-| `gongfu.rules` | [modules/projects/gongfu/rules](../../modules/projects/gongfu/rules) | experimental |
-| `gongfu.studio` | [modules/projects/gongfu/studio](../../modules/projects/gongfu/studio) | experimental |
+| `gongfu.data` | [modules/projects/gongfu/modules/data](../../modules/projects/gongfu/modules/data) | experimental |
+| `gongfu.present2d` | [modules/projects/gongfu/modules/present2d](../../modules/projects/gongfu/modules/present2d) | experimental |
+| `gongfu.rules` | [modules/projects/gongfu/modules/rules](../../modules/projects/gongfu/modules/rules) | experimental |
+| `gongfu.studio` | [modules/projects/gongfu/apps/gongfu-studio](../../modules/projects/gongfu/apps/gongfu-studio) | experimental |
 | `gongfu.devtools` | [modules/projects/gongfu/tools/devtools](../../modules/projects/gongfu/tools/devtools) | experimental |
 
 ### mlibs
@@ -275,9 +271,9 @@ A capability below its package's label is marked in its project's feature table 
 | Package | Directory | Label |
 |---|---|---|
 | `oweb` | [modules/projects/oweb](../../modules/projects/oweb) | preview |
-| `oweb.shell` | [modules/projects/oweb/shell](../../modules/projects/oweb/shell) | preview |
-| `oweb.reader` | [modules/projects/oweb/reader](../../modules/projects/oweb/reader) | preview |
-| `oweb.rules` | [modules/projects/oweb/rules](../../modules/projects/oweb/rules) | preview |
+| `oweb.shell` | [modules/projects/oweb/modules/shell](../../modules/projects/oweb/modules/shell) | preview |
+| `oweb.reader` | [modules/projects/oweb/modules/reader](../../modules/projects/oweb/modules/reader) | preview |
+| `oweb.rules` | [modules/projects/oweb/modules/rules](../../modules/projects/oweb/modules/rules) | preview |
 | `oweb.devtools` | [modules/projects/oweb/tools/devtools](../../modules/projects/oweb/tools/devtools) | preview |
 
 ### works (showcase)

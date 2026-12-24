@@ -26,8 +26,8 @@ namespace os = mcpplibs::os;
 using json = nlohmann::json;
 using clock = std::chrono::steady_clock;
 
-constexpr std::string_view player_member = "modules/projects/omui/entry/player";
-constexpr std::string_view launcher_member = "modules/projects/omui/entry/launcher";
+constexpr std::string_view player_member = "modules/projects/omui/apps/omui-player";
+constexpr std::string_view launcher_member = "modules/projects/omui/apps/omui-launch";
 constexpr std::string_view package_name = "omui-runtime";
 
 // The archive of a version, and the directory in it: omui-runtime-<version>-<platform>.

@@ -15,7 +15,7 @@ constexpr std::string_view manifest = R"([package]
 name = "core"
 
 [dependencies]
-mlibs.math  = { path = "../../../base/math" }  # its numbers
+mlibs.math  = { path = "../../../../base/math" }  # its numbers
 "mlibs.text.fonts" = { path = "../../../content/text/fonts", features = ["han"] }
 omui.view.workspace = true
 mcpplibs.os = "0.4.14"
@@ -49,9 +49,9 @@ static UTest cases{"devtools.deps", [] {
     "an inherited entry is read as the build reads it: the root's source, the path made the member's"_test = [] {
         auto member = toml::parse("[dependencies]\nmlibs.math = { workspace = true, features = [\"x\"] }\nmlibs.none.workspace = true\n");
         const auto root = toml::parse("[workspace]\nmembers = []\n[workspace.dependencies]\nmlibs.math = { path = \"modules/base/math\" }\n");
-        const auto found = deps::resolve(member, "modules/projects/omui/core", root);
+        const auto found = deps::resolve(member, "modules/projects/omui/modules/agent", root);
         expect(eq(found.answered.size(), std::size_t{1}) && eq(found.missing.size(), std::size_t{1}));
-        expect(member["dependencies"]["mlibs"]["math"]["path"].value_or(std::string{}) == "../../../base/math");
+        expect(member["dependencies"]["mlibs"]["math"]["path"].value_or(std::string{}) == "../../../../base/math");
         expect(static_cast<bool>(member["dependencies"]["mlibs"]["math"]["features"])) << "the member's own fields kept";
     };
 

@@ -74,7 +74,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
     expect.status(1, hanim, {"render"}) && expect.has(R"("code":"not-found")") && expect.has(R"("operation":"document.render")");
     expect.status(2, hanim, {"--file", document});
 
-    const std::string effects = "modules/projects/mrender/effect/tests/data", mrender = bin.at("mrender");
+    const std::string effects = "modules/projects/mrender/modules/effect/tests/data", mrender = bin.at("mrender");
     expect.status(0, mrender, {"device.describe"});
     expect.status(0, mrender, {"effect.check", "--files", effects + "/scanlines.effect.xdef.json"}) && expect.has(R"("name":"strength")");
     expect.status(1, mrender, {"effect.check", "--files", effects + "/greedy.effect.xdef.json"}) && expect.has("binds resources of its own");
@@ -210,7 +210,7 @@ int agent_e2e(const fs::path& root, const std::vector<std::string>& profile_args
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cellular_advance","arguments":{"count":3}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"cellular_paint","arguments":{"x":10,"y":10,"radius":99,"brush":"spark"}}}
 )";
-    expect.status(0, omui, {"mcp", "--dir", agents, "--app", lab_id, "--ops", "modules/projects/meng/tools/inspector/src/catalog/inspector.ops.json"}, {.input = lab_requests}) &&
+    expect.status(0, omui, {"mcp", "--dir", agents, "--app", lab_id, "--ops", "modules/projects/meng/apps/meng-inspector/src/catalog/inspector.ops.json"}, {.input = lab_requests}) &&
         expect.holds(responses(expect.last()) == 6, "six responses from omui mcp --ops") && expect.has(R"("name":"cellular_paint","title":"cellular\.paint")") &&
         expect.has(R"("name":"cellular_snapshot"[^}]*"inputSchema".*"readOnlyHint":true)") && expect.has(R"("id":3.*"tick":0)") &&
         expect.has(R"("id":4.*done: cellular\.paint)") && expect.has(R"("id":5.*done: cellular\.advance.*"tick":3)") &&

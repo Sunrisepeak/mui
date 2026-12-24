@@ -36,8 +36,8 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
-omui.native       = { path = "../../modules/projects/omui/native" }
+omui.entry.player = { path = "../../modules/projects/omui/apps/omui-player" }
+omui.native       = { path = "../../modules/projects/omui/modules/native" }
 sunrisepeak.hanim        = { path = "../../modules/projects/hanim", default-features = false }
 nlohmann.json        = "3.12.0"
 mlibs.math           = { path = "../../modules/base/math" }  # the display's curve
@@ -49,5 +49,5 @@ openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.utils = { path = "../../modules/base/utils" }
-omui.player  = { path = "../../modules/projects/omui/player" }
-omui.lang.js = { path = "../../modules/projects/omui/lang/js" }
+omui.player  = { path = "../../modules/projects/omui/modules/player" }
+omui.lang.js = { path = "../../modules/projects/omui/modules/lang/js" }

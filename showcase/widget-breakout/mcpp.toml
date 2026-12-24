@@ -41,21 +41,21 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [dependencies]
 mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
 mcpplibs.cmdline = "0.7.0"
-mrender.text = { path = "../../modules/projects/mrender/text" }
+mrender.text = { path = "../../modules/projects/mrender/modules/text" }
 mlibs.math = { path = "../../modules/base/math" }
 mlibs.utils = { path = "../../modules/base/utils" }
-omui.sdk = { path = "../../modules/projects/omui/sdk" }
+omui.sdk = { path = "../../modules/projects/omui/modules/sdk" }
 # The game itself, as it runs with no interface (meng.runtime): the window shows that same game (D-162).
 showcase.widget_breakout.headless = { path = "headless" }
-meng.input = { path = "../../modules/projects/meng/game/input" }
-meng.ui    = { path = "../../modules/projects/meng/game/ui" }
-omui.theme = { path = "../../modules/projects/omui/theme" }
-omui.ui.canvas = { path = "../../modules/projects/omui/components/canvas" }
-meng.audio = { path = "../../modules/projects/meng/kernel/audio" }
-omui.abi = { path = "../../modules/projects/omui/abi" }
-omui.lang = { path = "../../modules/projects/omui/lang" }
-"omui.lang.js" = { path = "../../modules/projects/omui/lang/js" }
-"meng.audio.device" = { path = "../../modules/projects/meng/kernel/audio/device" }
+meng.input = { path = "../../modules/projects/meng/modules/game/input" }
+meng.ui    = { path = "../../modules/projects/meng/modules/game/ui" }
+omui.theme = { path = "../../modules/projects/omui/modules/theme" }
+omui.ui.canvas = { path = "../../modules/projects/omui/modules/components/canvas" }
+meng.audio = { path = "../../modules/projects/meng/modules/kernel/audio" }
+omui.abi = { path = "../../modules/projects/omui/modules/abi" }
+omui.lang = { path = "../../modules/projects/omui/modules/lang" }
+"omui.lang.js" = { path = "../../modules/projects/omui/modules/lang/js" }
+"meng.audio.device" = { path = "../../modules/projects/meng/modules/kernel/audio/device" }
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }

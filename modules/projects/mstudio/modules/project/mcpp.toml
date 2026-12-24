@@ -36,24 +36,24 @@ content   = { sources = ["src/content/*.cppm", "src/content/*.cpp"], description
 views     = { sources = ["src/views/*.cppm", "src/views/*.cpp"], description = "the interfaces a project writes as data: the subject `view`" }
 
 [feature-deps.worlds]
-meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
-meng.matter.lab = { path = "../../../meng/kernel/matter/lab" }
+meng.runtime    = { path = "../../../meng/modules/game/runtime", features = ["world"] }
+meng.matter.lab = { path = "../../../meng/modules/kernel/matter/lab" }
 mstudio.assets  = { path = "../assets" }  # what a world's entities look like: the project's store
 
 [feature-deps.behaviors]
-omui.ui.canvas = { path = "../../../omui/components/canvas", features = ["design"] }
+omui.ui.canvas = { path = "../../../omui/modules/components/canvas", features = ["design"] }
 
 [feature-deps.views]
-omui.viewdoc = { path = "../../../omui/viewdoc", features = ["design"] }
-omui.theme   = { path = "../../../omui/theme" }  # the looks a view is drawn in
-mrender.vector = { path = "../../../mrender/vector" }
+omui.viewdoc = { path = "../../../omui/modules/viewdoc", features = ["design"] }
+omui.theme   = { path = "../../../omui/modules/theme" }  # the looks a view is drawn in
+mrender        = { path = "../../../mrender" }
 
 [feature-deps.assets]
 mstudio.assets = { path = "../assets" }
 
 [feature-deps.films]
 mstudio.assets  = { path = "../assets" }
-meng.video.webm = { path = "../../../meng/kernel/video/webm" }
+meng.video.webm = { path = "../../../meng/modules/kernel/video/webm" }
 mlibs.image     = { path = "../../../../base/image" }
 
 [feature-deps.vector]
@@ -66,12 +66,12 @@ mstudio.part = { path = "../part" }
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: what an undo names a file's bytes by
 mlibs.image = { path = "../../../../base/image" }  # the picture a process drew, read
 sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
-omui.ui.base = { path = "../../../omui/components/base" }  # how long an act takes to be seen
-omui.lang.ts = { path = "../../../omui/lang/ts" }  # the rules of a cut (`defineDirection`)
+omui.ui.base = { path = "../../../omui/modules/components/base" }  # how long an act takes to be seen
+omui.lang.ts = { path = "../../../omui/modules/lang/ts" }  # the rules of a cut (`defineDirection`)
 
 [feature-deps.content]
-meng.audio      = { path = "../../../meng/kernel/audio", features = ["design"] }
-meng.video.tool = { path = "../../../meng/kernel/video/tool" }
+meng.audio      = { path = "../../../meng/modules/kernel/audio", features = ["design"] }
+meng.video.tool = { path = "../../../meng/modules/kernel/video/tool" }
 sunrisepeak.hanim.document = { path = "../../../hanim/modules/document" }
 mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }
 
@@ -90,9 +90,9 @@ mstudio         = { path = "../.." }
 meng.agent      = { path = "../../../magent", features = ["code"] }  # `code`: the projects its domains share
 openlifa.openas = "0.2.8"
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
-meng.audio      = { path = "../../../meng/kernel/audio" }  # what a project's code imports from it, and from the next
-meng.video      = { path = "../../../meng/kernel/video" }
-omui.view       = { path = "../../../omui/view" }
+meng.audio      = { path = "../../../meng/modules/kernel/audio" }  # what a project's code imports from it, and from the next
+meng.video      = { path = "../../../meng/modules/kernel/video" }
+omui.core       = { path = "../../../omui", default-features = false, features = ["view"] }
 mlibs.rhi       = { path = "../../../../gfx/rhi" }  # what its pictures are drawn on where no window draws them
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.project   = { path = "../../../../base/project" }  # what a project starts from, by its manifest
@@ -101,10 +101,10 @@ mcpplibs.os     = "0.4.23"
 [dev-dependencies]
 mlibs.ts       = { path = "../../../../base/ts" }  # kept_answers_test: what modules evaluated to, kept and not
 mcpplibs.mtest = "0.11.7"
-omui.host.headless = { path = "../../../omui/host/headless" }
-mrender.asset  = { path = "../../../mrender/asset" }  # content_test: One Dot reads each asset once
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
+mrender.asset  = { path = "../../../mrender/modules/asset" }  # content_test: One Dot reads each asset once
 # tests/content_test.cpp: One Dot's film drawn by the films' own sources, its cues mixed.
-meng.cli       = { path = "../../../meng/tools/cli" }
+meng.cli       = { path = "../../../meng/apps/meng" }
 mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a window's pixels hashed
 mlibs.i18n     = { path = "../../../../content/i18n" }  # the person's language set
 "mlibs.i18n.cldr" = { path = "../../../../content/i18n/cldr" }  # each language's counts, as an application carries them

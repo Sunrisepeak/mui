@@ -1,6 +1,6 @@
 // The text engine over HarfBuzz's shaper: fallback, shaping, bidi, wrapping,
 // alignment, ellipsis, carets and selections, editing; glyphs as geometry.
-// Their pixels are mrender.text's (modules/projects/mrender/text/tests).
+// Their pixels are mrender.text's (modules/projects/mrender/modules/text/tests).
 import std;
 import mlibs.compose;
 import mlibs.geom;

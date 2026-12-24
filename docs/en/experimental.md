@@ -4,7 +4,7 @@ What ships in 0.1 labelled experimental (D-199): it builds on every tier-1 platf
 
 ## omui.reflect
 
-Packages: `omui.reflect` · [README](../../modules/projects/omui/reflect/README.md)
+Packages: `omui.reflect` · [README](../../modules/projects/omui/modules/reflect/README.md)
 
 - **Target**: forms and inspectors from C++ types with no contract written, once C++26 reflection is in the toolchains every tier-1 row builds with.
 - **Now**: `form(signal)` and its controls, `to_value` and `from_value`, `fields<T>()`, verified in standalone graphs only. Inside openmui's graph GCC 16.1 does not build it (V-08, above); `omui-devtools check reflect` builds the smallest graph with the conflict, warns while it fails, and runs the suite once it builds.
@@ -34,7 +34,7 @@ Packages: `sunrisepeak.hanim.math` · [README](../../modules/projects/hanim/modu
 
 ## meng.particles
 
-Packages: `meng.particles` · [README](../../modules/projects/meng/kernel/particles/README.md)
+Packages: `meng.particles` · [README](../../modules/projects/meng/modules/kernel/particles/README.md)
 
 - **Target**: flying matter (sparks, drops, grit) under the standard laws, on the CPU reference and, bit for bit where it holds authority, on the GPU (D-184).
 - **Now**: CPU: gravity, drag, collision against triangles, ageing; touching by position-based dynamics (sand heaps, water runs flat, oil comes up through water); each particle an instance of matter beside its neighbours and the air; an agent's subject under the matter contract's suite.
@@ -44,7 +44,7 @@ Packages: `meng.particles` · [README](../../modules/projects/meng/kernel/partic
 
 ## meng.field
 
-Packages: `meng.field` · [README](../../modules/projects/meng/kernel/field/README.md)
+Packages: `meng.field` · [README](../../modules/projects/meng/modules/kernel/field/README.md)
 
 - **Target**: the ambient carrier of matter — air, heat, wetness and wind — giving physical magnitudes under the same laws as the other carriers, on the CPU reference and the GPU.
 - **Now**: the sparse lattice of 8³ blocks, buoyancy, semi-Lagrangian advection, a fixed count of pressure iterations; Glade the one work that uses it, beside meng.dynamics' `rigid3-matter`.
@@ -54,7 +54,7 @@ Packages: `meng.field` · [README](../../modules/projects/meng/kernel/field/READ
 
 ## meng
 
-Packages: `meng.cli` · [README](../../modules/projects/meng/tools/cli/README.md)
+Packages: `meng.cli` · [README](../../modules/projects/meng/apps/meng/README.md)
 
 - **Target**: (plan §4.5, RC3.10): the toolchain's whole is one entry and one workbench: each project's toolkit reached the same way alone or composed, and the cross-project tools (the inspector) here as compositions.
 - **Now**: the unified command and MCP server over the linked toolkits, and the toolkits a project offers (gongfu's studio, Meng Studio's `mstudio`) found at run time and run as their own programs; the Inspector composed here. Live Design's composition of the interface's and hanim's design adapters in one workspace is Meng Studio's (`mstudio.workspace`, D-294), as the designer is.
@@ -64,7 +64,7 @@ Packages: `meng.cli` · [README](../../modules/projects/meng/tools/cli/README.md
 
 ## meng.audition
 
-Packages: `meng.audition` · [README](../../modules/projects/meng/tools/audition/README.md)
+Packages: `meng.audition` · [README](../../modules/projects/meng/modules/audition/README.md)
 
 - **Target**: audition any automated property of any track (gain, pan, a filter's cut-off) against the track's own sounds, beside the timeline it came from.
 - **Now**: one clip's keyed gain on a real bus under a reference tone; the view's frames, sheet, animation and report; the sound the same at any observation rate.

@@ -512,8 +512,9 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
     }
 
     const std::string_view top = parts.empty() ? std::string_view{} : parts.front();
-    // A project's toolkit (modules/projects/<project>/tools/, plan §4.5) is tool code, as the repository's tools/ is.
-    const bool in_toolkit = rel.starts_with("modules/projects/") && rel.contains("/tools/");
+    // A project's toolkit and its programs (modules/projects/<project>/tools/ and apps/, plan §4.5, D-327) are tool code, as the
+    // repository's tools/ is.
+    const bool in_toolkit = rel.starts_with("modules/projects/") && (rel.contains("/tools/") || rel.contains("/apps/"));
     if ((top == "modules" || top == "mgame") && !in_tests && !in_toolkit) {
         // A native/ unit adapts a third-party library: it may catch what the library throws, to answer std::expected.
         const std::regex& pattern = in_native ? re.thrown : re.thrown_or_caught;
@@ -579,7 +580,8 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
 
     for (const std::string& member : deterministic) {
         // A conformance suite kept as its owner's feature (src/cts/) is a test's code: what it measures runs elsewhere.
-        if (!rel.starts_with(member + "/src/") || rel.starts_with(member + "/src/cts/")) continue;
+        const std::string sources = member == "." ? "src/" : member + "/src/";
+        if (!rel.starts_with(sources) || rel.starts_with(sources + "cts/")) continue;
         for (std::size_t index = 0; index < lines.size(); ++index) {
             std::match_results<std::string_view::const_iterator> found;
             if (lines[index].contains("std::") && std::regex_search(lines[index].begin(), lines[index].end(), found, re.transcendental))

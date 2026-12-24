@@ -58,4 +58,4 @@ A **subject**'s package has a catalog of its own (`<product>.ops.xdef.ts`: its o
 
 Where a package's consumers must not all link the agent kernel (a solver family, an engine's core), the subject is the package's feature `agent` (`src/agent/`, its dependencies under `[feature-deps.agent]`), and its contract test lives in a member that turns the feature on — lint `closure` keeps the package's default closure free of the kernel.
 
-What a subject cannot do it says (`capabilities()`), and its README says under "Not here": a capability is never pretended. [meng.runtime](meng/game/runtime) is the first written this way.
+What a subject cannot do it says (`capabilities()`), and its README says under "Not here": a capability is never pretended. [meng.runtime](meng/modules/game/runtime) is the first written this way.

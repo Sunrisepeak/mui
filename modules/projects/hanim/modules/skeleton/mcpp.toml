@@ -48,7 +48,7 @@ agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 rig   = { sources = ["src/rig/*.cppm", "src/rig/*.cpp"] }
 
 [feature-deps.gltf]
-mrender.asset = { path = "../../../mrender/asset" }
+mrender.asset = { path = "../../../mrender/modules/asset" }
 
 [feature-deps.rig]
 mlibs.json = { path = "../../../../base/json", features = ["reader"] }

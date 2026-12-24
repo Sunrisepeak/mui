@@ -28,12 +28,12 @@ kind = "bin"
 main = "src/main.cpp"
 
 [dependencies]
-omui.sdk = { path = "../../../omui/sdk" }
+omui.sdk = { path = "../../../omui/modules/sdk" }
 # The design's history is the host's (W16): it goes on while builds come and go.
 mstudio.designer = { path = "../../modules/designer" }
 # The design's history store, held here as builds come and go: the agent kernel's.
 meng.agent   = { path = "../../../magent" }
-omui.agent = { path = "../../../omui/agent" }
+omui.agent = { path = "../../../omui/modules/agent" }
 mcpplibs.os = "0.4.23"
 mcpplibs.cmdline = "0.7.0"
 

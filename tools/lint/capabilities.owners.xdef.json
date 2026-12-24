@@ -36,7 +36,7 @@
       ],
       "allow": [
         {
-          "path": "gongfu:modules/gongfu/src/",
+          "path": "gongfu:src/",
           "why": "gongfu's core takes the standard library alone (D-82)"
         }
       ],
@@ -118,7 +118,7 @@
       "use": "the `motion` property and a style's motion rules: a component draws its state (universal motion, D-93)",
       "paths": [],
       "within": [
-        "omui:components/"
+        "omui:modules/components/"
       ],
       "skip": [
         "tests",
@@ -127,7 +127,7 @@
       "marker": "MOTION-OK:",
       "pattern": "\\banimations\\(\\)|\\bengine\\(\\)\\s*\\.\\s*(drive|play)\\b|\\bspring_to\\s*\\(|\\btween_to\\s*\\(|\\.transition\\(\"motion\\.|\\bTransition::(tween|spring_with)\\b|\\bhanim::(Spring|Tween|Track|Set|Oscillator)\\b|\\bGlyphMotion::|\\bparts::Motion\\b",
       "sample": {
-        "path": "modules/projects/omui/components/base/src/t.cpp",
+        "path": "modules/projects/omui/modules/components/base/src/t.cpp",
         "text": "void Thumb::paint() { services().animations().spring_to(c_, now, 1, s); }"
       },
       "pattern_doc": "A component animating itself."
@@ -144,7 +144,7 @@
       ],
       "pattern": "\\b(weighed|patience)\\b\\s*(=|\\{)\\s*\\d+|\\*\\s*3\\s*>=\\s*\\w+\\s*\\*\\s*2\\b.*budget|budget.*\\*\\s*3\\s*>=\\s*\\w+\\s*\\*\\s*2\\b",
       "sample": {
-        "path": "modules/projects/meng/game/runtime/src/adapt.cpp",
+        "path": "modules/projects/meng/modules/game/runtime/src/adapt.cpp",
         "text": "constexpr std::size_t weighed = 30;   // frames weighed before lowering"
       },
       "pattern_doc": "A governor's own numbers (frames weighed before lowering, frames of patience before raising) or its two-in-three test against a budget: a second governor of frame budgets."
@@ -195,7 +195,7 @@
       "pattern": "\\bJS_(NewRuntime|NewContext(Raw)?|SetModuleLoaderFunc)\\b",
       "pattern_doc": "A script engine set up again.",
       "sample": {
-        "path": "modules/projects/omui/sdk/src/macro.cpp",
+        "path": "modules/projects/omui/modules/sdk/src/macro.cpp",
         "text": "JSRuntime* runtime = JS_NewRuntime();"
       }
     },
@@ -209,7 +209,7 @@
       "pattern": "\\benum\\s+class\\s+(Key|KeyCode|MouseButton|Gamepad(Button|Axis))\\b|\\bstruct\\s+(Key|Wheel|Pointer|Gamepad)Event\\b|\\bclass\\s+GamepadReader\\b",
       "pattern_doc": "A key, a button or an event of a device named again.",
       "sample": {
-        "path": "modules/projects/meng/game/arcade/src/pad.cppm",
+        "path": "modules/projects/meng/modules/game/arcade/src/pad.cppm",
         "text": "enum class GamepadButton : std::uint8_t { south, east };"
       }
     },
@@ -362,7 +362,7 @@
       "pattern": "\\bgeom::(sphere|cylinder)\\s*\\(",
       "pattern_doc": "A bent surface cut into a fixed number of pieces: a polygon as soon as it is looked at closely (D-415). A shape is cut for the view that sees it, in one place.",
       "sample": {
-        "path": "modules/projects/meng/game/runtime/src/look.cpp",
+        "path": "modules/projects/meng/modules/game/runtime/src/look.cpp",
         "text": "const geom::Mesh head = geom::sphere(0.5f, 16, 32);"
       }
     },
@@ -379,7 +379,7 @@
       "pattern": "\\bClipper(64|D|Offset)\\b|\\bBooleanOp\\s*\\(",
       "pattern_doc": "Outlines of the plane combined some other way than as regions.",
       "sample": {
-        "path": "modules/projects/omui/components/canvas/src/lasso.cpp",
+        "path": "modules/projects/omui/modules/components/canvas/src/lasso.cpp",
         "text": "const auto both = Clipper2Lib::BooleanOp(ClipType::Union, FillRule::NonZero, one, other);"
       }
     },
@@ -428,7 +428,7 @@
       ],
       "allow": [
         {"path": "mlibs:modules/base/expr/src/ast.cpp", "why": "the expression language's own string syntax (\\xNN for what does not print), read back by its parser: not JSON"},
-        {"path": "omui:tools/gen/src/model.cpp", "why": "a C++ string literal written, not JSON"},
+        {"path": "omui:apps/omui-gen/src/model.cpp", "why": "a C++ string literal written, not JSON"},
         {"path": "spec/src/value.cpp", "why": "the specification's own, which depends on the standard library alone"}
       ],
       "pattern": "case '\"':\\s*out \\+= \"\\\\\\\\\\\\\"\"|\\\\\\\\u\\{:04[xX]\\}",

@@ -1,0 +1,38 @@
+# mrender.overlay — what an editor lays over a 3D scene's picture (the plan's MR6): a grid, handles that move, turn
+# or scale what is selected, selection outlines — described as commands of a display list, so the CPU reference and
+# the device draw them alike and a pixel they do not cover stays the scene's.
+[package]
+namespace   = "mrender"
+name        = "overlay"
+version     = "0.1.0"
+description = "Viewport overlays for a 3D scene: a grid, manipulator handles with picking, selection outlines, as display-list commands over the scene's picture"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "closure: the scene stays without a display list (its closure rule) and the display list without a scene; an editor's overlays need both, and only an editor does"
+reexports = ["mrender.scene"]  # what its interface re-exports (lint module-closure)
+kind  = "module"
+agent = { part = "mrender.frame" }
+
+[targets.mrender-overlay]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp"]
+cxxflags = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+"mrender.scene" = { path = "../scene" }
+mrender         = { path = "../..", default-features = false }
+mlibs.math      = { path = "../../../../base/math" }
+mlibs.geom      = { path = "../../../../base/geom" }
+
+[dev-dependencies]
+mcpplibs.mtest  = "0.11.7"
+mlibs.utils     = { path = "../../../../base/utils" }
+"mrender.mesh"  = { path = "../mesh" }
+mrender         = { path = "../.." }
+"mrender.rhi.sdl" = { path = "../rhi/sdl" }
+mlibs.rhi       = { path = "../../../../gfx/rhi" }

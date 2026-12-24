@@ -15,6 +15,6 @@ omui.build = { path = "…/mcpp/build", host-module = true }
 | [`omui.build.toy`](build/src/toy) | Your program ships as a Bilibili Toy package, or as a static page | `dist_toy()`: the `dist-toy` pack format |
 | [`omui.build.plan`](build/src/plan) | You write a plugin of your own | What the plugins share: a planned `edge`, `submit()`, `generator()`, UTF-8 path text, the files a plugin reads (each plugin re-exports it) |
 
-Plugins for one subsystem live with it, not here. Examples are `openmui.shader.rules` (Slang shaders, `modules/gfx/shader/rules`) and `gongfu.rules` (fighters, `modules/projects/gongfu/rules`).
+Plugins for one subsystem live with it, not here. Examples are `openmui.shader.rules` (Slang shaders, `modules/gfx/shader/rules`) and `gongfu.rules` (fighters, `modules/projects/gongfu/modules/rules`).
 
 Every edge declares the generator and the files it reads as its inputs, so changing any of them regenerates and nothing else does. Generated module units are declared with what they provide and what they import, because a file that does not exist yet cannot be scanned. `plan…()` and `submit()` are separate, so a build program can adjust an edge before handing it over. `tests/plugins` holds third-party packages built with the plugins, and their tests; `import omui.build;` gives every plugin at once.

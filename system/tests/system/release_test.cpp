@@ -68,7 +68,7 @@ static UTest cases{
         };
 
         "a descriptor's place in mcpp-index: by its name's initial, the default namespace's by their own name (the descriptor is mcpp publish's)"_test = [] {
-            const release::Package package{.name = "omui.core", .path = "modules/projects/omui/core", .version = "0.1.0"};
+            const release::Package package{.name = "omui.core", .path = "modules/projects/omui", .version = "0.1.0"};
             expect(release::descriptor_path(package) == "pkgs/o/omui.core.lua");
             const release::Package mpal{.name = "mcpplibs.mpal", .path = "modules/mpal", .version = "0.1.0"};
             expect(release::descriptor_path(mpal) == "pkgs/m/mpal.lua") << "as mcpp-index files mcpplibs.os: pkgs/o/os.lua";
@@ -79,7 +79,7 @@ static UTest cases{
         "a template's versions point at the checkout where they name a member, and nowhere else"_test =
             [] {
                 const std::map<std::string, std::string> members{{"omui.theme",
-                                                                  "modules/projects/omui/theme"},
+                                                                  "modules/projects/omui/modules/theme"},
                                                                  {"omui.build", "mcpp/build"}};
                 const std::string manifest =
                     "[package]\nversion = \"0.1.0\"\n\n[dependencies]\nomui.theme = \"0.1.0\"  # "
@@ -88,7 +88,7 @@ static UTest cases{
                     "}\n";
                 const auto pointed = omui::devtools::templates::pointed_at(manifest, members, "/src");
                 expect(pointed.contains(
-                    "omui.theme = { path = \"/src/modules/projects/omui/theme\" }  # the default"))
+                    "omui.theme = { path = \"/src/modules/projects/omui/modules/theme\" }  # the default"))
                     << pointed;
                 expect(pointed.contains(
                     "omui.build = { path = \"/src/mcpp/build\", host-module = true }"))
@@ -140,8 +140,8 @@ static UTest cases{
                 expect(pinned->contains("agent = '0.2.0'") || pinned->contains("agent = \"0.2.0\"")) << *pinned;
                 expect(pinned->contains("../../base/json")) << "dev-dependencies left as they are";
             }
-            const auto featured = release::pinned("[feature-deps.hanim]\nhanim = { default-features = false, features = [\"engine\"], path = \"../../hanim\" }\n",
-                                                  "modules/projects/omui/view", {{"modules/projects/hanim", "0.1.0"}});
+            const auto featured = release::pinned("[feature-deps.hanim]\nhanim = { default-features = false, features = [\"engine\"], path = \"../hanim\" }\n",
+                                                  "modules/projects/omui", {{"modules/projects/hanim", "0.1.0"}});
             expect(featured && featured->contains("version") && featured->contains("0.1.0") && featured->contains("engine") && !featured->contains("path"))
                 << (featured ? *featured : featured.error());
             constexpr std::string_view clean = "[dependencies]\nomui.core = \"0.1.0\"\n";

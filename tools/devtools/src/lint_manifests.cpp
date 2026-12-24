@@ -109,7 +109,7 @@ struct Pending {
 constexpr std::array<Pending, 0> pending_repo_cuts{};  // SP8's three are cut
 
 struct ProjectPart {
-    std::string path;  // "modules/projects/meng/kernel/matter"
+    std::string path;  // "modules/projects/meng/modules/kernel/matter"
     std::string name;  // "meng.sim"
     std::string project;  // the identity it is of ("meng"): naming the project names its parts
     std::size_t tier = 0;  // its index in `tiers`
@@ -548,7 +548,7 @@ std::optional<std::string> layer_of(const Workspace& workspace, std::string_view
     const Place at = workspace.place(path);
     if (at.repository && (!at.repository->layers.empty() || !at.repository->exact_layers.empty())) {
         for (const auto& [exact, layer] : at.repository->exact_layers)
-            if (at.path == exact) return layer;
+            if (at.path == exact || (exact == "." && at.path.empty())) return layer;
         if (auto layer = longest(at.path, at.repository->layers)) return layer;
     }
     // The default table, on the path in this tree with what climbs out of it taken off (the specification beside it is spec).
@@ -575,7 +575,8 @@ std::string_view within_member(std::string_view member, std::string_view file) {
 bool says_agent_surface(const Workspace& workspace, std::string_view member) {
     const Place at = workspace.place(member);
     return at.repository && std::ranges::any_of(at.repository->agent_surface, [&](const std::string& prefix) {
-               return prefix == "." || repos::within(at.path, prefix);
+               // `src` is the root package, the one package that lies there (D-468); `.` is every package of the repository.
+               return prefix == "." || (prefix == "src" && at.path.empty()) || repos::within(at.path, prefix);
            });
 }
 
@@ -666,7 +667,7 @@ std::vector<Problem> check_manifests(const Workspace& workspace) {
             continue;
         const std::string directory = file.substr(0, file.rfind('/'));
         if (listed.contains(directory) ||
-            directory.starts_with("modules/projects/omui/sdk/templates/") ||
+            directory.starts_with("modules/projects/omui/modules/sdk/templates/") ||
             has_skipped_part(workspace.root, directory))
             continue;
         manifests.push_back(directory);

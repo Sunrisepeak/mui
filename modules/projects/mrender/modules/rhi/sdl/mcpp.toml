@@ -1,0 +1,45 @@
+# mrender.rhi.sdl — the first mlibs.rhi backend: a thin mapping onto SDL_GPU,
+# which runs on Vulkan (Linux, Windows, Android; lavapipe on a machine with
+# no GPU), Metal (macOS, iOS) and Direct3D 12 (Windows). SDL's headers stay
+# in src/native.
+[package]
+namespace   = "mrender.rhi"
+name        = "sdl"
+version     = "0.1.0"
+description = "mlibs.rhi on SDL_GPU: Vulkan, Metal and Direct3D 12"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "platform: SDL_GPU's backends (Vulkan, Metal, Direct3D 12), native only"
+kind = "backend"
+agent = { part = "mrender.frame" }
+
+[targets.mrender-rhi-sdl]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
+
+[dependencies]
+mcpplibs.os  = "0.4.23"
+mlibs.rhi    = { path = "../../../../../gfx/rhi" }
+mlibs.memory = { path = "../../../../../base/memory" }
+mcpplibs.mwrap.sdl3 = "3.4.18.2"  # one version of the wrap in the graph (omui.host.sdl3's; its switches as features)
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+mlibs.utils = { path = "../../../../../base/utils" }
+mlibs.rhi.cts = { path = "../../../../../gfx/rhi/cts" }
+mrender.cts = { path = "../../cts" }
+"mrender.mesh.gpu.cts" = { path = "../../mesh/gpu/cts" }
+# What a morphed mesh's frame costs on a device (morph_cost_test): the pass, a sample read, its meshes.
+mrender.mesh.gpu = { path = "../../mesh/gpu" }
+mrender.asset    = { path = "../../asset" }
+mlibs.geom       = { path = "../../../../../base/geom" }
+mlibs.math       = { path = "../../../../../base/math" }
+mrender.particle.gpu = { path = "../../particle/gpu", features = ["cts"] }  # its suite (feature cts)
+mrender.film = { path = "../../film", features = ["cts"] }                  # … and the film's
+mrender.graph = { path = "../../graph" }
+mlibs.image = { path = "../../../../../base/image" }

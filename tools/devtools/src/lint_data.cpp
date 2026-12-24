@@ -419,9 +419,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
     done("typescript");
     // matter (D-165): no law names a material; no kernel source names one.
     {
-        constexpr std::string_view standard_path = "modules/projects/meng/kernel/matter/standard.matter.xdef.json";
-        constexpr std::array kernels{"modules/projects/meng/kernel/matter/src", "modules/projects/meng/kernel/cellular/src",
-                                     "modules/projects/meng/kernel/dynamics/src"};
+        constexpr std::string_view standard_path = "modules/projects/meng/modules/kernel/matter/standard.matter.xdef.json";
+        constexpr std::array kernels{"modules/projects/meng/modules/kernel/matter/src", "modules/projects/meng/modules/kernel/cellular/src",
+                                     "modules/projects/meng/modules/kernel/dynamics/src"};
         std::set<std::string> standard;
         static const std::regex token(R"([A-Za-z_]\w*)");
         for (const auto& file : files) {

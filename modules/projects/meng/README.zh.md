@@ -4,17 +4,17 @@ An agent-native game engine system in which people and agents develop and play a
 
 人和 Agent 地位对等地开发与游玩的 Agent 原生游戏引擎系统。
 
-![物质洞穴里的炉火：木头上的火、沙与水，每个像素都是受同一套规律支配的格子](kernel/matter/media/hearth.png)
+![物质洞穴里的炉火：木头上的火、沙与水，每个像素都是受同一套规律支配的格子](modules/kernel/matter/media/hearth.png)
 
 ## 标志性特性
 
 | 特性 | 标注 | 证据 |
 |---|---|---|
-| 默认确定的模拟、重放与分支：世界是一个值，恢复后再跑，逐帧得到同样的比特 | 预览 | [coupling_test](kernel/matter/cts/tests/cts/coupling_test.cpp)、[runtime_test](game/runtime/tests/runtime_test.cpp) |
-| 规律而不是脚本：物理管运动，化学管状态；规律只引用性质、不点名材料，同样跑在格点、物体、粒子与空气上 | 预览 | [物质套件](kernel/matter/cts)、[ladder_test](kernel/matter/cts/tests/cts/ladder_test.cpp) |
-| Agent 像人一样玩：同样的动作、声明的公平等级、经 openas 授权 | 预览 | [runtime_test](game/runtime/tests/runtime_test.cpp)、[playtest_test](game/playtest/tests/playtest_test.cpp) |
-| Agent 像人一样开发：游戏可以无头运行，每个子系统都是 Agent 可观察、可控制的主体 | 预览 | [world.ops.xdef.ts](game/runtime/world.ops.xdef.ts)、[Inspector](tools/inspector/README.md) |
-| 一个命令覆盖每个项目的工具包：`meng` | 实验 | [meng.cli](tools/cli/README.md) |
+| 默认确定的模拟、重放与分支：世界是一个值，恢复后再跑，逐帧得到同样的比特 | 预览 | [coupling_test](modules/kernel/matter/cts/tests/cts/coupling_test.cpp)、[runtime_test](modules/game/runtime/tests/runtime_test.cpp) |
+| 规律而不是脚本：物理管运动，化学管状态；规律只引用性质、不点名材料，同样跑在格点、物体、粒子与空气上 | 预览 | [物质套件](modules/kernel/matter/cts)、[ladder_test](modules/kernel/matter/cts/tests/cts/ladder_test.cpp) |
+| Agent 像人一样玩：同样的动作、声明的公平等级、经 openas 授权 | 预览 | [runtime_test](modules/game/runtime/tests/runtime_test.cpp)、[playtest_test](modules/game/playtest/tests/playtest_test.cpp) |
+| Agent 像人一样开发：游戏可以无头运行，每个子系统都是 Agent 可观察、可控制的主体 | 预览 | [world.ops.xdef.ts](modules/game/runtime/world.ops.xdef.ts)、[Inspector](apps/meng-inspector/README.md) |
+| 一个命令覆盖每个项目的工具包：`meng` | 实验 | [meng.cli](apps/meng/README.md) |
 
 ## 开始
 
@@ -43,7 +43,7 @@ std::unique_ptr<bodies::MatterWorld> cavern() {
 
 ## Agent 面
 
-每个子系统都是 Agent 内核的主体，各有目录：`world`（运行中的游戏：状态、步进、Agent 玩家的通道；[world.ops.xdef.ts](game/runtime/world.ops.xdef.ts)）、`matter` 与 `field`（格点；[kernel/cellular](kernel/cellular)）、`body` 与 `rigid3`（[kernel/dynamics](kernel/dynamics)）、`air`（[kernel/field](kernel/field)）、`particles`、`nav`。都回答 `describe`；世界可以分叉，Agent 先在分支上试一个动作再真正去做。命令 `meng`（与 `meng mcp`）可以到达它们全部。
+每个子系统都是 Agent 内核的主体，各有目录：`world`（运行中的游戏：状态、步进、Agent 玩家的通道；[world.ops.xdef.ts](modules/game/runtime/world.ops.xdef.ts)）、`matter` 与 `field`（格点；[kernel/cellular](modules/kernel/cellular)）、`body` 与 `rigid3`（[kernel/dynamics](modules/kernel/dynamics)）、`air`（[kernel/field](modules/kernel/field)）、`particles`、`nav`。都回答 `describe`；世界可以分叉，Agent 先在分支上试一个动作再真正去做。命令 `meng`（与 `meng mcp`）可以到达它们全部。
 
 ## 包
 
@@ -51,9 +51,10 @@ std::unique_ptr<bodies::MatterWorld> cavern() {
 
 | 半边 | 包 |
 |---|---|
-| [kernel](kernel/README.md)（UI 之下） | 模拟：[matter](kernel/matter)（规律、套件、实验室）、[cellular](kernel/cellular)（及其设备内核）、[dynamics](kernel/dynamics)、[field](kernel/field)、[particles](kernel/particles)；媒体：[audio](kernel/audio)、[video](kernel/video) |
-| [game](game/README.md)（UI 之上） | [world](game/world)、[runtime](game/runtime)、[playtest](game/playtest)、[input](game/input)、[nav](game/nav)、[ui](game/ui)（桥，唯一认识 omui 的包） |
-| [tools](tools/README.md) | `meng`（总入口）、`meng-inspector`、`meng-audition`、`meng-devtools` |
+| [kernel](modules/kernel/README.md)（UI 之下） | 模拟：[matter](modules/kernel/matter)（规律、套件、实验室）、[cellular](modules/kernel/cellular)（及其设备内核）、[dynamics](modules/kernel/dynamics)、[field](modules/kernel/field)、[particles](modules/kernel/particles)；媒体：[audio](modules/kernel/audio)、[video](modules/kernel/video) |
+| [game](modules/game/README.md)（UI 之上） | [world](modules/game/world)、[runtime](modules/game/runtime)、[playtest](modules/game/playtest)、[input](modules/game/input)、[nav](modules/game/nav)、[ui](modules/game/ui)（桥，唯一认识 omui 的包） |
+| [apps](apps/README.md) | `meng`（总入口）、`meng-inspector` |
+| [tools](tools/README.md) | `meng-devtools` |
 
 ## 状态
 

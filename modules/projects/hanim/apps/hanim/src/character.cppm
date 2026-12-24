@@ -17,11 +17,13 @@ using namespace hanim::document;
 
 class Character {
 public:
-    // Of a file read, kept here; `more`: the other files its `clips` names, read, each with its name; `placed`: where the
-    // node stands (its goals are of the world); `own`: the nodes it ever holds, each with the joints it holds them by;
-    // `where`: the node's pointer in its document, for what is wrong.
-    [[nodiscard]] static std::expected<Character, Problems> make(const CharacterSpec& spec, mrender::asset::Imported imported,
-                                                                 std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed,
+    // Of a file read, held here and never changed; `base`: what its instances' ids have added in the world; `more`: the
+    // other files its `clips` names, read, each with its name; `placed`: where the node stands (its goals are of the
+    // world); `own`: the nodes it ever holds, each with the joints it holds them by; `where`: the node's pointer in its
+    // document, for what is wrong.
+    using Read = std::shared_ptr<const mrender::asset::Imported>;
+    [[nodiscard]] static std::expected<Character, Problems> make(const CharacterSpec& spec, Read imported, mrender::scene::Id base,
+                                                                 std::span<const std::pair<std::string, Read>> more, const mlibs::math::Mat4& placed,
                                                                  std::span<const std::pair<std::string, std::vector<std::string>>> own, const std::string& where);
     // A joint's place in the file's space at this pose, by name (nowhere: the skeleton has none).
     [[nodiscard]] std::optional<std::uint32_t> joint(std::string_view name) const noexcept { return performer_->rig().skeleton.find(name); }
@@ -40,7 +42,8 @@ public:
     // Joints of the other files' clips that this skeleton has not.
     [[nodiscard]] std::span<const std::string> unfitted() const noexcept { return unfitted_; }
 
-    [[nodiscard]] const mrender::asset::Imported& file() const noexcept { return *file_; }
+    // The file's instances as the world has them: their ids with the node's base.
+    [[nodiscard]] std::span<const mrender::scene::Instance> instances() const noexcept { return instances_; }
     [[nodiscard]] const skeleton::Performer& performer() const noexcept { return *performer_; }
     [[nodiscard]] skeleton::gltf::Bent& bent() noexcept { return bent_; }
     // A box in the file's space that holds the bent meshes at this pose.
@@ -54,7 +57,8 @@ public:
     [[nodiscard]] std::span<const Carried> carried() const noexcept { return carried_; }
 
 private:
-    std::unique_ptr<mrender::asset::Imported> file_;  // where the bent meshes find theirs at rest
+    Read                                      file_;  // where the bent meshes find theirs at rest
+    std::vector<mrender::scene::Instance>     instances_;
     std::optional<skeleton::Performer>        performer_;
     skeleton::gltf::Bent                      bent_;
     std::vector<CharacterSpec::Goal>          goals_;

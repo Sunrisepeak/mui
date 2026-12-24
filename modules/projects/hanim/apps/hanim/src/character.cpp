@@ -98,12 +98,14 @@ mlibs::math::Mat4 Character::moved(double time) const noexcept {
     return mlibs::math::translation(motion.moved) * mlibs::math::rotation(motion.turned);
 }
 
-std::expected<Character, Problems> Character::make(const CharacterSpec& spec, mrender::asset::Imported imported,
-                                                   std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed,
+std::expected<Character, Problems> Character::make(const CharacterSpec& spec, Read imported, mrender::scene::Id base,
+                                                   std::span<const std::pair<std::string, Read>> more, const mlibs::math::Mat4& placed,
                                                    std::span<const std::pair<std::string, std::vector<std::string>>> own, const std::string& where) {
     Character out;
     Problems problems;
-    out.file_ = std::make_unique<mrender::asset::Imported>(std::move(imported));
+    out.file_ = std::move(imported);
+    out.instances_ = out.file_->instances;
+    for (mrender::scene::Instance& instance : out.instances_) instance.id += base;
     auto made = skeleton::gltf::rig(*out.file_);
     if (!made) return std::unexpected(Problems{{where + "/mesh", std::format("no character: {}", made.error().text)}});
     auto bent = skeleton::gltf::Bent::of(*out.file_, *made);
@@ -126,7 +128,7 @@ std::expected<Character, Problems> Character::make(const CharacterSpec& spec, mr
     // The other files' clips, joint by joint by name.
     for (const auto& [file, other] : more) {
         const std::string place = std::format("{}/character/clips/{}", where, &file - &more.front().first);
-        auto theirs = skeleton::gltf::rig(other);
+        auto theirs = skeleton::gltf::rig(*other);
         if (!theirs) {
             problems.push_back({place, std::format("`{}` has no skeleton to take clips of: {}", file, theirs.error().text)});
             continue;

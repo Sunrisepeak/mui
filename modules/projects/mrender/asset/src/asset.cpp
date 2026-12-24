@@ -12,6 +12,13 @@ std::string utf8(const std::filesystem::path& path) {
     return {reinterpret_cast<const char*>(text.data()), text.size()};
 }
 
+std::expected<std::vector<std::uint8_t>, std::string> bytes_of_file(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return std::unexpected(std::format("{} cannot be opened", utf8(path)));
+    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return bytes;
+}
+
 }  // namespace
 
 std::size_t Imported::triangles() const noexcept {
@@ -53,24 +60,17 @@ std::expected<void, std::string> place(const Imported& imported, scene::Scene& s
     return std::unexpected(std::move(why));
 }
 
+std::expected<std::vector<std::uint8_t>, std::string> read_beside(const std::filesystem::path& directory, std::string_view name) {
+    // What a document names beside itself is under its own directory, and nowhere else.
+    const std::filesystem::path named(name);
+    if (named.is_absolute() || std::ranges::contains(named, std::filesystem::path(".."))) return std::unexpected(std::string("a name outside the document's directory"));
+    return bytes_of_file(directory / named);
+}
+
 std::expected<Imported, std::string> gltf_file(const std::filesystem::path& file, Options options) {
-    const auto read = [](const std::filesystem::path& path) -> std::expected<std::vector<std::uint8_t>, std::string> {
-        std::ifstream in(path, std::ios::binary);
-        if (!in) return std::unexpected(std::format("{} cannot be opened", utf8(path)));
-        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        return bytes;
-    };
-    const auto bytes = read(file);
+    const auto bytes = bytes_of_file(file);
     if (!bytes) return std::unexpected(bytes.error());
-    if (!options.read) {
-        // What it names beside itself is under its own directory, and nowhere else: a name that climbs out is refused.
-        const std::filesystem::path beside = file.parent_path();
-        options.read = [beside, read](std::string_view name) -> std::expected<std::vector<std::uint8_t>, std::string> {
-            const std::filesystem::path named(name);
-            if (named.is_absolute() || std::ranges::contains(named, std::filesystem::path(".."))) return std::unexpected(std::string("a name outside the document's directory"));
-            return read(beside / named);
-        };
-    }
+    if (!options.read) options.read = [beside = file.parent_path()](std::string_view name) { return read_beside(beside, name); };
     return gltf(*bytes, options);
 }
 

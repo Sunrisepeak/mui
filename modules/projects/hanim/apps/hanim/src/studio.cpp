@@ -104,10 +104,12 @@ mlibs::math::Vec3 point_of(const Vec3& point) { return {static_cast<float>(point
 
 // The world's nodes made a scene: a mesh (or a glTF file's meshes) and a material each, an instance each, the sun.
 struct WorldScene {
-    std::vector<mlibs::geom::ClusteredMesh> meshes;
+    // The meshes by their numbers: those made here (`made`, which stay where they are), and those of the files read
+    // (`files`), which every world of them shares.
+    std::deque<mlibs::geom::ClusteredMesh> made;
+    std::vector<std::shared_ptr<const mrender::asset::Imported>> files;
     std::vector<const mlibs::geom::ClusteredMesh*> mesh_list;
     std::vector<mrender::mesh::Material> materials;
-    std::vector<mrender::mesh::Texture> textures;
     std::vector<const mrender::mesh::Texture*> texture_list;
     mrender::scene::Scene scene;
     std::vector<scene::NodeBinding> bindings;
@@ -275,10 +277,14 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             static_cast<void>(out.scene.add(mrender::scene::Light{.id = out.lit.back().light(), .kind = mrender::scene::LightKind::point, .range = static_cast<float>(node.reach), .highlight = !node.hidden}));
         }
         // What draws no mesh of its own stands as an anchor: a place its steps move, nothing seen.
+        const auto keep = [&](mlibs::geom::ClusteredMesh mesh) -> std::uint32_t {
+            out.mesh_list.push_back(&out.made.emplace_back(std::move(mesh)));
+            return static_cast<std::uint32_t>(out.mesh_list.size() - 1);
+        };
         const auto anchored = [&]() -> bool {
             auto anchor = mlibs::geom::clustered(mlibs::geom::box({0.001f, 0.001f, 0.001f}));
-            out.meshes.push_back(std::move(*anchor));
-            return out.scene.add({.id = id, .mesh = static_cast<std::uint32_t>(out.meshes.size() - 1), .material = material_at, .bounds = mlibs::geom::bounds(out.meshes.back().mesh), .hidden = true}).has_value();
+            const auto at = keep(std::move(*anchor));
+            return out.scene.add({.id = id, .mesh = at, .material = material_at, .bounds = mlibs::geom::bounds(out.mesh_list[at]->mesh), .hidden = true}).has_value();
         };
         if (node.mesh.kind == MeshKind::cloud) {
             auto cloud = Cloud::make(node.mesh.cloud);
@@ -297,28 +303,31 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         }
         if (node.mesh.kind == MeshKind::gltf) {
             // The file's instances placed within the node: an anchor that draws nothing, the node's own instance.
-            auto imported = mrender::asset::gltf_file(directory / node.mesh.data, {.optimise = false, .base = static_cast<mrender::scene::Id>(index + 1) << 40});
-            if (!imported) {
-                problems.push_back({where, std::format("{}: {}", node.mesh.data, imported.error())});
+            // Read once however many nodes, documents and copies of the domain name it; its ids are this node's from here.
+            const auto read = mrender::asset::readings().gltf(directory / node.mesh.data, {.optimise = false});
+            if (!read) {
+                problems.push_back({where, std::format("{}: {}", node.mesh.data, read.error())});
                 continue;
             }
-            const auto mesh_base = static_cast<std::uint32_t>(out.meshes.size()), material_base = static_cast<std::uint32_t>(out.materials.size()),
-                       texture_base = static_cast<std::uint32_t>(out.textures.size());
+            const std::shared_ptr<const mrender::asset::Imported>& imported = out.files.emplace_back(*read);
+            const auto node_base = static_cast<mrender::scene::Id>(index + 1) << 40;
+            const auto mesh_base = static_cast<std::uint32_t>(out.mesh_list.size()), material_base = static_cast<std::uint32_t>(out.materials.size()),
+                       texture_base = static_cast<std::uint32_t>(out.texture_list.size());
             for (auto made : imported->materials) {
                 for (std::uint32_t* picture : {&made.texture, &made.surface, &made.normal, &made.glow, &made.shade})
                     if (*picture != 0xffffffffu) *picture += texture_base;
                 if (node.glow > 0) out.glowing.back().first = material_base, out.glowing.back().own.push_back(made.emissive);
                 out.materials.push_back(made);
             }
-            for (auto& made : imported->textures) out.textures.push_back(std::move(made));
+            for (const auto& made : imported->textures) out.texture_list.push_back(&made);
             // A character keeps its file's meshes, which the scene draws bent; any other file gives them.
             const std::vector<mrender::scene::Instance> instances = imported->instances;
             const std::size_t file_meshes = imported->meshes.size();
             if (node.character) {
-                std::vector<std::pair<std::string, mrender::asset::Imported>> more;
+                std::vector<std::pair<std::string, Character::Read>> more;
                 for (std::size_t each = 0; each < node.character->clips.size(); ++each) {
                     const std::string& file = node.character->clips[each];
-                    if (auto other = mrender::asset::gltf_file(directory / file, {.optimise = false})) more.emplace_back(file, std::move(*other));
+                    if (auto other = mrender::asset::readings().gltf(directory / file, {.optimise = false})) more.emplace_back(file, std::move(*other));
                     else problems.push_back({std::format("/world/nodes/{}/character/clips/{}", index, each), std::format("{}: {}", file, other.error())});
                 }
                 std::vector<std::pair<std::string, std::vector<std::string>>> own;
@@ -328,15 +337,15 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                 };
                 for (const CharacterSpec::Look& look : node.character->looks) goal(look.at);
                 for (const CharacterSpec::Reach& reach : node.character->reaches) goal(reach.to);
-                auto made = Character::make(*node.character, std::move(*imported), more, placed_of(node), own, std::format("/world/nodes/{}", index));
+                auto made = Character::make(*node.character, imported, node_base, more, placed_of(node), own, std::format("/world/nodes/{}", index));
                 if (!made) {
                     std::ranges::move(made.error(), std::back_inserter(problems));
                     continue;
                 }
                 out.characters.push_back({.node = node.id, .anchor = id, .placed = placed_of(node), .mesh_base = mesh_base, .character = std::move(*made)});
-                out.meshes.resize(out.meshes.size() + file_meshes);
+                out.mesh_list.resize(out.mesh_list.size() + file_meshes);  // (its own, below)
             } else {
-                for (auto& made : imported->meshes) out.meshes.push_back(std::move(made));
+                for (const auto& made : imported->meshes) out.mesh_list.push_back(&made);
             }
             if (!anchored()) {
                 problems.push_back({where, "its instance was not added"});
@@ -346,6 +355,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             out.node_of[id] = node.id;
             for (std::size_t inner = 0; inner < instances.size(); ++inner) {
                 auto instance = instances[inner];
+                instance.id += node_base;
                 const auto rest = mlibs::math::decompose(instance.world).value_or(mlibs::math::Transform{});
                 instance.mesh += mesh_base, instance.material += material_base;
                 instance.hidden = instance.hidden || node.hidden, instance.casts = instance.casts && casts;
@@ -388,9 +398,8 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             problems.push_back({where, clustered.error()});
             continue;
         }
-        out.meshes.push_back(std::move(*clustered));
-        const auto mesh_at = static_cast<std::uint32_t>(out.meshes.size() - 1);
-        if (auto added = out.scene.add({.id = id, .mesh = mesh_at, .material = material_at, .bounds = mlibs::geom::bounds(out.meshes.back().mesh), .hidden = node.hidden, .casts = casts}); !added) {
+        const auto mesh_at = keep(std::move(*clustered));
+        if (auto added = out.scene.add({.id = id, .mesh = mesh_at, .material = material_at, .bounds = mlibs::geom::bounds(out.mesh_list[mesh_at]->mesh), .hidden = node.hidden, .casts = casts}); !added) {
             problems.push_back({where, "its instance was not added"});
             continue;
         }
@@ -400,10 +409,8 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
     const auto toward = point_of(world.light);
     if (auto added = out.scene.add(mrender::scene::Light{.id = 1, .colour = point_of(linear_of(world.light_color)), .intensity = static_cast<float>(world.light_strength), .toward = toward}); !added) problems.push_back({"/world/light", "the sun was not added"});
     if (!problems.empty()) return std::unexpected(std::move(problems));
-    for (const auto& mesh : out.meshes) out.mesh_list.push_back(&mesh);
     // A device loads a character's meshes at rest, and is given its joints a frame.
     for (WorldScene::Placed& one : out.characters) std::ranges::copy(one.character.bent().rests(), out.mesh_list.begin() + one.mesh_base);
-    for (const auto& texture : out.textures) out.texture_list.push_back(&texture);
     return out;
 }
 
@@ -720,7 +727,7 @@ struct Studio::Data {
     void stand_body(WorldScene::Placed& one) {
         Body& body = bodies[one.node];
         body.corners.clear(), body.indices.clear();
-        const auto& instances = one.character.file().instances;
+        const auto instances = one.character.instances();
         for (const std::uint32_t instance : one.character.skinned()) {
             const auto* placed = stage->scene.find(instances[instance].id);
             if (!placed) continue;
@@ -757,7 +764,7 @@ struct Studio::Data {
             if (!one.character.goes()) continue;
             const mlibs::math::Mat4 now = one.placed * one.character.moved(time.count());
             static_cast<void>(stage->scene.move(one.anchor, now));
-            for (const mrender::scene::Instance& instance : one.character.file().instances) static_cast<void>(stage->scene.move(instance.id, now * instance.world));
+            for (const mrender::scene::Instance& instance : one.character.instances()) static_cast<void>(stage->scene.move(instance.id, now * instance.world));
         }
         for (const auto [is_character, which] : order) {
             if (!is_character) {
@@ -798,15 +805,15 @@ struct Studio::Data {
                 return mlibs::math::point(*into, mlibs::math::Vec3{of.at(3, 0), of.at(3, 1), of.at(3, 2)});
             });
             const auto box = one.character.bounds();
-            const mrender::asset::Imported& file = one.character.file();
+            const auto instances = one.character.instances();
             for (const std::uint32_t instance : one.character.skinned())
-                if (const auto* drawn = stage->scene.find(file.instances[instance].id)) {
+                if (const auto* drawn = stage->scene.find(instances[instance].id)) {
                     auto now = *drawn;
                     now.bounds = box;
                     static_cast<void>(stage->scene.set(now));
                 }
             for (const Character::Carried& held : one.character.carried())
-                static_cast<void>(stage->scene.move(file.instances[held.instance].id, anchor->world * one.character.performer().model()[held.joint] * held.from_joint));
+                static_cast<void>(stage->scene.move(instances[held.instance].id, anchor->world * one.character.performer().model()[held.joint] * held.from_joint));
         }
         // Each lamp where its node is now, in the colour it has now; one scaled down gives as much less as it shows.
         stage->lamps.clear();

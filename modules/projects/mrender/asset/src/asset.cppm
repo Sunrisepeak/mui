@@ -132,6 +132,37 @@ struct Options {
 [[nodiscard]] std::expected<Imported, std::string> gltf(std::span<const std::uint8_t> bytes, const Options& options = {});
 // The same from a file; what it names beside itself is read from its directory (unless `options.read` is given).
 [[nodiscard]] std::expected<Imported, std::string> gltf_file(const std::filesystem::path& file, Options options = {});
+// What `gltf_file` reads for a name a document in `directory` gives; a name that climbs out of it is refused.
+[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> read_beside(const std::filesystem::path& directory, std::string_view name);
+
+// ── read once ──
+// What of `Options` changes what is made of a file: the rest says how it is reached. What is read this way has ids of base
+// 0: whoever places it adds its own base to those it takes.
+struct Shared {
+    bool                         optimise = true;
+    std::optional<std::uint32_t> scene;
+    mesh::Blocks                 blocks = mesh::Blocks::none;
+};
+// Files read as `gltf_file` reads them, kept while they stay as they were — their size and time, and those of the files
+// each names beside itself; one written within two seconds of being read is read again the next time. Every reader is
+// given the same `Imported`, which none changes. Asked by several threads at once, one reads and the others wait for it.
+// Kept up to `most` bytes: past that, what nobody holds goes, what was asked for longest ago first.
+class Readings {
+public:
+    explicit Readings(std::size_t most = std::size_t{512} << 20);
+    ~Readings();
+    Readings(const Readings&) = delete;
+    Readings& operator=(const Readings&) = delete;
+    [[nodiscard]] std::expected<std::shared_ptr<const Imported>, std::string> gltf(const std::filesystem::path& file, const Shared& how = {});
+    [[nodiscard]] std::uint64_t reads() const;  // how many times a file was read
+    [[nodiscard]] std::size_t   held() const;   // bytes it keeps
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+// The program's.
+[[nodiscard]] Readings& readings();
 
 // A KTX2 file's pictures as a device's blocks of `kind`, read as `coding` says (the same picture `gltf` reads as
 // pixels from it, `mesh::Texture::made`'s coding): every

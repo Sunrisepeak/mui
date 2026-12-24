@@ -14,6 +14,7 @@ import meng.video;
 import meng.video.tool;
 import mlibs.json;
 import mstudio.project.content;
+import mrender.asset;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -165,6 +166,21 @@ mlibs::image::View view(const agent::Picture& picture) {
 }  // namespace
 
 static UTest cases{"mstudio.project.content", [] {
+    "One Dot opened reads each asset once: its shots' documents, the film over them and a second copy of the domains take one reading"_test = [] {
+        const auto directory = copy_of("read-once");
+        // (A file written a moment ago is read again each time: these have stood.)
+        for (const auto& entry : std::filesystem::directory_iterator(directory / "assets"))
+            std::filesystem::last_write_time(entry.path(), std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+        const std::uint64_t before = mrender::asset::readings().reads();
+        const auto own = std::make_shared<mstudio::Shared>(), apart = std::make_shared<mstudio::Shared>();
+        Opened window = open(directory, own), drawing = open(directory, apart);  // the second as the pictures' thread has it
+        for (const double at : {1.0, 9.0, 17.0, 25.0}) {
+            expect(!moment(window, at).empty());
+            expect(!moment(drawing, at).empty());
+        }
+        expect(eq(mrender::asset::readings().reads() - before, std::uint64_t{1}));
+    };
+
     "One Dot is read whole: its twelve shots, its music, every cue by name"_test = [] {
         const auto directory = copy_of("whole");
         const auto before = std::chrono::steady_clock::now();

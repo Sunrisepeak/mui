@@ -211,6 +211,65 @@ static UTest cases{"mrender.asset", [] {
         expect(!absent.has_value() && absent.error().contains("cannot be opened"));
     };
 
+    "read once and given to every reader while the file stays as it was: those that ask at once wait for one reading, a change is read again, and what nobody holds goes past the bound"_test = [] {
+        const std::filesystem::path directory = std::filesystem::temp_directory_path() / "openmui-tests" / "mrender-asset-once";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        const std::string_view rest = R"(, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+  "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 3}]}])";
+        // Written `ago` before now, as a file that has stood is.
+        const auto written = [&](const char* name, std::span<const std::uint8_t> bytes, std::chrono::minutes ago) {
+            std::ofstream(directory / name, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            std::filesystem::last_write_time(directory / name, std::filesystem::file_time_type::clock::now() - ago);
+        };
+        const std::string text = document(R"(, "uri": "square.bin")", rest);
+        written("square.bin", square_bytes(), std::chrono::minutes(60));
+        written("square.gltf", {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}, std::chrono::minutes(60));
+        written("other.gltf", {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}, std::chrono::minutes(60));
+
+        asset::Readings readings;
+        std::vector<std::shared_ptr<const asset::Imported>> got(8);
+        {
+            std::vector<std::jthread> askers;
+            for (auto& one : got)
+                askers.emplace_back([&] {
+                    if (auto read = readings.gltf(directory / "square.gltf")) one = *read;
+                });
+        }
+        expect(fatal(got.front() != nullptr));
+        expect(std::ranges::all_of(got, [&](const auto& one) { return one == got.front(); }));
+        expect(eq(readings.reads(), std::uint64_t{1}));
+        expect(eq(got.front()->triangles(), std::size_t{2}));
+        expect(got.front()->instances.front().id == std::uint64_t{asset::ids_a_node} + 1) << "of base 0";
+        // Another way of reading it is another reading.
+        const auto uncut = readings.gltf(directory / "square.gltf", {.optimise = false});
+        expect(uncut.has_value() && *uncut != got.front() && readings.reads() == 2);
+        // The buffer it names changed: read again; the one held is as it was.
+        std::vector<std::uint8_t> moved = square_bytes();
+        const float far = 5;
+        std::memcpy(moved.data(), &far, sizeof(far));  // the first corner
+        written("square.bin", moved, std::chrono::minutes(30));
+        const auto again = readings.gltf(directory / "square.gltf");
+        expect(fatal(again.has_value()));
+        expect(*again != got.front() && readings.reads() == 3);
+        expect((*again)->meshes[0].mesh.positions != got.front()->meshes[0].mesh.positions);
+        // One written a moment ago may be written again within what its time tells apart: read each time.
+        std::ofstream(directory / "now.gltf") << text;
+        const auto fresh = readings.gltf(directory / "now.gltf"), after = readings.gltf(directory / "now.gltf");
+        expect(fresh.has_value() && after.has_value() && *fresh != *after && readings.reads() == 5);
+        // A file that does not read is asked again, not remembered.
+        expect(!readings.gltf(directory / "no-such.gltf").has_value());
+
+        // Past its bound what nobody holds goes, and what is held stays.
+        asset::Readings small(1);
+        auto held = small.gltf(directory / "square.gltf");
+        expect(fatal(held.has_value()));
+        expect(small.gltf(directory / "square.gltf") == held && small.reads() == 1) << "held: given again";
+        *held = nullptr;
+        expect(small.gltf(directory / "other.gltf").has_value());  // lets the first go
+        expect(small.gltf(directory / "square.gltf").has_value() && small.reads() == 3);
+    };
+
     "what the document says that is not carried is a note: where it is, what it is, what was done instead"_test = [] {
         const std::vector<std::uint8_t> not_a_picture{0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 'J', 'F', 'I', 'F'};
         const std::string text = with_uri(std::format(R"(,

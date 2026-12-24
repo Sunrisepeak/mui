@@ -149,6 +149,8 @@ UTest cases{"mstudio.page", [] {
                 << "nothing called for the second half: " << page.browser->value("String(window.omuiDeferredEarly)").value_or(json("")).dump();
             (void)page.browser->value("window.letIn(); true");
             expect(until("window.asked === 0")) << "the request, answered once it is in";
+            expect(cdp::truthy(page.browser->value("Object.values(window.omuiApartState).every((state) => state === 'held')").value_or(json(false))))
+                << "nothing the program carries apart is fetched while a frame waits: " << page.browser->value("JSON.stringify(window.omuiApartState)").value_or(json("")).dump();
             expect(until("JSON.stringify(window.keys) === '[[\"ArrowDown\",true]]'")) << "the key pressed before, taken as the person's: " << page.browser->value("JSON.stringify(window.keys)").value_or(json("")).dump();
             // An event a script made is still nobody's, whatever it says of itself.
             (void)page.browser->value("try { window.omuiGiven = () => true; } catch {} document.getElementById('canvas').dispatchEvent(new KeyboardEvent('keydown', "

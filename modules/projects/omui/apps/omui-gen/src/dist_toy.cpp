@@ -564,7 +564,9 @@ function omuiFetchPart(part) {
     if (!part.module) part.module = module;
     if (!part.done) window[state] = 'compiled';
     if (part.done || !omuiPartLarge(part)) return part.module;
-    return omuiPrimaryHere.then(function () { return WebAssembly.instantiate(part.module, {primary: omuiPrimary.exports}); }).then(function () {
+    // What the program carries apart for its readers (kind `data`) comes with it: read then, it is here, not fetched while a frame waits.
+    var data = omuiApartPage.want('data').catch(function () {});
+    return Promise.all([omuiPrimaryHere, data]).then(function () { return WebAssembly.instantiate(part.module, {primary: omuiPrimary.exports}); }).then(function () {
       part.done = true; window[state] = 'instantiated';
       if (part.came) part.came();
       return part.module;
@@ -710,7 +712,7 @@ var Module = {
       return WebAssembly.instantiate(buffer, imports);
     }, function (result) {
       if (omuiWasmReceived) return; omuiWasmReceived = true; omuiPrimary = result.instance; omuiPrimaryCame();
-      if (window.omuiWaits) omuiBringSecond();
+      if (window.omuiWaits) { omuiBringSecond(); omuiApartPage.want('data').catch(function () {}); }
       receive(result.instance, result.module);
     });
     omuiStart(job, false); return {};

@@ -10,7 +10,7 @@ export default defineContract({
     spec: "0.1",
     doc: "A colour chosen from a field and a hue strip, or the application's swatches.",
     props: {
-      value: { type: "string", default: "#4f46e5", bindable: true, doc: "#rrggbb." },
+      value: { type: "string", default: "#4f46e5", bindable: true, doc: "#rrggbb; empty: none chosen, said as –." },
       swatches: { type: "list<string>", default: [], doc: "Colours offered at once (#rrggbb)." },
       label: { type: "string", default: "" },
       disabled: { type: "bool", default: false },

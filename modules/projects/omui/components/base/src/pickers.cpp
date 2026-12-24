@@ -724,14 +724,14 @@ ActResult TimePicker::act_item(ActContext& ctx, std::string_view key, std::strin
 void ColorPicker::mounted() {
     label_.set_style("body");
     if (auto c = picking::parse_hex(props.value)) hue_ = picking::to_hsv(*c).h;
-    label_.set_text(props.value);
+    label_.set_text(props.value.empty() ? std::string("–") : props.value);
 }
 
 void ColorPicker::prop_changed(ColorPickerProp p) {
     if (p == ColorPickerProp::value) {
         // A grey keeps the hue it had: its own is none.
         if (auto c = picking::parse_hex(props.value); c && picking::to_hsv(*c).s > 0) hue_ = picking::to_hsv(*c).h;
-        label_.set_text(props.value);
+        label_.set_text(props.value.empty() ? std::string("–") : props.value);
     }
     if (!attached()) return;
     if (p == ColorPickerProp::swatches) services().invalidate_layout(panel());

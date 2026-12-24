@@ -122,7 +122,7 @@ Element field(FieldOptions options, std::source_location where) {
         ColorPickerOptions picked{.id = options.id};
         picked.disabled = options.disabled;
         picked.label = options.label;
-        picked.value = std::string(value.as_string("#000000"));
+        picked.value = std::string(value.as_string());  // none yet: none shown
         picked.on_changed = [changed](std::string hex) { changed(json_string(hex)); };
         return color_picker(std::move(picked));
     }

@@ -6,6 +6,7 @@ import std;
 import mlibs.geom;
 import mlibs.math;
 import mcpplibs.mtest;
+import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
 namespace geom = mlibs::geom;
@@ -251,7 +252,7 @@ static UTest cases{"mlibs.geom region shape", [] {
         // The work is the same on every machine: held here. Its time is a release build's on a machine that does nothing
         // else (2 ms at the 99th, the plan's §15.8): held where that is asked (OMUI_BENCH=1, --profile release).
         expect(le(most, 7000u));
-        if (const char* asked = std::getenv("OMUI_BENCH"); asked && std::string_view(asked) == "1") expect(le(took[396], 2.0)) << took[396];
+        if (mcpplibs::os::env::get("OMUI_BENCH").value_or("") == "1") expect(le(took[396], 2.0)) << took[396];
     };
 
     // A side's normals and uv are the outline's where each of its corners is, whichever way the outline was drawn: under

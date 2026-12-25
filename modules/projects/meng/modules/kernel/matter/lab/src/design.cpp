@@ -202,7 +202,7 @@ std::optional<meng::agent::Design::Place> Lab::place_of(const meng::agent::Reque
     }
     if (request.op == "lab.law" && !name.empty()) return Place{std::format("laws/{}", name), {}, {}};
     if (request.op == "lab.edit") {
-        const std::string_view path = request["path"].text().value_or("");
+        const std::string path = request["path"].text().value_or("");
         if (const std::string_view material = material_of(path); !material.empty()) return Place{std::format("materials/{}", material), {}, {}};
         if (path == "laws.json") return Place{"laws", {}, {}};
         if (path == "channels.json") return Place{"channels", {}, {}};

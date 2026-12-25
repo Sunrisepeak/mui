@@ -24,8 +24,8 @@ namespace {
 
 constexpr std::array source_suffixes{".cppm", ".cpp", ".ixx", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".inl"};
 // The rules over the sources' text (check_source).
-constexpr std::array<std::string_view, 12> source_rules{"macros", "headers", "platform", "thirdparty", "legacy-import", "testing",
-                                                        "cmdline", "naming", "exceptions", "paths", "determinism", "owner"};
+constexpr std::array<std::string_view, 13> source_rules{"macros", "headers", "platform", "thirdparty", "legacy-import", "testing",
+                                                        "cmdline", "naming", "exceptions", "paths", "views", "determinism", "owner"};
 constexpr std::array header_suffixes{".h", ".hpp", ".hh", ".hxx", ".inl"};
 constexpr std::string_view the_header = "spec/include/openmui.h";
 // Linux's process directory, spelled so this file does not name it in a literal (the rule reads literals too).
@@ -51,6 +51,7 @@ constexpr Rule all_rules[]{
     {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng); the system's own files keep theirs"},
     {"exceptions", "no throw / try in runtime and module sources; a native/ unit may catch a library's"},
     {"paths", "no path::string() / generic_string() outside tests: utf8() / generic_utf8()"},
+    {"views", "no std::string_view kept of a string that ends with its statement (a JSON node's text())"},
     {"split", "no path climbs from a file out of its repository, but into a repository beside it, and none names a place its repository's export moves: each is exported alone"},
     {"determinism", "deterministic members call no libm transcendental"},
     {"owner", "each capability has one owner (tools/lint/capabilities.owners.xdef.json)"},
@@ -364,6 +365,7 @@ struct Patterns {
     std::regex thrown{R"(\bthrow\b)"};
     std::regex thrown_or_caught{R"(\bthrow\b|\btry\s*\{|\bcatch\s*\()"};
     std::regex narrowed{R"(\.(generic_)?string\(\))"};
+    std::regex kept_view{R"(\bstring_view\s+\w+\s*=[^;]*\.text\(\)\.value_or\()"};
     std::regex transcendental{
         R"(\bstd::(exp|exp2|expm1|log|log2|log10|log1p|pow|sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|cbrt|hypot|lerp)\s*\()"};
 };
@@ -522,6 +524,10 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             if ((lines[index].contains("throw") || lines[index].contains("try") || lines[index].contains("catch")) && search(lines[index], pattern))
                 add("exceptions", at(index + 1), "exceptions in core code; return std::expected");
     }
+
+    for (std::size_t index = 0; index < lines.size(); ++index)
+        if (lines[index].contains("string_view") && lines[index].contains(".text().value_or(") && search(lines[index], re.kept_view))
+            add("views", at(index + 1), "text() gives a string of its own, gone at the end of the statement: keep a std::string");
 
     if (!rel.contains("/tests/") && !rel.starts_with("tests/"))
         for (std::size_t index = 0; index < lines.size(); ++index)
@@ -1009,6 +1015,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {"naming", "modules/ui/core/src/a.cpp", "namespace mui { }\n"},
         {"exceptions", "modules/base/hanim/core/src/e.cpp", "void f() { throw 1; }\n"},
         {"paths", "modules/ui/core/src/p.cpp", "std::string f(const std::filesystem::path& p) { return p.string(); }\n"},
+        {"views", "modules/ui/core/src/v.cpp", "void f() { if (const std::string_view name = node[\"name\"].text().value_or(\"\"); name.empty()) return; }\n"},
         // a test that reads a file of the tree above its repository (gone when the repository is exported alone)
         {"split", "modules/projects/x/modules/y/tests/f_test.cpp",
          "const auto file = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path() / \"content\";\n"},

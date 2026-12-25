@@ -1,10 +1,8 @@
-// The UI queue over moodycamel's ConcurrentQueue (imported as a module,
-// mcpplibs.mwrap.concurrentqueue), in an implementation unit: nothing of it
-// is exported (D-40).
+// The UI queue: work in the order it was posted, by any thread, under one lock. A thread that posted may end whenever it
+// does, before the queue or after: nothing of the queue's is left with it.
 module omui.core;
 
 import std;
-import mcpplibs.mwrap.concurrentqueue;
 
 namespace omui {
 
@@ -14,10 +12,10 @@ struct UiQueue::Poster::Way {
 };
 
 struct UiQueue::Impl {
-    std::shared_ptr<Poster::Way>                       way = std::make_shared<Poster::Way>();
-    moodycamel::ConcurrentQueue<std::function<void()>> queue;
-    std::mutex                                         mutex;  // `wake`: set by its host, called by any thread
-    std::shared_ptr<const std::function<void()>>       wake;
+    std::shared_ptr<Poster::Way>                 way = std::make_shared<Poster::Way>();
+    mutable std::mutex                           mutex;  // of what follows
+    std::deque<std::function<void()>>            queue;
+    std::shared_ptr<const std::function<void()>> wake;  // set by its host, called by any thread
 };
 
 UiQueue::UiQueue() : impl_(std::make_unique<Impl>()) { impl_->way->queue = this; }
@@ -41,10 +39,10 @@ bool UiQueue::Poster::post(std::function<void()> fn) const {
 }
 
 void UiQueue::post(std::function<void()> fn) {
-    impl_->queue.enqueue(std::move(fn));
     std::shared_ptr<const std::function<void()>> wake;
     {
         const std::scoped_lock lock(impl_->mutex);
+        impl_->queue.push_back(std::move(fn));
         wake = impl_->wake;
     }
     if (wake) (*wake)();
@@ -57,16 +55,24 @@ void UiQueue::on_post(std::function<void()> wake) {
 }
 
 std::size_t UiQueue::drain() {
-    std::size_t limit = impl_->queue.size_approx();
-    std::size_t ran = 0;
-    std::function<void()> fn;
-    while (ran < limit && impl_->queue.try_dequeue(fn)) {
+    const std::size_t limit = approximate_size();
+    std::size_t       ran = 0;
+    for (; ran < limit; ++ran) {
+        std::function<void()> fn;
+        {
+            const std::scoped_lock lock(impl_->mutex);
+            if (impl_->queue.empty()) break;
+            fn = std::move(impl_->queue.front());
+            impl_->queue.pop_front();
+        }
         fn();
-        ++ran;
     }
     return ran;
 }
 
-std::size_t UiQueue::approximate_size() const noexcept { return impl_->queue.size_approx(); }
+std::size_t UiQueue::approximate_size() const noexcept {
+    const std::scoped_lock lock(impl_->mutex);
+    return impl_->queue.size();
+}
 
 }  // namespace omui

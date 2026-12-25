@@ -31,7 +31,7 @@ provides = ["omui.core.morphs"]
 kind = "lib"
 
 [build]
-sources  = ["src/core/*.cppm", "src/core/*.cpp", "src/core/native/*.cpp"]
+sources  = ["src/core/*.cppm", "src/core/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 # The pool (D-84): taskflow's threads where there are threads; on the Web
@@ -55,7 +55,6 @@ mlibs.json         = { path = "../../base/json" }
 openlifa.openas    = "0.2.8"
 nlohmann.json      = "3.12.0"
 taskflow.taskflow  = "4.1.0"
-mcpplibs.mwrap.concurrentqueue = "1.0.5"
 mcpplibs.os        = "0.4.23"
 
 [features]

@@ -76,7 +76,7 @@ omui::Element properties(Studio& studio, const Area& area) {
              // What is given whole and by its parts is shown by its parts.
              std::set<std::string, std::less<>> parted;
              for (const auto& property : parsed->root()["properties"].items())
-                 if (const std::string_view name = property["name"].text().value_or(""); name.contains('/')) parted.emplace(name.substr(0, name.find('/')));
+                 if (const std::string name = property["name"].text().value_or(""); name.contains('/')) parted.emplace(name, 0, name.find('/'));
              for (const auto& property : parsed->root()["properties"].items()) {
                  if (property["type"].text() == "json" && parted.contains(property["name"].text().value_or(""))) continue;
                  const std::string name = property["name"].text().value_or(""), id = std::format("properties.{}.{}", id_of(area_id), id_of(name));

@@ -10,12 +10,10 @@
   ],
   "links_why": "The packages built into the program (B5): a change to this list is a change to what the smallest terminal application carries, said in review. Owed: what only pixels use — mrender.raster, mrender.vector, mrender.graph, mrender.text, hanim.visual, mlibs.image and its decoders (mcpplibs.mwrap.libjpeg_turbo, .libpng, .libwebp; compat.libpng, compat.libwebp, compat.zlib), mlibs.pipeline, mlibs.rhi and the solver (mlibs.dynamics, mlibs.simulation) — reached through omui.view and hanim (terminal design §9 step ③, B6). 2026-11-27: those packages are still built in, their bytes are not (UI7: read at slots no terminal installs); the list is unchanged",
   "links": [
-    "compat.concurrentqueue",
     "compat.libpng",
     "compat.libwebp",
     "compat.sheenbidi",
     "compat.zlib",
-    "mcpplibs.mwrap.concurrentqueue",
     "mcpplibs.mwrap.libjpeg_turbo",
     "mcpplibs.mwrap.libpng",
     "mcpplibs.mwrap.libwebp",

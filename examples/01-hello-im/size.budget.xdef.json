@@ -12,7 +12,6 @@
   "links_why": "The packages built into the program (B5): a change to this list is a change to what the smallest application carries, said in review. Owed cuts: the image decoders (mcpplibs.mwrap.libjpeg_turbo, .libpng, .libwebp; compat.libpng, compat.libwebp, compat.zlib) reached through the view's Image and the agent's screenshots, and the solver (mlibs.dynamics, mlibs.simulation) through hanim — each to become its owner's feature (B6). hanim's timeline (the feature `timeline` of sunrisepeak.hanim) since AG3 (929602a4): omui.sdk's `generate` plays a replay as its show, each step for its beat. HarfBuzz through the mwrap collection's feature `harfbuzz` (mcpplibs.mwrap, D-355) since AG10's W1, in place of the standalone mcpplibs.mwrap.harfbuzz: the same compat.harfbuzz and switches",
   "links": [
     "compat.accesskit",
-    "compat.concurrentqueue",
     "compat.freetype",
     "compat.fribidi",
     "compat.glx-headers",
@@ -39,7 +38,6 @@
     "mcpplibs.mpal",
     "mcpplibs.mwrap",
     "mcpplibs.mwrap.accesskit",
-    "mcpplibs.mwrap.concurrentqueue",
     "mcpplibs.mwrap.libjpeg_turbo",
     "mcpplibs.mwrap.libpng",
     "mcpplibs.mwrap.libwebp",

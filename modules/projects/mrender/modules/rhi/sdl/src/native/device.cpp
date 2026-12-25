@@ -1237,6 +1237,7 @@ Ending end_async(std::unique_ptr<Device> device, std::packaged_task<void()> befo
     }
     if (!ours) {
         if (before.valid()) before();
+        if (device && device->live() > 0) static_cast<void>(device.release());  // as ours: not destroyed under what is still made on it
         return ending;
     }
     auto* made = static_cast<SdlDevice*>(device.get());

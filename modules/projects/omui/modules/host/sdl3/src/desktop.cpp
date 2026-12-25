@@ -643,8 +643,10 @@ struct DesktopWindow::Impl final : WindowHost {
         if (device) shown_pictures.release(*device);
         gpu.reset();
         if (device && device->live() > 0) {
-            warn("{} things are still made on a device let go: a component destroys what it made there in device_leaves()", device->live());
-            static_cast<void>(device.release());
+            // Ended as a rested window's is: it says what is left, and keeps the device — without the window, whose changes
+            // would be told by its address, the next window's perhaps.
+            if (const GpuService* service = mlibs::compose::process().get(gpu_slot)) endings.push_back(service->end(std::move(device), nullptr));
+            else static_cast<void>(device.release());
         }
         device.reset();
     }

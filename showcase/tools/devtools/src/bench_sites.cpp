@@ -39,7 +39,7 @@ namespace fs = std::filesystem;
 using json = nlohmann::ordered_json;
 using Clock = std::chrono::steady_clock;
 
-constexpr std::string_view sites_catalogue = "bench/competitors/sites/sites.bench.xdef.json";
+constexpr std::string_view sites_catalogue = "tests/bench/competitors/sites/sites.bench.xdef.json";
 
 std::expected<std::string, std::string> read_text(const fs::path& file) {
     auto text = mcpplibs::os::fs::read(file);
@@ -180,7 +180,7 @@ std::expected<Ready, std::string> ready(const fs::path& root, const json& catalo
         return made;
     }
     // Their side: the project's configuration copied, the corpus put in, its tools at their pins.
-    const fs::path project = repos::in_tree(root, "showcase", "bench/competitors/sites") / text_of(side, "project");
+    const fs::path project = repos::in_tree(root, "showcase", "tests/bench/competitors/sites") / text_of(side, "project");
     const fs::path content = directory / text_of(side, "content");
     made.out = directory / text_of(side, "out");
     made.cwd = directory;
@@ -485,7 +485,7 @@ int scale(const fs::path& root, const json& catalogue, std::span<const std::stri
             made.versions["oweb"] = run::commit(root);
             page_file = made.out / sampled_route / "index.html";
         } else {
-            const fs::path project = repos::in_tree(root, "showcase", "bench/competitors/sites") / text_of(side, "project");
+            const fs::path project = repos::in_tree(root, "showcase", "tests/bench/competitors/sites") / text_of(side, "project");
             fs::copy(project, directory, fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
             if (error) return failed(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
             const fs::path content = directory / text_of(side, "content");

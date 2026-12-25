@@ -45,7 +45,7 @@ using json = nlohmann::ordered_json;
 using Clock = std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
-constexpr std::string_view catalogue_path = "bench/competitors/apps/apps.bench.xdef.json";
+constexpr std::string_view catalogue_path = "tests/bench/competitors/apps/apps.bench.xdef.json";
 
 std::string utf8(const fs::path& path) {
     return mcpplibs::os::fs::utf8(path);
@@ -226,7 +226,7 @@ std::expected<void, std::string> build_omui(const fs::path& root, Side& side,
     // The program packed as mcpp packs an application (its fonts beside it), in the side's world;
     // mcpp writes the directory into the package's own target/dist, copied out before the next
     // world's.
-    const fs::path packed_at = repos::in_tree(root, "showcase", "bench/competitors/apps/target/dist");
+    const fs::path packed_at = repos::in_tree(root, "showcase", "tests/bench/competitors/apps/target/dist");
     std::error_code error;
     fs::remove_all(packed_at, error);
     fs::remove_all(out, error);
@@ -281,7 +281,7 @@ std::expected<void, std::string> build_cargo(const fs::path& root, Side& side,
     const auto built =
         step(root, "cargo",
              {"build", "--release", "--locked", "--bin", side.program, "--manifest-path",
-              utf8(repos::in_tree(root, "showcase", "bench/competitors/apps/slint/Cargo.toml"))},
+              utf8(repos::in_tree(root, "showcase", "tests/bench/competitors/apps/slint/Cargo.toml"))},
              root, {{"PATH", environment.competitor_path}, {"CARGO_TARGET_DIR", utf8(target)}});
     if (!built)
         return std::unexpected(built.error());
@@ -338,7 +338,7 @@ std::expected<void, std::string> build_flutter(const fs::path& root, Side& side,
     std::error_code error;
     fs::remove_all(project, error);
     fs::create_directories(project, error);
-    const fs::path sources = repos::in_tree(root, "showcase", "bench/competitors/apps/flutter");
+    const fs::path sources = repos::in_tree(root, "showcase", "tests/bench/competitors/apps/flutter");
     fs::copy(sources, project, fs::copy_options::recursive | fs::copy_options::overwrite_existing,
              error);
     if (error)
@@ -448,7 +448,7 @@ std::expected<void, std::string> build_nsh(const fs::path& root, Side& side,
     } else if (side.program.starts_with("source:")) {
         // An app of ours written in NSH's TSX (bench/competitors/apps/nsh/<name>): the same
         // workload as omui's.
-        fs::copy(repos::in_tree(root, "showcase", "bench/competitors/apps/nsh") / side.program.substr(7), project,
+        fs::copy(repos::in_tree(root, "showcase", "tests/bench/competitors/apps/nsh") / side.program.substr(7), project,
                  fs::copy_options::recursive, error);
         if (error)
             return std::unexpected(
@@ -2291,7 +2291,7 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
         std::cerr << "showcase-devtools bench windows: " << why << '\n';
         return 2;
     };
-    constexpr std::string_view windows_catalogue = "bench/windows.bench.xdef.json";
+    constexpr std::string_view windows_catalogue = "tests/bench/windows.bench.xdef.json";
     const auto catalogue = json::parse(mcpplibs::os::fs::read(repos::in_tree(root, "showcase", windows_catalogue)).value_or(""), nullptr, false);
     if (catalogue.is_discarded() || !catalogue.contains("windows"))
         return failed(std::format("{} is not the list of windows", windows_catalogue));

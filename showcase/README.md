@@ -39,9 +39,9 @@ Preview, but fighting, Glade and Swarm are experimental and the benchmarks stabl
 
 ### Known limitations
 
-- **Kiln's window on a 120 Hz display** (application): CPU-bound at 41 frames a second (red 177).
-- **Quay's and Kiln's windows** (application): present 60 pictures a second on a 120 Hz display (red 178).
-- **Quay on the Web** (application): frame p99 83.2 ms against 16.7 in a real browser on an RTX 4080 (red 179).
+- **Kiln's window on a 120 Hz display** (application): CPU-bound at 41 frames a second.
+- **Quay's and Kiln's windows** (application): present 60 pictures a second on a 120 Hz display.
+- **Quay on the Web** (application): frame p99 83.2 ms against 16.7 in a real browser on an RTX 4080.
 
 ## In the system
 

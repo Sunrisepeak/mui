@@ -24,7 +24,7 @@ std::expected<int, std::string> material3(const fs::path& root, const fs::path& 
     const auto chrome = browser::chromium();
     if (!chrome)
         return std::unexpected("no headless Chromium (OMUI_CHROME)");
-    const fs::path side = repos::in_tree(root, "showcase", "bench/competitors/compare/material3");
+    const fs::path side = repos::in_tree(root, "showcase", "tests/bench/competitors/compare/material3");
     if (!fs::is_regular_file(side / "controls.bundle.js"))
         return std::unexpected(
             "no controls.bundle.js beside controls.html (npm install, then the esbuild bundle)");

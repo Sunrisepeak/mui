@@ -218,7 +218,8 @@ private:
     void release() noexcept;
     void drop_meshes() noexcept;
     void velocity_pass(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture velocity,
-                       mlibs::rhi::Texture who, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options);
+                       mlibs::rhi::Texture who, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options,
+                       mlibs::rhi::GraphicsPipeline pipeline);
     // Which draws a pass of no colour draws: all that stop the eye; those of them that let no light through; or
     // the solids that let light through (their faces turned away kept: the pipeline chooses).
     enum class Which : std::uint8_t { all, whole, solids };
@@ -253,7 +254,6 @@ private:
         std::unique_ptr<Moves> moves;     // none: nothing moves it but what `bend` is given
     };
     mlibs::rhi::MadeOn           device_;
-    mlibs::rhi::GraphicsPipeline depth_pipeline_;  // how deep what stops the eye is (`record_depth`)
     // What lays the surfaces seen through — a layer of them; how deep what stops the eye is; a layer under those before
     // it; all over the frame —, each made the first time a frame lays any: a driver takes half a second over a layer's,
     // seconds over the one with rays. `layers_made`: those a frame asks, with rays (`traced`) or the surroundings'
@@ -273,7 +273,16 @@ private:
     // neither. False where one could not be made: the frame is the background, every draw told as missing.
     bool                         drawing_unable_ = false;
     [[nodiscard]] bool made_for(Looked& held, const mlibs::rhi::ShaderDesc& fragment, const char* label);
-    mlibs::rhi::GraphicsPipeline ids_pipeline_, shadow_pipeline_, lamp_shadow_pipeline_, who_pipeline_, velocity_pipeline_, velocity_who_pipeline_, surface_pipeline_;
+    mlibs::rhi::GraphicsPipeline shadow_pipeline_, lamp_shadow_pipeline_;
+    // A pass's pipeline, made the first time something asks for that pass (and tried once: empty where it could not be
+    // made). A program that never asks for one makes none, and a page that has no call of it carries none of its shader.
+    struct Asked {
+        mlibs::rhi::GraphicsPipeline pipeline;
+        bool                         tried = false;
+    };
+    Asked                                      ids_, who_, velocity_, velocity_who_, surface_, depth_;  // each by the call of its name: `record_ids` …
+    [[nodiscard]] mlibs::rhi::GraphicsPipeline made_once(Asked& asked, const mlibs::rhi::GraphicsPipelineDesc& desc);
+    [[nodiscard]] mlibs::rhi::GraphicsPipeline surface_made();
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Sampler          pictures_;  // a material's picture: between texels and between levels, repeating
     mlibs::rhi::Texture          no_shadow_;  // a texel, for the map's place when there is no map
@@ -299,7 +308,7 @@ private:
     // own, the finest at its corner and the others in a column beside it, each with a texel about it read past the
     // picture's edges as its own sampler reads them. Made when the materials and the textures are both given.
     struct More {
-        mlibs::rhi::GraphicsPipeline tiled;
+        Asked                        tiled;
         mlibs::rhi::Texture          sheet;
         float                        width = 0, height = 0;
         // A texture's tile, or none (all 0): where its finest size's first texel (the one about it) is, its width
@@ -342,7 +351,7 @@ private:
         std::uint32_t                width = 0, height = 0;  // the frame's
         // Where a solid lets light through: how far what is whole is, the solids' far sides (ids.slang's
         // `surface_fs`, `solid_fs`), and the depth they are drawn with; the frame's size.
-        mlibs::rhi::GraphicsPipeline solid;
+        Asked                        solid;
         mlibs::rhi::Texture          whole, far_sides, depth;
         std::uint32_t                solid_width = 0, solid_height = 0;
     };

@@ -101,13 +101,13 @@ static UTest cases{"cli.project", [] {
         expect(!broken && broken.error().starts_with("mcpp.toml:1:")) << (broken ? "" : broken.error());
     };
 
-    "omui doctor holds every example and showcase to its profile (D-207): the general rules, an app's, none found"_test = [] {
+    "omui doctor holds every example, showcase and program of omui's to its profile (D-207): the general rules, an app's, none found"_test = [] {
         const auto repository = (std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / ".." / ".." / ".." / ".." / ".." / "..").lexically_normal();
         if (!std::filesystem::exists(repository / "examples"))
             skip("no examples/ here: a tree without the repository's examples and showcases (a split)");
         std::size_t checked = 0;
         std::error_code error;
-        for (const std::string_view place : {"examples", "showcase"})
+        for (const std::string_view place : {"examples", "showcase", "modules/projects/omui/apps"})
             for (const auto& entry : std::filesystem::directory_iterator(repository / place, error)) {
                 if (!std::filesystem::exists(entry.path() / "mcpp.toml")) continue;
                 ++checked;

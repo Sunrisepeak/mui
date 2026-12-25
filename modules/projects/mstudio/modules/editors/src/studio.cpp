@@ -152,6 +152,13 @@ struct Studio::Impl {
     ActsLayers acts;  // how others' work is shown (shows_in)
     // The window whose look is the person's setting, and the one it has.
     omui::Runtime* runtime = nullptr;
+    // Its time, for who may outlive it (clock): the last it had, once none shows this.
+    struct WindowTime {
+        const omui::Runtime* runtime = nullptr;
+        double last = 0;
+        [[nodiscard]] double now() const { return runtime ? runtime->now().count() : last; }
+    };
+    std::shared_ptr<WindowTime> time = std::make_shared<WindowTime>();
     std::string appearance;
     void dress();
     Alongside along;
@@ -1049,8 +1056,13 @@ void Studio::keys_to(omui::NodeId node) {
     if (impl_->runtime && node && !impl_->runtime->focused()) impl_->runtime->focus(node);
 }
 
+std::function<double()> Studio::clock() const {
+    return [time = impl_->time] { return time->now(); };
+}
+
 void Studio::shows_in(omui::Runtime* runtime, std::filesystem::path project) {
     impl_->runtime = runtime, impl_->appearance.clear();
+    impl_->time->last = impl_->time->now(), impl_->time->runtime = runtime;
     if (impl_->apart)
         impl_->apart->tells(runtime ? std::function<void()>([this, queue = &runtime->queue(), still = std::weak_ptr<int>(impl_->alive)] {
             queue->post([this, still] {

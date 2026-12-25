@@ -11,7 +11,7 @@
        ▲                               │      └──► 作为文档的第一屏
        │ page.state：rest · design · waiting · connected
        │ design.*（`omui connect` 之后）◄┘ Agent 端点
-   data/design：起点、历史（重放）、演出与它的声音
+   data/design：历史（重放）与演出；src/design：起点与声音
    docs/{en,zh}：用户文档，一棵树两种语言（oweb）
 ```
 

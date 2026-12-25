@@ -27,8 +27,8 @@ omui build --web          # the page as a static site
 
 | 目录 | 内容 |
 |---|---|
-| [src](src)、[media](media)、[tests](tests) | 页面（`main.ts`）、各状态的图、无头测试 |
-| [assets/brand](assets/brand)、[data/design](data/design)、[tools](tools) | 标志与 Mui；设计的起点、重放、演出与声音；`site-devtools` |
+| [src](src)、[media](media)、[tests](tests) | 页面（`main.ts`）与它设计的起点和声音（`design/`）、各状态的图、无头测试 |
+| [assets/brand](assets/brand)、[data/design](data/design)、[tools](tools) | 标志与 Mui；设计的重放与演出；`site-devtools` |
 | [docs](docs)、[en](../docs/en)、[zh](../docs/zh) | [网站的文档](docs/README.md)与用户文档 |
 
 ## Agent 面

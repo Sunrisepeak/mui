@@ -25,8 +25,8 @@ omui build --web          # the page as a static site
 
 | Directory | What it holds |
 |---|---|
-| [src](src), [media](media), [tests](tests) | the page (`main.ts`), its states' pictures, its headless tests |
-| [assets/brand](assets/brand), [data/design](data/design), [tools](tools) | the logo and Mui; the design's start, replay, show and sound; `site-devtools` |
+| [src](src), [media](media), [tests](tests) | the page (`main.ts`), its design's start and sound (`design/`), its states' pictures, its headless tests |
+| [assets/brand](assets/brand), [data/design](data/design), [tools](tools) | the logo and Mui; the design's replay and show; `site-devtools` |
 | [docs](docs), [en](../docs/en), [zh](../docs/zh) | [the site's documents](docs/README.md) and the user documentation |
 
 ## Agent surface

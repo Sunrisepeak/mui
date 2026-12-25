@@ -294,7 +294,7 @@ void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path&
     const Governance governance{.access = access, .levels = books.levels, .approvals = books.approvals, .claims = books.claims, .facts = books.facts,
                                 .changes = books.changes, .annotations = books.annotations, .presence = books.presence,
                                 .acts = books.acts,
-                                .clock = [&runtime] { return runtime.now().count(); }, .roles = roles};
+                                .clock = studio.clock(), .roles = roles};
     studio.workbench().govern(governance);
     studio.workbench().window_tells([&studio, &runtime] { return window_status(studio, runtime); });  // before the bar is read: it says how the window runs
     studio.share(governance);

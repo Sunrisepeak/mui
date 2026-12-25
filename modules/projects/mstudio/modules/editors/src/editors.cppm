@@ -343,6 +343,9 @@ public:
     // `participants.shown` and `participants.pace`; and the window looks as their `window.appearance` says. Read again
     // with everything else (`refresh`).
     void shows_in(omui::Runtime* runtime, std::filesystem::path project = {});
+    // The window's clock, for books and sessions that may outlive it (a request still under way as the project
+    // closes): once detached, the last moment it had.
+    [[nodiscard]] std::function<double()> clock() const;
     // The person's keyboard given to a node of the window, where nothing has it.
     void keys_to(omui::NodeId node);
     // What of those tables is left out, and why, a line each.

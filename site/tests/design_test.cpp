@@ -1,7 +1,7 @@
 // The site's one page, designed live (G5; the site's design §8): from what `omui new` leaves, through the designer's
 // verbs — the same an agent reaches over MCP (`design_*`) — every step a commit of the design's history:
 //
-//   1. the template, as `omui new` writes it (data/design/start.ts);
+//   1. the template, as `omui new` writes it (src/design/start.ts);
 //   2. the agent drafts: the mark, the sentence under it, the Live Design key, the install's two tabs;
 //   3. Mui: the four states of one picture, her head in the circle when an agent connects;
 //   4. the person takes over: the sentence in their words, the install given more room;
@@ -114,7 +114,7 @@ static UTest cases{"site.design", [] {
 
     "the page designed live from omui new: the agent's drafts, Mui, the person's touch, the facts, a branch left, and the design it ships"_test = [] {
         // 1. The application as `omui new` leaves it, in a scratch copy (the replay is written beside it).
-        const std::string start = file_text(here() / "data" / "design" / "start.ts");
+        const std::string start = file_text(here() / "src" / "design" / "start.ts");
         // omui's template: in this tree (modules/projects/omui/modules/sdk/templates), or omui's checkout beside the site's (../omui).
         std::filesystem::path template_file;
         std::error_code missing;
@@ -124,7 +124,7 @@ static UTest cases{"site.design", [] {
         std::string from_template = file_text(template_file);
         for (std::size_t at = from_template.find("{{project.name}}"); at != std::string::npos; at = from_template.find("{{project.name}}", at))
             from_template.replace(at, std::string_view("{{project.name}}").size(), "site");
-        expect(start == from_template) << "data/design/start.ts is what omui new writes";
+        expect(start == from_template) << "src/design/start.ts is what omui new writes";
         const std::string page = file_text(here() / "src" / "main.ts");
         const auto dir = std::filesystem::temp_directory_path() / "omui-site-design";
         std::error_code error;

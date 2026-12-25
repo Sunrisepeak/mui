@@ -391,7 +391,7 @@ std::expected<ShowFilm, std::string> film_show(const player::Manifest& manifest,
     const int each = rate / fps;
     const auto most = static_cast<std::int64_t>((length + 5) * rate);
     ShowFilm film{.fps = fps, .seconds = length, .size = manifest.size};
-    // Its sound: the score's file and the cues' bank beside the show (the director names them from its rules).
+    // Its sound: the score's file, from the show, and the cues' bank beside it (the director names them from its rules).
     const std::filesystem::path beside = (manifest.base / config->replay_show).parent_path();
     for (const hanim::timeline::Track& track : show->tracks) {
         if (track.kind == hanim::timeline::Kind::audio && !track.muted && film.score.empty() && !track.clips.empty())
@@ -401,7 +401,7 @@ std::expected<ShowFilm, std::string> film_show(const player::Manifest& manifest,
                 if (clip.source.starts_with("sound:")) film.cues.emplace_back(clip.source.substr(6), mlibs::time::to_seconds(clip.at));
     }
     if (!film.cues.empty()) {
-        film.sounds = beside / "sounds.ts";
+        film.sounds = (film.score.empty() ? beside : film.score.parent_path()) / "sounds.ts";
         if (!std::filesystem::exists(film.sounds)) return std::unexpected(std::format("the show's cues sound from {}: no such file", utf8(film.sounds)));
     }
     for (std::int64_t drawn = 1; drawn <= most; ++drawn) {

@@ -31,7 +31,7 @@ omui agent capture site --out waiting.png
 
 ## Made in Live Design
 
-`tests/design_test.cpp` designs the page through the designer's verbs, the ones an agent reaches over MCP (`design_*`), from what `omui new` writes ([start.ts](../data/design/start.ts)). Each step is a commit of the design's history: the template; the agent's drafts; Mui and the four states; the person's edit of the sentence; the agent reading the history back; a branch tried and left; the Live Design key playing the design.
+`tests/design_test.cpp` designs the page through the designer's verbs, the ones an agent reaches over MCP (`design_*`), from what `omui new` writes ([start.ts](../src/design/start.ts)). Each step is a commit of the design's history: the template; the agent's drafts; Mui and the four states; the person's edit of the sentence; the agent reading the history back; a branch tried and left; the Live Design key playing the design.
 
 The page ends as `src/main.ts` is. Its history ships as [main.replay.xdef.json](../data/design/main.replay.xdef.json): ten steps, each in its maker's words (`agent:designer` or `person:maintainer`), which [omui.config.ts](../omui.config.ts) names. The Live Design key plays it in place (`generate.replay`): each step is the real page as it was, its maker framed at what it built, played as a show with its sound only when the person turns it on. `OMUI_EXAMPLE_WRITE=1` writes the page and the replay instead of comparing them.
 

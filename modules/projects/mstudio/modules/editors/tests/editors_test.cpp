@@ -353,6 +353,20 @@ static UTest cases{"mstudio.editors", [] {
         editors::detach(*desk.studio, runtime);
     };
 
+    test("a request still under way as the window ends asks the time: the last moment the window had") = [] {
+        Desk desk;
+        std::function<double()> clock;
+        {
+            omui::Headless window;
+            editors::attach(*desk.studio, window.runtime());
+            clock = desk.studio->workbench().governance().clock;
+            window.advance(omui::seconds(1.5));
+            expect(clock() >= 1.5 && clock() == window.runtime().now().count()) << clock();
+            editors::detach(*desk.studio, window.runtime());
+        }
+        expect(clock() >= 1.5) << clock();
+    };
+
     test("the outline opens and closes a node and keeps it with its area; a search lists what has the words, wherever it is") = [] {
         Desk desk;
         const auto sun = [&] { return desk.bounds("outline.outline/sky.sun").width; };

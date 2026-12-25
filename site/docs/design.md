@@ -11,7 +11,7 @@ The system's claims are that one semantic tree drives pixels, agents and tests, 
        ▲                                  │       └────► the first screen as a document
        │ page.state: rest · design · waiting · connected
        │ design.*  after `omui connect` ◄─┘ agent endpoint
-   data/design: the start, the history (a replay), the show and its sound
+   data/design: the history (a replay) and the show; src/design: the start and the sound
    docs/{en,zh}: the user documents, one tree in two languages (oweb)
 ```
 

@@ -39,7 +39,7 @@
     "mlibs.unicode",
     "mlibs.utils",
     "mlibs.xdef",
-    "mrender",
+    "mcpplibs.mrender",
     "mrender.cells",
     "mrender.graph",
     "mrender.text",

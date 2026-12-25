@@ -149,27 +149,59 @@ UTest cases{"mstudio.page", [] {
             if (*texts) expect(cdp::truthy(page.browser->value(std::format("'{}' in window.omuiApartState", texts)).value_or(json(false)))) << renderer << " draws it";
             if (!cdp::truthy(page.browser->value("typeof window.omuiHeld === 'function'").value_or(json(false)))) return void(skip("a page that is not split"));
             // The document on the canvas is drawn too: its ball is among what is shown.
+            bool presented = true;
             std::size_t ball = 0;
             std::string seen;  // the last picture, a character for each 32 by 32 pixels by how light it is there
-            const auto until_shown = std::chrono::steady_clock::now() + std::chrono::seconds(60);  // (a device drawn by a processor of four cores)
-            for (int turn = 0; ball <= 500 && std::chrono::steady_clock::now() < until_shown; ++turn) {
-                page.browser->pump(std::chrono::milliseconds(turn == 0 ? 0 : 500));
+            const auto count = [&](const auto& wanted) {
                 const auto held = page.browser->call("Page.captureScreenshot");
                 expect(fatal(held.has_value()));
                 const std::string png = cdp::from_base64(cdp::text(cdp::dig(*held, "result", "data")));
                 const auto shown = mlibs::image::decode_png({reinterpret_cast<const std::uint8_t*>(png.data()), png.size()});
                 expect(fatal(shown.has_value())) << (shown ? "" : shown.error());
-                ball = 0;
                 seen.clear();
                 for (int row = 16; row < shown->height; row += 32, seen += '\n')
                     for (int column = 16; column < shown->width; column += 32) seen += " .:-=+*#%@"[shown->row(row)[static_cast<std::size_t>(column) * 4 + 1] * 9 / 255];
+                std::size_t found = 0;
                 for (int row = 0; row < shown->height; ++row)
-                    for (int column = 0; column < shown->width; ++column) {
-                        const auto* const pixel = shown->row(row).data() + column * 4;
-                        ball += pixel[0] > 240 && pixel[1] > 110 && pixel[1] < 135 && pixel[2] < 80 ? 1u : 0u;
-                    }
+                    for (int column = 0; column < shown->width; ++column) found += wanted(shown->row(row).data() + column * 4) ? 1u : 0u;
+                return found;
+            };
+            const auto until_shown = std::chrono::steady_clock::now() + std::chrono::seconds(60);  // (a device drawn by a processor of four cores)
+            for (int turn = 0; ball <= 500 && std::chrono::steady_clock::now() < until_shown; ++turn) {
+                page.browser->pump(std::chrono::milliseconds(turn == 0 ? 0 : 500));
+                ball = count([](const std::uint8_t* pixel) { return pixel[0] > 240 && pixel[1] > 110 && pixel[1] < 135 && pixel[2] < 80; });
             }
-            expect(ball > 500u) << (*renderer ? renderer : "its own") << ": " << ball << " pixels of the ball; " << page.browser->value("JSON.stringify(window.omuiApartState)").value_or(json("")).dump() << " " << (page.thrown->empty() ? "" : page.thrown->front())
+            // Not there on WebGPU: whether this browser shows any canvas WebGPU draws. Some headless ones do not, and what
+            // omui.host.web draws is compared offscreen for them (omui-devtools check browser). One plain colour, asked of
+            // the same page: shown, the workbench was not drawn; not shown either, the picture is the one check left out.
+            if (webgpu && ball <= 500) {
+                const std::string workbench = seen;
+                (void)page.browser->value(R"((async () => {
+                    const canvas = Object.assign(document.createElement('canvas'), { id: 'plain', width: 200, height: 200, style: 'position:fixed;left:0;top:0;width:200px;height:200px;z-index:2147483647' });
+                    document.body.append(canvas);
+                    const device = await (await navigator.gpu.requestAdapter()).requestDevice(), context = canvas.getContext('webgpu');
+                    context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+                    const draw = () => {
+                        if (!canvas.isConnected) return;
+                        const commands = device.createCommandEncoder();
+                        commands.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), clearValue: { r: 1, g: 0, b: 1, a: 1 }, loadOp: 'clear', storeOp: 'store' }] }).end();
+                        device.queue.submit([commands.finish()]);
+                        requestAnimationFrame(draw);
+                    };
+                    requestAnimationFrame(draw);
+                    return true;
+                })())");
+                std::size_t plain = 0;
+                for (int turn = 0; plain <= 30000 && turn < 20; ++turn) {
+                    page.browser->pump(std::chrono::milliseconds(500));
+                    plain = count([](const std::uint8_t* pixel) { return pixel[0] > 240 && pixel[1] < 15 && pixel[2] > 240; });
+                }
+                (void)page.browser->value("document.getElementById('plain')?.remove(); true");
+                seen = workbench;
+                if (plain <= 30000) std::println("this browser shows no canvas WebGPU draws ({} pixels of a plain one): the workbench's picture is not checked on it, the rest is", plain);
+                presented = plain > 30000;
+            }
+            expect(ball > 500u || !presented) << (*renderer ? renderer : "its own") << ": " << ball << " pixels of the ball; " << page.browser->value("JSON.stringify(window.omuiApartState)").value_or(json("")).dump() << " " << (page.thrown->empty() ? "" : page.thrown->front())
                                  << "\n" << seen;
             (void)page.browser->value("window.asked = null; window.omui.request({op: 'workbench.saved'}).then((answer) => { window.asked = answer.exitCode; }); true");
             for (const char* kind : {"mouseMoved", "mousePressed", "mouseReleased"})

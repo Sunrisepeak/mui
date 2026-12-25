@@ -199,6 +199,16 @@ Apart apart(std::span<const std::byte> first, std::span<const std::byte> second,
     all.mean = all.compared ? sum / (static_cast<double>(all.compared) * 3) : 0;
     return all;
 }
+// Which pixels those are, said a line each (at most `most`): what a run elsewhere leaves to work from.
+void say_apart(const mesh::Targets& reference, std::span<const std::byte> device, int near, std::size_t most = 160) {
+    for (std::size_t pixel = 0; pixel < reference.ids.size() && most; ++pixel) {
+        const auto was = [&](std::size_t channel) { return static_cast<int>(reference.colour[pixel * 4 + channel]); };
+        const auto now = [&](std::size_t channel) { return std::to_integer<int>(device[pixel * 4 + channel]); };
+        if (std::max({std::abs(was(0) - now(0)), std::abs(was(1) - now(1)), std::abs(was(2) - now(2))}) <= near) continue;
+        std::println("    {} {}: {} {} {} for {} {} {}, draw {}", pixel % width, pixel / width, now(0), now(1), now(2), was(0), was(1), was(2), static_cast<std::int64_t>(static_cast<std::int32_t>(reference.ids[pixel].draw)));
+        --most;
+    }
+}
 // Where the pixels further than `near` from the reference are, by the reference's own picture about each (its
 // eight neighbours): beside another draw (or nothing), and at a step of its colour — an edge, of a thing or of a
 // picture on it.
@@ -1710,6 +1720,7 @@ Cases suite_of() {
                          100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, blocks.worst);
             keep(*pixels, std::format("turns-{}", looks));
             if (looks == 4) keep(std::as_bytes(std::span(reference.colour)), "turns-4-reference");
+            if (blocks.worst >= 3.0 || static_cast<double>(all.off) >= 0.0004 * static_cast<double>(all.compared)) say_apart(reference, *pixels, 6);
             expect(lt(blocks.worst, 3.0)) << looks << "looks, the block at" << blocks.left << blocks.top;
             // (A pixel an outline crosses, worked out beside its triangle, is in the box's shadow under the floor it stands
             // on: a row of them, 75 pixels on the RTX 4080 before the shading was held to the triangle.)

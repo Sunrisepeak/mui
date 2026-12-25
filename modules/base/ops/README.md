@@ -16,7 +16,7 @@ ops-gen acme.ops.xdef.ts --check    # exit 1 when an output is stale
 
 - A catalog also carries tiers of agent players, tasks (requests in order) and rules (with a request refused and one taken).
 - Every problem is reported with its line before anything is written.
-- It uses `mlibs.xdef.tool` (preview) to evaluate a catalog with its workspace's define modules.
+- A catalog is evaluated with `defineOps` alone: it reads the same in a workspace, in a project and in a person's directory.
 - The kernel that serves catalogs is [magent](https://github.com/meng-engine/magent)'s; a project below omui makes its catalog without omui.
 
 See [declared data](../../mlibs/docs/data.md). Test: `mcpp test -p mlibs.ops`.

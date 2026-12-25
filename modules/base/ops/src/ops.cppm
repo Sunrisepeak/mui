@@ -89,9 +89,8 @@ inline constexpr int catalog_version = 2;
 // in messages), or every problem in it.
 [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog(std::string_view text,
                                                                             std::string_view file);
-// The catalog file: <product>.ops.xdef.ts (defineOps, D-139: evaluated with the define modules its
-// workspace's registry gives, mlibs.xdef; in no workspace — a plugin in a project or a person's directory — with
-// `defineOps` alone), or its JSON.
+// The catalog file: <product>.ops.xdef.ts (D-139: evaluated with `defineOps` of "mlibs/define", the same
+// wherever it lies), or its JSON.
 [[nodiscard]] std::expected<Catalog, std::vector<std::string>> read_catalog_file(const std::filesystem::path& file);
 [[nodiscard]] std::string emit_catalog_cpp(const Catalog& catalog, std::string_view source);
 [[nodiscard]] std::string emit_catalog_json(const Catalog& catalog);

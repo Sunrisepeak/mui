@@ -4,7 +4,7 @@ module mlibs.ops;
 import std;
 import mcpplibs.os;
 import mlibs.json;
-import mlibs.xdef.tool;
+import mlibs.xdef;
 import mlibs.ts;
 import mlibs.apart;
 import mlibs.quote;
@@ -427,23 +427,13 @@ std::expected<Catalog, std::vector<std::string>> read_catalog(std::string_view t
 std::expected<Catalog, std::vector<std::string>> read_catalog_file(const std::filesystem::path& file) {
     const std::string name = mcpplibs::os::fs::utf8(file.filename());  // never through the code page
     if (const auto parsed = mlibs::xdef::parse_name(name); parsed && parsed->extension == "ts") {
-        const auto workspace = mlibs::xdef::workspace_of(file);
-        if (!workspace) {
-            // In no workspace: the one define function a catalog takes, from "mlibs/define".
-            constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"ops", catalog_version}};
-            const auto data = mlibs::ts::evaluate(file, {.modules = {{"mlibs/define", mlibs::ts::define_module(kinds)}}});
-            if (!data) return std::unexpected(std::vector<std::string>{std::format("{}: {}", name, data.error().message)});
-            if (data->kind != "ops")
-                return std::unexpected(std::vector<std::string>{std::format("{}: its default export is a `{}`, not defineOps(…) from \"mlibs/define\"", name, data->kind)});
-            return read_catalog(data->snapshot(), name);
-        }
-        auto registry = mlibs::xdef::Registry::read(*workspace);
-        if (!registry) return std::unexpected(std::vector<std::string>{registry.error()});
-        auto text = mlibs::xdef::snapshot(file, *registry);
-        if (!text) return std::unexpected(std::vector<std::string>{text.error().text()});
-        auto doc = mlibs::json::Document::parse(*text, name.substr(0, name.size() - 3) + ".json");
-        if (!doc) return std::unexpected(std::vector<std::string>{doc.error().text()});
-        return read_root(*doc, name);
+        // The one define function a catalog takes. No workspace is read for it: hundreds of manifests, at every plugin's start.
+        constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"ops", catalog_version}};
+        const auto data = mlibs::ts::evaluate(file, {.modules = {{"mlibs/define", mlibs::ts::define_module(kinds)}}});
+        if (!data) return std::unexpected(std::vector<std::string>{std::format("{}: {}", name, data.error().message)});
+        if (data->kind != "ops")
+            return std::unexpected(std::vector<std::string>{std::format("{}: its default export is a `{}`, not defineOps(…) from \"mlibs/define\"", name, data->kind)});
+        return read_catalog(data->snapshot(), name);
     }
     const auto text = mcpplibs::os::fs::read(file);
     if (!text) return std::unexpected(std::vector<std::string>{std::format("{}: cannot be read", name)});

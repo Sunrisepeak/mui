@@ -16,7 +16,6 @@ repo        = "https://github.com/Sunrisepeak/mui"
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "build-stage: stage 0's ops-gen, an operation catalogue to its C++ table, listing and reference"
 kind = "module"
-lower = ["mlibs.xdef.tool"]  # lower-labelled parts it uses, each marked in its README
 
 # The declared data kind this package owns (mlibs.xdef registry, D-209): an operation catalog, read here.
 [package.metadata.openmui.xdef]
@@ -36,7 +35,8 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [dependencies]
 mlibs.json = { path = "../json" }
 mlibs.utils = { path = "../utils" }  # mlibs.apart: the mark before a listing (data a page carries apart until it is read)
-mlibs.xdef.tool = { path = "../xdef/tool" }  # a catalog module evaluated with its workspace's define modules
+mlibs.ts = { path = "../ts" }      # a catalog module evaluated
+mlibs.xdef = { path = "../xdef" }  # a declared file's name and format
 mcpplibs.os = "0.4.24"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 

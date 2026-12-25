@@ -454,6 +454,7 @@ std::optional<Drawn> traced_both(rhi::Device& device, const Yard& yard, const me
 struct Blocks8 {
     double      worst = 0;
     std::size_t off = 0, compared = 0;
+    std::uint32_t left = 0, top = 0;  // where the worst is
 };
 Blocks8 blocks_apart(const mesh::Targets& reference, std::span<const std::byte> device) {
     Blocks8 all;
@@ -467,7 +468,8 @@ Blocks8 blocks_apart(const mesh::Targets& reference, std::span<const std::byte> 
                         one += reference.colour[at], other += std::to_integer<int>(device[at]);
                     }
             const double apart_by = std::abs(one - other) / 192;
-            all.worst = std::max(all.worst, apart_by), all.off += apart_by > 2, ++all.compared;
+            if (apart_by > all.worst) all.worst = apart_by, all.left = left, all.top = top;
+            all.off += apart_by > 2, ++all.compared;
         }
     return all;
 }
@@ -1706,7 +1708,9 @@ Cases suite_of() {
             const Blocks8 blocks = blocks_apart(reference, *pixels);
             std::println("{} looks of a pass that takes four: {} of {} pixels further than 6 levels from the reference ({:.3f}%), mean {:.3f}, worst {}; the furthest block of 8 {:.2f}", looks, all.off, all.compared,
                          100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, blocks.worst);
-            expect(lt(blocks.worst, 3.0)) << looks;
+            keep(*pixels, std::format("turns-{}", looks));
+            if (looks == 4) keep(std::as_bytes(std::span(reference.colour)), "turns-4-reference");
+            expect(lt(blocks.worst, 3.0)) << looks << "looks, the block at" << blocks.left << blocks.top;
             // (A pixel an outline crosses, worked out beside its triangle, is in the box's shadow under the floor it stands
             // on: a row of them, 75 pixels on the RTX 4080 before the shading was held to the triangle.)
             expect(lt(static_cast<double>(all.off), 0.0004 * static_cast<double>(all.compared))) << looks;

@@ -21,7 +21,7 @@ mrender = { path = {{mrender_path}} }
 mlibs.image = { path = {{image_path}} }
 mlibs.utils = { path = {{utils_path}} }
 "mrender.text" = { path = {{mrender_text_path}} }
-mcpplibs.os = "0.4.19"
+mcpplibs.os = "0.4.24"
 
 [target.'cfg(os = "emscripten")'.abi]
 exceptions = true

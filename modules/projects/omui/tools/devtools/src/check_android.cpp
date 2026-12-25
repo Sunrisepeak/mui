@@ -56,8 +56,8 @@ int android(const fs::path& root, const fs::path& out) {
     std::error_code error;
     fs::create_directories(out, error);
     // 1. The APK, as mcpp names it.
-    const std::optional<fs::path> apk = run::packed(root, {"-p", "omui.example.hello-im", "--target", "x86_64-linux-android", "--pkg-format", "apk"}, ".apk");
-    if (!apk || !fs::exists(*apk)) return failed("no APK was packed");
+    const std::expected<fs::path, std::string> apk = run::packed(root, {"-p", "omui.example.hello-im", "--target", "x86_64-linux-android", "--pkg-format", "apk"}, ".apk");
+    if (!apk) return failed(std::format("no APK was packed: {}", apk.error()));
     const auto listing = run::output(root, "unzip", {"-l", mcpplibs::os::fs::utf8(*apk)});
     if (!listing) return failed(std::format("the APK cannot be listed: {}", listing.error()));
     for (const std::string_view inside : {"lib/x86_64/libhello-im.so", "lib/x86_64/libc++_shared.so", "assets/fonts/Inter.ttf", "assets/licenses/fonts/OFL-inter.txt"})

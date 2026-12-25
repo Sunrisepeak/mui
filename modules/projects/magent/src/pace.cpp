@@ -43,7 +43,7 @@ std::expected<std::uint64_t, std::string> Gate::act(std::string_view seat, std::
     if (pace_ == Pace::live) return std::max(asked, next);
     if (pace_ == Pace::turns) {
         const auto whose = turn(next);
-        if (whose && *whose != seat) return std::unexpected(std::format("it is `{}`'s turn at step {}", *whose, next));
+        if (whose && *whose != seat) return std::unexpected(std::format("it is `{}`'s turn at step {}", std::string_view(*whose), next));
     }
     if (std::ranges::find(acted_, seat) == acted_.end()) acted_.emplace_back(seat);
     return next;

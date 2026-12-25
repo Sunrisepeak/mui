@@ -142,11 +142,18 @@ std::expected<std::map<std::string, fs::path>, std::string> tests(const fs::path
     return out;
 }
 
-std::optional<std::filesystem::path> packed(const std::filesystem::path& root, std::vector<std::string> args, std::string_view suffix) {
+std::expected<std::filesystem::path, std::string> packed(const std::filesystem::path& root, std::vector<std::string> args, std::string_view suffix) {
     args.insert(args.begin(), "pack");
     args.insert(args.end(), {"--message-format", "json"});
     const auto ran = program(root, "mcpp", std::move(args), {.merged = true});
-    if (!ran || ran->status != 0) return std::nullopt;
+    if (!ran) return std::unexpected(ran.error());
+    // What it said last: a build's reason stands at its end.
+    const auto last_said = [&] {
+        std::size_t from = ran->out.size();
+        for (int lines = 0; lines <= 40 && from != 0 && from != std::string::npos; ++lines) from = ran->out.rfind('\n', from - 1);
+        return from == std::string::npos ? ran->out : ran->out.substr(from);
+    };
+    if (ran->status != 0) return std::unexpected(std::format("mcpp pack failed ({}):\n{}", ran->status, last_said()));
     std::optional<std::filesystem::path> found;
     for (const auto part : std::views::split(std::string_view(ran->out), '\n')) {
         std::string_view text(part.begin(), part.end());
@@ -164,8 +171,9 @@ std::optional<std::filesystem::path> packed(const std::filesystem::path& root, s
             if (const auto home = mcpplibs::os::env::get("HOME")) path = *home + path.substr(1);
         found = std::filesystem::path(path);
     }
-    if (found && !std::filesystem::exists(*found)) return std::nullopt;
-    return found;
+    if (!found) return std::unexpected(std::format("mcpp pack names no {}:\n{}", suffix, last_said()));
+    if (!std::filesystem::exists(*found)) return std::unexpected(std::format("{} is not there", mcpplibs::os::fs::utf8(*found)));
+    return *found;
 }
 
 }  // namespace mlibs::devtools::run

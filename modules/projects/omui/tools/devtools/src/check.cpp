@@ -427,10 +427,10 @@ int toy(const fs::path& root, std::vector<std::string> packages) {
     int failures = 0;
     for (const auto& package : packages) {
         std::cout << "toy: " << package << '\n' << std::flush;
-        const std::optional<fs::path> index =
+        const std::expected<fs::path, std::string> index =
             run::packed(root, {"-p", package, "--target", "wasm32-emscripten", "--release", "--pkg-format", "dist-toy"}, "index.html");
         if (!index) {
-            std::cout << std::format("::error::{} did not pack for Toy\n", package);
+            std::cout << std::format("::error::{} did not pack for Toy: {}\n", package, index.error());
             ++failures;
             continue;
         }

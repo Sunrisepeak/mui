@@ -5,6 +5,7 @@ import std;
 import openas;
 import mlibs.base64;
 import mlibs.json;
+import meng.agent.control;
 
 namespace meng::agent {
 
@@ -18,6 +19,12 @@ std::string request_of(const Node& node) { return node.is_object() ? node.dump()
 std::vector<std::string> texts_of(const Node& node) {
     std::vector<std::string> out;
     for (const auto& each : node.items()) out.push_back(text_of(each));
+    return out;
+}
+// The same, one after another with a space between.
+std::string words_of(const Node& node) {
+    std::string out;
+    for (const std::string& each : texts_of(node)) out += out.empty() ? each : " " + each;
     return out;
 }
 template <std::size_t N>
@@ -271,7 +278,7 @@ std::expected<std::vector<DesignProperty>, std::string> ProxySubject::properties
         out.push_back({.name = text_of(property["name"]),
                        .type = parse_value_type(text_of(property["type"])).value_or(ValueType::json),
                        .value = property["value"] ? property["value"].dump() : std::string("null"),
-                       .values = texts_of(property["values"]) | std::views::join_with(' ') | std::ranges::to<std::string>(),
+                       .values = words_of(property["values"]),
                        .unit = text_of(property["unit"]),
                        .minimum = property["minimum"].number(),
                        .maximum = property["maximum"].number(),

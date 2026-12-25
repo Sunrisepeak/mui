@@ -103,8 +103,17 @@ mlibs.ts       = { path = "../../../../base/ts" }  # kept_answers_test: what mod
 mcpplibs.mtest = "0.11.7"
 omui.host.headless = { path = "../../../omui/modules/host/headless" }
 mrender.asset  = { path = "../../../mrender/modules/asset" }  # content_test: One Dot reads each asset once
-# tests/content_test.cpp: One Dot's film drawn by the films' own sources, its cues mixed.
-meng.cli       = { path = "../../../meng/apps/meng" }
 mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a window's pixels hashed
 mlibs.i18n     = { path = "../../../../content/i18n" }  # the person's language set
 "mlibs.i18n.cldr" = { path = "../../../../content/i18n/cldr" }  # each language's counts, as an application carries them
+
+# tests/native/: One Dot's film drawn by the films' own sources, its cues mixed. meng's command draws on SDL's device,
+# which in a page reaches X11's wraps.
+[test]
+discover = ["tests/*.cpp", "tests/native/*.cpp"]
+
+[target.'cfg(os = "emscripten")'.test]
+discover = ["!tests/native/**"]
+
+[target.'cfg(not(os = "emscripten"))'.dev-dependencies]
+meng.cli = { path = "../../../meng/apps/meng" }

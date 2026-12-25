@@ -2,6 +2,10 @@
 
 Forty-two seconds of a status bar being designed by three agents in an open window. The pictures are not a recording of a screen: the record of their requests is played again on a copy of the project, and every frame is drawn anew at the film's size and rate.
 
+![An agent adds what is under way: its pointer goes to the state that shows it, and the element answers](media/making.webp)
+
+![Three agents at one file at the same moment, each at its own lines and its own place on the canvas](media/three-agents.webp)
+
 ```sh
 mstudio check           # the film, its cuts and the plugin read; each problem at its place
 mstudio render          # out/making.webm: 1920 × 1080, 60 frames a second

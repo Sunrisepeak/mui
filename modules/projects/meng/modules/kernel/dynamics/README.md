@@ -32,4 +32,4 @@ A consumer links only the family it takes. A 2D save is valid for the same Box2D
 
 Catalogs: [body.ops.xdef.ts](body.ops.xdef.ts), [rigid3.ops.xdef.ts](rigid3.ops.xdef.ts); order of use [body.ops.md](src/agent/body.ops.md).
 
-`mcpp test -p meng.dynamics` holds both rigid families to their hard constraints; `-p meng.dynamics.cts` runs the agent contract on them.
+`mcpp test -p meng.dynamics` runs the rigid families' tests, the solver conformance suite on the CPU reference (`meng.dynamics.cts`) and the agent contract on the subjects.

@@ -9,7 +9,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 
 ## Rules of this repository
 
-- **Nothing here knows a domain**: no interface, renderer, game, animation or fighter. A capability with a domain's meaning goes to the project that owns it; a thing general to two projects comes down here (D-179).
+- **Nothing here knows a domain**: no interface, renderer, game, animation or fighter. A capability with a domain's meaning goes to the project that owns it; a thing general to two projects comes down here.
 - **One owner each**: mathematics and random in `mlibs.math`, hashes in `mlibs.utils`, the agent kernel in `meng.agent`, device descriptions in `mlibs.rhi`. A second copy elsewhere is the finding (lints `math`, `hash`, `motion`).
 - **Pure interfaces**: `mlibs.rhi` and the text shaper's slot are contracts; backends and providers are other packages and other repositories, injected by the host.
 - **Deterministic where it says so**: the packages the identity lists (`mlibs.math`, `geom`, `layout`, `text`, `i18n`, `dynamics`, `utils`) use no libm transcendental, no fast-math and no fused multiply-add.

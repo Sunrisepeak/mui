@@ -4,7 +4,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 
 ## What this repository is
 
-- One package, `mcpplibs.mpal` (D-293), at the repository's root: the services an operating system gives an application, above `mcpplibs.os` (openkal → os → mpal), layer 0. It depends on `mcpplibs.os`, and on `mlibs.utils` for quoting; its tool sits on mlibs.devtools.
+- One package, `mcpplibs.mpal`, at the repository's root: the services an operating system gives an application, above `mcpplibs.os` (openkal → os → mpal), layer 0. It depends on `mcpplibs.os`, and on `mlibs.utils` for quoting; its tool sits on mlibs.devtools.
 
 ## Rules of this repository
 

@@ -29,7 +29,7 @@ world.changed_since(branch);                        // chunks and directory page
 ```
 
 - **Archetypes in chunks:** entities with the same components are an archetype, kept in chunks of 64, each component's values side by side. Adding or taking a component moves the entity to its new archetype; the last row of the old one takes its place.
-- **A copy is a branch** (D-169): chunks and the directory's pages are shared between copies until one side writes, which copies that chunk (or page) alone. A query that only reads (`const` components) copies nothing. 100,000 entities are 1,565 chunks: a copy is 1,565 pointers, and after one write 1 chunk is the copy's own.
+- **A copy is a branch**: chunks and the directory's pages are shared between copies until one side writes, which copies that chunk (or page) alone. A query that only reads (`const` components) copies nothing. 100,000 entities are 1,565 chunks: a copy is 1,565 pointers, and after one write 1 chunk is the copy's own.
 - **Comparing branches:** `changed_since` says which chunks and pages two copies of one world do not share, without looking at a value — what an agent compares first.
 - **Determinism:** ids are given in order and never taken again; every move follows the order of the calls; `checksum` hashes every entity's id and components in the world's order.
 - **Against the strongest:** flecs and EnTT keep archetypes or sparse sets on the heap, copied piece by piece; Unity's DOTS keeps 16 KB chunks but copies a world whole. Here a copy shares what it has not written, so a snapshot or branch costs a pointer a chunk. Behind: no parallel `each`, no relations or queries cached across calls.

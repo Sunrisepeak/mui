@@ -1,4 +1,4 @@
-# openmui Inspector
+# meng.inspector
 
 The **motion workbench** (`meng-inspector --motion FILE`) opens a hanim
 animation document (`<name>.animation.xdef.json`): the stage drawn at any
@@ -14,9 +14,7 @@ and inspecting integer cellular projects. It shares one model and operation
 set across its omui view, Agent endpoint, batch CLI and website embedding;
 the simulation engine remains an independent library.
 
-A tool written in openmui that inspects any running openmui application
-(D-61, D-63, D-67): the first flagship of F1 (unified semantics) and F4
-(time). It connects to the application's agent endpoint — the same
+A tool written in openmui that inspects any running openmui application. It connects to the application's agent endpoint — the same
 `openmui.tree@0.1` protocol `omui agent` speaks — and shows:
 
 - **the semantic tree**, a virtualised list (`list_view` over a model), indented by depth;

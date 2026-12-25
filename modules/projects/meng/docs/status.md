@@ -2,7 +2,7 @@
 
 ## Labels in 0.1
 
-Each package's manifest says its label (`maturity`, D-189). Preview: complete within its stated scope, its interface may change. Experimental: ships with its target, gap, limits and graduation written in its README's Experimental section (D-199).
+Each package's manifest says its label (`maturity`). Preview: complete within its stated scope, its interface may change. Experimental: ships with its target, gap, limits and graduation written in its README's Experimental section.
 
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
@@ -18,8 +18,8 @@ Each package's manifest says its label (`maturity`, D-189). Preview: complete wi
 
 ## Platforms
 
-Each capability on each platform is real, software, unverified or unsupported (D-201); the system's table is the site's [platforms page](https://github.com/meng-engine/site/blob/HEAD/docs/en/platforms.md). D-187's frame rates are measured on the development machine's RTX 4080; integrated GPUs and mobile devices are unverified.
+Each capability on each platform is real, software, unverified or unsupported; the system's table is the site's [platforms page](https://github.com/meng-engine/site/blob/HEAD/docs/en/platforms.md). Frame rates are measured on a desktop discrete GPU (RTX 4080); integrated GPUs and mobile devices are unverified.
 
 ## In 0.1
 
-meng's members are verified and closed in 0.1.0, not extended (D-256): the experimental modules pass their basic gate (built on the tier-1 platforms, one headless check, the Experimental section).
+meng's members are verified and closed in 0.1.0, not extended: the experimental modules pass their basic gate (built on the tier-1 platforms, one headless check, the Experimental section).

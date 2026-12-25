@@ -1,6 +1,6 @@
 # apps
 
-meng's programs (D-305, D-327): the toolchain's total entry and the tools built on the whole engine, a directory a program, named by the command people type.
+meng's programs: the toolchain's total entry and the tools built on the whole engine, a directory a program, named by the command people type.
 
 | Directory | Package | The program |
 |---|---|---|

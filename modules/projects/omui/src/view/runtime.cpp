@@ -3,6 +3,7 @@
 module omui.view;
 
 import std;
+import mlibs.stats;
 import omui.core;
 import meng.agent;
 import mlibs.layout;

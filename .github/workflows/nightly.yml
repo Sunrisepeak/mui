@@ -56,7 +56,7 @@ jobs:
           version="$(mcpp --version)"
           echo "$version"
           case "$version" in *"$MCPP_VERSION"*) ;; *) echo "::error::not mcpp $MCPP_VERSION"; exit 1 ;; esac
-          mcpp self config --mirror GLOBAL
+          mcpp self config --mirror GLOBAL -y
 
       - name: Select the toolchain
         run: |

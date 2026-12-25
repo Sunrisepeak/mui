@@ -75,7 +75,7 @@ jobs:
             sleep 60
           done
           mcpp --version
-          mcpp self config --mirror GLOBAL
+          mcpp self config --mirror GLOBAL -y
 
       - name: Select the toolchain
         run: |

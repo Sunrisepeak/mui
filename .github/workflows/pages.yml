@@ -60,7 +60,7 @@ jobs:
           version="$(mcpp --version)"
           echo "$version"
           case "$version" in *"$MCPP_VERSION"*) ;; *) echo "::error::not mcpp $MCPP_VERSION"; exit 1 ;; esac
-          mcpp self config --mirror GLOBAL
+          mcpp self config --mirror GLOBAL -y
       - name: The native toolchain (the pre-renderer)
         run: |
           mcpp toolchain install gcc 16.1.0

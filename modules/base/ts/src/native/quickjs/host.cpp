@@ -65,6 +65,9 @@ struct Host::Impl {
         std::shared_ptr<Impl> self;  // the host may be destroyed by what its script does: the state outlives the call
         explicit Inside(std::shared_ptr<Impl> impl) : self(std::move(impl)) {
             if (self->active++ == 0) {
+                // What a call may use is counted from where it is called: how deep the caller stands, and on which thread, is
+                // not the script's. (Without this the engine counts from where it was made.)
+                JS_UpdateStackTop(self->runtime);
                 self->timed_out = false;
                 self->deadline = std::chrono::steady_clock::now() + self->limits.time;
             }

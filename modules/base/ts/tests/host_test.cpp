@@ -4,6 +4,7 @@
 import std;
 import mcpplibs.mtest;
 import mlibs.ts;
+import mlibs.testing;
 
 using namespace mcpplibs::mtest;
 namespace ts = mlibs::ts;
@@ -111,6 +112,25 @@ UTest cases{"mlibs.ts host", [] {
         host.change(root / "in" / "part.ts", std::string("export const part: number = 40;\n"));
         expect(eq(failure_of(host, source, main + "#2"), std::string()));
         expect(eq(said(host, "String(sum)"), std::string("43"))) << "the text given in the file's place";
+    };
+
+    "a call has its stack from where it is called: far down in the program, and on another thread than the one its host was made on"_test = [] {
+        ts::Host host(ts::Language::plain);
+        expect(eq(failure_of(host, "globalThis.down = (levels) => (levels > 0 ? 1 + down(levels - 1) : 0);\nglobalThis.endless = () => 1 + endless();", "a.ts"), std::string()));
+        // Two hundred kilobytes further down than where it was made, a page's stack and a thread's allowing it.
+        const auto further = [&](this const auto& self, int left) -> std::string {
+            std::array<char, 1024> held{};
+            held[static_cast<std::size_t>(left) % held.size()] = static_cast<char>(left);
+            const std::string answer = left > 0 ? self(left - 1) : host.evaluate_text("String(down(20))").value_or("refused");
+            return held[static_cast<std::size_t>(left) % held.size()] == static_cast<char>(left) ? answer : "overwritten";
+        };
+        expect(eq(further(200), std::string("20")));
+        const auto elsewhere = mlibs::testing::on_a_thread([&] {
+            const auto ended = host.evaluate_text("String(endless())");
+            return std::pair{host.evaluate_text("String(down(20))").value_or("refused"), ended ? std::string("ended") : ended.error().message};
+        });
+        expect(eq(elsewhere.first, std::string("20")));
+        expect(elsewhere.second.contains("stack")) << elsewhere.second;
     };
 
     "two languages: the plain one has no clock; a loop that does not end is stopped, its place said"_test = [] {

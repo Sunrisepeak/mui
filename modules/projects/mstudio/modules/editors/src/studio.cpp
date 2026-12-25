@@ -881,6 +881,7 @@ void Studio::Impl::fill(PluginShown& shown, Studio& studio, bool again) {
         const std::string nodes = wants ? std::format(R"(,"nodes":[{}])", chosen) : std::string();
         const std::string in = subject.empty() ? std::string() : std::format(R"(,"subject":{})", mlibs::quote::json(subject));
         const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{}{},"time":{}{}}})", mlibs::quote::json(std::format("{}.{}", shown.plugin, model)), mlibs::quote::json(of), in, time, nodes));
+        if (!rows.done) refused = std::format("`{}.{}` did not answer: {}", shown.plugin, model, rows.text);
         auto parsed = omui::parse_json(rows.data.empty() ? std::string_view("[]") : std::string_view(rows.data));
         std::vector<omui::Row> made;
         if (parsed) {

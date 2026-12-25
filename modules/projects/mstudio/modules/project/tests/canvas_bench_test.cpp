@@ -85,7 +85,9 @@ static Moved moved(int cards) {
 // A camera's frame costs what is on the screen, not what is on the canvas: as many cards seen as large, of twenty-five and
 // of a hundred, a frame is at most twice as dear, in any build. In a release build on a quiet
 // machine a frame of the hundred is under a millisecond (the design, §6c).
-static Bench hundred_cards{"studio/canvas-100", at_most{"pan.dearer", 2}, at_most{"zoom.dearer", 2}, [] {
+static Bench hundred_cards{"studio/canvas-100",
+             skip_if{mcpplibs::os::env::get("OMUI_BENCH").value_or("").empty(), "a time is of a release build on a machine nothing else uses: OMUI_BENCH=1"},
+             at_most{"pan.dearer", 2}, at_most{"zoom.dearer", 2}, [] {
     const Moved few = moved(25), hundred = moved(100);
     metric("pan.dearer", hundred.pan / few.pan, "x");
     metric("zoom.dearer", hundred.zoom / few.zoom, "x");

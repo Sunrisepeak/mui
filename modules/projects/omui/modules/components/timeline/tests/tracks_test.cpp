@@ -7,6 +7,7 @@ import mlibs.text.harfbuzz;
 import omui.ui.timeline;
 import omui.host.headless;
 import mlibs.testing;
+import mcpplibs.os;
 import mcpplibs.mtest;
 import mcpplibs.mtest.bench;
 
@@ -340,7 +341,9 @@ UTest cases{"omui.ui.timeline.tracks", [] {
 }};
 
 // 200 clips on 10 rows and 5,000 markers: a frame of a scroll.
-static Bench tracks_scroll{"omui/tracks/scroll-200-5000", at_most{"frame.p95", 0.002}, [] {
+static Bench tracks_scroll{"omui/tracks/scroll-200-5000",
+             skip_if{mcpplibs::os::env::get("OMUI_BENCH").value_or("").empty(), "a time is of a release build on a machine nothing else uses: OMUI_BENCH=1"},
+             at_most{"frame.p95", 0.002}, [] {
     Value::List rows_given, spans_given, marked;
     for (int row = 0; row < 10; ++row) rows_given.push_back(Value{}.set("id", std::format("r{}", row)).set("kind", row % 2 ? "audio" : "video"));
     for (int index = 0; index < 200; ++index)

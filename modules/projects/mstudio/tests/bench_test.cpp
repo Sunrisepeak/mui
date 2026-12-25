@@ -2,6 +2,7 @@
 // kernel session — decided, timed into the plugin's usage, run in its QuickJS context and answered — each call
 // measured by itself. Its budget is the bound on the case; the memory its runtime holds is reported beside it.
 import std;
+import mcpplibs.os;
 import mcpplibs.mtest;
 import mcpplibs.mtest.bench;
 import meng.agent;
@@ -13,7 +14,9 @@ namespace {
 const std::filesystem::path plugins = std::filesystem::path(__FILE__).parent_path() / "data" / "plugins";
 }  // namespace
 
-static Bench plugin_call{"studio/plugin-call", at_most{"call.p95", 0.002}, [] {
+static Bench plugin_call{"studio/plugin-call",
+             skip_if{mcpplibs::os::env::get("OMUI_BENCH").value_or("").empty(), "a time is of a release build on a machine nothing else uses: OMUI_BENCH=1"},
+             at_most{"call.p95", 0.002}, [] {
     mstudio::PluginHost host;
     (void)host.discover(plugins);
     expect(fatal(host.enable("notes").has_value()));

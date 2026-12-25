@@ -248,8 +248,10 @@ static UTest cases{"mlibs.geom region shape", [] {
         }
         std::ranges::sort(took);
         std::println("    400 views: {:.3f} ms at the median, {:.3f} ms at the 99th in a hundred, {:.3f} ms at most; at most {} triangles", took[200], took[396], took.back(), most);
-        // The bar is a release build's (§15.8); what is not optimised is held to ten times it, so that a slip is still seen.
-        expect(lt(took[396], 20.0)) << took[396];
+        // The work is the same on every machine: held here. Its time is a release build's on a machine that does nothing
+        // else (2 ms at the 99th, the plan's §15.8): held where that is asked (OMUI_BENCH=1, --profile release).
+        expect(le(most, 7000u));
+        if (const char* asked = std::getenv("OMUI_BENCH"); asked && std::string_view(asked) == "1") expect(le(took[396], 2.0)) << took[396];
     };
 
     // A side's normals and uv are the outline's where each of its corners is, whichever way the outline was drawn: under

@@ -298,13 +298,13 @@ UTest cases{"lang.ts strip", [] {
         }
     };
 
-    "linear: four times the text takes about four times as long (no backtracking that grows), and little of it"_test = [] {
+    "linear: four times the text takes about four times as long (no backtracking that grows)"_test = [] {
         const auto corpus = file_text(here() / "typescript" / "corpus.ts");
         const auto timed = [&](int copies) {
             std::string text;
             for (int copy = 0; copy < copies; ++copy) text += corpus;  // names repeat: no matter here
             auto best = std::numeric_limits<double>::max();
-            for (int round = 0; round < 3; ++round) {
+            for (int round = 0; round < 9; ++round) {  // the quickest: what else the machine does is not its cost
                 const auto start = std::chrono::steady_clock::now();
                 auto out = ts::strip_types(text);
                 best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
@@ -314,8 +314,10 @@ UTest cases{"lang.ts strip", [] {
         };
         const auto [small, small_lines] = timed(10);
         const auto [large, large_lines] = timed(40);
-        std::println("strip_types: {} lines in {:.2f} ms, {} lines in {:.2f} ms (unoptimised)", small_lines, small, large_lines, large);
+        std::println("strip_types: {} lines in {:.2f} ms, {} lines in {:.2f} ms", small_lines, small, large_lines, large);
         expect(large < 6.0 * small + 1.0) << std::format("{:.2f} ms then {:.2f} ms", small, large);
-        expect(large < 20.0 * static_cast<double>(large_lines) / 1000.0 + 10.0) << std::format("{:.2f} ms for {} lines", large, large_lines);
+        // How little: a release build's on a machine that does nothing else, held where that is asked (OMUI_BENCH=1, --profile release).
+        if (mcpplibs::os::env::get("OMUI_BENCH").value_or("") == "1")
+            expect(large < 2.0 * static_cast<double>(large_lines) / 1000.0) << std::format("{:.2f} ms for {} lines: over 2 ms for a thousand", large, large_lines);
     };
 }};

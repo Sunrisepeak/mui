@@ -1,6 +1,6 @@
 # omui's tools
 
-omui's own development tools; the programs for its users are in [apps/](../../apps).
+omui's own development tools; the programs for its users are in [apps/](../apps).
 
 | Package | |
 |---|---|

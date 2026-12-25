@@ -110,6 +110,9 @@ std::vector<std::string> imported_modules(std::string_view code, bool exported_o
     return {out.begin(), out.end()};
 }
 
+// A file's path inside a member: a repository's root package has every path that is no other member's.
+std::string_view inside(std::string_view member, std::string_view path) { return member.empty() ? path : path.substr(member.size() + 1); }
+
 // Every .cpp and .cppm, each with the deepest member that holds it.
 std::vector<Source> member_sources(const Workspace& workspace) {
     std::vector<std::string> by_depth;
@@ -121,7 +124,7 @@ std::vector<Source> member_sources(const Workspace& workspace) {
         if (!rel.ends_with(".cpp") && !rel.ends_with(".cppm"))
             continue;
         for (const auto& member : by_depth) {
-            if (!rel.starts_with(member + "/")) continue;
+            if (!member.empty() && !rel.starts_with(member + "/")) continue;
             out.push_back({member, rel, {}});
             break;
         }
@@ -223,12 +226,12 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
         return names;
     };
     for (const auto& source : sources) {
-        const bool tests = source.path.starts_with(source.member + "/tests/");
+        const bool tests = inside(source.member, source.path).starts_with("tests/");
         std::set<std::string> features;
         if (!tests) {
             std::vector<std::string> names;
             const auto globs = feature_globs(*manifests[source.member], &names);
-            const std::string within = source.path.substr(source.member.size() + 1);
+            const std::string within(inside(source.member, source.path));
             for (std::size_t at = 0; at < globs.size(); ++at)
                 if (path_matches(within, globs[at])) features.insert(names[at]);
         } else if (const auto* test = deps::table_at(manifests[source.member],
@@ -284,7 +287,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
         std::map<std::string, std::string> found;  // package → the first interface that re-exports it
         for (const auto& source : sources) {
             if (!source.path.ends_with(".cppm") || source.path.contains("/tests/") || source.member != member.path) continue;
-            const std::string within = source.path.substr(member.path.size() + 1);
+            const std::string within(inside(member.path, source.path));
             if (std::ranges::any_of(globs, [&](const std::string& pattern) { return path_matches(within, pattern); })) continue;  // a feature's
             for (const auto& module : imported_modules(source.code, true)) {
                 const auto package = interface_owner.find(module);

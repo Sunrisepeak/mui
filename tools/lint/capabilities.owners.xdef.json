@@ -8,19 +8,19 @@
         "why": "the specification depends on the standard library alone: its geometry is its own (D-432)"
       },
       {
-        "between": ["showcase/fighting/src/hud.cpp", "showcase/fighting/src/select.cpp"],
+        "between": ["showcase:apps/fighting/src/hud.cpp", "showcase:apps/fighting/src/select.cpp"],
         "why": "the showcases are not adapted in this round (closing design §19)"
       },
       {
-        "between": ["showcase/fighting/src/select.cpp", "showcase/fighting/src/stage.cpp"],
+        "between": ["showcase:apps/fighting/src/select.cpp", "showcase:apps/fighting/src/stage.cpp"],
         "why": "the showcases are not adapted in this round (closing design §19)"
       },
       {
-        "between": ["showcase/fighting/src/sound.cpp", "showcase/widget-breakout/src/sound.cpp"],
+        "between": ["showcase:apps/fighting/src/sound.cpp", "showcase:apps/widget-breakout/src/sound.cpp"],
         "why": "the showcases are not adapted in this round (closing design §19)"
       },
       {
-        "between": ["showcase/kiln/window/src/window.cpp", "showcase/swarm/window/src/window.cpp"],
+        "between": ["showcase:apps/kiln/window/src/window.cpp", "showcase:apps/swarm/window/src/window.cpp"],
         "why": "the showcases are not adapted in this round (closing design §19)"
       }
     ]

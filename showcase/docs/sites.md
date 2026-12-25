@@ -63,7 +63,7 @@ Pages of three documents' words in directories of 50, each side with the navigat
 | starlight | 3714 | 3.71 | 2046 | 172329.5 | 172391 | 14159 | 1012 |
 | mdbook | 2976 | 2.98 | 1036 | 31330.8 | 21955 | 5791 | 8 |
 
-Ledger: `site.scale.build.ms` ahead of mdBook (3.4× [2.4, 3.4]), pages sent 2.2× and written 2.0× ahead. A page of oweb's names its neighbourhood (its directory and each directory above), so a build grows with the pages: 0.30 s for 250 pages, 6.8 s for 4,000. Starlight and VitePress write the whole sidebar into every page; mdBook keeps its contents in one script.
+Ledger: `site.scale.build.ms` ahead of mdBook, and the pages sent and written. A page of oweb's names its neighbourhood (its directory and each directory above), so a build grows with the pages: 0.30 s for 250 pages, 6.8 s for 4,000. Starlight and VitePress write the whole sidebar into every page; mdBook keeps its contents in one script.
 
 ## What it does not say
 

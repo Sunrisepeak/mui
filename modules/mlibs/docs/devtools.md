@@ -34,7 +34,7 @@ A stable package commits `api.omui.txt`: the declarations its module interfaces 
 
 ## lead
 
-`lead sample` runs a benchmark and records its lines; `verdict` pairs our series with each competitor's round by round, takes the median ratio with a seeded 95 % bootstrap interval, takes the strongest competitor and judges from the interval's lower end (behind below 0.95×, par, ahead from 1.2×, far ahead from 10×); `capability` records a capability against competitors; `docs` writes the pages; `check` holds signature features to the ledger.
+`lead sample` runs a benchmark and records its lines; `verdict` pairs our series with each competitor's round by round, takes the median ratio with a seeded 95 % bootstrap interval, takes the strongest competitor and judges from the interval's lower end (below 0.95 behind, from 1.2 ahead, from 10 far ahead, par between); `capability` records a capability against competitors; `docs` writes the pages; `check` holds signature features to the ledger.
 
 ## gpu, consumer, incremental
 

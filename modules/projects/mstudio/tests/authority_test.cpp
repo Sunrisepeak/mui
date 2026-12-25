@@ -170,7 +170,7 @@ static UTest cases{"mstudio.authority", [] {
         expect(undone.done && room.layout() == before) << undone.text << room.layout();
     };
 
-    "what runs here is what this user agreed to run: an agent's yes is none, a person's approval is; a changed program asks again"_test = [] {
+    "what runs here is what this user agreed to run: an agent's yes is none, a person's approval is; a changed program asks again"_test[skip_if{mcpplibs::os::is_emscripten, "a page starts no program"}] = [] {
         const fs::path root = fresh("authority-agreed");
         const fs::path directory = root / "plugins" / "runs";
         put(directory / "runs.plugin.xdef.ts", R"(import { definePlugin } from "mstudio/define";

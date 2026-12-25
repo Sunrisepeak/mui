@@ -255,7 +255,7 @@ UTest cases{"mstudio.project.window", [] {
         const omui::Point at = window.bounds("states").center();
         for (const int clicks : {1, 2})
             for (const omui::PointerKind kind : {omui::PointerKind::down, omui::PointerKind::up})
-                window.step({omui::PointerEvent{.kind = kind, .position = at, .button = omui::MouseButton::left, .buttons = kind == omui::PointerKind::up ? 0u : 1u, .clicks = clicks}});
+                window.step({omui::PointerEvent{.kind = kind, .position = at, .button = omui::MouseButton::left, .buttons = kind == omui::PointerKind::up ? 0u : 1u, .clicks = static_cast<std::uint8_t>(clicks)}});
         window.settle();
         expect(project.workbench().in_designer()) << "entered";
         expect(eq(window.text("workbench.title"), std::string("hello / door"))) << window.text("workbench.title");

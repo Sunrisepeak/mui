@@ -98,7 +98,7 @@ Element app_bar(std::shared_ptr<int> pressed) {
 }
 
 void click(Runtime& rt, double& at, Point p, MouseButton button = MouseButton::left, int clicks = 1) {
-    rt.frame({seconds(at += 0.1), {PointerEvent{.kind = PointerKind::down, .position = p, .button = button, .buttons = 1, .clicks = clicks},
+    rt.frame({seconds(at += 0.1), {PointerEvent{.kind = PointerKind::down, .position = p, .button = button, .buttons = 1, .clicks = static_cast<std::uint8_t>(clicks)},
                                    PointerEvent{.kind = PointerKind::up, .position = p, .button = button}}});
 }
 

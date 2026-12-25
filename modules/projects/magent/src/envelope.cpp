@@ -126,6 +126,8 @@ void Answer::fail(std::string_view code, std::string_view text, int exit_code, s
     result(exit_code);
 }
 
+std::string vector_json(float x, float y, float z) { return std::format("[{},{},{}]", x, y, z); }
+
 std::string way_out(std::string_view why, std::string_view request) {
     return std::format("{{\"why\":{},\"request\":{}}}", json_text(why), request);
 }

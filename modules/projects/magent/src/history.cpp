@@ -793,6 +793,9 @@ std::expected<std::pair<Sources*, std::string_view>, std::string> Workspace::und
     if (domain == mounted_.end()) return std::unexpected(std::format("`{}` is under no domain of this workspace", name));
     return std::pair{domain->second, name.substr(slash + 1)};
 }
+std::expected<std::string, std::string> Sources::file_bytes(std::string_view name) { return std::unexpected(std::format("no file `{}` is named here", name)); }
+std::expected<void, std::string> Sources::bring_file(std::string_view name, std::string_view) { return std::unexpected(std::format("`{}`: no files are kept here", name)); }
+
 std::expected<std::string, std::string> Workspace::file_bytes(std::string_view name) {
     const auto found = under(name);
     return found ? found->first->file_bytes(found->second) : std::unexpected(found.error());

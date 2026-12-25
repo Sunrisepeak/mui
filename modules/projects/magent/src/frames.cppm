@@ -28,6 +28,9 @@ void answer_steps(const Request& request, Answer& answer, std::int64_t most, con
     answer.data(status());
 }
 
+// A frame outside the history kept, refused; `way_out`: with the request that reaches its start.
+void refuse_seek(const Request& request, Answer& answer, std::int64_t frame, std::int64_t earliest, std::int64_t latest, bool way_out);
+
 // `<x>.seek` over `history` (mlibs.simulation's Timeline or Rewind: seek, earliest, latest, branch): to `frame`,
 // what came after it forgotten, then `status()`. `way_out`: outside the history kept, say the request that reaches
 // its start. False: it did not go (said).
@@ -39,8 +42,7 @@ template <class History, class Status>
         return false;
     }
     if (!history.seek(*frame)) {
-        answer.fail(openas::error_code::stale, std::format("frame {} is outside the history kept ({} … {})", *frame, history.earliest(), history.latest()), openas::exit_code::failed,
-                    way_out ? std::format("{{\"op\":\"{}\",\"frame\":{}}}", request.op, history.earliest()) : std::string());
+        refuse_seek(request, answer, *frame, history.earliest(), history.latest(), way_out);
         return false;
     }
     if constexpr (requires { history.branch(); }) history.branch();

@@ -93,10 +93,9 @@ template <class Vec>
     return vector_of<Vec>(request[name], name);
 }
 // A vector of `x`, `y` and `z` as an answer writes it: `[x,y,z]`.
+[[nodiscard]] std::string vector_json(float x, float y, float z);
 template <class Vec>
-[[nodiscard]] std::string vector_json(const Vec& value) {
-    return std::format("[{},{},{}]", value.x, value.y, value.z);
-}
+[[nodiscard]] std::string vector_json(const Vec& value) { return vector_json(value.x, value.y, value.z); }
 
 // A list in an answer held to a request's `budget` (bytes): `head` (up to its `[`), each of `count` items — `item(index)`,
 // its JSON — while it fits with what closes the list after it, then how many were left out (`],"more":N}`). (No

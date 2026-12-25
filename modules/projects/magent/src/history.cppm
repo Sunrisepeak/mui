@@ -208,11 +208,8 @@ public:
     // its bytes ("sha256:<hex>") — what a copy of the design elsewhere needs beside them. One's bytes; and one brought
     // here for texts to come. None by default.
     [[nodiscard]] virtual std::map<std::string, std::string> files() { return {}; }
-    [[nodiscard]] virtual std::expected<std::string, std::string> file_bytes(std::string_view name) { return std::unexpected(std::format("no file `{}` is named here", name)); }
-    virtual std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) {
-        (void)bytes;
-        return std::unexpected(std::format("`{}`: no files are kept here", name));
-    }
+    [[nodiscard]] virtual std::expected<std::string, std::string> file_bytes(std::string_view name);
+    virtual std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes);
     // Three states of its texts merged as the domain knows its structure (MK2): what each side changed apart taken,
     // the same change once, a place changed apart a conflict. None: it merges by lines (`merge_text`), the history's
     // way for any text. Error: a state that does not read.

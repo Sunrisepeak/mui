@@ -55,9 +55,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "mesh.blocks on an RTX 4080 (mlibs-devtools gpu --real): BC7, 45 of 129,600 pixels past 6 levels, as the same picture as light"},
         "web": {"status": "software", "evidence": "rhi.blocks on headless Chromium's WebGPU and WebGL2, all three kinds (omui-devtools check browser)", "needs": "mesh.blocks in the page's suite at the node; a real browser on a real GPU"},
-        "macos-arm64": {"status": "unverified", "needs": "a CI run of mesh.blocks on the runner's Apple Paravirtual device"},
+        "macos-arm64": {"status": "software", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mesh.blocks on the runner's Apple Paravirtual device"},
         "windows-x64": {"status": "unverified", "needs": "a CI run of mesh.blocks on lavapipe (BC7)"},
-        "linux-arm64": {"status": "unverified", "needs": "a CI run of mesh.blocks on lavapipe (BC7)"},
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mesh.blocks on lavapipe (BC7)"},
         "android": {"status": "unverified", "needs": "a device run (ASTC or ETC2)"}
       }
     },
@@ -68,7 +68,7 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "quay in a real window on HDMI-0 (120 Hz), the RTX 4080 through SDL_GPU, the release build, drawn and played by its agent endpoint: omui-devtools bench windows --screen HDMI-0, 2026-11-27 (frames and their cost: STATUS EN2, reds 177–178); quay.desktop with lavapipe (SDL offscreen) stays the CI check"},
         "web": {"status": "unverified", "needs": "a real browser's WebGPU canvas"},
-        "macos-arm64": {"status": "unverified", "needs": "a CI run with RC0.3's fix (the case under cocoa, as the device tests run; red 98)"},
+        "macos-arm64": {"status": "software", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): quay.desktop, 30 frames shown in a window on the runner's Apple Paravirtual device"},
         "windows-x64": {"status": "software", "evidence": "quay.desktop on CI with lavapipe (windows video driver)"},
         "linux-arm64": {"status": "software", "evidence": "quay.desktop on CI with lavapipe"},
         "android": {"status": "unverified", "needs": "a device run"}
@@ -216,9 +216,9 @@
         "linux-x64": {"status": "real", "evidence": "omui.host.sdl3 windows_test (8 cases: two trees and frames, input per window, per-window window() state, refused names/parents, a child closes with its parent, detach and dock with unchanged addresses, one endpoint per window, a mirror and an adapter each) on SDL's offscreen driver; and on this machine's X11 session (screen 2, HDMI-0) with the RTX 4080: host.sdl3.gpu windows_test (OMUI_REAL_WINDOW_AT=0,1185 with the NVIDIA device as mlibs-devtools gpu --real gives it): one, two and three windows that all animate, each on a device of its own, each 120.0 fps over 4 s (119.9 for three) on the 120 Hz panel, frame interval p50 8.32-8.34 ms, p99 8.6-10.3 ms, in six of seven runs (the seventh: a one-window p99 of 17 ms and a 3-window run at 117 fps, machine load 61-71 shared with other builds); every window's device is begun on a thread of its own and made one at a time (SDL's Vulkan loader count has no lock: mrender.rhi.sdl serialises it)", "needs": "Wayland (the compositor places the windows and takes the parent's stacking: xdg_toplevel parent; SDL's offscreen driver here refuses window parents: 'That operation is not supported')"},
         "web": {"status": "unsupported", "evidence": "one page, one surface: omui.host.web shows regions, not windows"},
         "android": {"status": "unsupported", "evidence": "one activity, one surface: regions"},
-        "macos-arm64": {"status": "unverified", "needs": "a CI run of windows_test on the macos-15 row (cocoa: child windows, modal sheets); the platform's behaviour of SDL_SetWindowParent"},
+        "macos-arm64": {"status": "unverified", "needs": "windows shown by the system: windows_test passes on the macos-15 row on SDL's offscreen driver (run 51802852948), which has no child windows or modal sheets of cocoa's"},
         "windows-x64": {"status": "unverified", "needs": "a CI run of windows_test on the windows-2022 row (owned windows, modal)"},
-        "linux-arm64": {"status": "unverified", "needs": "a CI run of windows_test on the ubuntu-24.04-arm row"}
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): host.sdl3's and host.sdl3.gpu's windows_test on SDL's offscreen driver with lavapipe"}
       }
     },
     {
@@ -241,9 +241,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "mstudio's suites on the development machine, 2026-12-22 (core 63, project 10, editors 25, command 64, plugin suite 97) and its window on the RTX 4080 (three agents at 119.9 fps)"},
         "web": {"status": "real", "evidence": "mstudio.page's page_test in headless Chromium, 2026-12-22 (found, edited, saved and loaded again through its endpoint); the core's, project's, editors' and plugin suites as WebAssembly under node; by hand in headless Firefox 159 and WebKit 27.2 (its private browsing keeps no files)."},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.project and mstudio.cli's suites"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.project and mstudio.cli's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.project and mstudio.cli's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
     },
@@ -254,9 +254,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "shared_test (mstudio.project), 2026-12-22: two windows over a relay and a link of 20 ms each way, cut and put back; the command's join over TLS (remote_test)"},
         "web": {"status": "real", "evidence": "join_test (mstudio.page) in headless Chromium, 2026-12-22: joined by the link over wss, edits of both sides, loaded again, merged after the window was gone. It follows a project; it shares none (a page takes no connections)"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.project's shared_test"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): shared_test of mstudio.project's suite"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.project's shared_test"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.project's shared_test"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): shared_test of mstudio.project's suite"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
     },
@@ -266,10 +266,10 @@
       "label": "preview",
       "cells": {
         "linux-x64": {"status": "real", "evidence": "statechart_test, hanim's machine_test and machine_allocation_test, the hanim command's machine_tool_test and mstudio's machine_designer_test on the development machine, 2026-12-23"},
-        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with statechart's and hanim's machine suites"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with statechart's and hanim's machine suites"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): mlibs.statechart's 3 programs and hanim's 49 (machine_test among them)"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mlibs.statechart's 3 programs and hanim's 49 (machine_test among them)"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with statechart's and hanim's machine suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with statechart's and hanim's machine suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mlibs.statechart's 3 programs and hanim's 49 (machine_test among them)"},
         "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
       }
     },
@@ -280,9 +280,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "mlibs.text's math_test, hanim.math's math_test and formula_test, the hanim command's math_document_test and mstudio's formula_designer_test on the development machine, 2026-12-23"},
         "web": {"status": "unverified", "needs": "hanim.math and mlibs.text declare no Web platform: a page draws a formula already made into shapes"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with hanim.math's suites"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mlibs.text's and hanim.math's suites"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with hanim.math's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with hanim.math's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mlibs.text's and hanim.math's suites"},
         "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
       }
     },
@@ -292,10 +292,10 @@
       "label": "preview",
       "cells": {
         "linux-x64": {"status": "real", "evidence": "hanim's body_test, deform_test and constraint_test, hanim.skeleton.cts (skeleton_test, matching_test), mrender.mesh's suite, the hanim command's rig_tool_test and character_test on the development machine, 2026-12-23; morph targets on the RTX 4080 against the CPU reference by mrender.mesh.gpu.cts"},
-        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): hanim's 49 programs, hanim.skeleton.cts 11, mrender.mesh 3"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): hanim's 49 programs, hanim.skeleton.cts 11, mrender.mesh 3"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): hanim's 49 programs, hanim.skeleton.cts 11, mrender.mesh 3"},
         "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
       }
     },
@@ -306,9 +306,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "the hanim command's light_test, world_test, shutter_blur_test and studio_test on the development machine, 2026-12-23; world_device_test on the RTX 4080"},
         "web": {"status": "unsupported", "evidence": "no program: a page plays a document through hanim.player, which draws no 3D scene"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with the hanim command's suites"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the hanim command's 18 programs"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with the hanim command's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with the hanim command's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the hanim command's 18 programs"},
         "android": {"status": "unsupported", "evidence": "no program: the studio is a desktop's command"}
       }
     },
@@ -318,10 +318,10 @@
       "label": "preview",
       "cells": {
         "linux-x64": {"status": "real", "evidence": "corpus_test and lottie_test, svg_test and resvg_test, gif_test and image_test, hanim.visual's lottie_test and svg_test on the development machine, 2026-12-23; the corpus beside ThorVG and Skottie by hanim's bench"},
-        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with the four packages' suites"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mlibs.lottie's, mlibs.svg's, mlibs.image's and hanim.visual's suites"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): the suites of mlibs.lottie, mlibs.svg, mlibs.image and hanim.visual"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the suites of mlibs.lottie, mlibs.svg, mlibs.image and hanim.visual"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mlibs.lottie's, mlibs.svg's, mlibs.image's and hanim.visual's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mlibs.lottie's, mlibs.svg's, mlibs.image's and hanim.visual's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the suites of mlibs.lottie, mlibs.svg, mlibs.image and hanim.visual"},
         "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
       }
     },
@@ -331,10 +331,10 @@
       "label": "preview",
       "cells": {
         "linux-x64": {"status": "real", "evidence": "hanim.player's player_test and package_test on the development machine, 2026-12-23"},
-        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row, which packs, installs and plays it"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with hanim.player's suites"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): packed for npm, installed and played (package_test), its size within its budget"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): hanim.player's suites"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with hanim.player's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with hanim.player's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): hanim.player's suites"},
         "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
       }
     },
@@ -345,9 +345,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "curve_test, graph_test, timeline_test and dope_test, manipulate_test, viewport_test on the development machine, 2026-12-23"},
         "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with a page that holds them (mstudio.page's page_test)"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with the five packages' suites"},
+        "macos-arm64": {"status": "software", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the suites of omui.components.curve, .graph, .timeline, .manipulate and .viewport; the pictures by the CPU and the runner's Apple Paravirtual device"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with the five packages' suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with the five packages' suites"},
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the suites of omui.components.curve, .graph, .timeline, .manipulate and .viewport; the pictures by the CPU and lavapipe"},
         "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
       }
     },
@@ -357,10 +357,10 @@
       "label": "preview",
       "cells": {
         "linux-x64": {"status": "real", "evidence": "server_test, websocket_test, link_test, tls_test and the Autobahn cases, sign_test, aead_test, noise_test and keyring_test on the development machine, 2026-12-23"},
-        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with both packages' suites"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mlibs.http's and mlibs.crypto's suites"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): the suites of mlibs.http and mlibs.crypto"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the suites of mlibs.http and mlibs.crypto"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mlibs.http's and mlibs.crypto's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mlibs.http's and mlibs.crypto's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the suites of mlibs.http and mlibs.crypto"},
         "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
       }
     },
@@ -371,9 +371,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "mstudio.cli's cli_test and acceptance_test on the development machine, 2026-12-23"},
         "web": {"status": "unsupported", "evidence": "no program: a page is reached by its own endpoint"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.cli's suites"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.cli's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.cli's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
     },
@@ -384,9 +384,9 @@
       "cells": {
         "linux-x64": {"status": "real", "evidence": "mstudio.cli's bundle_test, plugin_test and plugins_test on the development machine, 2026-12-23"},
         "web": {"status": "unverified", "needs": "a page installs no plugin of its own; it runs those its project holds (mstudio.page's page_test covers a script plugin)"},
-        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.cli's suites"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.cli's suites"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.cli's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
     },
@@ -399,7 +399,7 @@
         "web": {"status": "unsupported", "evidence": "a page is its own window: the bar is the first row of the content, without window buttons"},
         "macos-arm64": {"status": "unverified", "needs": "a run on macOS: the title bar clear over the content, the three buttons hidden, full screen and tiling by the system"},
         "windows-x64": {"status": "unverified", "needs": "a run on Windows: resize, snap layouts at the maximize button, the system's shadow and corners"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with omui.ui.base's and omui.host.sdl3's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "an X server on the row: ui.window and sdk.window_bar pass there (run 51802852948), framed_window_test leaves out what needs a window system"},
         "android": {"status": "unsupported", "evidence": "no window frame: an application fills the screen"}
       }
     },
@@ -412,7 +412,7 @@
         "web": {"status": "unverified", "needs": "a browser run resizing the page's canvas while it is read"},
         "macos-arm64": {"status": "unverified", "needs": "presentsWithTransaction while live-resizing is not written; a run on macOS"},
         "windows-x64": {"status": "unverified", "needs": "drawing inside the modal size loop and the background brush are not written; a run on Windows"},
-        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with omui.host.sdl3.gpu's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "an X server on the row: framed_window_test leaves out what needs a window system (run 51802852948)"},
         "android": {"status": "unverified", "needs": "a run on Android across a surface change"}
       }
     }

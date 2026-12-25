@@ -1024,20 +1024,22 @@ bool Pass::keep_more(std::span<const Material> materials) {
     wanted_more(materials, wanted);
     more_.wanted = wanted;
     std::vector<std::array<float, 8>> tiles(textures_.size(), std::array<float, 8>{});
-    // Laid in rows, the tallest first, no row wider than the device's largest texture.
-    std::vector<std::uint32_t> order;
-    for (std::uint32_t which = 0; which < wanted.size(); ++which)
-        if (wanted[which]) order.push_back(which);
     const auto extent = [](float side, std::uint32_t size) { return std::max(static_cast<float>(static_cast<std::uint32_t>(side) >> size), 1.0f); };
     const auto tile_size = [&](const Sheet& sheet) {
         float column = 0;
         for (std::uint32_t size = 1; size < static_cast<std::uint32_t>(sheet.sizes); ++size) column += extent(sheet.height, size) + 2;
         return std::array<float, 2>{sheet.width + 2 + (sheet.sizes > 1 ? extent(sheet.width, 1) + 2 : 0), std::max(sheet.height + 2, column)};
     };
-    std::ranges::sort(order, [&](std::uint32_t one, std::uint32_t other) {
-        const float high = tile_size(textures_[one])[1], other_high = tile_size(textures_[other])[1];
-        return high != other_high ? high > other_high : one < other;
-    });
+    // Laid in rows, the tallest first, no row wider than the device's largest texture. (A few pictures: each put in its
+    // place among those before it, which weighs a page a tenth of a sort.)
+    std::vector<std::uint32_t> order;
+    for (std::uint32_t which = 0; which < wanted.size(); ++which) {
+        if (!wanted[which]) continue;
+        const float high = tile_size(textures_[which])[1];
+        std::size_t place = order.size();
+        while (place > 0 && tile_size(textures_[order[place - 1]])[1] < high) --place;
+        order.insert(order.begin() + static_cast<std::ptrdiff_t>(place), which);
+    }
     const float limit = static_cast<float>(std::min(device_->caps().max_texture_size, 8192u));
     float x = 0, y = 0, row_height = 0, width = 0;
     for (const std::uint32_t which : order) {

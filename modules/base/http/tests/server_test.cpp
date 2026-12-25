@@ -221,7 +221,9 @@ static UTest watching{
                 for (int wait = 0; wait < 500 && !finished; ++wait)
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 expect(finished.load() && refused.load() > 0) << "backpressure said";
-                expect(sent.load() >= std::size_t{1} << 20)
+                // The limit counts a message with its frame's header, so sixteen of 64 KiB do not fit in 1 MiB:
+                // with nothing written yet fifteen are taken, and the one refused is the one that passes the limit.
+                expect(sent.load() + 64 * 1024 >= std::size_t{1} << 20)
                     << std::format("{} bytes taken before", sent.load());
                 expect(why.contains("read nothing")) << why;
                 std::println("  a peer reading nothing: {} bytes taken before {} sends were "

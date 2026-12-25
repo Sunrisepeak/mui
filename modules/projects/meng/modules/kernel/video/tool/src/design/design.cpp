@@ -308,7 +308,7 @@ void Films::listen(const agent::Request& request, agent::Answer& answer) {
 
     // A second's level: the loudest of the momentary loudnesses (400 ms) that lie wholly in it. Measured over the whole
     // track, so that a stretch says of a moment what the whole says of it.
-    const mlibs::signal::Envelope momentary = mlibs::signal::loudness({.samples = *track, .rate = rate, .channels = 2}, 0.4, 0.1);
+    const mlibs::signal::Envelope momentary = mlibs::signal::loudness({.samples = *track, .rate = static_cast<double>(rate), .channels = 2}, 0.4, 0.1);
     std::string levels;
     for (std::int32_t second = 0; second < static_cast<std::int32_t>(std::ceil(seconds - 1e-6)); ++second) {
         const double start = at + second, end = std::min(start + 1, at + seconds);

@@ -369,13 +369,13 @@ PL1 ─► PL4 ─► SD3
 | 14 三维视口 | 待测 | 红灯 198：安静的机器上按 D-402 的门重测 |
 | 15 设计器 | 已测 | 五个设计器的用例、`designers_live_test`、`mstudio.plugin.cts` |
 | 16 回放编辑 | 已测 | `workbench_test`、`page_test` 的回放用例 |
-| 17 多窗口 | 待测、待矩阵 | 用例已有；每窗口的帧 p99 与 14 一起重测；macOS、Windows |
+| 17 多窗口 | 待测 | `windows_test` 在 Linux、macOS、Windows 三行通过，用的是离屏驱动；系统的从属窗口与模态窗口在 macOS、Windows 上未验证；每窗口的帧 p99 与 14 一起重测 |
 | 18 Web 版 | 已测 | `page_test`、`join_test`（Chromium，分包后的页面，2026-12-25，D-494）；Firefox、WebKit 与真实显卡上手工驱动，分包后重做：第一屏由第一半画出，按住第二半时的请求与按键在到齐后得到处理（2026-12-25） |
 | 19 远程协作 | 已测 | `shared_test`、`remote_test`、`join_test`；台账 CO1 |
 | 20 认证与授予 | 已测 | `meng.agent.remote` 与 `mlibs.crypto` 的套件 |
 | 21 哈希链 | 已测 | `workbench_test`（CO3）、`subject_test` |
 | 22 结构化合并 | 已测 | `sources_test`、`shared_test` |
-| 23 外部服务档 | 已测、待矩阵 | `plugins_test`；平台表 process-limits |
+| 23 外部服务档 | 已测 | `plugins_test` 在 Linux、macOS、Windows 三行通过（运行 51802852948、51857771708）；平台表 process-limits |
 | 24 连接器与冷启动 | 已测 | 三个入口各 10 次，全部成功（2026-12-24，中位）：桌面窗口 30 s、22 步；网页 41 s、6 步；连接器 71 s、58 步，按 D-493 改后 25 s、26 步（2026-12-25）|
 | 25 打包与分发 | 已测 | `bundle_test`、`assets_test` |
 | 26 布局 | 已测 | `spread_test`、`layout_test` |
@@ -890,7 +890,7 @@ R1–R13 完成。逐词相同、100 词以上的片段由 115 处减到 5 处�
 
 ## 21. 九个角度的结论（2026-12-26）
 
-依据是第二轮矩阵（运行 51802852948）、本机全量与 §20 的审查。没有读过的部分在本节末尾列出。
+依据是第二轮矩阵（运行 51802852948）与其后只重跑受影响成员的几次、本机全量与 §20 的审查。没有读过的部分在本节末尾列出。
 
 | 角度 | 结论 | 证据 | 留下的 |
 |---|---|---|---|
@@ -899,7 +899,7 @@ R1–R13 完成。逐词相同、100 词以上的片段由 115 处减到 5 处�
 | 简洁 | 226 个包合并为 222 个；README 与每个包的说明不超过 50 行 | lint `readme`、`layout` | — |
 | 体验 | 默认界面是一块画布与一条状态栏；网页先画第一屏，其余随后到达 | `page_test`；13 个部件与设计器的 61 个状态 | 人对状态栏的评审 |
 | 兼容 | 旧工程由 `xdef migrate` 迁移；没有转发入口 | lint `legacy-import` | — |
-| 跨平台 | Linux arm64、Web、安卓的行通过；macOS 由重跑确认 | 平台表逐格的运行编号 | Windows 的结论；macOS 与 Windows 的原生窗口行为 |
+| 跨平台 | Linux arm64、Web、安卓的行通过；macOS 的 744 个程序与 Windows 的成员经几次运行各自通过，不是一次全绿 | 平台表逐格的运行编号；Windows 的长路径见红灯 195 | macOS 与 Windows 的原生窗口行为；Windows 上“未改动的构建不重编”一步 |
 | 一致性 | 动画由 hanim 求值，画面由 mrender 给出；CPU 与 GPU 对照同一参考 | lint `motion`；`mrender.mesh.gpu.cts` 在四种设备上 | — |
 | 升级 | 数据文件带种类与主版本；主版本不符时拒绝读取，并说明需要迁移 | `xdef_test` 的读取检查 | 发布通道随 0.1.0 |
 | 测试 | 744 个测试程序；计时只在发布构建里判定，默认构建检查处理量 | 矩阵各行；`OMUI_BENCH=1` | 安静机器上的帧（验收 14、17、31） |

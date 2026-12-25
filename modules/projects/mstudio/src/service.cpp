@@ -73,6 +73,8 @@ struct Service::Impl {
     ServiceState shown = ServiceState::stopped;
     std::optional<Program> program;
     std::string out, err, last_error, why, cause;  // `cause`: why this side ended it, before its status says so
+    std::deque<std::string> wrote;                 // the last lines of its error stream: what the log keeps of one the system ended
+    static constexpr std::size_t lines_kept = 80;  // a stack's worth
     std::deque<Clock::time_point> window;          // its ends within the window
     std::size_t ends = 0;
     std::uint64_t number = 0;
@@ -109,7 +111,7 @@ struct Service::Impl {
     [[nodiscard]] std::string category() const { return std::format("studio.plugin.{}", launch.name); }
 
     void spawn() {
-        out.clear(), err.clear(), last_error.clear(), cause.clear();
+        out.clear(), err.clear(), last_error.clear(), cause.clear(), wrote.clear();
         started = Clock::now();
         auto made = Program::start(launch, limits);
         if (!made) return end(std::format("it could not be started: {}", made.error()));
@@ -210,6 +212,8 @@ struct Service::Impl {
                 err.erase(0, line + 1);
                 if (whole.find_first_not_of(" \t\r") == std::string::npos) continue;
                 last_error = whole;
+                wrote.push_back(whole);
+                if (wrote.size() > lines_kept) wrote.pop_front();
                 mlibs::log::log(mlibs::log::Level::info, category(), whole, std::source_location::current());
             }
         }
@@ -227,6 +231,11 @@ struct Service::Impl {
                                  : how->by_environment                      ? std::format("the system ended it (condition {})", how->code)
                                                                             : std::format("it ended with {}", how->code);
             if (!last_error.empty()) reason += std::format(": {}", last_error);
+            if (how->by_environment && wrote.size() > 1) {
+                std::string lines;
+                for (const std::string& line : wrote) lines += "\n  " + line;
+                mlibs::log::log(mlibs::log::Level::warning, category(), "the system ended it; the last it wrote:" + lines, std::source_location::current());
+            }
             return end(std::move(reason));
         }
         if (!cause.empty()) return;  // told to end: its status comes

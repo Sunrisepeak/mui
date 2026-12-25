@@ -32,6 +32,10 @@ sources  = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/timeline/*.cpp
             "src/rig/*.cppm", "src/rig/*.cpp", "src/rig/catalog/*.cppm"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
+# The command draws on SDL's device; a page takes the documents alone.
+[target.'cfg(os = "emscripten")'.build]
+sources = ["!src/main.cpp"]
+
 [dependencies]
 # `agent`: the stage as an agent's subject — this package's tests hold it to the agent contract (stage_test);
 # `timeline`: the subject `timeline` edits hanim.timeline's files; `machine`: the subject `machine` hanim.machine's.

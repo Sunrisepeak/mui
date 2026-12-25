@@ -85,7 +85,7 @@ std::vector<std::string> stills_of(const fs::path& record, const fs::path& proje
         out.push_back(mcpplibs::os::fs::read(picture).value_or(""));
         expect(fatal(out.back().size() > 1000u)) << at << said;
         std::error_code error;
-        fs::remove(picture, error);
+        fs::remove(mcpplibs::os::fs::extended(picture), error);
     }
     return out;
 }
@@ -108,8 +108,8 @@ struct Attended {
 
     explicit Attended(std::string_view under) : directory(temp_dir() / "catching-up" / under / "project") {
         std::error_code error;
-        fs::remove_all(directory.parent_path(), error);
-        fs::create_directories(directory);
+        fs::remove_all(mcpplibs::os::fs::extended(directory.parent_path()), error);
+        fs::create_directories(mcpplibs::os::fs::extended(directory));
         expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
         // (What draws the cuts counts its ten minutes on the window's clock.)
         auto cuts = [this](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, hosted(held), [this] { return window.now().count() + skipped; }); };

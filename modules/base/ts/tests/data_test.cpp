@@ -124,8 +124,9 @@ export default defineContract({
         const auto dir = scratch("nested");
         write(dir / "nested.ts", "import { defineContract } from \"test/define\";\nlet one: any = { last: true };\nfor (let level = 0; level < 32; ++level) one = { children: [one], props: { level } };\nexport default defineContract({ one });\n");
         auto options = defined();
-        // A page's; elsewhere a script has 256 KB, and an engine built unoptimised takes up to twice a page's for the same.
-        options.stack_bytes = (mcpplibs::os::is_emscripten ? 64 : 128) * 1024;
+        // A page's; elsewhere half of what a script has there, for an engine built unoptimised takes more for the same: up
+        // to twice a page's, and twice that again on Windows (a level of JSON 2.3 KB, 1.0 on Linux: `script_stack`).
+        options.stack_bytes = (mcpplibs::os::is_emscripten ? 64 : mcpplibs::os::is_windows ? 256 : 128) * 1024;
         const auto read = ts::evaluate(dir / "nested.ts", options);
         expect(read && read->json.contains("\"last\":true")) << (read ? read->json : read.error().text());
     };

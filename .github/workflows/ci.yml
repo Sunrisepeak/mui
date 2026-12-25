@@ -402,10 +402,12 @@ jobs:
         # 368 + 113 s and 362 + 126 s (runs 44061517307, 44103060931), the second past 10 minutes (red 127); with 217 members the check's own
         # program took 6 of the 15 minutes there, and the two builds more than the other 9 (run 51754634062). Planning the
         # workspace is most of it: 25 minutes the first time on Windows, 3 on Linux (run 51780986675). After the tests, so
-        # that its time never keeps their results back.
+        # that its time never keeps their results back. On Windows the whole workspace twice is past an hour (29 minutes
+        # the first time, 9 of them planning, and the second not at its end after 23: run 51802852948), so there it is
+        # Meng Studio's command and all it is made of — every layer under it; the other rows hold the whole workspace.
         if: always() && inputs.packages == '' && steps.built.outcome == 'success'
         timeout-minutes: 60
-        run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- incremental --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
+        run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- incremental ${{ runner.os == 'Windows' && '-p mstudio.cli' || '--workspace --exclude omui.reflect' }} --profile '${{ matrix.profile }}'
 
       - name: Keep the incremental build check
         if: always() && inputs.packages == ''

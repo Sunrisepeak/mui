@@ -1242,7 +1242,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         std::expected<meng::agent::Facts::Verified, mlibs::hash::Break> verified;
         if (!named.empty()) {
             const std::filesystem::path file = mcpplibs::os::fs::from_utf8(named);
-            if (!std::filesystem::is_regular_file(file)) return answer.fail(openas::error_code::not_found, std::format("no book at {}", named), openas::exit_code::failed);
+            if (!std::filesystem::is_regular_file(mcpplibs::os::fs::extended(file))) return answer.fail(openas::error_code::not_found, std::format("no book at {}", named), openas::exit_code::failed);
             verified = meng::agent::verify_book(file, kept);
         } else {
             if (!book) return answer.fail(openas::error_code::not_found, "this workbench keeps no book of facts (its host gave it none)", openas::exit_code::failed);

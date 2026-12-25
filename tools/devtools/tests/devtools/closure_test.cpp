@@ -33,9 +33,15 @@ static UTest cases{"devtools.closure", [] {
             expect(eq(static_cast<std::size_t>(spared), project.label == "experimental" ? closure::item_count - 4 : std::size_t{0})) << project.name;
             for (const auto& cell : project.items) expect(!cell.note.empty()) << std::format("{}: every cell says why", project.name);
         }
-        for (const std::string_view language : {"en", "zh"})
-            expect(read(root() / "docs" / std::string(language) / "closure.md") == closure::page(*report, language))
-                << std::format("docs/{}/closure.md is not current: run omui-devtools closure", language);
+        for (const std::string_view language : {"en", "zh"}) {
+            const std::string kept = read(root() / "docs" / std::string(language) / "closure.md"), now = closure::page(*report, language);
+            const auto apart = std::ranges::mismatch(kept, now);
+            const auto line_of = [](const std::string& text, auto at) {
+                const std::size_t from = text.rfind('\n', static_cast<std::size_t>(std::max<std::ptrdiff_t>(at - text.begin(), 1) - 1));
+                return text.substr(from == std::string::npos ? 0 : from + 1, 400);
+            };
+            expect(kept == now) << std::format("docs/{}/closure.md is not current: run omui-devtools closure\n  it has: {}\n  now:    {}", language, line_of(kept, apart.in1), line_of(now, apart.in2));
+        }
     };
 
     "the definition: the first line under the title, one sentence"_test = [] {

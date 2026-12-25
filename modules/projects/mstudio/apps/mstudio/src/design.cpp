@@ -95,7 +95,7 @@ int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, 
     // Which design commits are git's already, and as which.
     const auto ledger_file = history.directory() / "git.json";
     Value ledger(Value::Map{});
-    if (std::ifstream in(ledger_file, std::ios::binary); in)
+    if (std::ifstream in(mcpplibs::os::fs::extended(ledger_file), std::ios::binary); in)
         if (auto read = parse_json(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()}); read && read->map()) ledger = std::move(*read);
     int written = 0;
     for (const auto& [branch, head] : branches) {
@@ -145,7 +145,7 @@ int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, 
     for (const auto& [tag, commit] : history.tags())
         if (const Value* mapped = ledger.get(commit)) (void)git({"update-ref", std::format("refs/tags/design/{}", tag), std::string(mapped->as_string())});
     std::error_code error;
-    std::filesystem::remove(git.index, error);
+    std::filesystem::remove(mcpplibs::os::fs::extended(git.index), error);
     if (auto saved = mcpplibs::os::fs::write_atomic(ledger_file, ledger.json()); !saved) {
         err << std::format("mstudio design sync: {} cannot be written\n", mcpplibs::os::fs::utf8(ledger_file));
         return 1;

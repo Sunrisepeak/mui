@@ -102,7 +102,7 @@ UTest cases{"mstudio.example.tables", [] {
         const std::filesystem::path plugin = plugin_at(std::filesystem::path(temp_dir()) / "tables");
         const auto tally = mstudio::plugin::cts::check(plugin);
         const std::string report = mstudio::plugin::cts::report(tally, plugin);
-        expect(tally.count(mlibs::cts::Status::failed) == 0u) << report;
+        expect(mstudio::plugin::cts::passed(report)) << report;  // (a time is of a release build: OMUI_BENCH=1)
         expect(tally.count(mlibs::cts::Status::passed) >= 16u) << report;
     };
 

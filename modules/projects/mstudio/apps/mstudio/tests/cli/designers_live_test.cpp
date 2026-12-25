@@ -59,9 +59,9 @@ static UTest cases{"mstudio.designers", [] {
     "an agent changes each designer's view while it is open: the next frame shows it, and its undo the frame after"_test = [] {
         const fs::path root = temp_dir() / "designers-live";
         std::error_code error;
-        fs::remove_all(root, error);
-        fs::create_directories(root / "project");
-        fs::copy(designers, root / "plugins", fs::copy_options::recursive);
+        fs::remove_all(mcpplibs::os::fs::extended(root), error);
+        fs::create_directories(mcpplibs::os::fs::extended(root / "project"));
+        fs::copy(mcpplibs::os::fs::extended(designers), mcpplibs::os::fs::extended(root / "plugins"), fs::copy_options::recursive);
         expect(fatal(mcpplibs::os::fs::write_atomic(root / "project" / "bounce.animation.xdef.json", bounce).has_value()));
         // In panes, so that one area shows each designer in turn.
         expect(fatal(mcpplibs::os::fs::write_atomic(root / "project" / "studio.workbench.xdef.json", mstudio::write_layout(editors::first_layout({.document = "bounce", .subject = "document"}))).has_value()));

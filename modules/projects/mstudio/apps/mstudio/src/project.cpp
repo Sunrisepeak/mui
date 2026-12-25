@@ -74,7 +74,7 @@ void write_types(const std::filesystem::path& project) {
 std::optional<std::vector<Value>> type_problems(const std::filesystem::path& project) {
     const auto tsc = os::env::find_executable("tsc");
     std::error_code error;
-    if (!tsc || !std::filesystem::exists(project / "src", error)) return std::nullopt;
+    if (!tsc || !std::filesystem::exists(os::fs::extended(project / "src"), error)) return std::nullopt;
     os::process::spawn_options options;
     options.program = *tsc;
     options.args = {"-p", os::fs::utf8(project / ".mstudio" / "types" / "tsconfig.json"), "--pretty", "false"};
@@ -133,7 +133,7 @@ std::expected<std::vector<std::string>, std::string> write_project(const std::fi
         std::string below(path.substr(kind.size() + 1));
         if (below.ends_with(".in")) below.resize(below.size() - 3);  // a manifest among the templates is no package's
         const auto file = dir / os::fs::from_utf8(below);
-        if (std::filesystem::exists(file, error)) continue;
+        if (std::filesystem::exists(os::fs::extended(file), error)) continue;
         std::filesystem::create_directories(os::fs::extended(file.parent_path()), error);
         if (auto wrote = os::fs::write_atomic(file, filled); !wrote) return std::unexpected(std::format("{}: {}", os::fs::utf8(file), wrote.error().message()));
         written.push_back(std::move(below));
@@ -156,7 +156,7 @@ int project_new(const meng::agent::Arguments& a, const openas::Actor& actor, std
     }
     const auto dir = std::filesystem::absolute(os::fs::from_utf8(a.value("dir").value_or(name)));
     std::error_code error;
-    if (std::filesystem::exists(dir, error) && !std::filesystem::is_empty(dir, error)) {
+    if (std::filesystem::exists(os::fs::extended(dir), error) && !std::filesystem::is_empty(os::fs::extended(dir), error)) {
         err << std::format("{} is there already and holds files: a new project goes into a directory of its own\n", os::fs::utf8(dir));
         return 1;
     }
@@ -176,7 +176,7 @@ std::string missing_entry(const std::filesystem::path& dir) {
     if (!made || !made->package.entries.empty()) return {};
     std::error_code error;
     std::vector<std::string> modules;
-    for (const auto& file : std::filesystem::directory_iterator(made->package.dir / "src", error))
+    for (const auto& file : std::filesystem::directory_iterator(os::fs::extended(made->package.dir / "src"), error))
         if (file.path().extension() == ".ts") modules.push_back(os::fs::utf8(file.path().stem()));
     if (modules.empty()) return {};
     std::ranges::sort(modules);

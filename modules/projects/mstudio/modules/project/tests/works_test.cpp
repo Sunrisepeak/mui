@@ -33,7 +33,7 @@ constexpr std::string_view bounce = R"json({
 std::string read(const fs::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 bool there(const fs::path& file) {
     std::error_code error;
-    return fs::exists(file, error);
+    return fs::exists(mcpplibs::os::fs::extended(file), error);
 }
 std::string utf8(const fs::path& file) { return mcpplibs::os::fs::generic_utf8(file); }
 
@@ -100,8 +100,8 @@ struct Worked {
 
 Worked worked(std::string_view name) {
     const fs::path directory = temp_dir() / std::string(name);
-    fs::remove_all(directory);
-    fs::create_directories(directory);
+    fs::remove_all(mcpplibs::os::fs::extended(directory));
+    fs::create_directories(mcpplibs::os::fs::extended(directory));
     expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
     auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}});
     expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
@@ -139,9 +139,10 @@ Opened reopened(const fs::path& directory, const std::shared_ptr<Stand>& stand) 
 // The project's files by their names, what the workbench keeps of its own left out.
 std::map<std::string, std::string> files_of(const fs::path& directory) {
     std::map<std::string, std::string> out;
-    for (auto entry = fs::recursive_directory_iterator(directory); entry != fs::recursive_directory_iterator(); ++entry) {
+    const fs::path root = mcpplibs::os::fs::extended(directory);  // the long spelling, as below: a test's directory is deep, and Windows has a limit
+    for (auto entry = fs::recursive_directory_iterator(root); entry != fs::recursive_directory_iterator(); ++entry) {
         if (entry->path().filename() == ".mstudio") entry.disable_recursion_pending();
-        else if (entry->is_regular_file()) out.emplace(utf8(entry->path().lexically_relative(directory)), read(entry->path()));
+        else if (entry->is_regular_file()) out.emplace(utf8(entry->path().lexically_relative(root)), read(entry->path()));
     }
     return out;
 }
@@ -205,7 +206,7 @@ UTest cases{"mstudio.project.works", [] {
         const Worked work = worked("works-idle");
         const auto records = [&] {
             std::size_t count = 0;
-            for (const auto& entry : fs::directory_iterator(work.directory / ".mstudio" / "work")) count += utf8(entry.path().filename()).ends_with(".requests.jsonl");
+            for (const auto& entry : fs::directory_iterator(mcpplibs::os::fs::extended(work.directory / ".mstudio" / "work"))) count += utf8(entry.path().filename()).ends_with(".requests.jsonl");
             return count;
         };
         {
@@ -320,7 +321,7 @@ UTest cases{"mstudio.project.works", [] {
         const auto step = std::ranges::find_if(read_before->requests, [](const agent::Requested& one) { return one.by.kind == openas::Kind::agent && !one.request.empty(); });
         expect(fatal(step != read_before->requests.end() && step->fact > 0u));
         const double made = step->at;
-        std::ofstream(record, std::ios::binary | std::ios::app) << std::format("{{\"at\":20,\"shown\":{{\"fact\":{},\"began\":20,\"ended\":21}}}}\n", step->fact);
+        std::ofstream(mcpplibs::os::fs::extended(record), std::ios::binary | std::ios::app) << std::format("{{\"at\":20,\"shown\":{{\"fact\":{},\"began\":20,\"ended\":21}}}}\n", step->fact);
         const std::string bytes = read(record);
 
         const auto stand = std::make_shared<Stand>();
@@ -377,7 +378,7 @@ UTest cases{"mstudio.project.works", [] {
         for (const bool project : {false, true}) {
             const Worked work = worked(project ? "works-act-project" : "works-act");
             // In a project, the cut is in its data/, its table below it: what stands in data/ itself is the window's.
-            if (project) std::ofstream(work.directory / "mcpp.toml") << "[package]\nname = \"film\"\nversion = \"0.1.0\"\n";
+            if (project) std::ofstream(mcpplibs::os::fs::extended(work.directory / "mcpp.toml")) << "[package]\nname = \"film\"\nversion = \"0.1.0\"\n";
             const std::string at = project ? "data/" : "", tables = project ? "data/cuts/" : "";
             const auto stand = std::make_shared<Stand>();
             Opened open = reopened(work.directory, stand);
@@ -421,13 +422,13 @@ UTest cases{"mstudio.project.works", [] {
         expect(fatal(open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hidden":true})").done));
         const std::string own = read(cut);
         constexpr std::string_view table = "first.acts.xdef.json";
-        fs::create_directories(styles);
+        fs::create_directories(mcpplibs::os::fs::extended(styles));
         // The clip names another's file: what a cut received from someone may say.
         const auto naming = [&](std::string_view file, std::string_view text) {
             std::string other = own;
             other.replace(other.find(table), table.size(), file);
-            std::ofstream(cut) << other;
-            std::ofstream(work.directory / std::string(file)) << text;
+            std::ofstream(mcpplibs::os::fs::extended(cut)) << other;
+            std::ofstream(mcpplibs::os::fs::extended(work.directory / std::string(file))) << text;
         };
         const std::string calm = R"({"$format":"acts@1","acts":{"#1":"none"}})";
         naming("styles/calm.acts.xdef.json", calm);
@@ -445,8 +446,8 @@ UTest cases{"mstudio.project.works", [] {
 
     "two hundred quick changes by one participant to one object are watched, not flashed by, and the caption says how many"_test = [] {
         const fs::path directory = temp_dir() / "works-burst";
-        fs::remove_all(directory);
-        fs::create_directories(directory);
+        fs::remove_all(mcpplibs::os::fs::extended(directory));
+        fs::create_directories(mcpplibs::os::fs::extended(directory));
         expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
         std::string record;
         {
@@ -603,7 +604,7 @@ UTest cases{"mstudio.project.works", [] {
             expect(at(0.7).has_value() && stand->made == made + 2) << "started again";
             pictures.look();
             expect(stand->ended == ended + 1);
-            std::filesystem::remove(work.directory / "first.timeline.xdef.json");
+            std::filesystem::remove(mcpplibs::os::fs::extended(work.directory / "first.timeline.xdef.json"));
             pictures.look();
             expect(stand->ended == ended + 2) << "its cut is gone";
 

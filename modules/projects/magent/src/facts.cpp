@@ -65,7 +65,7 @@ std::string json_of(const Fact& fact) {
 std::shared_ptr<Facts> Facts::kept_in(std::filesystem::path file, std::size_t capacity) {
     auto book = std::make_shared<Facts>(capacity);
     book->file_ = std::move(file);
-    std::ifstream in(book->file_, std::ios::binary);
+    std::ifstream in(mcpplibs::os::fs::extended(book->file_), std::ios::binary);
     for (std::string line; std::getline(in, line);) {
         // The chain goes on over what the file holds: a line changed since it was written changes the head.
         const Line read = split(line);
@@ -107,8 +107,8 @@ std::uint64_t Facts::record(Fact fact) {
     const mlibs::hash::Link& link = chain_.append(entry);
     if (!file_.empty()) {
         std::error_code ignored;
-        std::filesystem::create_directories(file_.parent_path(), ignored);
-        if (std::ofstream out(file_, std::ios::binary | std::ios::app); out) out << linked(entry, link.hash) << '\n';
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(file_.parent_path()), ignored);
+        if (std::ofstream out(mcpplibs::os::fs::extended(file_), std::ios::binary | std::ios::app); out) out << linked(entry, link.hash) << '\n';
     }
     if (capacity_ == 0) return id;
     if (kept_.size() >= capacity_) kept_.pop_front();
@@ -135,11 +135,11 @@ std::expected<Facts::Verified, mlibs::hash::Break> Facts::verify() const {
 
 std::expected<mlibs::hash::Head, std::string> Facts::copy_to(const std::filesystem::path& file) const {
     std::error_code ignored;
-    if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), ignored);
+    if (file.has_parent_path()) std::filesystem::create_directories(mcpplibs::os::fs::extended(file.parent_path()), ignored);
     if (!file_.empty()) {
-        if (std::filesystem::equivalent(file_, file, ignored)) return std::unexpected("the copy is the book itself: name another file");
+        if (std::filesystem::equivalent(mcpplibs::os::fs::extended(file_), mcpplibs::os::fs::extended(file), ignored)) return std::unexpected("the copy is the book itself: name another file");
         std::error_code failed;
-        std::filesystem::copy_file(file_, file, std::filesystem::copy_options::overwrite_existing, failed);
+        std::filesystem::copy_file(mcpplibs::os::fs::extended(file_), mcpplibs::os::fs::extended(file), std::filesystem::copy_options::overwrite_existing, failed);
         if (failed) return std::unexpected(std::format("cannot copy the book to {}: {}", mcpplibs::os::fs::utf8(file), failed.message()));
         return head();
     }
@@ -160,7 +160,7 @@ std::expected<mlibs::hash::Head, std::string> Facts::copy_to(const std::filesyst
         entries[static_cast<std::size_t>(at->index)] = std::move(entry);
         ++placed;
     }
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    std::ofstream out(mcpplibs::os::fs::extended(file), std::ios::binary | std::ios::trunc);
     if (!out) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::utf8(file)));
     for (std::size_t index = 0; index < placed; ++index) out << linked(entries[index], all[index].hash) << '\n';
     if (!out.flush()) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::utf8(file)));
@@ -169,7 +169,7 @@ std::expected<mlibs::hash::Head, std::string> Facts::copy_to(const std::filesyst
 
 std::expected<Facts::Verified, mlibs::hash::Break> verify_book(const std::filesystem::path& file, std::optional<mlibs::hash::Head> head) {
     using Fault = mlibs::hash::Break::Fault;
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(mcpplibs::os::fs::extended(file), std::ios::binary);
     Facts::Verified out;
     std::vector<mlibs::hash::Digest> hashes;
     for (std::string text; std::getline(in, text);) {

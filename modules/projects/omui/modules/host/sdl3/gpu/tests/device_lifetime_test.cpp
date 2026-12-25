@@ -410,7 +410,8 @@ static UTest cases{"host.sdl3.gpu.device", [] {
     "a window at rest hands its device back: what is on screen stays, a component is told first, and motion brings the device again"_test = [] {
         as_hardware = true;
         held = {};
-        Desktop desktop(resting("device-rest", 0.3));
+        // (A rest longer than what is drawn and read back below takes: a software device needs most of a second for it.)
+        Desktop desktop(resting("device-rest", 2.0));
         if (!there(desktop.open())) return;
         auto colour = signal(std::string("#2563eb"));
         desktop.mount("main", column({.padding = 20, .gap = 8},
@@ -438,7 +439,7 @@ static UTest cases{"host.sdl3.gpu.device", [] {
         guard.request_stop();
         expect(fatal(!desktop.gpu())) << "the device handed back";
         expect(lt(after, 5.0)) << std::format("after {:.2f} s", after);
-        std::println("  handed back {:.2f} s after the last change (rest 0.3 s)", after);
+        std::println("  handed back {:.2f} s after the last change (rest 2 s)", after);
         expect(eq(held.told, 1) && eq(held.destroyed, 1)) << held.told << " told, " << held.destroyed << " destroyed";
         expect(same(desktop.window_pixels(), on_device)) << "the same picture, now in the window's framebuffer";
         expect(eq(desktop.frames_shown(), shown_by_then)) << "nothing drawn as a new frame";

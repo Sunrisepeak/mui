@@ -104,12 +104,12 @@ int connect(const meng::agent::Arguments& arguments, std::ostream& out, std::ost
     if (command.size() == 1)
         if (const auto found = os::env::find_executable("mstudio")) {
             std::error_code ignored;
-            if (std::filesystem::equivalent(*found, os::fs::from_utf8(command.front()), ignored)) command.front() = "mstudio";
+            if (std::filesystem::equivalent(os::fs::extended(*found), os::fs::extended(os::fs::from_utf8(command.front())), ignored)) command.front() = "mstudio";
         }
     command.push_back("mcp");
     const bool remove = arguments.flag("remove");
 
-    const std::string before = std::filesystem::exists(file) ? os::fs::read(file).value_or("") : std::string();
+    const std::string before = std::filesystem::exists(os::fs::extended(file)) ? os::fs::read(file).value_or("") : std::string();
     bool had = false;
     std::string after;
     if (client->toml) {
@@ -142,7 +142,7 @@ int connect(const meng::agent::Arguments& arguments, std::ostream& out, std::ost
     }
     if (after != before) {
         std::error_code ignored;
-        std::filesystem::create_directories(file.parent_path(), ignored);
+        std::filesystem::create_directories(os::fs::extended(file.parent_path()), ignored);
         if (const auto written = os::fs::write(file, after); !written) {
             err << std::format("mstudio connect: cannot write {}: {}\n", os::fs::utf8(file), written.error().message());
             return 1;

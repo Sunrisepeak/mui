@@ -43,7 +43,8 @@ bool inside(std::string_view path) {
 Texts read(const std::filesystem::path& root) {
     Texts out;
     std::error_code error;
-    for (auto file = std::filesystem::recursive_directory_iterator(root, error); file != std::filesystem::recursive_directory_iterator(); file.increment(error)) {
+    const std::filesystem::path on_disk = mcpplibs::os::fs::extended(root);
+    for (auto file = std::filesystem::recursive_directory_iterator(on_disk, error); file != std::filesystem::recursive_directory_iterator(); file.increment(error)) {
         // (What is built or fetched is no source.)
         const std::string name = mcpplibs::os::fs::utf8(file->path().filename());
         if (name.starts_with('.') || name == "target" || name == "node_modules") {
@@ -51,7 +52,7 @@ Texts read(const std::filesystem::path& root) {
             continue;
         }
         if (!file->is_regular_file(error)) continue;
-        out.emplace(mcpplibs::os::fs::generic_utf8(file->path().lexically_relative(root)), mcpplibs::os::fs::read(file->path()).value_or(""));
+        out.emplace(mcpplibs::os::fs::generic_utf8(file->path().lexically_relative(on_disk)), mcpplibs::os::fs::read(file->path()).value_or(""));
     }
     return out;
 }

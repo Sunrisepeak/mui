@@ -674,11 +674,12 @@ mount("main", column({ gap: 8 }, [
         Runtime r;
         Js script(r);
         script.script.keep_built_at(true);
-        auto ran = script.run(*js, mcpplibs::os::fs::utf8(file));
+        auto ran = script.run(*js, mcpplibs::os::fs::generic_utf8(file));
         expect(ran.has_value()) << (ran ? "" : ran.error().text());
         omui::Runtime& view = *omui::abi::runtime_of(r.rt);
         const auto built_at = [&](std::string_view id) { return std::string(view.built_at(view.reveal(id))); };
-        const std::string main_file = mcpplibs::os::fs::utf8(file), parts_file = mcpplibs::os::fs::utf8((dir / "parts.ts").lexically_normal());
+        // A place is named with `/` on every system, as the designer asks for it.
+        const std::string main_file = mcpplibs::os::fs::generic_utf8(file), parts_file = mcpplibs::os::fs::generic_utf8((dir / "parts.ts").lexically_normal());
         // Where the builder call is written: its callee's first character — a call over several lines too
         // (QuickJS places a call at the last position its arguments recorded: inside the last child).
         expect(eq(built_at("main/title"), main_file + ":5:3"));

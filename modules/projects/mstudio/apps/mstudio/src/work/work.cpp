@@ -84,7 +84,7 @@ struct Scratch {
     Scratch& operator=(const Scratch&) = delete;
     ~Scratch() {
         std::error_code ignored;
-        fs::remove_all(path, ignored);
+        fs::remove_all(os::fs::extended(path), ignored);
     }
 };
 
@@ -100,28 +100,28 @@ void copy_within(const fs::path& from, const fs::path& to, const fs::path& proje
     if (fs::is_symlink(fs::symlink_status(from, gone))) {
         const fs::path target = fs::weakly_canonical(from, gone);
         const fs::path rest = target.lexically_relative(project);
-        if (gone || rest.empty() || *rest.begin() == ".." || depth > 8 || !fs::exists(target, gone)) return;
+        if (gone || rest.empty() || *rest.begin() == ".." || depth > 8 || !fs::exists(os::fs::extended(target), gone)) return;
     }
-    if (fs::is_directory(from, gone)) {
-        fs::create_directories(to, error);
-        for (auto entries = fs::directory_iterator(from, error); !error && entries != fs::directory_iterator(); entries.increment(error))
-            copy_within(entries->path(), to / entries->path().filename(), project, error, depth + 1);
-    } else if (fs::is_regular_file(from, gone)) {
-        fs::copy_file(from, to, error);
+    if (fs::is_directory(os::fs::extended(from), gone)) {
+        fs::create_directories(os::fs::extended(to), error);
+        for (auto entries = fs::directory_iterator(os::fs::extended(from), error); !error && entries != fs::directory_iterator(); entries.increment(error))
+            copy_within(from / entries->path().filename(), to / entries->path().filename(), project, error, depth + 1);
+    } else if (fs::is_regular_file(os::fs::extended(from), gone)) {
+        fs::copy_file(os::fs::extended(from), os::fs::extended(to), error);
     }
 }
 
 // The project copied to work on it.
 std::expected<void, std::string> copy_project(const fs::path& from, const fs::path& to) {
     std::error_code error;
-    fs::create_directories(to, error);
+    fs::create_directories(os::fs::extended(to), error);
     const fs::path project = fs::weakly_canonical(from, error);
-    for (auto entries = fs::directory_iterator(from, error); !error && entries != fs::directory_iterator(); entries.increment(error)) {
+    for (auto entries = fs::directory_iterator(os::fs::extended(from), error); !error && entries != fs::directory_iterator(); entries.increment(error)) {
         if (std::ranges::contains(left, named(entries->path().filename()))) continue;
-        copy_within(entries->path(), to / entries->path().filename(), project, error);
+        copy_within(from / entries->path().filename(), to / entries->path().filename(), project, error);
     }
     if (error) return std::unexpected(std::format("`{}` cannot be copied to be worked on: {}", named(from), error.message()));
-    for (const std::string_view name : own) fs::remove_all(to / ".mstudio" / name, error);
+    for (const std::string_view name : own) fs::remove_all(os::fs::extended(to / ".mstudio" / name), error);
     return {};
 }
 
@@ -163,7 +163,7 @@ public:
             // One that came since and is still a source: a module the manifest names (a film of the work itself, say) is
             // left where it is by its domain. Not in the copy.
             for (const auto& [path, text] : (*now)->history().sources()->texts())
-                if (std::error_code gone; !work.record.files.contains(path)) fs::remove(stage->copy_ / os::fs::from_utf8(path.substr(path.find('/') + 1)), gone);
+                if (std::error_code gone; !work.record.files.contains(path)) fs::remove(os::fs::extended(stage->copy_ / os::fs::from_utf8(path.substr(path.find('/') + 1))), gone);
         }
         auto project = opened();
         if (!project) return std::unexpected(project.error());
@@ -382,7 +382,7 @@ private:
 std::uint64_t state_of(const fs::path& project) {
     std::string files;
     std::error_code error;
-    for (auto entries = fs::recursive_directory_iterator(project, fs::directory_options::skip_permission_denied, error); !error && entries != fs::recursive_directory_iterator(); entries.increment(error)) {
+    for (auto entries = fs::recursive_directory_iterator(os::fs::extended(project), fs::directory_options::skip_permission_denied, error); !error && entries != fs::recursive_directory_iterator(); entries.increment(error)) {
         const std::string name = named(entries->path().filename());
         const bool aside = entries.depth() == 0 ? std::ranges::contains(left, name) : entries.depth() == 1 && entries->path().parent_path().filename() == ".mstudio" && std::ranges::contains(own, name);
         if (aside) entries.disable_recursion_pending();

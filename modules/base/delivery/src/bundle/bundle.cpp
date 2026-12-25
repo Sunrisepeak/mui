@@ -26,7 +26,8 @@ bool inside(std::string_view path) {
 std::expected<std::vector<BundledFile>, std::string> files_of(const std::filesystem::path& directory) {
     std::vector<BundledFile> out;
     std::error_code error;
-    std::filesystem::recursive_directory_iterator walk(directory, error);
+    const std::filesystem::path root = mcpplibs::os::fs::extended(directory);  // the long spelling: a deep directory on Windows
+    std::filesystem::recursive_directory_iterator walk(root, error);
     if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
     for (auto entry = walk; entry != std::filesystem::recursive_directory_iterator(); entry.increment(error)) {
         if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
@@ -37,7 +38,7 @@ std::expected<std::vector<BundledFile>, std::string> files_of(const std::filesys
         if (!entry->is_regular_file()) continue;
         auto bytes = mcpplibs::os::fs::read(entry->path());
         if (!bytes) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(entry->path()), bytes.error().message()));
-        out.push_back({.path = mcpplibs::os::fs::generic_utf8(entry->path().lexically_relative(directory)), .bytes = std::move(*bytes), .hash = {}});
+        out.push_back({.path = mcpplibs::os::fs::generic_utf8(entry->path().lexically_relative(root)), .bytes = std::move(*bytes), .hash = {}});
     }
     std::ranges::sort(out, {}, &BundledFile::path);
     return out;
@@ -101,7 +102,7 @@ std::expected<void, std::string> unpack(const Bundle& bundle, const std::filesys
         if (!inside(file.path)) return std::unexpected(std::format("`{}` is no path inside the bundle", file.path));
         const std::filesystem::path to = directory / mcpplibs::os::fs::from_utf8(file.path);
         std::error_code ignored;
-        std::filesystem::create_directories(to.parent_path(), ignored);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(to.parent_path()), ignored);
         if (auto written = mcpplibs::os::fs::write(to, file.bytes); !written)
             return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(to), written.error().message()));
     }

@@ -8,6 +8,7 @@ import meng.agent.control;
 import meng.agent.documents.code;
 import mlibs.json;
 import mcpplibs.mtest;
+import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
@@ -17,12 +18,12 @@ namespace control = meng::agent::control;
 namespace {
 
 std::string read(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(mcpplibs::os::fs::extended(path), std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
 }
 void write(const std::filesystem::path& path, std::string_view text) {
-    std::filesystem::create_directories(path.parent_path());
-    std::ofstream(path, std::ios::binary) << text;
+    std::filesystem::create_directories(mcpplibs::os::fs::extended(path.parent_path()));
+    std::ofstream(mcpplibs::os::fs::extended(path), std::ios::binary) << text;
 }
 
 constexpr std::string_view manifest = "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[package.metadata.openmui.entries]\nthings = \"src/things.ts\"\n";
@@ -37,7 +38,7 @@ constexpr std::string_view sizes = "export const sizes = { a: 2 };\n";
 
 std::filesystem::path fresh(std::string_view name) {
     const auto directory = std::filesystem::temp_directory_path() / "agent-code" / name;
-    std::filesystem::remove_all(directory);
+    std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
     write(directory / "mcpp.toml", manifest);
     write(directory / "src" / "things.ts", things);
     write(directory / "src" / "sizes.ts", sizes);
@@ -96,7 +97,7 @@ openas::Actor agent_named(std::string name) { return {openas::Kind::agent, std::
 static UTest cases{"meng.agent.documents.code", [] {
     "a project given by a relative path, as from inside it, is the one its full path names: its modules by their paths from its root"_test = [] {
         const auto directory = fresh("relative");
-        const auto relative = std::filesystem::relative(directory);
+        const auto relative = directory.lexically_relative(std::filesystem::canonical(std::filesystem::current_path()));
         expect(fatal(relative.is_relative() && !relative.empty()));
         const auto project = project_of(relative / ".");
         expect(eq(project->directory(), directory.lexically_normal()));
@@ -172,7 +173,7 @@ static UTest cases{"meng.agent.documents.code", [] {
         expect(read(directory / "src" / "more" / "wide.ts") == "export const wide = 9;\n");
         const Said back = ask(session, R"({"op":"undo"})");
         expect(back.done) << back.text;
-        expect(!std::filesystem::exists(directory / "src" / "more" / "wide.ts"));
+        expect(!std::filesystem::exists(mcpplibs::os::fs::extended(directory / "src" / "more" / "wide.ts")));
         expect(read(directory / "src" / "things.ts") == things);
     };
 
@@ -229,7 +230,7 @@ static UTest cases{"meng.agent.documents.code", [] {
             const Said said = ask(session, writing(file, "", "export const x = 1;\n"));
             expect(!said.done && said.text.contains("no module of this project")) << file << ": " << said.text;
         }
-        expect(!std::filesystem::exists(directory / "D:x.ts"));
+        expect(!std::filesystem::exists(mcpplibs::os::fs::extended(directory / "D:x.ts")));
         const Said config = ask(session, writing("omui.config.ts", "observe", "full"));
         expect(!config.done && config.code == "refused" && config.text.contains("its person")) << config.code << " " << config.text;
         expect(read(directory / "omui.config.ts").contains("observe"));

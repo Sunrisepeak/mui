@@ -19,15 +19,16 @@ constexpr auto        whole = 3ms;  // nothing written for so long: the save is 
 std::set<fs::path> names_in(const fs::path& directory) {
     std::set<fs::path> out{directory};
     std::error_code error;
-    for (auto entry = fs::recursive_directory_iterator(directory, fs::directory_options::skip_permission_denied, error); !error && entry != fs::recursive_directory_iterator() && out.size() < most;
+    const fs::path root = mcpplibs::os::fs::extended(directory);
+    for (auto entry = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, error); !error && entry != fs::recursive_directory_iterator() && out.size() < most;
          entry.increment(error)) {
         const std::string name = mcpplibs::os::fs::utf8(entry->path().filename());
         std::error_code unread;
         if (entry->is_directory(unread)) {
             if (name.starts_with('.') || name == "node_modules" || name == "target") entry.disable_recursion_pending();
-            else out.insert(entry->path());
+            else out.insert(directory / entry->path().lexically_relative(root));
         } else if (name.contains(".xdef.") || name.ends_with(".ts")) {
-            out.insert(entry->path());
+            out.insert(directory / entry->path().lexically_relative(root));
         }
     }
     return out;

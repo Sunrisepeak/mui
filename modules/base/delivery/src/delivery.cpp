@@ -80,13 +80,14 @@ Manifest held(std::vector<File> files, std::span<const Budget> budgets) {
 
 std::expected<Manifest, std::string> measure(const std::filesystem::path& directory, std::span<const Budget> budgets) {
     std::error_code error;
-    if (!std::filesystem::is_directory(directory, error)) return std::unexpected(std::format("{} is no directory: build first", mcpplibs::os::fs::utf8(directory)));
+    if (!std::filesystem::is_directory(mcpplibs::os::fs::extended(directory), error)) return std::unexpected(std::format("{} is no directory: build first", mcpplibs::os::fs::utf8(directory)));
     std::vector<File> files;
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(directory, error)) {
+    const std::filesystem::path root = mcpplibs::os::fs::extended(directory);  // the long spelling: a deep directory on Windows
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root, error)) {
         if (!entry.is_regular_file()) continue;
         const auto bytes = mcpplibs::os::fs::read(entry.path());
         if (!bytes) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(entry.path()), bytes.error().message()));
-        files.push_back(measured(mcpplibs::os::fs::generic_utf8(entry.path().lexically_relative(directory)), *bytes));
+        files.push_back(measured(mcpplibs::os::fs::generic_utf8(entry.path().lexically_relative(root)), *bytes));
     }
     if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
     return held(std::move(files), budgets);

@@ -25,8 +25,8 @@ constexpr std::string_view shot = "src/shots/greet.ts";
 // A project made in code, of its own each time: a film of one shot, a dot in it that turns.
 std::filesystem::path in_code(std::string_view name, std::string_view objects) {
     const auto directory = temp_dir() / std::string(name);
-    std::filesystem::remove_all(directory);
-    std::filesystem::create_directories(directory / "src" / "shots");
+    std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
+    std::filesystem::create_directories(mcpplibs::os::fs::extended(directory / "src" / "shots"));
     const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
     write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"meng.video\", \"meng.audio\"]\n"
                        "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
@@ -198,13 +198,13 @@ UTest cases{"mstudio.project.window", [] {
 
     "a project with nothing to see offers a way to begin; taken, what it made is on the canvas"_test = [] {
         const auto directory = temp_dir() / "nothing-yet";
-        std::filesystem::remove_all(directory);
-        std::filesystem::create_directories(directory);
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory));
         auto opened = mstudio::Project::open({.directory = directory, .name = "new", .domains = {mstudio::animation()}, .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         mstudio::Project& project = **opened;
         project.studio().beginning = {.write = [&]() -> std::expected<void, std::string> {
-                                          std::filesystem::copy(in_code("nothing-yet.made", "    { id: \"dot\", shape: { circle: 20 }, at: [40, 80], fill: \"#ff8a3d\" },\n"), directory, std::filesystem::copy_options::recursive);
+                                          std::filesystem::copy(mcpplibs::os::fs::extended(in_code("nothing-yet.made", "    { id: \"dot\", shape: { circle: 20 }, at: [40, 80], fill: \"#ff8a3d\" },\n")), mcpplibs::os::fs::extended(directory), std::filesystem::copy_options::recursive);
                                           return {};
                                       },
                                       .command = "mstudio agent call new"};
@@ -218,7 +218,7 @@ UTest cases{"mstudio.project.window", [] {
         expect(std::abs(said.center().x - all.center().x) < 2 && window.bounds("canvas.canvas.command").width > 0 && !(window.bounds("canvas.canvas.zoom").width > 0)) << "in the middle; nothing to zoom";
         expect(window.click("canvas.canvas.begin"));
         window.settle();
-        expect(std::filesystem::exists(directory / shot)) << "written";
+        expect(std::filesystem::exists(mcpplibs::os::fs::extended(directory / shot))) << "written";
         expect(!(window.bounds("canvas.canvas.begin").width > 0) && window.bounds("canvas.canvas.zoom").width > 0) << "and shown";
         project.detach(window.runtime());
     };
@@ -226,9 +226,9 @@ UTest cases{"mstudio.project.window", [] {
         const auto carried = mstudio::designers(temp_dir() / "canvas-designers.carried");
         expect(fatal(carried.has_value())) << (carried ? "" : carried.error());
         const auto directory = temp_dir() / "canvas-designers";
-        std::filesystem::remove_all(directory);
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
         const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
-        std::filesystem::create_directories(directory / "data");
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory / "data"));
         write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"omui.behaviors\"]\n");
         write("data/door.machine.xdef.json", R"({"$format": "machine@1", "machine": {"sources": ["shut", "open"], "inputs": [{"name": "near", "type": "boolean"}], "initial": "closed",
             "states": [{"name": "closed", "play": {"source": "shut"}}, {"name": "opened", "play": {"source": "open"}}],

@@ -351,7 +351,10 @@ std::optional<std::filesystem::path> imported_file(const std::filesystem::path& 
     return file;
 }
 
-std::size_t script_stack() noexcept { return mcpplibs::os::is_emscripten ? 64 * 1024 : 256 * 1024; }  // a thread's own may be 512 KB (macOS)
+// Elsewhere a thread's own may be 512 KB (macOS), and a script has half. Windows gives a thread 1 MB, and a call of the
+// engine takes more of it: a value goes by its address there, a copy at each place one is passed (built unoptimised
+// 15.6 KB a script's call, 9.0 on Linux; optimised 1.4 and 1.0).
+std::size_t script_stack() noexcept { return (mcpplibs::os::is_emscripten ? 64 : mcpplibs::os::is_windows ? 512 : 256) * 1024; }
 
 std::string ScriptError::text() const { return stack.empty() ? message : std::format("{}\n{}", message, stack); }
 

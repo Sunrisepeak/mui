@@ -205,7 +205,7 @@ std::expected<Named, Wrong> read_named(const fs::path& file, std::string_view na
     auto read = work::read(out.file, project_for(out.file));
     if (!read) return std::unexpected(Wrong{read.error(), 2});
     out.work = std::move(*read);
-    if (std::error_code error; !fs::is_directory(out.work.project, error)) return std::unexpected(Wrong{std::format("`{}` is no directory: name a project's (`--dir`)", utf8(out.work.project)), 2});
+    if (std::error_code error; !fs::is_directory(os::fs::extended(out.work.project), error)) return std::unexpected(Wrong{std::format("`{}` is no directory: name a project's (`--dir`)", utf8(out.work.project)), 2});
     return out;
 }
 
@@ -226,7 +226,7 @@ std::expected<std::shared_ptr<Drawing>, std::string> drawing_on(const std::strin
 // What a first run was made from: the same, and it comes to the same.
 std::string made_from(const work::Work& work, const fs::path& file, const work::Look& look) {
     std::error_code gone;
-    return std::format("{}|{}|{}|{}x{}|{}", utf8(file), fs::file_size(file, gone), fs::last_write_time(file, gone).time_since_epoch().count(), look.window.width, look.window.height, work::state_of(work.project));
+    return std::format("{}|{}|{}|{}x{}|{}", utf8(file), fs::file_size(os::fs::extended(file), gone), fs::last_write_time(os::fs::extended(file), gone).time_since_epoch().count(), look.window.width, look.window.height, work::state_of(work.project));
 }
 
 // The work a command names, played a first time: a record, a list, or a cut, whose track `work` names one beside it.
@@ -314,8 +314,8 @@ fs::path place_for(const Given& of, std::string_view ending) {
     if (const auto at = stem.find('.'); at != std::string::npos) stem.resize(at);
     const std::string name = stem + std::string(ending);
     std::error_code error;
-    const bool record = of.cut_file.empty() && from.extension() == ".jsonl", project = fs::is_regular_file(of.work.project / "mcpp.toml", error);
-    const bool declared = project && (fs::equivalent(in, of.work.project, error) || fs::equivalent(in, of.work.project / "data", error));
+    const bool record = of.cut_file.empty() && from.extension() == ".jsonl", project = fs::is_regular_file(os::fs::extended(of.work.project / "mcpp.toml"), error);
+    const bool declared = project && (fs::equivalent(os::fs::extended(in), os::fs::extended(of.work.project), error) || fs::equivalent(os::fs::extended(in), os::fs::extended(of.work.project / "data"), error));
     if (!record && !declared) return in / path_of(name);
     if (!project) return of.work.project / path_of(name);
     return of.work.project / (ending.starts_with(".timeline.") ? "data" : "out") / path_of(name);
@@ -363,7 +363,7 @@ std::expected<std::vector<fs::path>, std::string> as_webp(work::Film& film, cons
     if (!held.empty())
         if (const auto closed = close(); !closed) return std::unexpected(closed.error());
     std::error_code error;
-    fs::create_directories(file.parent_path(), error);
+    fs::create_directories(os::fs::extended(file.parent_path()), error);
     std::vector<fs::path> out;
     for (std::size_t index = 0; index < parts.size(); ++index) {
         out.push_back(parts.size() == 1 ? file : part_of(file, static_cast<int>(index) + 1));
@@ -371,8 +371,8 @@ std::expected<std::vector<fs::path>, std::string> as_webp(work::Film& film, cons
             return std::unexpected(std::format("`{}` is not written: {}", utf8(out.back()), written.error().message()));
     }
     // What an earlier run of the same film left beside them.
-    if (parts.size() > 1) fs::remove(file, error);
-    for (int part = parts.size() > 1 ? static_cast<int>(parts.size()) + 1 : 1; fs::remove(part_of(file, part), error); ++part) {}
+    if (parts.size() > 1) fs::remove(os::fs::extended(file), error);
+    for (int part = parts.size() > 1 ? static_cast<int>(parts.size()) + 1 : 1; fs::remove(os::fs::extended(part_of(file, part)), error); ++part) {}
     return out;
 }
 
@@ -449,7 +449,7 @@ std::expected<std::vector<fs::path>, std::string> as_webm(work::Film& film, cons
     vid::Format format = description.format();
     if (!description.audio) format.channels = 0;
     std::error_code error;
-    fs::create_directories(file.parent_path(), error);
+    fs::create_directories(os::fs::extended(file.parent_path()), error);
     const auto encoder = vid::webm_encoder(utf8(file.filename()), {.quality = quality});
     std::array<vid::Encoder*, 1> encoders{encoder.get()};
     vid::DirectoryOutput output(file.parent_path());
@@ -537,7 +537,7 @@ fs::path project_for(const fs::path& requests, const fs::path& base) {
     if (const fs::path below = requests.lexically_relative(base); !below.empty() && *below.begin() != "..") return base;
     const fs::path package = mlibs::xdef::project_of(requests);
     std::error_code error;
-    return fs::is_regular_file(package / "mcpp.toml", error) ? package : base;
+    return fs::is_regular_file(os::fs::extended(package / "mcpp.toml"), error) ? package : base;
 }
 
 // What a shot names, read, and what its `with` says: refused at its place before anything is played.
@@ -558,7 +558,7 @@ std::expected<Asked, vid::tool::Source::Refused> asked_of(const vid::Description
         return std::unexpected(Refused{.message = "a work is a file: a record (`.requests.jsonl`), a list (`<name>.requests.xdef.ts`) or a cut of one (`<name>.timeline.xdef.json`)", .hint = {}, .with = {}});
     const fs::path home = fs::absolute(base.empty() ? fs::path(".") : base).lexically_normal();
     const fs::path file = (home / path_of(shot.source)).lexically_normal();
-    if (std::error_code error; !fs::is_regular_file(file, error)) return std::unexpected(Refused{.message = std::format("there is no work `{}`", utf8(file)), .hint = {}, .with = {}});
+    if (std::error_code error; !fs::is_regular_file(os::fs::extended(file), error)) return std::unexpected(Refused{.message = std::format("there is no work `{}`", utf8(file)), .hint = {}, .with = {}});
     auto named = read_named(file, shot.source, [&](const fs::path& requests) { return project_for(requests, home); });
     if (!named) return std::unexpected(Refused{.message = std::move(named.error().what), .hint = {}, .with = {}});
     return Asked{std::move(*said), std::move(*named)};
@@ -656,8 +656,8 @@ int work_list(const agent::Arguments& arguments, std::ostream& out, std::ostream
     const fs::path project = fs::absolute(path_of(arguments.value("dir").value_or("."))), kept = project / ".mstudio" / "work";
     std::vector<fs::path> files;
     std::error_code error;
-    for (auto entries = fs::directory_iterator(kept, error); !error && entries != fs::directory_iterator(); entries.increment(error))
-        if (utf8(entries->path().filename()).ends_with(".requests.jsonl")) files.push_back(entries->path());
+    for (auto entries = fs::directory_iterator(os::fs::extended(kept), error); !error && entries != fs::directory_iterator(); entries.increment(error))
+        if (utf8(entries->path().filename()).ends_with(".requests.jsonl")) files.push_back(kept / entries->path().filename());
     std::ranges::sort(files, std::greater{});
     std::string said;
     for (const fs::path& file : files) {
@@ -684,7 +684,7 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     if (!of) return failed(err, "cut", of.error());
     tell(*of, err, "cut");
     const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : place_for(*of, ".timeline.xdef.json");
-    if (std::error_code error; fs::exists(file, error) && !arguments.flag("force"))
+    if (std::error_code error; fs::exists(os::fs::extended(file), error) && !arguments.flag("force"))
         return failed(err, "cut", {std::format("`{}` is there already, and may have been worked on: name another (`--out`), or `--force`", utf8(file)), 2});
     // Each stretch names the record it is of, from the cut's base (whole, on another drive).
     const auto track = std::ranges::find(of->cut.tracks, "work", &hanim::timeline::Track::name);
@@ -693,7 +693,7 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     if (track != of->cut.tracks.end())
         for (hanim::timeline::Clip& clip : track->clips) clip.source = utf8(source);
     std::error_code error;
-    fs::create_directories(file.parent_path(), error);
+    fs::create_directories(os::fs::extended(file.parent_path()), error);
     if (const auto written = os::fs::write_atomic(file, hanim::timeline::write_timeline(of->cut)); !written) return failed(err, "cut", {std::format("`{}` is not written: {}", utf8(file), written.error().message())});
     out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}{}}})", mlibs::quote::json(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),
                        track == of->cut.tracks.end() ? 0 : track->clips.size(), left_out_of(of->work))
@@ -724,7 +724,7 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     tell(played->of, err, "still");
     const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : place_for(played->of, ".png");
     std::error_code error;
-    fs::create_directories(file.parent_path(), error);
+    fs::create_directories(os::fs::extended(file.parent_path()), error);
     if (const auto saved = mlibs::image::save_png(file, view_of(**picture)); !saved) return failed(err, "still", {saved.error()});
     out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}],"drawn_on":{}{}}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height(),
                        mlibs::quote::json(played->of.drawing->on()), left_out_of(played->of.work))
@@ -753,7 +753,7 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
     std::uintmax_t bytes = 0;
     std::error_code error;
     for (const fs::path& one : *files) {
-        const std::uintmax_t size = fs::file_size(one, error);
+        const std::uintmax_t size = fs::file_size(os::fs::extended(one), error);
         said += std::format(R"({}{{"out":{},"bytes":{}}})", said.empty() ? "" : ",", mlibs::quote::json(utf8(one)), size);
         bytes += size;
     }

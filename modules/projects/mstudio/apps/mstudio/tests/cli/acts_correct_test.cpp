@@ -122,8 +122,8 @@ std::vector<agent::Requested> the_list() {
 fs::path fresh_project(std::string_view under) {
     const fs::path directory = temp_dir() / "acts-correct" / std::string(under) / "project";
     std::error_code error;
-    fs::remove_all(directory.parent_path(), error);
-    fs::create_directories(directory);
+    fs::remove_all(mcpplibs::os::fs::extended(directory.parent_path()), error);
+    fs::create_directories(mcpplibs::os::fs::extended(directory));
     expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
     expect(fatal(mcpplibs::os::fs::write_atomic(directory / "yard.world.xdef.json", yard).has_value()));
     expect(fatal(mcpplibs::os::fs::write_atomic(directory / "note.behavior.xdef.ts", note).has_value()));
@@ -471,7 +471,7 @@ std::vector<std::string> stills_of(const fs::path& work, const fs::path& project
         out.push_back(mcpplibs::os::fs::read(picture).value_or(""));
         expect(fatal(out.back().size() > 1000u)) << at << said;
         std::error_code error;
-        fs::remove(picture, error);
+        fs::remove(mcpplibs::os::fs::extended(picture), error);
     }
     return out;
 }

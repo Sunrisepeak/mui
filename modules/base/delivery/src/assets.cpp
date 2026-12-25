@@ -21,7 +21,8 @@ std::optional<std::string> check(const AssetRef& reference) {
 
 std::string hash_of(std::string_view bytes) { return "sha256:" + mlibs::hash::sha256_hex(bytes); }
 
-Blocks::Blocks(fs::path directory) : directory_(std::move(directory)) {}
+// (The long spelling: a hash makes a deep name, and Windows has a limit on others.)
+Blocks::Blocks(fs::path directory) : directory_(os::fs::extended(directory)) {}
 
 fs::path Blocks::where(std::string_view hash) const {
     const std::string_view hex = hash.starts_with("sha256:") ? hash.substr(7) : hash;

@@ -1,6 +1,7 @@
 module meng.agent;
 
 import std;
+import mcpplibs.os;
 
 namespace meng::agent {
 
@@ -19,8 +20,8 @@ std::expected<Conversed, std::string> converse(Session& session, std::istream& i
     std::ofstream added;
     if (!kept.empty()) {
         // What was asked before, asked again: the subject is where the last process left it.
-        if (std::error_code ignored; std::filesystem::exists(kept, ignored)) {
-            std::ifstream before(kept, std::ios::binary);
+        if (std::error_code ignored; std::filesystem::exists(mcpplibs::os::fs::extended(kept), ignored)) {
+            std::ifstream before(mcpplibs::os::fs::extended(kept), std::ios::binary);
             if (!before) return std::unexpected(std::format("{} cannot be read", utf8(kept)));
             for (std::string line; std::getline(before, line);) {
                 if (blank(line)) continue;
@@ -29,7 +30,7 @@ std::expected<Conversed, std::string> converse(Session& session, std::istream& i
                 ++conversed.again;
             }
         }
-        added.open(kept, std::ios::binary | std::ios::app);
+        added.open(mcpplibs::os::fs::extended(kept), std::ios::binary | std::ios::app);
         if (!added) return std::unexpected(std::format("{} cannot be written", utf8(kept)));
     }
     for (std::string line; std::getline(in, line);) {

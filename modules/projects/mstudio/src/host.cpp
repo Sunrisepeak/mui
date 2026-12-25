@@ -539,7 +539,7 @@ struct PluginHost::Impl {
         for (const std::filesystem::path& place : {file, file.parent_path() / system / file.filename()})
             for (const std::string_view ending : {"", ".exe"}) {
                 const std::filesystem::path at = std::filesystem::path(place) += ending;
-                if (std::filesystem::is_regular_file(at, error)) return std::filesystem::absolute(at, error);
+                if (std::filesystem::is_regular_file(mcpplibs::os::fs::extended(at), error)) return std::filesystem::absolute(at, error);
             }
         if (!named.has_parent_path())
             if (auto found = mcpplibs::os::env::find_executable(manifest.entry)) return *found;
@@ -614,9 +614,10 @@ struct PluginHost::Impl {
         add(one.entry.manifest.name), add(version_text(one.entry.manifest.version));
         if (!one.manifest_file.empty()) add(read_text(one.manifest_file));
         if (!one.entry.directory.empty()) {
+            const std::filesystem::path root = mcpplibs::os::fs::extended(one.entry.directory);
             std::vector<std::filesystem::path> files;
             std::error_code error;
-            for (auto file = std::filesystem::recursive_directory_iterator(one.entry.directory, error); file != std::filesystem::recursive_directory_iterator();
+            for (auto file = std::filesystem::recursive_directory_iterator(root, error); file != std::filesystem::recursive_directory_iterator();
                  file.increment(error)) {
                 const std::string name = mcpplibs::os::fs::utf8(file->path().filename());
                 if (file->is_directory(error) && (name == ".mstudio" || name == ".git")) {
@@ -626,7 +627,7 @@ struct PluginHost::Impl {
                 if (file->is_regular_file(error)) files.push_back(file->path());
             }
             std::ranges::sort(files);
-            for (const auto& file : files) add(mcpplibs::os::fs::generic_utf8(file.lexically_relative(one.entry.directory))), add(read_text(file));
+            for (const auto& file : files) add(mcpplibs::os::fs::generic_utf8(file.lexically_relative(root))), add(read_text(file));
             if (!one.entry.manifest.entry.empty()) add(read_text(one.entry.directory / mcpplibs::os::fs::from_utf8(one.entry.manifest.entry)));
         }
         return mlibs::hash::sha256_hex(all);
@@ -721,7 +722,7 @@ struct PluginHost::Impl {
                         // Not its state any more (another version of it wrote it): put aside, nothing of it lost.
                         std::error_code error;
                         const auto aside = std::filesystem::path(file).replace_extension(".refused.json");
-                        std::filesystem::rename(file, aside, error);
+                        std::filesystem::rename(mcpplibs::os::fs::extended(file), mcpplibs::os::fs::extended(aside), error);
                         mlibs::log::log(mlibs::log::Level::warning, std::format("studio.plugin.{}", manifest.name),
                                         std::format("begins anew: the state kept with the project is not one it reads ({}), put aside as {}", restored.error(), mcpplibs::os::fs::utf8(aside.filename())),
                                         std::source_location::current());
@@ -756,7 +757,7 @@ struct PluginHost::Impl {
         const std::filesystem::path file = state_file(one);
         const auto text = one.script->script().save();
         std::error_code error;
-        std::filesystem::create_directories(file.parent_path(), error);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(file.parent_path()), error);
         if (text && mcpplibs::os::fs::write_atomic(file, *text)) one.written = one.script->state_hash();
     }
     // What a plugin was started as, let go.
@@ -789,10 +790,11 @@ struct PluginHost::Impl {
         hash.str(one.entry.manifest.name).str(version_text(one.entry.manifest.version));
         if (!one.manifest_file.empty()) hash.str(read_text(one.manifest_file));
         if (!one.entry.directory.empty()) {
+            const std::filesystem::path root = mcpplibs::os::fs::extended(one.entry.directory);
             std::vector<std::filesystem::path> files;
             std::error_code error;
             // What is hidden (a design's history, `.mstudio/`) is not its code.
-            for (auto file = std::filesystem::recursive_directory_iterator(one.entry.directory, error); file != std::filesystem::recursive_directory_iterator();
+            for (auto file = std::filesystem::recursive_directory_iterator(root, error); file != std::filesystem::recursive_directory_iterator();
                  file.increment(error)) {
                 if (mcpplibs::os::fs::utf8(file->path().filename()).starts_with('.')) {
                     if (file->is_directory(error)) file.disable_recursion_pending();
@@ -801,7 +803,7 @@ struct PluginHost::Impl {
                 if (file->is_regular_file(error)) files.push_back(file->path());
             }
             std::ranges::sort(files);
-            for (const auto& file : files) hash.str(mcpplibs::os::fs::generic_utf8(file.lexically_relative(one.entry.directory))).str(read_text(file));
+            for (const auto& file : files) hash.str(mcpplibs::os::fs::generic_utf8(file.lexically_relative(root))).str(read_text(file));
         }
         return hash.value();
     }
@@ -843,12 +845,12 @@ std::vector<mlibs::json::Problem> PluginHost::discover(const std::filesystem::pa
     std::vector<mlibs::json::Problem> problems;
     std::error_code error;
     std::vector<std::filesystem::path> found;
-    for (const auto& folder : std::filesystem::directory_iterator(directory, error)) {
+    for (const auto& folder : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(directory), error)) {
         // (A hidden one is none yet: a plugin being installed.)
         if (!folder.is_directory() || mcpplibs::os::fs::utf8(folder.path().filename()).starts_with('.')) continue;
         for (const auto& file : std::filesystem::directory_iterator(folder.path(), error)) {
             const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
-            if (name.ends_with(std::string(manifest_suffix) + ".ts") || name.ends_with(std::string(manifest_suffix) + ".json")) found.push_back(file.path());
+            if (name.ends_with(std::string(manifest_suffix) + ".ts") || name.ends_with(std::string(manifest_suffix) + ".json")) found.push_back(directory / folder.path().filename() / file.path().filename());
         }
     }
     std::ranges::sort(found);
@@ -862,9 +864,9 @@ std::vector<mlibs::json::Problem> PluginHost::discover(const std::filesystem::pa
 std::expected<std::string, std::vector<mlibs::json::Problem>> PluginHost::discover_plugin(const std::filesystem::path& directory) {
     std::vector<std::filesystem::path> found;
     std::error_code error;
-    for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
+    for (const auto& file : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(directory), error)) {
         const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
-        if (name.ends_with(std::string(manifest_suffix) + ".ts") || name.ends_with(std::string(manifest_suffix) + ".json")) found.push_back(file.path());
+        if (name.ends_with(std::string(manifest_suffix) + ".ts") || name.ends_with(std::string(manifest_suffix) + ".json")) found.push_back(directory / file.path().filename());
     }
     if (found.size() != 1)
         return std::unexpected(std::vector<mlibs::json::Problem>{{
@@ -1073,7 +1075,7 @@ std::expected<void, std::string> PluginHost::agree(std::string_view name) {
     for (const auto& [plugin, code] : impl_->kept_agreements())
         out += std::format(R"({}{{"name":{},"code":{}}})", out.empty() ? "" : ",", meng::agent::json_text(plugin), meng::agent::json_text(code));
     std::error_code error;
-    std::filesystem::create_directories(file.parent_path(), error);
+    std::filesystem::create_directories(mcpplibs::os::fs::extended(file.parent_path()), error);
     if (!mcpplibs::os::fs::write_atomic(file, std::format(R"({{"$format":"agreed-plugins@1","plugins":[{}]}})", out) + "\n"))
         return std::unexpected(std::format("your agreement to `{}` cannot be kept in {}", name, mcpplibs::os::fs::utf8(file)));
     return {};

@@ -18,8 +18,9 @@ std::filesystem::path project() { return std::filesystem::path(std::source_locat
 // Every module of the project, by its path from it.
 std::map<std::string, std::string> modules(const std::filesystem::path& root) {
     std::map<std::string, std::string> out;
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(root / "src"))
-        if (entry.is_regular_file()) out[entry.path().lexically_relative(root).generic_string()] = os::fs::read(entry.path()).value_or("");
+    const std::filesystem::path deep = os::fs::extended(root);  // the long spelling: a test's directory is deep, and Windows has a limit
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(deep / "src"))
+        if (entry.is_regular_file()) out[entry.path().lexically_relative(deep).generic_string()] = os::fs::read(entry.path()).value_or("");
     return out;
 }
 
@@ -50,10 +51,10 @@ double milliseconds(std::chrono::steady_clock::time_point since) {
 UTest cases{"one_dot.design", [] {
     "one number of a shot changed: that place in the source alone, the picture anew, and taken back the same bytes"_test = [] {
         const auto root = temp_dir() / "one-dot";
-        std::filesystem::create_directories(root);
-        std::filesystem::copy_file(project() / "mcpp.toml", root / "mcpp.toml");
+        std::filesystem::create_directories(os::fs::extended(root));
+        std::filesystem::copy_file(os::fs::extended(project() / "mcpp.toml"), os::fs::extended(root / "mcpp.toml"));
         for (const std::string_view part : {"src", "assets", "data"})
-            std::filesystem::copy(project() / part, root / part, std::filesystem::copy_options::recursive);
+            std::filesystem::copy(os::fs::extended(project() / part), os::fs::extended(root / part), std::filesystem::copy_options::recursive);
         const auto before = modules(root);
 
         hanim::studio::Documents documents{root};
@@ -132,10 +133,10 @@ UTest cases{"one_dot.design", [] {
 
     "its modules are its sources, each once, a node found in them; a world's node boxed where it is drawn"_test = [] {
         const auto root = temp_dir() / "one-dot-sources";
-        std::filesystem::create_directories(root);
-        std::filesystem::copy_file(project() / "mcpp.toml", root / "mcpp.toml", std::filesystem::copy_options::overwrite_existing);
+        std::filesystem::create_directories(os::fs::extended(root));
+        std::filesystem::copy_file(os::fs::extended(project() / "mcpp.toml"), os::fs::extended(root / "mcpp.toml"), std::filesystem::copy_options::overwrite_existing);
         for (const std::string_view part : {"src", "assets", "data"})
-            std::filesystem::copy(project() / part, root / part, std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+            std::filesystem::copy(os::fs::extended(project() / part), os::fs::extended(root / part), std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
         hanim::studio::Documents documents{root};
         const std::string shot = "src/shots/home.ts#home";
 

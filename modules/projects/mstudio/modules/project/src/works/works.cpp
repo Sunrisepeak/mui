@@ -183,7 +183,7 @@ std::optional<fs::path> record_of(const timeline::Timeline& cut, const fs::path&
     const std::string name = utf8(file.filename());
     const bool named = name.ends_with(record_suffix) || std::ranges::any_of(list_suffixes, [&](std::string_view suffix) { return name.ends_with(suffix); });
     std::error_code error;
-    if (!named || !fs::is_regular_file(file, error)) return std::nullopt;
+    if (!named || !fs::is_regular_file(os::fs::extended(file), error)) return std::nullopt;
     return file;
 }
 
@@ -213,7 +213,7 @@ std::optional<std::string> write(const fs::path& project, std::span<const Writte
             if (const auto written = agent::documents::write_through(nullptr, at, *file.after); !written) return std::format("{}: {}", file.name, written.error());
         } else {
             std::error_code error;
-            fs::remove(at, error);
+            fs::remove(os::fs::extended(at), error);
             if (error) return std::format("{}: {}", file.name, error.message());
         }
     }
@@ -291,8 +291,8 @@ struct Works::State {
 
     const Read& of(const Found& found) {
         std::error_code error;
-        const auto size = fs::file_size(found.file, error);
-        const auto time = fs::last_write_time(found.file, error);
+        const auto size = fs::file_size(os::fs::extended(found.file), error);
+        const auto time = fs::last_write_time(os::fs::extended(found.file), error);
         auto [at, added] = read.try_emplace(utf8(found.file));
         if (added || at->second.size != size || at->second.time != time) at->second = {.size = size, .time = time, .read = read_record(found)};
         return at->second.read;
@@ -382,13 +382,13 @@ struct Works::State {
         const double within = request["within"] ? request["within"].number().value_or(-1) : 0;
         if (request["within"] && !(within >= 1)) return refuse(answer, openas::error_code::invalid_argument, "`within` is the film's length at most, in seconds: 1 or more");
         std::error_code error;
-        if (!passing && fs::exists(file, error))
+        if (!passing && fs::exists(os::fs::extended(file), error))
             return refuse(answer, openas::error_code::refused, std::format("a cut `{}` is there already: open it in the timeline editor, or name another (`name`)", name),
                           ways({{"cut it under another name", std::format(R"({{"op":"work.cut","record":{},"name":{}}})", quoted_json(record), quoted_json(name + "-2"))}}));
         timeline::Direction rules;
         if (const auto asked = request["rules"].text()) {
             const fs::path direction = project / path_of(*asked);
-            if (!agent::documents::below(*asked) || !fs::is_regular_file(direction, error)) return refuse(answer, openas::error_code::not_found, std::format("the project has no `{}`", *asked));
+            if (!agent::documents::below(*asked) || !fs::is_regular_file(os::fs::extended(direction), error)) return refuse(answer, openas::error_code::not_found, std::format("the project has no `{}`", *asked));
             const auto snapshot = declared_snapshot(direction, "direction", omui::lang::ts::data_options());
             if (!snapshot) return refuse(answer, openas::error_code::invalid_argument, snapshot.error().empty() ? std::format("{} does not read", *asked) : snapshot.error().front().message);
             auto read_rules = timeline::read_direction(*snapshot, *asked);
@@ -568,7 +568,7 @@ struct Works::State {
         }
         line += '}';
         std::error_code error;
-        fs::create_directories((project / out).parent_path(), error);
+        fs::create_directories(os::fs::extended((project / out).parent_path()), error);
         const timeline::Timeline& shown = of_cut->first.timeline;
         const Need need{.width = static_cast<std::uint32_t>(shown.width), .height = static_cast<std::uint32_t>(shown.height),
                         .frames = static_cast<std::size_t>(std::ceil(mlibs::time::to_seconds(shown.duration()) * static_cast<double>(frames_a_second)))};
@@ -617,7 +617,7 @@ std::uint64_t Works::state_hash() const {
     mlibs::hash::Fnv1a hash;
     for (const Found& found : found_in(state_->project)) {
         std::error_code error;
-        hash.text(std::format("{} {} {}\n", utf8(found.file), fs::file_size(found.file, error), fs::last_write_time(found.file, error).time_since_epoch().count()));
+        hash.text(std::format("{} {} {}\n", utf8(found.file), fs::file_size(os::fs::extended(found.file), error), fs::last_write_time(os::fs::extended(found.file), error).time_since_epoch().count()));
     }
     return hash.value();
 }
@@ -831,7 +831,7 @@ struct Drawing {
     ~Drawing() {
         session.reset();
         std::error_code error;
-        if (!scratch.empty()) fs::remove_all(scratch, error);
+        if (!scratch.empty()) fs::remove_all(os::fs::extended(scratch), error);
     }
 
     const Result* have(const Key& key) const {
@@ -852,13 +852,13 @@ struct Drawing {
         if (scratch.empty()) {
             std::random_device random;
             scratch = fs::temp_directory_path(error) / std::format("mstudio-work-{:08x}{:08x}", random(), random());
-            fs::create_directories(scratch, error);
+            fs::create_directories(os::fs::extended(scratch), error);
         }
         if (!session) session = processes ? processes(project, need) : nullptr;
         if (!session) return keep(want.key, std::unexpected(std::string("no process could be started to play the work")));
         const fs::path cut = scratch / path_of("still" + std::string(cut_suffix)), picture = scratch / "still.png";
         if (!os::fs::write_atomic(cut, want.cut)) return keep(want.key, std::unexpected(std::format("{} cannot be written", utf8(cut))));
-        fs::remove(picture, error);
+        fs::remove(os::fs::extended(picture), error);
         latest_next = stem;
         heard = ask(*session, std::format(R"({{"op":"mstudio.work.still","work":{},"dir":{},"at":{},"out":{}}})", path_json(cut), path_json(project), want.at, path_json(picture)));
         drawing = std::move(want);
@@ -898,7 +898,7 @@ struct Drawing {
             }
         }
         std::error_code error;
-        asked = name, asked_at = clock(), asked_there = fs::exists(cut_file(project, name), error);
+        asked = name, asked_at = clock(), asked_there = fs::exists(os::fs::extended(cut_file(project, name)), error);
         const double at = std::clamp(ask_of.time, 0.0, mlibs::time::to_seconds(cut->duration()));
         // (At the cut's own size, whatever scale is asked: another size is another film to the process, its window's
         // pixels, begun again each time the two are asked in turn. Who shows it fits it to its place.)
@@ -927,7 +927,7 @@ struct Drawing {
     void look() {
         if (!session) return;
         std::error_code error;
-        const bool gone = asked_there && !fs::exists(cut_file(project, asked), error);
+        const bool gone = asked_there && !fs::exists(os::fs::extended(cut_file(project, asked)), error);
         if (!gone && clock() - asked_at < unasked_for) return;
         session.reset(), heard.reset(), drawing.reset(), wanted.reset();
         kept.clear();

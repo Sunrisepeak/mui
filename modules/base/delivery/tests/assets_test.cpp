@@ -3,6 +3,7 @@
 // first, else the block), held and let go.
 import std;
 import mcpplibs.mtest;
+import mcpplibs.os;
 import mlibs.delivery;
 import mlibs.delivery.cts;
 
@@ -21,7 +22,7 @@ static UTest cases{"delivery.assets", [] {
                   if (reference.kind != "mesh") return std::nullopt;
                   return "web:" + std::string(block);
               }}}};
-        std::filesystem::remove_all(directory);
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
         expect(fatal(delivery::write_pack(directory, wanted,
                                           [&](const delivery::AssetRef& reference) -> std::optional<std::string> {
                                               const auto found = std::ranges::find(held, reference, &std::pair<delivery::AssetRef, std::string>::first);

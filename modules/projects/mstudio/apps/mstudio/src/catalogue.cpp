@@ -21,7 +21,7 @@ constexpr std::string_view catalogue_name = "catalogue.plugins.xdef.json";
 // The catalogue a path names: the file, or the one in the directory.
 std::filesystem::path catalogue_at(const std::filesystem::path& named) {
     std::error_code error;
-    return std::filesystem::is_directory(named, error) ? named / catalogue_name : named;
+    return std::filesystem::is_directory(os::fs::extended(named), error) ? named / catalogue_name : named;
 }
 std::expected<mlibs::json::Document, std::string> read_catalogue(const std::filesystem::path& file) {
     const auto text = os::fs::read(file);
@@ -39,8 +39,8 @@ int plugin_index(const meng::agent::Arguments& arguments, std::ostream& out, std
     const std::filesystem::path file = arguments.value("out") ? os::fs::from_utf8(*arguments.value("out")) : directory / catalogue_name;
     std::error_code error;
     std::vector<std::filesystem::path> bundles;
-    for (const auto& entry : std::filesystem::directory_iterator(directory, error))
-        if (entry.path().extension() == ".bundle") bundles.push_back(entry.path());
+    for (const auto& entry : std::filesystem::directory_iterator(os::fs::extended(directory), error))
+        if (entry.path().extension() == ".bundle") bundles.push_back(directory / entry.path().filename());
     std::ranges::sort(bundles);
     // By name: the latest of each, in the catalogue's order.
     struct Entry {
@@ -58,18 +58,18 @@ int plugin_index(const meng::agent::Arguments& arguments, std::ostream& out, std
         if (bundle->kind != "plugin") continue;
         // Its manifest, read where its files are: a declaration may import them.
         const std::filesystem::path apart = std::filesystem::temp_directory_path() / std::format("mstudio-index-{}", mlibs::hash::sha256_hex(*bytes).substr(0, 16));
-        std::filesystem::remove_all(apart, error);
+        std::filesystem::remove_all(os::fs::extended(apart), error);
         std::string problem = "it holds no manifest";
         std::optional<Manifest> manifest;
         if (auto unpacked = mlibs::delivery::unpack(*bundle, apart); !unpacked) problem = unpacked.error();
         else
-            for (const auto& entry : std::filesystem::directory_iterator(apart, error)) {
+            for (const auto& entry : std::filesystem::directory_iterator(os::fs::extended(apart), error)) {
                 const std::string name = os::fs::utf8(entry.path().filename());
                 if (!name.ends_with(".plugin.xdef.ts") && !name.ends_with(".plugin.xdef.json")) continue;
-                if (auto read = load_manifest(entry.path())) manifest = std::move(*read);
+                if (auto read = load_manifest(apart / entry.path().filename())) manifest = std::move(*read);
                 else problem = to_text(read.error());
             }
-        std::filesystem::remove_all(apart, error);
+        std::filesystem::remove_all(os::fs::extended(apart), error);
         if (!manifest) {
             err << std::format("mstudio plugin index: {}: {}\n", os::fs::utf8(path.filename()), problem);
             return 1;

@@ -212,7 +212,7 @@ struct Recorder::State {
     void keep(const std::string& hash, std::string_view text) {
         const std::filesystem::path object = object_of(objects, hash);
         std::error_code ignored;
-        if (std::filesystem::exists(object, ignored)) return;
+        if (std::filesystem::exists(os::fs::extended(object), ignored)) return;
         if (const auto written = os::fs::write_atomic(object, text); !written) fail(written.error().message());
     }
     void line(std::string_view written) {
@@ -297,7 +297,7 @@ Recorder::~Recorder() {
     if (state_->lines > 1) return;
     state_->out.close();
     std::error_code error;
-    std::filesystem::remove(state_->file, error);
+    std::filesystem::remove(os::fs::extended(state_->file), error);
     if (error) mlibs::log::warn("meng.agent", "`{}` holds no step and is left: {}", os::fs::utf8(state_->file), error.message());
 }
 
@@ -306,9 +306,9 @@ std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::share
     state->file = options.directory / (options.name + ".requests.jsonl");
     state->objects = options.directory / "objects";
     std::error_code error;
-    std::filesystem::create_directories(state->objects, error);
+    std::filesystem::create_directories(os::fs::extended(state->objects), error);
     if (error) return std::unexpected(std::format("`{}`: {}", os::fs::utf8(state->objects), error.message()));
-    state->out.open(state->file, std::ios::binary | std::ios::trunc);
+    state->out.open(os::fs::extended(state->file), std::ios::binary | std::ios::trunc);
     if (!state->out) return std::unexpected(std::format("`{}` cannot be written", os::fs::utf8(state->file)));
     state->texts = options.texts();
     for (const auto& [path, content] : state->texts) state->of_start.insert(path);

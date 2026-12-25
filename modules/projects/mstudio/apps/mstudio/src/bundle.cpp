@@ -39,7 +39,7 @@ std::expected<mlibs::crypto::SigningKey, std::string> publisher_key(const std::o
 
 bool has_plugin(const std::filesystem::path& directory) {
     std::error_code error;
-    for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
+    for (const auto& file : std::filesystem::directory_iterator(os::fs::extended(directory), error)) {
         const std::string name = os::fs::utf8(file.path().filename());
         if (name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) return true;
     }
@@ -57,8 +57,8 @@ int pack(const meng::agent::Arguments& arguments, std::ostream& out, std::ostrea
     if (has_plugin(directory)) {
         // A plugin: its directory whole, named and versioned by its manifest.
         std::filesystem::path manifest_file;
-        for (const auto& file : std::filesystem::directory_iterator(directory))
-            if (const std::string name = os::fs::utf8(file.path().filename()); name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) manifest_file = file.path();
+        for (const auto& file : std::filesystem::directory_iterator(os::fs::extended(directory)))
+            if (const std::string name = os::fs::utf8(file.path().filename()); name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) manifest_file = directory / file.path().filename();
         auto manifest = load_manifest(manifest_file);
         if (!manifest) {
             err << std::format("mstudio pack: {}\n", manifest.error().front().text());
@@ -71,11 +71,11 @@ int pack(const meng::agent::Arguments& arguments, std::ostream& out, std::ostrea
         }
         bundle = {.kind = "plugin", .name = manifest->name,
                   .version = std::format("{}.{}.{}", manifest->version.major, manifest->version.minor, manifest->version.patch), .files = std::move(*files), .publisher = {}};
-    } else if (std::filesystem::is_directory(directory / "assets")) {
+    } else if (std::filesystem::is_directory(os::fs::extended(directory / "assets"))) {
         // A project's assets: each description, and the block it names from the store.
         const mlibs::delivery::Blocks store(directory / ".studio" / "blocks");
         std::vector<mlibs::delivery::BundledFile> files;
-        for (const auto& entry : std::filesystem::directory_iterator(directory / "assets")) {
+        for (const auto& entry : std::filesystem::directory_iterator(os::fs::extended(directory / "assets"))) {
             const std::string name = os::fs::utf8(entry.path().filename());
             if (!name.ends_with(".asset.xdef.json")) continue;
             const auto text = os::fs::read(entry.path());
@@ -174,7 +174,7 @@ int install(const meng::agent::Arguments& arguments, const openas::Actor& actor,
                 return 1;
             }
             std::error_code ignored;
-            std::filesystem::create_directories(to.parent_path(), ignored);
+            std::filesystem::create_directories(os::fs::extended(to.parent_path()), ignored);
             (void)os::fs::write(to, file.bytes);
             ++descriptions;
         }
@@ -193,41 +193,41 @@ int install(const meng::agent::Arguments& arguments, const openas::Actor& actor,
     }
     const std::filesystem::path plugins = project / ".mstudio" / "plugins";
     const std::filesystem::path place = plugins / os::fs::from_utf8(bundle->name);
-    if (std::filesystem::exists(place) && !replace) {
+    if (std::filesystem::exists(os::fs::extended(place)) && !replace) {
         err << std::format("mstudio install: `{}` is installed: `--replace` to put this one ({}) in its place\n", bundle->name, bundle->version);
         return 1;
     }
     // Beside those installed, which it may require; hidden, it is none of them yet.
     const std::filesystem::path staged = place.parent_path() / std::format(".{}-{}", bundle->name, bundle->version);
     std::error_code ignored;
-    std::filesystem::remove_all(staged, ignored);
+    std::filesystem::remove_all(os::fs::extended(staged), ignored);
     if (auto unpacked = mlibs::delivery::unpack(*bundle, staged); !unpacked) {
         err << std::format("mstudio install: {}\n", unpacked.error());
         return 1;
     }
     // The manifest it carries says what it is: the bundle's name and version are the same, or it is another's.
     bool named_so = false;
-    for (const auto& file : std::filesystem::directory_iterator(staged, ignored))
+    for (const auto& file : std::filesystem::directory_iterator(os::fs::extended(staged), ignored))
         if (const std::string name = os::fs::utf8(file.path().filename()); name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json"))
-            if (const auto manifest = load_manifest(file.path()); manifest && manifest->name == bundle->name && version_text(manifest->version) == bundle->version) named_so = true;
+            if (const auto manifest = load_manifest(staged / file.path().filename()); manifest && manifest->name == bundle->name && version_text(manifest->version) == bundle->version) named_so = true;
     if (!named_so) {
         err << std::format("mstudio install: the manifest in `{}` {} does not say that name and version: not installed\n", bundle->name, bundle->version);
-        std::filesystem::remove_all(staged, ignored);
+        std::filesystem::remove_all(os::fs::extended(staged), ignored);
         return 1;
     }
     // A service's program is a file to run: a bundle keeps bytes, not whether they run.
     bool service = false;
-    for (const auto& file : std::filesystem::directory_iterator(staged, ignored))
+    for (const auto& file : std::filesystem::directory_iterator(os::fs::extended(staged), ignored))
         if (const std::string name = os::fs::utf8(file.path().filename()); name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json"))
-            if (const auto manifest = load_manifest(file.path()); manifest && manifest->tier == Tier::service) {
+            if (const auto manifest = load_manifest(staged / file.path().filename()); manifest && manifest->tier == Tier::service) {
                 service = true;
                 if (!meng::agent::documents::below(manifest->entry)) {
                     err << std::format("mstudio install: `{}` names a program outside of its own directory (`{}`): not installed\n", bundle->name, manifest->entry);
-                    std::filesystem::remove_all(staged, ignored);
+                    std::filesystem::remove_all(os::fs::extended(staged), ignored);
                     return 1;
                 }
                 const std::filesystem::path program = os::fs::from_utf8(manifest->entry);
-                for (const auto& each : std::filesystem::recursive_directory_iterator(staged / program.parent_path(), ignored))
+                for (const auto& each : std::filesystem::recursive_directory_iterator(os::fs::extended(staged / program.parent_path()), ignored))
                     if (each.path().filename() == program.filename())
                         std::filesystem::permissions(each.path(), std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec, std::filesystem::perm_options::add, ignored);
             }
@@ -239,19 +239,19 @@ int install(const meng::agent::Arguments& arguments, const openas::Actor& actor,
     if (checks && !tally.ok()) {
         out << plugin::cts::report(tally, staged);
         err << std::format("mstudio install: `{}` does not pass the suite: not installed\n", bundle->name);
-        std::filesystem::remove_all(staged, ignored);
+        std::filesystem::remove_all(os::fs::extended(staged), ignored);
         return 1;
     }
     // What is removed for it is a directory of the plugins' own, checked here, where it is removed.
     if (std::filesystem::weakly_canonical(place, ignored).parent_path() != std::filesystem::weakly_canonical(plugins, ignored)) {
         err << std::format("mstudio install: {} is no directory among the project's plugins: left as it is\n", os::fs::utf8(place));
-        std::filesystem::remove_all(staged, ignored);
+        std::filesystem::remove_all(os::fs::extended(staged), ignored);
         return 1;
     }
-    std::filesystem::remove_all(place, ignored);
-    std::filesystem::create_directories(place.parent_path(), ignored);
+    std::filesystem::remove_all(os::fs::extended(place), ignored);
+    std::filesystem::create_directories(os::fs::extended(place.parent_path()), ignored);
     std::error_code moved;
-    std::filesystem::rename(staged, place, moved);
+    std::filesystem::rename(os::fs::extended(staged), os::fs::extended(place), moved);
     if (moved) {
         err << std::format("mstudio install: cannot place it in {}: {}\n", os::fs::utf8(place), moved.message());
         return 1;

@@ -30,7 +30,7 @@ std::optional<Tier> tier_of(std::string_view text) {
 
 bool has_manifest(const std::filesystem::path& directory) {
     std::error_code error;
-    for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
+    for (const auto& file : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(directory), error)) {
         const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
         if (name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) return true;
     }
@@ -96,7 +96,7 @@ int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& act
 
 int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
     const std::filesystem::path directory = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or("."));
-    if (!std::filesystem::is_directory(directory) || !has_manifest(directory)) {
+    if (!std::filesystem::is_directory(mcpplibs::os::fs::extended(directory)) || !has_manifest(directory)) {
         err << std::format("mstudio plugin check: no plugin in `{}`: a plugin's directory holds its <name>.plugin.xdef.ts (`mstudio plugin new NAME` writes one)\n",
                            mcpplibs::os::fs::generic_utf8(directory));
         return 2;

@@ -239,8 +239,8 @@ struct Project::Impl {
         if (text == personal || !(rests || now)) return;
         std::error_code error;
         std::string why;
-        if (text.empty()) std::filesystem::remove(personal_file(), error);
-        else std::filesystem::create_directories(personal_file().parent_path(), error);
+        if (text.empty()) std::filesystem::remove(mcpplibs::os::fs::extended(personal_file()), error);
+        else std::filesystem::create_directories(mcpplibs::os::fs::extended(personal_file().parent_path()), error);
         if (error) why = error.message();
         else if (!text.empty())
             if (const auto written = mcpplibs::os::fs::write_atomic(personal_file(), text); !written) why = written.error().message();
@@ -255,7 +255,7 @@ struct Project::Impl {
         const std::filesystem::path kept = directory / ".mstudio" / "work";
         std::string name = std::format("{:%Y-%m-%dT%H-%M-%SZ}", when);
         std::error_code ignored;
-        for (int again = 2; std::filesystem::exists(kept / (name + ".requests.jsonl"), ignored); ++again) name = std::format("{:%Y-%m-%dT%H-%M-%SZ}-{}", when, again);
+        for (int again = 2; std::filesystem::exists(mcpplibs::os::fs::extended(kept / (name + ".requests.jsonl")), ignored); ++again) name = std::format("{:%Y-%m-%dT%H-%M-%SZ}-{}", when, again);
         // (On one line: a record is lines.)
         std::string laid_out = write_layout(workbench->layout());
         std::erase(laid_out, '\n');
@@ -319,7 +319,7 @@ struct Project::Impl {
         std::string now = authority->trust().json();
         if (now == trust) return;
         std::error_code error;
-        std::filesystem::create_directories(trust_file().parent_path(), error);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(trust_file().parent_path()), error);
         if (mcpplibs::os::fs::write_atomic(trust_file(), now + "\n")) trust = std::move(now);
     }
     // What `workbench.shared` answers.
@@ -429,7 +429,7 @@ editors::Studio& Project::studio() noexcept { return *impl_->studio; }
 
 std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening opening) {
     std::error_code error;
-    if (!std::filesystem::is_directory(opening.directory, error))
+    if (!std::filesystem::is_directory(mcpplibs::os::fs::extended(opening.directory), error))
         return std::unexpected(std::format("`{}` is no directory: name a project's (`--dir`)", mcpplibs::os::fs::utf8(opening.directory)));
     // As one path, wherever the program was started (`mstudio open` inside a project gives `.`).
     const std::filesystem::path dir = meng::agent::documents::directory_of(std::filesystem::absolute(opening.directory));
@@ -437,7 +437,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         if (opening.told) opening.told(what);
     };
     // A passing cut a window left behind (closed, or fallen over) goes with the next opening.
-    for (const std::filesystem::path& where : {dir, dir / "data"}) std::filesystem::remove(where / std::format("{}.timeline.xdef.json", passing_cut), error);
+    for (const std::filesystem::path& where : {dir, dir / "data"}) std::filesystem::remove(mcpplibs::os::fs::extended(where / std::format("{}.timeline.xdef.json", passing_cut)), error);
     std::unique_ptr<Project> out(new Project(std::make_unique<Impl>()));
     Impl& impl = *out->impl_;
     impl.directory = dir;
@@ -513,7 +513,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     }
     // What the project lists as installed is its own say: enabled where this user agreed to it (D-455).
     std::string unagreed;
-    if (const auto installed = dir / ".mstudio" / "plugins"; std::filesystem::is_directory(installed, error)) {
+    if (const auto installed = dir / ".mstudio" / "plugins"; std::filesystem::is_directory(mcpplibs::os::fs::extended(installed), error)) {
         discover(installed);
         for (const std::string& name : opening.installed) {
             if (!plugins.find(name) || plugins.agreed(name)) enable(name);
@@ -525,11 +525,11 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
                          "{{\"op\":\"workbench.plugin.enable\",\"name\":…,\"answer\":\"yes\"}} asked as a person",
                          unagreed));
     // The plugins the project is made of are there to be designed and enabled: found, and run only once a person enables them.
-    if (const auto own = dir / "plugins"; std::filesystem::is_directory(own, error) &&
-                                          std::ranges::none_of(opening.plugins, [&](const auto& given) { return std::filesystem::equivalent(given, own, error); }))
+    if (const auto own = dir / "plugins"; std::filesystem::is_directory(mcpplibs::os::fs::extended(own), error) &&
+                                          std::ranges::none_of(opening.plugins, [&](const auto& given) { return std::filesystem::equivalent(mcpplibs::os::fs::extended(given), mcpplibs::os::fs::extended(own), error); }))
         discover(own);
     if (!opening.carried.empty())
-        for (const auto& folder : std::filesystem::directory_iterator(opening.carried, error)) {
+        for (const auto& folder : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(opening.carried), error)) {
             if (!folder.is_directory()) continue;
             const bool there = std::ranges::any_of(std::filesystem::directory_iterator(folder.path()), [&](const auto& file) {
                 const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
@@ -537,13 +537,13 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
                 return end != std::string::npos && plugins.find(name.substr(0, end)) != nullptr;
             });
             if (there) continue;
-            if (auto found = plugins.discover_plugin(folder.path())) enable(*found);
+            if (auto found = plugins.discover_plugin(opening.carried / folder.path().filename())) enable(*found);
             else
                 for (const mlibs::json::Problem& problem : found.error()) told(problem.message);
         }
     // The domains the project declares (its mcpp.toml's `[package.metadata.openmui] domains`): each activates the
     // plugins that serve it.
-    if (std::filesystem::exists(dir / "mcpp.toml", error))
+    if (std::filesystem::exists(mcpplibs::os::fs::extended(dir / "mcpp.toml"), error))
         if (auto activated = plugins.open_project(dir); !activated) told(activated.error());
     std::vector<meng::agent::Subject*> domains = plugins.subjects();
     // The document asked for, in the subject it names (`timeline:film`), else in the first that has it.
@@ -562,7 +562,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
             if (meng::agent::Design* const design = starting.empty() ? seen(each) : nullptr; design && design->properties(entry)) starting = entry, starting_in = each->name();
     // The layout: the project's, or one made for its first document (or the one named).
     Layout layout;
-    if (const auto kept = dir / "studio.workbench.xdef.json"; std::filesystem::exists(kept, error)) {
+    if (const auto kept = dir / "studio.workbench.xdef.json"; std::filesystem::exists(mcpplibs::os::fs::extended(kept), error)) {
         auto loaded = load_layout(kept);
         if (!loaded) return std::unexpected(to_text(loaded.error()));
         layout = std::move(*loaded);
@@ -637,7 +637,7 @@ void Project::attach(omui::Runtime& runtime) {
     runtime.kernel_books().facts = meng::agent::Facts::kept_in(impl_->directory / ".mstudio" / "facts.jsonl");
     editors::attach(*impl_->studio, runtime, impl_->directory);
     std::error_code ignored;
-    for (const auto& entry : std::filesystem::directory_iterator(impl_->directory / "roles", ignored))
+    for (const auto& entry : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(impl_->directory / "roles"), ignored))
         if (mcpplibs::os::fs::utf8(entry.path().filename()).ends_with(".role.xdef.json"))
             if (const auto text = mcpplibs::os::fs::read(entry.path())) (void)impl_->studio->ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
     impl_->follow(runtime);

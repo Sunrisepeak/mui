@@ -63,9 +63,9 @@ struct Stamp {
 std::optional<Stamp> stamp_of(const std::filesystem::path& file) {
     std::error_code error;
     Stamp out;
-    out.size = std::filesystem::file_size(file, error);
+    out.size = std::filesystem::file_size(os::fs::extended(file), error);
     if (error) return std::nullopt;
-    out.when = std::filesystem::last_write_time(file, error);
+    out.when = std::filesystem::last_write_time(os::fs::extended(file), error);
     if (error) return std::nullopt;
     out.sure = std::filesystem::file_time_type::clock::now() - out.when > std::chrono::seconds(2);
     return out;
@@ -158,7 +158,7 @@ std::optional<std::uint64_t> hash_through(const Writes* writes, const std::files
 }
 
 std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text) {
-    if (std::error_code error; file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), error);  // (the write says what is wrong with it)
+    if (std::error_code error; file.has_parent_path()) std::filesystem::create_directories(os::fs::extended(file.parent_path()), error);  // (the write says what is wrong with it)
     if (writes) writes->write(file, std::string(text));
     else if (auto written = os::fs::write_atomic(file, text); !written) return std::unexpected(written.error().message());
     disk_texts().written(file);
@@ -203,7 +203,7 @@ void Writes::State::next(std::unique_lock<std::mutex>& lock) {
         if (auto written = os::fs::write_atomic(file, *text); !written) why = written.error().message();
     } else {
         std::error_code error;
-        std::filesystem::remove(file, error);
+        std::filesystem::remove(os::fs::extended(file), error);
         if (error) why = error.message();
     }
     const bool kept = why.empty();
@@ -314,7 +314,7 @@ namespace {
 // Whether a directory is a project: what it declares is in its `data/` too (D-422).
 bool project(const std::filesystem::path& directory) {
     std::error_code error;
-    return std::filesystem::is_regular_file(directory / "mcpp.toml", error);
+    return std::filesystem::is_regular_file(os::fs::extended(directory / "mcpp.toml"), error);
 }
 // Where a folder's files are, the first of a name being it.
 std::vector<std::filesystem::path> places(const std::filesystem::path& directory) {
@@ -336,10 +336,10 @@ void each_file(const Folder& folder, const auto& take) {
         for (auto& [file, text] : waiting)
             if (std::string name = os::fs::utf8(file.filename()); own(file, place) && folder.holds(name)) unwritten.emplace(std::move(name), &text);
         std::error_code error;
-        for (std::filesystem::directory_iterator entry(place, error), end; !error && entry != end; entry.increment(error)) {
+        for (std::filesystem::directory_iterator entry(os::fs::extended(place), error), end; !error && entry != end; entry.increment(error)) {
             std::string name = os::fs::utf8(entry->path().filename());
             if (std::error_code other; !entry->is_regular_file(other) || !folder.holds(name) || unwritten.contains(name)) continue;
-            if (seen.insert(name).second) take(std::move(name), entry->path(), nullptr);
+            if (seen.insert(name).second) take(name, place / entry->path().filename(), nullptr);
         }
         for (const auto& [name, text] : unwritten)
             if (*text && seen.insert(name).second) take(name, place / os::fs::from_utf8(name), text);
@@ -425,7 +425,7 @@ std::expected<std::string, std::string> Folder::apply(const std::map<std::string
             if (writes) writes->write(there.at(name), std::nullopt);
             else {
                 std::error_code error;
-                std::filesystem::remove(there.at(name), error);
+                std::filesystem::remove(os::fs::extended(there.at(name)), error);
                 disk_texts().written(there.at(name)), Look::again();
             }
         }

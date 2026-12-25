@@ -173,8 +173,9 @@ std::uint64_t Project::key_of(const mlibs::ts::Contents& contents) const {
 std::uint64_t Project::sources_key(const mlibs::ts::Contents& contents) const {
     std::set<fs::path> files(contents.files.begin(), contents.files.end());
     std::error_code error;
-    for (fs::recursive_directory_iterator entry(directory_ / "src", error), end; !error && entry != end; entry.increment(error))
-        if (std::error_code other; entry->is_regular_file(other)) files.insert(entry->path());
+    const fs::path sources = os::fs::extended(directory_ / "src");
+    for (fs::recursive_directory_iterator entry(sources, error), end; !error && entry != end; entry.increment(error))
+        if (std::error_code other; entry->is_regular_file(other)) files.insert(directory_ / "src" / entry->path().lexically_relative(sources));
     for (const auto& [file, text] : unwritten()) files.insert(file);
     mlibs::hash::Fnv1a hash;
     hash.u64(hash_through(writes_.get(), directory_ / "mcpp.toml").value_or(0));
@@ -335,14 +336,14 @@ std::expected<void, std::string> Project::keep(const std::map<fs::path, std::opt
             if (writes_) writes_->write(file, std::nullopt);
             else {
                 std::error_code error;
-                fs::remove(file, error);
+                fs::remove(os::fs::extended(file), error);
                 disk_texts().written(file), Look::again();
                 if (error) return std::unexpected(std::format("{}: {}", module_path(file), error.message()));
             }
             continue;
         }
         std::error_code error;
-        fs::create_directories(file.parent_path(), error);
+        fs::create_directories(os::fs::extended(file.parent_path()), error);
         if (error) return std::unexpected(std::format("{}: {}", module_path(file), error.message()));
         if (auto written = write_through(writes_.get(), file, *text); !written) return std::unexpected(std::format("{}: {}", module_path(file), written.error()));
     }

@@ -35,7 +35,7 @@ constexpr std::string_view bounce = R"json({
 
 std::filesystem::path made() {
     const auto directory = temp_dir() / "project";
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(mcpplibs::os::fs::extended(directory));
     expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
     return directory;
 }
@@ -62,8 +62,8 @@ std::vector<mstudio::Domain> every_domain() {
 UTest cases{"mstudio.project", [] {
     "a project opens on what its manifest says it starts from, where one of its domains shows it"_test = [] {
         const auto directory = temp_dir() / "project-starts";
-        std::filesystem::remove_all(directory);
-        std::filesystem::create_directories(directory / "src");
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory / "src"));
         const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
         write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\"]\n"
                            "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\nstill = \"src/shots.ts#wave\"\n");
@@ -80,8 +80,8 @@ UTest cases{"mstudio.project", [] {
 
     "a project made in code opens wherever it is: its film's shots are its documents, in no workspace that offers what they import; code that does not read says why"_test = [] {
         const auto directory = temp_dir() / "project-code";
-        std::filesystem::remove_all(directory);
-        std::filesystem::create_directories(directory / "src" / "shots");
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory / "src" / "shots"));
         const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
         write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"meng.video\", \"meng.audio\"]\n"
                            "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
@@ -151,8 +151,8 @@ UTest cases{"mstudio.project", [] {
 
     "what changed a moment ago did so on the window's clock, however long this machine took"_test = [] {
         const auto directory = temp_dir() / "project-clock";
-        std::filesystem::remove_all(directory);
-        std::filesystem::create_directories(directory);
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory));
         expect(fatal(mcpplibs::os::fs::write_atomic(directory / "moving.animation.xdef.json", R"({"version": 1, "size": [64, 32], "background": "#ffffff", "look": {"shutter": {"angle": 180}, "rate": 30},
   "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}],
   "program": {"do": "move_by", "object": "disc", "by": [48, 0], "duration": 0.1, "ease": "linear"}})").has_value()));
@@ -178,8 +178,8 @@ UTest cases{"mstudio.project", [] {
     "a live window has its pictures drawn apart, by the domains made again: the bytes drawn where they are asked, an edit's too"_test = [] {
         if (!mlibs::testing::threads) skip("a page draws its pictures in the window's own turn (no threads)");
         const auto directory = temp_dir() / "project-apart";
-        std::filesystem::remove_all(directory);
-        std::filesystem::create_directories(directory);
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory));
         expect(fatal(mcpplibs::os::fs::write_atomic(directory / "moving.animation.xdef.json", R"({"version": 1, "size": [64, 32], "background": "#ffffff", "look": {"shutter": {"angle": 180}, "rate": 30},
   "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}],
   "program": {"do": "move_by", "object": "disc", "by": [48, 0], "duration": 0.1, "ease": "linear"}})").has_value()));
@@ -220,8 +220,8 @@ UTest cases{"mstudio.project", [] {
     "a window's session is recorded as it goes, and plays again on a copy to the same files"_test = [] {
         const auto begun = [](std::string_view name) {
             const auto directory = temp_dir() / std::string(name);
-            std::filesystem::remove_all(directory);
-            std::filesystem::create_directories(directory);
+            std::filesystem::remove_all(mcpplibs::os::fs::extended(directory));
+            std::filesystem::create_directories(mcpplibs::os::fs::extended(directory));
             expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
             return directory;
         };
@@ -300,7 +300,7 @@ UTest cases{"mstudio.project", [] {
             if (!watcher || !watcher->notified()) return skip("the system gives no notice of a file changed: the window looks four times a second");
         }
         const auto directory = temp_dir() / "project-saved";
-        std::filesystem::create_directories(directory);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory));
         const auto file = directory / "bounce.animation.xdef.json";
         expect(fatal(mcpplibs::os::fs::write_atomic(file, bounce).has_value()));
         auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}});
@@ -318,7 +318,7 @@ UTest cases{"mstudio.project", [] {
             std::string text(bounce);
             text.replace(text.find("#ff6600"), 7, std::format("#2266{:02x}", turn));
             {
-                std::ofstream saving(file, std::ios::binary | std::ios::trunc);  // in steps, as an editor may write
+                std::ofstream saving(mcpplibs::os::fs::extended(file), std::ios::binary | std::ios::trunc);  // in steps, as an editor may write
                 saving << std::string_view(text).substr(0, 60) << std::flush << std::string_view(text).substr(60);
             }
             for (int wait = 0; wait < 10 && !seen; ++wait) {
@@ -412,7 +412,7 @@ UTest cases{"mstudio.project", [] {
             expect(shows(headless, "workbench.save")) << "the status bar says whether it is saved";
             expect(project->studio().ask(R"({"op":"workbench.saved"})").data.contains(R"("where":"disk")"));
             expect(project->studio().ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right"})").done);
-            expect(!std::filesystem::exists(file)) << "written once it rests, not at each change";
+            expect(!std::filesystem::exists(mcpplibs::os::fs::extended(file))) << "written once it rests, not at each change";
             headless.advance(omui::seconds(1));
             expect(read(file).contains("properties")) << "written once it rests: " << read(file);
             arranged = mstudio::write_layout(project->workbench().layout());
@@ -423,7 +423,7 @@ UTest cases{"mstudio.project", [] {
             const auto project = open();
             expect(project->studio().ask(R"({"op":"workbench.layout.reset"})").done);
             expect(project->studio().ask(R"({"op":"workbench.save"})").data.contains(R"("unsaved":0)"));
-            expect(!std::filesystem::exists(file)) << "the project's own again: nothing laid over it is kept";
+            expect(!std::filesystem::exists(mcpplibs::os::fs::extended(file))) << "the project's own again: nothing laid over it is kept";
         }
         expect(mcpplibs::os::fs::write_atomic(file, "{").has_value());
         std::vector<std::string> told;
@@ -435,8 +435,8 @@ UTest cases{"mstudio.project", [] {
         const auto directory = made();
         const auto carried = mstudio::designers(temp_dir() / "cache");
         expect(fatal(carried.has_value())) << (carried ? "" : carried.error());
-        const auto laid = std::filesystem::last_write_time(*carried / "whole");
-        expect(mstudio::designers(temp_dir() / "cache") == carried && std::filesystem::last_write_time(*carried / "whole") == laid) << "laid once";
+        const auto laid = std::filesystem::last_write_time(mcpplibs::os::fs::extended(*carried / "whole"));
+        expect(mstudio::designers(temp_dir() / "cache") == carried && std::filesystem::last_write_time(mcpplibs::os::fs::extended(*carried / "whole")) == laid) << "laid once";
         const std::vector<std::string> names{"animation.timeline", "formula.designer", "machine.designer", "part.designer", "scene.designer", "skeleton.designer", "status.bar", "vector.tools", "world.panel"};
         std::vector<std::string> told;
         const auto open = [&](std::vector<std::filesystem::path> plugins = {}) {
@@ -462,8 +462,8 @@ UTest cases{"mstudio.project", [] {
         }
         // The person's own of the same name, found first.
         const auto own = directory / "plugins" / "vector";
-        std::filesystem::create_directories(own.parent_path());
-        std::filesystem::copy(*carried / "vector", own, std::filesystem::copy_options::recursive);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(own.parent_path()));
+        std::filesystem::copy(mcpplibs::os::fs::extended(*carried / "vector"), mcpplibs::os::fs::extended(own), std::filesystem::copy_options::recursive);
         const auto project = open({directory / "plugins"});
         expect(told.empty() && project->plugins().find("vector.tools")->directory == own) << (told.empty() ? "" : told.front());
     };
@@ -481,7 +481,7 @@ UTest cases{"mstudio.project", [] {
     "what a project lists as installed runs where this user agreed to it: else it is found, said once, and waits for them"_test = [] {
         const auto directory = made();
         const auto plugin = directory / ".mstudio" / "plugins" / "reach";
-        std::filesystem::create_directories(plugin);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(plugin));
         const auto put = [](const std::filesystem::path& file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(file, text).has_value())); };
         put(plugin / "reach.plugin.xdef.ts", R"(import { definePlugin } from "mstudio/define";
 export default definePlugin({ name: "reach", version: "0.1.0", role: "service", tier: "script", catalogs: ["reach.ops.xdef.ts"], entry: "main.ts", effects: ["read"] });
@@ -493,7 +493,7 @@ export default defineOps({ product: "reach", module: "reach", namespace: "reach"
 operation("reach.one", () => 1);
 )");
         const auto user = temp_dir() / "project-user" / "agreed-plugins.json";
-        std::filesystem::remove(user);
+        std::filesystem::remove(mcpplibs::os::fs::extended(user));
         std::vector<std::string> told;
         const auto open = [&] {
             told.clear();
@@ -518,7 +518,7 @@ operation("reach.one", () => 1);
     "the plugins a project is made of are found as it opens, their words with them, and run once a person enables them"_test = [] {
         const auto directory = made();
         const auto plugin = directory / "plugins" / "tally";
-        std::filesystem::create_directories(plugin);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(plugin));
         expect(fatal(mcpplibs::os::fs::write_atomic(plugin / "tally.plugin.xdef.json", R"({"$format":"plugin@1","plugin":{"name":"tally","version":"0.1.0","role":"view","tier":"script","contributes":{"cards":[{"id":"tally","view":"tally.view.xdef.ts"}],"messages":{"en":{"count":"So many"}}}}})").has_value()));
         std::vector<std::string> told;
         const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .told = [&](std::string_view what) { told.emplace_back(what); }});
@@ -533,7 +533,7 @@ operation("reach.one", () => 1);
         const auto nowhere = mstudio::Project::open({.directory = temp_dir() / "nowhere", .domains = {mstudio::animation()}});
         expect(!nowhere && nowhere.error().contains("is no directory"));
         const auto directory = made();
-        std::filesystem::create_directories(directory / "plugins" / "broken");
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(directory / "plugins" / "broken"));
         expect(mcpplibs::os::fs::write_atomic(directory / "plugins" / "broken" / "broken.plugin.xdef.json", R"({"$format":"plugin@1","plugin":{"name":"broken"}})").has_value());
         std::vector<std::string> told;
         const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .plugins = {directory / "plugins"}, .told = [&](std::string_view what) { told.emplace_back(what); }});

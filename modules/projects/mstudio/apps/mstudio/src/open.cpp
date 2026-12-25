@@ -124,8 +124,8 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     // What the project's modules and the plugins' evaluate to is kept, by this very program: opened again, only what changed
     // is run.
     if (std::error_code error; !program.empty()) {
-        const auto size = std::filesystem::file_size(program, error);
-        const auto when = error ? std::filesystem::file_time_type() : std::filesystem::last_write_time(program, error);
+        const auto size = std::filesystem::file_size(mcpplibs::os::fs::extended(program), error);
+        const auto when = error ? std::filesystem::file_time_type() : std::filesystem::last_write_time(mcpplibs::os::fs::extended(program), error);
         if (!error) mlibs::ts::keep_evaluated(cache / "evaluated", std::format("{} {}", size, when.time_since_epoch().count()));
     }
     std::filesystem::path dir = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or("."));
@@ -141,7 +141,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         if (!arguments.value("dir"))
             dir = mcpplibs::os::dirs::data().value_or(std::filesystem::temp_directory_path()) / "mstudio" / "shared" / follows->invitation.copy_name();
         std::error_code made;
-        std::filesystem::create_directories(dir, made);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(dir), made);
     }
     const std::optional<std::string> share = arguments.value("share");
     std::optional<openas::Actor> person;
@@ -161,7 +161,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
                     .pictures = [program, pictured] { return domains([pictured] { return pictured->here(); }, served(program)); }};
     if (const auto given = arguments.value("plugins")) {
         opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
-        if (std::error_code error; !std::filesystem::is_directory(opening.plugins.back(), error)) {
+        if (std::error_code error; !std::filesystem::is_directory(mcpplibs::os::fs::extended(opening.plugins.back()), error)) {
             err << std::format("mstudio open: `--plugins {}` is no directory\n", *given);
             return 2;
         }
@@ -188,7 +188,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     }
     // As one path, wherever the program was started (`mstudio open` inside a project gives `.`).
     const std::filesystem::path place = meng::agent::documents::directory_of(std::filesystem::absolute(dir));
-    if (std::error_code error; !std::filesystem::is_directory(place, error)) {
+    if (std::error_code error; !std::filesystem::is_directory(mcpplibs::os::fs::extended(place), error)) {
         err << std::format("mstudio open: `{}` is no directory: name a project's (`--dir`)\n", mcpplibs::os::fs::utf8(dir));
         return 2;
     }
@@ -248,7 +248,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         // Nothing to see in it yet: a small film to begin with, where it is no project yet, and how an agent gets here.
         project->studio().beginning.command = std::format("mstudio agent call {} '{{\"op\":\"subjects\"}}' --actor agent:<name>", options.agent_name);
         project->studio().beginning.missing = [place] { return cli::missing_entry(place); };
-        if (std::error_code none; !std::filesystem::exists(place / "mcpp.toml", none))
+        if (std::error_code none; !std::filesystem::exists(mcpplibs::os::fs::extended(place / "mcpp.toml"), none))
             project->studio().beginning.write = [place, name]() -> std::expected<void, std::string> {
                 return write_project(place, "film", project_name(name) ? name : "film").transform([](const auto&) {});
             };

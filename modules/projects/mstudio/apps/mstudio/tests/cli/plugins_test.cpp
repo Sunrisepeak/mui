@@ -53,7 +53,7 @@ static UTest cases{"mstudio.plugins", [] {
 
     "a catalogue: bundles listed with what each is and who published it, found by a word, installed by name — the bytes and the publisher it says, else refused"_test = [] {
         const fs::path root = fs::path(temp_dir()) / "shelf", project = root / "project";
-        fs::create_directories(project);
+        fs::create_directories(os::fs::extended(project));
         expect(fatal(os::fs::write(root / "key.hex", publisher_seed).has_value()));
         const std::string key = os::fs::utf8(root / "key.hex"), shelf = os::fs::utf8(root);
         for (const char* name : names) {
@@ -100,7 +100,7 @@ static UTest cases{"mstudio.plugins", [] {
             expect(said.contains("\"exitCode\":0")) << said;
             expect(eq(at->plugins().unsaved(), std::size_t{1}));
         }
-        expect(fs::exists(project / ".mstudio" / "state" / "palette.json"));
+        expect(fs::exists(os::fs::extended(project / ".mstudio" / "state" / "palette.json")));
         const auto again = open();
         expect(colours(*again).contains(R"("ink":"leaf")")) << colours(*again);
         expect(eq(again->plugins().unsaved(), std::size_t{0}));

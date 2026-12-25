@@ -50,9 +50,10 @@ on:
 # Nothing is cancelled by a later push: a matrix in progress finishes, and so
 # does a pull request's lint — its plan may be requesting the lanes its commit
 # names (a run a push, minutes). Runs asked with different lanes do not wait on
-# one another.
+# one another, nor do runs of named members: a group's name holds no list of them
+# (GitHub refuses a run whose group's name is too long).
 concurrency:
-  group: ci-${{ github.event.pull_request.head.sha || github.ref }}-${{ github.event_name }}-${{ inputs.lanes }}-${{ inputs.packages }}
+  group: ci-${{ github.event.pull_request.head.sha || github.ref }}-${{ github.event_name }}-${{ inputs.lanes }}-${{ inputs.packages && github.run_id }}
   cancel-in-progress: false
 
 env:

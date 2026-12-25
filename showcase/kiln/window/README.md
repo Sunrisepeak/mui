@@ -1,6 +1,8 @@
-# Kiln: the window and kiln-play
+# showcase.kiln.window
 
-The window (`kiln`): the cavern played with keys, the mouse or a gamepad, drawn and heard, every frame's input recorded so the window's game and the headless game are the same bits.
+Kiln in a window, and `kiln-play`, the game over lines (native systems only).
+
+The window (`kiln`): the cavern played with keys, the mouse or a gamepad, drawn and heard; every frame's input is recorded, so the window's game and the headless game are the same bits.
 
 ## kiln-play
 
@@ -26,4 +28,4 @@ The subjects are the game's (`world`: `meng.world@0.1`) and, on the `assist` tie
 
 ## Why apart from the game
 
-The game itself (`showcase/kiln`: the simulation, the game the runtime plays, its picture and its sound) also builds for the Web. A window, and a program with a command line and standard input, are for the native systems only (platform isolation, D-99).
+The game ([Kiln](../README.md): simulation, the game the runtime plays, picture and sound) also builds for the Web. A window, and a program with a command line and standard input, are for the native systems only.

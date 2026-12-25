@@ -1,19 +1,25 @@
 # Glade
 
-A pocket valley — a stream with a footbridge, grass on both banks, a campfire, a wooden crate, a block of ice — made of matter: a person or an agent pokes it with a few verbs (a torch held somewhere, water poured, a thing put down or pushed, the wind, rain, lightning) and the world answers by the laws. Its puzzles are problems the environment solves: set the crate across the stream alight without crossing it, light the campfire after the rain, melt the ice. Every answer can be asked why. M6.5's sandbox ([the design](../../.agents/docs/2026-11-15-m6.5-emergence-3d-design.md), T5.8).
+A pocket valley of matter (a stream with a footbridge, grass on both banks, a campfire, a wooden crate, a block of ice) that a person or an agent pokes with a few verbs, and that answers by the laws.
 
-**State of it**: the simulation (T5.8a) and the headless runtime with its agent (T5.8b) are done; the picture (T5.8c), the sound and the window (T5.8d–e) and the side-by-side comparison (T5.8f) follow.
+Its puzzles are problems the environment solves: set the crate across the stream alight without crossing it, light the campfire after the rain, melt the ice. Every answer can be asked why.
 
 | Part | What |
 |---|---|
-| [headless](headless) (`src/headless`) | The valley as a game on its own (D-162; T5.8b): meng.runtime steps, seeks and branches it; a hand over it (the pointer aims; torch, pour, push, rain, lightning, a rod; the wind) is how a person or an agent pokes it; the view is the semantic projection with the goals, and shown everything, why each changed thing is what it became |
-| [headless](headless) (`src/sim`) | The valley as carriers of matter in one step — bodies (`meng.dynamics`' rigid3 and `Objects`), the air (`meng.field`) and poured water (`meng.particles`) under `rigid3::Scene` — with Glade's own materials as a pack of properties (no law); the verbs as quantities applied from outside and kept as causes; `observe`, `explain` and the task set; the state a value (a copy is a branch) |
+| [headless](headless) (`showcase.glade.headless`) | the valley as a game `meng.runtime` steps, seeks and branches; a hand over it (torch, pour, push, rain, lightning, a rod, the wind) is how it is poked |
+| [headless/src/sim](headless/src/sim) | the valley as carriers of matter: bodies, air and poured water in one step, the verbs kept as causes, `observe` and `explain` |
 
 ```sh
-mcpp test -p showcase.glade.headless   # the same bits twice and on a branch; across, campfire and ice each solved, with the chain of causes; the valley at the runtime, an agent with a hand
+mcpp test -p showcase.glade.headless   # the same bits twice and on a branch; three of the four goals met, each answer explained
 ```
 
-## Experimental (release 0.1, D-199)
+There is no picture, sound or window.
+
+## Agent surface
+
+The valley is the subject: what an agent reads is each thing's material, warmth, wetness and whether it burns, and the goals; it acts by the verbs, tries them on a branch, and reads why from the causes.
+
+## Experimental
 
 - **Target**: emergence of the class of an open-world sandbox (side by side with a comparable scene of Breath of the Wild, T5.8f): fire, water, wind, ice and lightning answering by the laws, every answer explainable.
 - **Now**: the simulation (T5.8a) — terrain, carriers in one state that is a value, the seven verbs as causes; the game at the runtime (T5.8b): an agent reading only the view meets three of the four goals by trying the hand on branches (3 branches), each answer back to the hand (`glade.headless`).

@@ -1,6 +1,6 @@
 # Sites of documents, side by side
 
-One corpus, [oweb's minimal documents](../../modules/projects/oweb/templates/docs) (seven pages in two languages and the generated reference: eight routes), built into a static site by [oweb](../../modules/projects/oweb) and by VitePress, Astro Starlight and mdBook at their pins, and measured from outside.
+One corpus, [oweb's minimal documents](../../../modules/projects/oweb/templates/docs) (seven pages in two languages and the generated reference: eight routes), built into a static site by [oweb](../../../modules/projects/oweb) and by VitePress, Astro Starlight and mdBook at their pins, and measured from outside.
 
 ```sh
 showcase-devtools bench sites                      # every side; npm installs their pins into target/bench-sites
@@ -16,7 +16,7 @@ showcase-devtools bench sites --no-install --scale 1000 [--ledger]   # a generat
 | `starlight` | Astro 7.4.13 with Starlight 0.43.2, default theme, two locales, Pagefind |
 | `mdbook` | mdBook 0.5.2, default theme and search |
 
-Their projects hold configuration only; the harness copies each to `target/bench-sites` with the corpus in the form the side reads. Routes, pins and visit conditions are in [`sites.bench.xdef.json`](../../tests/bench/competitors/sites/sites.bench.xdef.json).
+Their projects hold configuration only; the harness copies each to `target/bench-sites` with the corpus in the form the side reads. Routes, pins and visit conditions are in [`sites.bench.xdef.json`](../../../tests/bench/competitors/sites/sites.bench.xdef.json).
 
 ## What is measured
 

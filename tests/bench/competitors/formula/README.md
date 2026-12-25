@@ -6,4 +6,4 @@ hanim's side of a formula animation beside Manim's (`py/formula.py`): xÂ² + 1 â†
 - `mcpp test -p showcase.bench.formula` holds the corpus to MathJax's answers kept beside it.
 - Native only: it sets formulas with HarfBuzz and Latin Modern Math, which the Web's programs do not take.
 
-Results are in [the comparisons](../../../../showcase/docs/comparisons.md).
+Results are in [the comparisons](../../../../showcase/docs/benchmarks/comparisons.md).

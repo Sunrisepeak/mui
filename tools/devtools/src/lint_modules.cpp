@@ -110,21 +110,21 @@ std::vector<std::string> imported_modules(std::string_view code, bool exported_o
     return {out.begin(), out.end()};
 }
 
-// A file's path inside a member: a repository's root package has every path that is no other member's.
-std::string_view inside(std::string_view member, std::string_view path) { return member.empty() ? path : path.substr(member.size() + 1); }
+// A file's path inside a member: a repository's root package (`.`) has every path that is no other member's.
+std::string_view inside(std::string_view member, std::string_view path) { return member == "." ? path : path.substr(member.size() + 1); }
 
 // Every .cpp and .cppm, each with the deepest member that holds it.
 std::vector<Source> member_sources(const Workspace& workspace) {
     std::vector<std::string> by_depth;
     for (const auto& member : workspace.members)
         if (member.data) by_depth.push_back(member.path);
-    std::ranges::sort(by_depth, [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+    std::ranges::sort(by_depth, [](const std::string& a, const std::string& b) { return a == "." ? false : b == "." || a.size() > b.size(); });
     std::vector<Source> out;
     for (const auto& rel : every_file(workspace.root)) {
         if (!rel.ends_with(".cpp") && !rel.ends_with(".cppm"))
             continue;
         for (const auto& member : by_depth) {
-            if (!member.empty() && !rel.starts_with(member + "/")) continue;
+            if (member != "." && !rel.starts_with(member + "/")) continue;
             out.push_back({member, rel, {}});
             break;
         }

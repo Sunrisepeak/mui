@@ -1,6 +1,6 @@
 # Whole applications: omui beside Slint, Flutter and NSH
 
-The same hello, counter, live board and 10,000-row list, written in omui, Slint, Flutter and NSH, built at pinned versions on one machine, launched in a real window and measured from outside its process. `showcase-devtools bench apps` does it; the sides and pins are [`apps.bench.xdef.json`](../../tests/bench/competitors/apps/apps.bench.xdef.json).
+The same hello, counter, live board and 10,000-row list, written in omui, Slint, Flutter and NSH, built at pinned versions on one machine, launched in a real window and measured from outside its process. `showcase-devtools bench apps` does it; the sides and pins are [`apps.bench.xdef.json`](../../../tests/bench/competitors/apps/apps.bench.xdef.json).
 
 ```sh
 mlibs-devtools govern -- showcase-devtools bench apps --build-only   # every side built and sized (SDKs under target/bench-apps/sdk, or --sdk DIR)
@@ -11,7 +11,7 @@ It needs each side's toolchain (Rust, clang, CMake, Ninja, GTK 3 and 4, WebKitGT
 
 | Side | What |
 |---|---|
-| omui | [the competitors' apps package](../../tests/bench/competitors/apps): `hello`, `counter`, `market`, `list`, each in the worlds `full`, `app`, `lean`, `minimal`; `app` is the judged one; `omui-app-cpu` is `app` told `--cpu` |
+| omui | [the competitors' apps package](../../../tests/bench/competitors/apps): `hello`, `counter`, `market`, `list`, each in the worlds `full`, `app`, `lean`, `minimal`; `app` is the judged one; `omui-app-cpu` is `app` told `--cpu` |
 | Slint 1.19.0 | `hello`, `counter`, `list`, winit and FemtoVG over OpenGL, the fluent style |
 | Flutter 3.50.0 | `hello`, `counter`, `list`, Material 3, the runner `flutter create` writes |
 | NSH (commit `83d5c4a5`, 0.6.0) | its `nsh init` templates (Rust, TypeScript), its counter and Stocks examples, and our 10,000 rows in its `List` |

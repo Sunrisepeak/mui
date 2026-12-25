@@ -16,6 +16,6 @@ showcase-devtools bench competitors --ledger --rounds 15   # the lead ledger
 | [sites](sites) | sites of documents: oweb beside VitePress, Starlight and mdBook |
 | [terminal](terminal) | the smallest terminal application: omui beside ratatui, FTXUI and Ink |
 
-The metrics are listed in [lead.metrics.xdef.json](lead.metrics.xdef.json); the engine comparisons (motion, a state machine, a 3D seek, a formula, Lottie, vector raster, Markdown) are in [the document](../../../showcase/docs/comparisons.md).
+The metrics are listed in [lead.metrics.xdef.json](lead.metrics.xdef.json); the engine comparisons (motion, a state machine, a 3D seek, a formula, Lottie, vector raster, Markdown) are in [the document](../../../showcase/docs/benchmarks/comparisons.md).
 
 It measures what it says: no page's frame, no GPU and no platform it did not run on.

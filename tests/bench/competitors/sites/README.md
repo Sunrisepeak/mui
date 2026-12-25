@@ -12,4 +12,4 @@ showcase-devtools bench sites --no-install --scale 1000 --ledger
 | `vitepress/`, `starlight/`, `mdbook/` | each side's configuration |
 | [sites.bench.xdef.json](sites.bench.xdef.json) | routes, pins, the visit's conditions |
 
-Chromium and one connection profile only. What is measured, the numbers and what they do not say are in [the document](../../../../showcase/docs/sites.md).
+Chromium and one connection profile only. What is measured, the numbers and what they do not say are in [the document](../../../../showcase/docs/benchmarks/sites.md).

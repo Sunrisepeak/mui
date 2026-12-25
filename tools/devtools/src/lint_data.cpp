@@ -861,8 +861,9 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (reason == "product") {
                 // A work by where it lies, in this tree or in its repository (the showcase's works, the benchmarks).
                 const Place at = workspace.place(member.path);
-                const auto work = [](std::string_view path) {
-                    return path.starts_with("examples/") || path.starts_with("showcase/") || path.starts_with("tests/") || path == "site";
+                const bool works = workspace.own == "showcase" || (at.repository && at.repository->name == "showcase");  // whose apps/ are the works
+                const auto work = [works](std::string_view path) {
+                    return path.starts_with("examples/") || path.starts_with("showcase/") || path.starts_with("tests/") || path == "site" || (works && path.starts_with("apps/"));
                 };
                 bool program = work(member.path) || (at.repository && work(at.path));
                 if (const auto* targets = deps::table_at(&*member.data, "targets"))
@@ -1032,7 +1033,8 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
         static const std::regex mark(R"(claim:([a-z0-9][a-z0-9.-]*))");
         const auto is_public = [](std::string_view file) {
             if (!file.ends_with(".md") || file.contains("/target/") || file.contains("node_modules/")) return false;
-            if (file.starts_with("docs/")) return !file.ends_with("/lead.md");
+            // (a benchmark's own record is the evidence a claim names, and says every number it measured)
+            if (file.starts_with("docs/")) return !file.ends_with("/lead.md") && !file.starts_with("docs/benchmarks/");
             return file == "README.md" || (file.starts_with("modules/projects/") && file.ends_with("/README.md")) ||
                    (file.starts_with("showcase/") && file.ends_with("/README.md")) || (file.starts_with("examples/") && file.ends_with("/README.md"));
         };

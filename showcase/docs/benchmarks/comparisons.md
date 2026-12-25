@@ -1,13 +1,13 @@
 # Each engine beside the best of its field
 
-`showcase.bench.competitors` ([tests/bench/competitors](../../tests/bench/competitors)) does the same work in our engines and in the best of each field, on one machine, natively and as WebAssembly, with the method and the numbers here. A lead is claimed per metric, against the strongest competitor, and only from ratios measured side by side. Absolute times are one machine's.
+`showcase.bench.competitors` ([tests/bench/competitors](../../../tests/bench/competitors)) does the same work in our engines and in the best of each field, on one machine, natively and as WebAssembly, with the method and the numbers here. A lead is claimed per metric, against the strongest competitor, and only from ratios measured side by side. Absolute times are one machine's.
 
 ```sh
 showcase-devtools bench competitors                        # our side built (native, Web), competitors installed at their pins, everything run
 showcase-devtools bench competitors --ledger --rounds 15   # the lead ledger: sides alternating in one job, judged by ratio
 ```
 
-**The lead ledger.** [`lead.metrics.xdef.json`](../../tests/bench/competitors/lead.metrics.xdef.json) lists each project's metrics (measured, planned, or pending a device). Each round runs our side and each competitor alternately; `mlibs-devtools lead` pairs them by round, takes the ratio (theirs ÷ ours where lower is better), its median and a seeded 95 % bootstrap interval against the strongest, and judges from the interval's lower end: below 0.95 behind, below 1.2 par, below 10 ahead, else far ahead. A verdict is a line of the ledger.
+**The lead ledger.** [`lead.metrics.xdef.json`](../../../tests/bench/competitors/lead.metrics.xdef.json) lists each project's metrics (measured, planned, or pending a device). Each round runs our side and each competitor alternately; `mlibs-devtools lead` pairs them by round, takes the ratio (theirs ÷ ours where lower is better), its median and a seeded 95 % bootstrap interval against the strongest, and judges from the interval's lower end: below 0.95 behind, below 1.2 par, below 10 ahead, else far ahead. A verdict is a line of the ledger.
 
 ## Interactive motion: 1000 values a frame
 
@@ -48,7 +48,7 @@ Ledger `scene3d.seek-64x121.web.median_us`: ahead of three.js, 2.92× [2.83, 3.0
 
 ## A formula animation: hanim and Manim
 
-[`formula/`](../../tests/bench/competitors/formula) (`showcase.bench.formula`, native only) and `py/formula.py`: x² + 1 → x³ + 1 over one second at 60 frames a second, 854 × 480, one CPU thread. hanim.math matches the formulas by structure; Manim matches parts as strings. Measured 2026-12-20, 15 rounds:
+[`formula/`](../../../tests/bench/competitors/formula) (`showcase.bench.formula`, native only) and `py/formula.py`: x² + 1 → x³ + 1 over one second at 60 frames a second, 854 × 480, one CPU thread. hanim.math matches the formulas by structure; Manim matches parts as strings. Measured 2026-12-20, 15 rounds:
 
 | | median frame | p95 | setting the two formulas |
 |---|---:|---:|---:|

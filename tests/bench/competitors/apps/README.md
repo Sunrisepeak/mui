@@ -13,4 +13,4 @@ showcase-devtools bench apps --no-build --rounds 10 --xvfb PATH
 | `slint/`, `flutter/`, `nsh/` | their apps, pinned |
 | [apps.bench.xdef.json](apps.bench.xdef.json) | the sides and their pins |
 
-Method, results and what is not measured are in [the document](../../../../showcase/docs/apps.md). The harness needs each side's toolchain and an X server; it is for Linux.
+Method, results and what is not measured are in [the document](../../../../showcase/docs/benchmarks/apps.md). The harness needs each side's toolchain and an X server; it is for Linux.

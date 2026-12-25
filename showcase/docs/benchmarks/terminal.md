@@ -1,6 +1,6 @@
 # The smallest terminal application, side by side
 
-The same counter (a count and two buttons, Tab and Enter, the mouse where the library has one) in ratatui, FTXUI and Ink, built at pinned versions as each ecosystem builds a release, stripped, and weighed beside omui's [terminal tiers](../../tests/size/terminal): the first without an agent endpoint, the second ([terminal-agent](../../tests/size/terminal-agent)) with it. Verdicts are lines of the lead ledger (`terminal.size.counter.*`).
+The same counter (a count and two buttons, Tab and Enter, the mouse where the library has one) in ratatui, FTXUI and Ink, built at pinned versions as each ecosystem builds a release, stripped, and weighed beside omui's [terminal tiers](../../../tests/size/terminal): the first without an agent endpoint, the second ([terminal-agent](../../../tests/size/terminal-agent)) with it. Verdicts are lines of the lead ledger (`terminal.size.counter.*`).
 
 | Side | What |
 |---|---|
@@ -8,7 +8,7 @@ The same counter (a count and two buttons, Tab and Enter, the mouse where the li
 | `ftxui/` | FTXUI v7.0.3, two buttons in a horizontal container, full screen |
 | `ink/` | Ink 8.0.0 with React 19.3.1 on Node 26.7.0; no mouse |
 
-The sides are in [competitors/terminal](../../tests/bench/competitors/terminal). The harness that builds all three is not written: the figures were taken by hand.
+The sides are in [competitors/terminal](../../../tests/bench/competitors/terminal). The harness that builds all three is not written: the figures were taken by hand.
 
 ## How it is measured
 

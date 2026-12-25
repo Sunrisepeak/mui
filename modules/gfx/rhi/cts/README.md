@@ -1,6 +1,6 @@
 # mlibs.rhi.cts
 
-The conformance suite every [mlibs.rhi](..) backend runs (level B, plan §15). Each case builds its resources on the device it is given, records a command list, submits it, reads the result back, and compares it with what an exact device produces. 8-bit colours that are multiples of 1/5 convert exactly, so only blending and a resolved edge allow ±1.
+The conformance suite every [mlibs.rhi](..) backend runs (level B). Each case builds its resources on the device it is given, records a command list, submits it, reads the result back, and compares it with what an exact device produces. 8-bit colours that are multiples of 1/5 convert exactly, so only blending and a resolved edge allow ±1.
 
 ```cpp
 import mlibs.rhi.cts;

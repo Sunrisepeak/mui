@@ -2,13 +2,13 @@
 
 Text and what is made of it: shaping and paragraphs, layout, Markdown, internationalisation.
 
-Depends on: [base](../base), [gfx](../gfx) (glyphs go into display lists). Used by: [ui](../projects/omui).
+Depends on [base](../base) and [gfx](../gfx) (glyphs go into display lists). Used by the interface and projects above.
 
 | Package | |
 |---|---|
-| [text](text) | `mlibs.text`: Font fallback, HarfBuzz shaping, bidi, line breaking, paragraphs, carets, editing, Chinese typography |
-| [layout](layout) | `mlibs.layout`: Flexbox, grid, stack and absolute layout: incremental, cached, deterministic |
-| [markdown](markdown) | `mlibs.markdown`: CommonMark + GFM to blocks and inline marks over md4c; HTML output; streaming append |
-| [i18n](i18n) | `mlibs.i18n`: Internationalisation without ICU: locales, plurals, numbers, dates, lists, MessageFormat 2; CLDR packs inside it |
+| [text](text) | `mlibs.text`: fallback, shaping through a slot, bidi, line breaking, paragraphs, carets, editing, formulas |
+| [layout](layout) | `mlibs.layout`: flexbox, grid, stack and absolute layout, incremental and deterministic |
+| [markdown](markdown) | `mlibs.markdown`: CommonMark and GFM to blocks and inline marks over md4c; HTML in and out; streaming append |
+| [i18n](i18n) | `mlibs.i18n`: locales, plurals, numbers, dates, MessageFormat 2; CLDR packs beside it |
 
 Start with [text](text/README.md).

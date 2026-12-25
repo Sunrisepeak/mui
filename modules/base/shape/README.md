@@ -1,6 +1,6 @@
 # mlibs.shape — a part drawn flat and given a thickness: a constrained sketch, combined regions, a plate with named faces
 
-The smallest real use of the contracts a kernel of solids would use later (D-417, D-418), and useful as it is: plates with holes, washers, brackets, to cut or print. Lines and arcs stay lines and arcs from the sketch to the file, in doubles; regions, their combining, the plate's mesh and its names are [mlibs.geom](../geom)'s.
+The smallest real use of the contracts a kernel of solids would use later, and useful as it is: plates with holes, washers, brackets, to cut or print. Lines and arcs stay lines and arcs from the sketch to the file, in doubles; regions, their combining, the plate's mesh and its names are [mlibs.geom](../geom)'s.
 
 ```cpp
 import mlibs.shape;
@@ -34,10 +34,10 @@ shape::stl(*part, 0.01);                                  // binary STL; shape::
 
 Cases: [sketch_test](tests/sketch_test.cpp), [part_test](tests/part_test.cpp), [exchange_test](tests/exchange_test.cpp) (each file read back).
 
-## Experimental (release 0.1, D-199)
+## Experimental (release 0.1)
 
 - **Target**: a parametric part as a program's own data — the same from a sketch to a plate to a file, its faces named for a person and an agent to point at — and the contracts (`geom::Shape`, names, regions, steps) that a kernel of solids is later given to.
-- **Now**: the library above, headless; a sketch of 52 elements under 100 constraints solved as it is dragged in 0.23 ms (release, 2026-12-23, the development machine under other builds, each drag the best of three); areas and volumes to 10⁻⁹ of their closed forms.
+- **Now**: the library above, headless; a sketch of 52 elements under 100 constraints solved as it is dragged in 0.23 ms (release, the development machine under other builds, each drag the best of three); areas and volumes to 10⁻⁹ of their closed forms.
 - **Gap**: no reference dimension (one measured and shown, not solved for). Meng Studio's parts ([mstudio.part](../../projects/mstudio/modules/part)) keep these as `part@1` documents, with an operation catalog and a viewport that picks faces by name.
 - **Limits**: one thickness for the whole part; no solids combined with one another, fillets, chamfers, NURBS, assemblies or drawings (a kernel's, to come through `geom::Shape`); sketches draw lines, arcs and circles, Béziers come only as regions; a conflict is found by leaving constraints out in turn, so naming it takes several solves for each constraint of the part; that constraints cannot all hold is told by the solves not getting there from any of their starts, not proved.
 - **Graduation to preview**: a second consumer besides Meng Studio's parts, and reference dimensions.

@@ -1,6 +1,6 @@
 # mlibs.xdef.tool
 
-Declared data's tool kernel (D-209, stage 0 of D-205): the kinds' registry each owner keeps in its manifest, a data module's snapshot in its one canonical form (`{"$format":"<kind>@<major>","<kind>":value}`), the checker, and the migration from the earlier suffix. The container's rules are written in [mlibs.xdef](../README.md). `xdef` is its program:
+Declared data's tool kernel: the kinds' registry each owner keeps in its manifest, a data module's snapshot in its one canonical form (`{"$format":"<kind>@<major>","<kind>":value}`), the checker, and the migration from the earlier suffix. The container's rules are written in [mlibs.xdef](../README.md). `xdef` is its program:
 
 ```sh
 xdef kinds                                  # kind@major, its owner, its define module

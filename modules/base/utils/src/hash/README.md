@@ -1,6 +1,6 @@
 # mlibs.hash
 
-FNV-1a, once for the whole repository: the determinism hashes tests pin, content hashes (a display list, a surface, a frame's inputs), cache keys and generated ids. And SHA-256 (FIPS 180-4) and SHA-1 where another tool states a digest: a pinned download, a release's checksums, the sources a probe compiled, a WebSocket handshake's accept key — `mlibs::hash::sha256_hex(bytes)`, `sha1(bytes)`, or `Sha256().bytes(…).hex()` in pieces. An independent component (D-55): the standard library only.
+FNV-1a, once for the whole repository: the determinism hashes tests pin, content hashes (a display list, a surface, a frame's inputs), cache keys and generated ids. And SHA-256 (FIPS 180-4) and SHA-1 where another tool states a digest: a pinned download, a release's checksums, the sources a probe compiled, a WebSocket handshake's accept key — `mlibs::hash::sha256_hex(bytes)`, `sha1(bytes)`, or `Sha256().bytes(…).hex()` in pieces. The standard library only.
 
 ```cpp
 import mlibs.hash;
@@ -23,4 +23,4 @@ FNV's own reference vectors are checked at compile time (`static_assert`) and in
 
 A package does not write its own FNV-1a: the lint rule `hash` points it here.
 
-The package and public import are `mlibs.hash`.
+A directory of [mlibs.utils](../../README.md); import `mlibs.hash`.

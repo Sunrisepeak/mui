@@ -2,7 +2,7 @@
 
 A TrueType face cut down to the characters a product shows, as bytes in and bytes out (module `mlibs.text.subset`, the standard library alone).
 
-**Label**: stable — the capability is omui-gen's font subsetter as it was, moved with its tests and its bytes unchanged (D-189: the label is the capability's).
+**Label**: stable — the capability is omui-gen's font subsetter as it was, moved with its tests and its bytes unchanged (the label is the capability's).
 
 **Why a package of its own**: its users are a build-stage tool (`omui-gen`'s Web packer) and a site's builder (`oweb`), neither of which should carry the text engine to cut a file. It reads and writes SFNT tables and nothing else: no shaper, no font collection, no renderer.
 
@@ -34,4 +34,4 @@ A library of pure functions over bytes: nothing to observe or control at run tim
 
 TrueType outlines only (CFF faces are refused); glyphs are emptied, not renumbered, so the tables indexed by glyph id keep their size (GSUB, `hmtx`, GDEF and HVAR of a large face remain); no WOFF2 container.
 
-GPOS is the one layout table written again (2026-11-27, Web-program size design §14): single and pair adjustments (PairPos formats 1 and 2, with their variation device tables) and mark-to-base and mark-to-mark attachment keep what a kept glyph can reach — a pair set loses the pairs of glyphs not kept, a class matrix the classes none is in, a lookup no kept glyph can take goes — and the script and feature lists are copied as they are. Inter's cut for a page's text sent 49 KB of GPOS gzip-compressed whole; cut, 18.7 KB for every feature's glyphs and 9.6 KB for the shaping features' (below). Where a kept glyph can reach cursive, ligature-mark or contextual positioning, or the table has feature variations or a structure the reader does not understand, or an offset would not fit in 16 bits, the table stays as it was: a cut is never worse than the one before it, and cutting a cut again gives the same bytes.
+GPOS is the one layout table written again : single and pair adjustments (PairPos formats 1 and 2, with their variation device tables) and mark-to-base and mark-to-mark attachment keep what a kept glyph can reach — a pair set loses the pairs of glyphs not kept, a class matrix the classes none is in, a lookup no kept glyph can take goes — and the script and feature lists are copied as they are. Inter's cut for a page's text sent 49 KB of GPOS gzip-compressed whole; cut, 18.7 KB for every feature's glyphs and 9.6 KB for the shaping features' (below). Where a kept glyph can reach cursive, ligature-mark or contextual positioning, or the table has feature variations or a structure the reader does not understand, or an offset would not fit in 16 bits, the table stays as it was: a cut is never worse than the one before it, and cutting a cut again gives the same bytes.

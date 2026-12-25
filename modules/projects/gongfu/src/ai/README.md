@@ -1,6 +1,6 @@
 # gongfu.ai
 
-A computer opponent for gongfu, and fighters measured against each other: the report the roster's balance is tuned by ([characters 2 design](../../../../../.agents/docs/2026-10-28-gongfu-characters-2-design.md) §7).
+A computer opponent for gongfu, and fighters measured against each other: the report the roster's balance is tuned by.
 
 ```cpp
 import gongfu.ai;

@@ -6,7 +6,7 @@ How a 3D game is made with omui's engines, read from [Quay](../../../showcase/qu
 
 The harbour is a 3D rigid world (`meng.dynamics`' rigid3: Jolt under the engine's contract): the containers fixed, the crates moving, the watchkeeper a character. The containers' triangles also make the mesh rays and sounds meet; steel lets 0.15 of a sound by and dulls it above 800 Hz.
 
-<!-- code: showcase:works/quay/src/sim/sim.cpp#bodies -->
+<!-- code: showcase:apps/quay/src/sim/sim.cpp#bodies -->
 ```cpp
 auto bodies = rigid3::World::make();
 if (!bodies) return state;
@@ -27,7 +27,7 @@ const auto keeper = bodies->add(rigid3::CharacterDef{.at = level.start});
 
 The wardens walk a navigation mesh built from the same triangles (`meng.nav`: Detour's crowd), each given its round:
 
-<!-- code: showcase:works/quay/src/sim/sim.cpp#crowd -->
+<!-- code: showcase:apps/quay/src/sim/sim.cpp#crowd -->
 ```cpp
 auto ground = nav::World::build({.points = statics->mesh.positions, .corners = statics->mesh.indices}, {.radius = warden_radius, .height = warden_height});
 if (!ground) return state;
@@ -43,7 +43,7 @@ for (const Patrol& round : level.wardens) {
 
 Both native worlds are held by `mlibs::simulation::Branching`, so the whole state is a value: copying it is a branch an agent plays ahead on, and the runtime's `world.seek` goes back to any step with the same bits.
 
-<!-- code: showcase:works/quay/src/sim/sim.cpp#branching -->
+<!-- code: showcase:apps/quay/src/sim/sim.cpp#branching -->
 ```cpp
 state.bodies = mlibs::simulation::Branching<rigid3::World>(std::move(*bodies));
 state.ground = mlibs::simulation::Branching<nav::World>(std::move(*ground));
@@ -53,7 +53,7 @@ state.ground = mlibs::simulation::Branching<nav::World>(std::move(*ground));
 
 The person's view (`quay::observe`) never says where anything is. Sounds reach the ears by `meng.audio.space`'s `reach` — the rule the speakers play by — through the containers' steel; what is too quiet is not heard:
 
-<!-- code: showcase:works/quay/src/headless/headless.cpp#hearing -->
+<!-- code: showcase:apps/quay/src/headless/headless.cpp#hearing -->
 ```cpp
 const space::Listener ears{.at = eye, .forward = {static_cast<float>(det::sin(yaw)), 0, static_cast<float>(-det::cos(yaw))}, .up = {0, 1, 0}};
 bool first = true;
@@ -68,7 +68,7 @@ for (const Noise& noise : state.recent) {
 
 `quay::Picture` draws a frame from the state with `mrender.mesh`, the CPU reference: the same pixels on every machine. Rain is `mrender.particle`; the glow is the frame's. `OnDevice` draws the same frame on a device and is held to these pixels.
 
-<!-- code: showcase:works/quay/src/picture/picture.cpp#draw -->
+<!-- code: showcase:apps/quay/src/picture/picture.cpp#draw -->
 ```cpp
 prepare(state, between);
 // The reference's shadows are traced through each mesh's tree: the bent bodies' made again (a device's maps need none).

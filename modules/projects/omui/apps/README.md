@@ -1,13 +1,18 @@
 # apps
 
-omui's programs (D-327): a directory a program, named by the command people type. The player and the launcher are composition roots (component-binding §10.2): each depends on the SDK and what it hosts, and nothing depends on it. The development host and the player with the designer linked are Meng Studio's ([mstudio](../../mstudio)): `omui dev` finds them at run time when Meng Studio is in the project.
+omui's programs, a directory each, and two works made with the component library alone.
 
-| Directory | |
+| Program | What it is |
 |---|---|
-| [omui](omui) | `omui`: the one entry of an omui application — new, dev, run, build, test, package; agent (ls, describe, snapshot, act, invoke, wait), check, fmt, schema, mcp |
-| [omui-gen](omui-gen) | `omui-gen`: the registry and contracts to the C ABI, C++ partitions, script stubs, schemas, operation catalogs; what the build plugins in `mcpp/` run |
-| [omui-mcp](omui-mcp) | An MCP server for any running omui application; `--way` serves the semantic tools, or (for comparison, D-142) an accessibility tree or screenshots |
-| [omui-player](omui-player) | `omui.entry.player`: runs a TypeScript application from its manifest (`[package.metadata.openmui]`), registers the official components and the script languages, and runs it with omui's options; saved files reload in place. Its entry `player` registers everything official (`register_official()`: the base components, markdown, the `fuzzy` native module); its entry `closure` registers only what the application's build derived from its scripts (`main = { from = "omui.entry.player/closure" }` with `omui.build`'s `closure()`, B7b; the app-ts template's default), and a component it left out, asked for, says how to carry it. Its program of its own, `omui-player` (`--manifest DIR`), is what the omui tool ships (E2) and the shared runtime (E3b: `--runtime` says its version, the specification it implements and its capabilities, runtime@1). A show's film (AG4): `omui::film_show` — the application as it ships, its replay played as its show (`generation.replay.show`) on a headless host at the show's own rate, every frame of the film's rate handed over, so the film's frame at t is the page's at t (the site's `show_test` holds it to the byte) — and `omui-player --film-show DIR [--film-fps N]`, PNG frames and a `video@1` description that `video render` encodes |
-| [omui-launch](omui-launch) | `omui.entry.launcher` (preview): the shared runtime's launcher (E3b, D-250), `omui-launch [--which] [APP] [-- ARGS]`. It reads what the application declares (`[package.metadata.openmui.runtime]`: `openmui = "0.4"`, the capabilities it `needs`, or one `runtime = "=0.1.0"`) from `mcpp.toml.json`, the manifest as JSON beside it, which `omui run` and `omui package` write from `mcpp.toml`; it finds the runtimes installed side by side (xlings: `data/xpkgs/*-x-omui-runtime/<version>/`, each with its `runtime.json`), and becomes the player of the newest that satisfies it. With none, it says why each installed one does not and the command that installs one, exit 2. It links no runtime, and is built for the fewest bytes (-Oz), held to [size.budget.xdef.json](omui-launch/size.budget.xdef.json)'s 200 KB by `check size --native -p omui.entry.launcher --budget …`: 300,544 B loaded on 2026-12-22, over it (STATUS red 145). What it reads with: each runtime's `runtime.json` and the application's `mcpp.toml.json` in place by mlibs.json's own scanner (`Scan`: the grammar checked, a few values read where they are, no parser linked; `--which` written with its `quote`) |
+| [omui](omui) | The one entry of an application: new, dev, run, build, test, package; the agent operations; MCP |
+| [omui-player](omui-player) | Runs a TypeScript application from its manifest; saved files reload in place |
+| [omui-launch](omui-launch) | Starts an application on the newest installed runtime that satisfies it (preview) |
+| [omui-gen](omui-gen) | The generator behind the build plugins: contracts to C ABI, partitions, script stubs, schemas, catalogs |
+| [omui-mcp](omui-mcp) | An MCP server for any running application |
 
-They depend on omui and the libraries beneath it, never on a tool of the system's repository (lint `splittable`).
+| Work | What it is |
+|---|---|
+| [markdown-wall](markdown-wall) | A folder's documents as live windows on an infinite canvas |
+| [style-gallery](style-gallery) | One interface in eight style packs, edited live and exported |
+
+The player and the launcher are composition roots: each depends on the SDK and on what it hosts, and nothing depends on it. The development host is [Meng Studio](https://github.com/meng-engine/mstudio)'s; `omui dev` finds it when a project has it.

@@ -13,6 +13,6 @@ export default defineConfig({
   // and a chime at each seen beat, rendered when the page is built (build.mcpp) — is fetched and played only when the
   // person turns it on (the card's Sound).
   generation: {
-    replay: { file: "design/main.replay.xdef.json", course: "o", show: "design/main.show.timeline.xdef.json", sound: "sound/show.webm" },
+    replay: { file: "data/design/main.replay.xdef.json", course: "o", show: "data/design/main.show.timeline.xdef.json", sound: "sound/show.webm" },
   },
 });

@@ -52,8 +52,8 @@ omui.lang                      = { path = "../../modules/projects/omui/modules/l
 "omui.lang.ts"                   = { path = "../../modules/projects/omui/modules/lang/ts" }  # --dir: an edited data module evaluated
 mlibs.json                       = { path = "../../modules/base/json" }
 mlibs.xdef = { path = "../../modules/base/xdef" }  # a snapshot's format checked first (D-209)
-omui.gallery.markdown_wall      = { path = "../markdown-wall" }
-omui.gallery.style_gallery      = { path = "../style-gallery" }
+omui.gallery.markdown_wall      = { path = "../../modules/projects/omui/apps/markdown-wall" }
+omui.gallery.style_gallery      = { path = "../../modules/projects/omui/apps/style-gallery" }
 showcase.widget_breakout  = { path = "../widget-breakout" }
 "showcase.widget_breakout.headless" = { path = "../widget-breakout/headless" }  # its simulation (src/sim)
 mcpplibs.cmdline                    = "0.7.0"

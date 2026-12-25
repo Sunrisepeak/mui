@@ -35,7 +35,7 @@ Each one is a real tool or game, made only from the projects' public parts ([sho
 
 | | |
 |---|---|
-| [Wall](showcase/markdown-wall) · [Styles](showcase/style-gallery) · [Markdown](examples/08-markdown-viewer) · [Notes](examples/12-notes) | Applications in omui |
+| [Wall](modules/projects/omui/apps/markdown-wall) · [Styles](modules/projects/omui/apps/style-gallery) · [Markdown](examples/08-markdown-viewer) · [Notes](examples/12-notes) | Applications in omui |
 | [Film](showcase/promo-video) | Sixty seconds rendered from a timeline, every shot a live scene |
 | [Swarm](showcase/swarm) · [Breakout](showcase/widget-breakout) · [Fighting](showcase/fighting) | Games an agent plays as a person does |
 | [Kiln](showcase/kiln) · [Glade](showcase/glade) · [Quay](showcase/quay) | Worlds of matter (in progress) |

@@ -101,7 +101,7 @@ struct MattePass {
     std::array<float, 4> clip{};  // the clip rectangle
 };
 
-// What the effect template's uniforms are (effects/lib/openmui_effect.slang).
+// What the effect template's uniforms are (shaders/effects/lib/openmui_effect.slang).
 struct EffectUniforms {
     std::array<float, 4>  size{}, layer{};
     std::array<float, 16> params{};

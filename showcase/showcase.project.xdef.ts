@@ -14,7 +14,7 @@ export default defineProject({
     // What the lint keeps of its paths (design 2026-12-17 §5.1), each a path of this repository.
     lint: {
         layers: { tools: "tools" },
-        deterministic: ["works/widget-breakout/headless", "works/glade/headless", "works/promo-video"],
+        deterministic: ["apps/widget-breakout/headless", "apps/glade/headless", "apps/promo-video"],
         closures: [
             // the breakout on its own: its simulation and the runtime, nothing of omui's interface
             {
@@ -25,11 +25,11 @@ export default defineProject({
         ],
         // The comparisons' competitors, each in its own runtime, pinned and driven by C++.
         scripts: [
-            { pattern: "bench/competitors/js/*", kind: "competitor-runtime", why: "GSAP, Skia (@napi-rs/canvas), resvg and the markdown parsers in their own JavaScript" },
-            { pattern: "bench/competitors/py/*", kind: "competitor-runtime", why: "ThorVG's and rlottie's C libraries through their Python bindings" },
-            { pattern: "bench/competitors/compare/**/*", kind: "competitor-runtime", why: "Material 3's own web components (@material/web) drawn beside ours" },
-            { pattern: "bench/competitors/sites/**/*", kind: "competitor-runtime", why: "VitePress's and Astro Starlight's own configurations, pinned" },
-            { pattern: "bench/competitors/terminal/ink/*", kind: "competitor-runtime", why: "Ink's counter (Ink 8.0.0, React 19.3.1), pinned in its package lock" },
+            { pattern: "tests/bench/competitors/js/*", kind: "competitor-runtime", why: "GSAP, Skia (@napi-rs/canvas), resvg and the markdown parsers in their own JavaScript" },
+            { pattern: "tests/bench/competitors/py/*", kind: "competitor-runtime", why: "ThorVG's and rlottie's C libraries through their Python bindings" },
+            { pattern: "tests/bench/competitors/compare/**/*", kind: "competitor-runtime", why: "Material 3's own web components (@material/web) drawn beside ours" },
+            { pattern: "tests/bench/competitors/sites/**/*", kind: "competitor-runtime", why: "VitePress's and Astro Starlight's own configurations, pinned" },
+            { pattern: "tests/bench/competitors/terminal/ink/*", kind: "competitor-runtime", why: "Ink's counter (Ink 8.0.0, React 19.3.1), pinned in its package lock" },
         ],
     },
 });

@@ -284,9 +284,9 @@ A capability below its package's label is marked in its project's feature table 
 | `showcase.devtools` | [showcase/tools/devtools](../../showcase/tools/devtools) | preview |
 | `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | experimental |
 | `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | experimental |
-| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | preview |
+| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../modules/projects/omui/apps/markdown-wall) | preview |
 | `showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | preview |
-| `omui.gallery.style_gallery` | [showcase/style-gallery](../../showcase/style-gallery) | preview |
+| `omui.gallery.style_gallery` | [showcase/style-gallery](../../modules/projects/omui/apps/style-gallery) | preview |
 | `showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | preview |
 | `showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | preview |
 | `showcase.kiln` | [showcase/kiln](../../showcase/kiln) | preview |

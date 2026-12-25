@@ -1,5 +1,5 @@
 // mstudio.editors: Mui (editors.cppm's `mui`), the mark of Meng Studio at the start of its window's bar — the brand's
-// figure (site/brand/mascot.sprite.xdef.json), her head drawn for this size: twelve pixels by twelve, each a vector
+// figure (site/assets/brand/mascot.sprite.xdef.json), her head drawn for this size: twelve pixels by twelve, each a vector
 // square of whole pixels of the display, so that she is as sharp as the icons beside her. She looks to where the person's pointer is, by a pixel, and past the window's edge to where it left; under it she is glad; when
 // nobody has done anything for a minute she sleeps. She is drawn again when that changes, never because the pointer
 // moved; how one look becomes the next is the parts' motion, as any component's.

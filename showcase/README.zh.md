@@ -43,7 +43,7 @@ echo '{"op":"world.state"}' | swarm-play run --session game.jsonl
 | [fighting](fighting) | 实验 | 格斗游戏，gongfu 的对局，键盘或 Agent 操作，带训练模式 |
 | [glade](glade) | 实验 | 一个由物质构成的小山谷，几个动词拨弄它，它按规律回答 |
 | [swarm](swarm) | 实验 | 一个俯视角的小射击：成波追来的敌人，三条命 |
-| [markdown-wall](markdown-wall)、[style-gallery](style-gallery) | | omui 的组件作品（在它仓库的 `gallery/`，不在这里导出） |
+| [markdown-wall](../modules/projects/omui/apps/markdown-wall)、[style-gallery](../modules/projects/omui/apps/style-gallery) | | omui 的组件作品（在它仓库的 `gallery/`，不在这里导出） |
 | [tools](tools) | 稳定 | `showcase-devtools`：各仓库共用的命令，用于本仓库 |
 
 基准是 `showcase.bench`（帧开销、单件、预算）与它的竞品，在这里是 `tests/bench`，导出的仓库里是 `bench/`。

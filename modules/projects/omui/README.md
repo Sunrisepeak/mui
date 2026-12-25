@@ -2,7 +2,7 @@
 
 A UI framework in which one semantic tree drives pixels, strong motion, accessibility, agents and tests.
 
-![The Markdown wall: a folder's documents as live windows on an infinite canvas](../../../showcase/markdown-wall/media/wall.png)
+![The Markdown wall: a folder's documents as live windows on an infinite canvas](apps/markdown-wall/media/wall.png)
 
 ## Signature features
 

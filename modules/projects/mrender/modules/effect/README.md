@@ -33,7 +33,7 @@ auto loaded = fx.load("fx/scanlines.effect.xdef.json");   // its ref, or every p
 for (const auto& r : fx.poll()) if (!r.ok()) for (const auto& d : r.problems) log(d.text());
 ```
 
-**The template** (`effects/lib/openmui_effect.slang` in mrender.vector, carried in the program as text): the source surface, an auxiliary texture, the parameters (`param(i)`), values the renderer derives (`derived(i)`), the surface's size and the device scale, and the CPU reference's helpers — `source_texel`, `source_bilinear`, `q8`, `scaled`, `ramp`, `hash01` (the 64-bit hash, in pairs of 32-bit words), `lround_exact` — so an effect computes what a CPU reference would. A shader that binds anything else (a buffer, a storage texture) is refused: an effect cannot change pipeline state or reach outside its layer's surface.
+**The template** (`shaders/effects/lib/openmui_effect.slang` in mrender.vector, carried in the program as text): the source surface, an auxiliary texture, the parameters (`param(i)`), values the renderer derives (`derived(i)`), the surface's size and the device scale, and the CPU reference's helpers — `source_texel`, `source_bilinear`, `q8`, `scaled`, `ramp`, `hash01` (the 64-bit hash, in pairs of 32-bit words), `lround_exact` — so an effect computes what a CPU reference would. A shader that binds anything else (a buffer, a storage texture) is refused: an effect cannot change pipeline state or reach outside its layer's surface.
 
 **Its JSON.** This library evaluates no TypeScript: it reads `<name>.effect.xdef.json` (what `xdef snapshot` writes), or a `.effect.xdef.ts` through `Options::data`, the host's evaluator (the player gives its own, so an application's effects are written in TypeScript and reloaded as they are saved).
 

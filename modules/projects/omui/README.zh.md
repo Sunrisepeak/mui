@@ -4,7 +4,7 @@ A UI framework in which one semantic tree drives pixels, strong motion, accessib
 
 用一棵语义树同时驱动像素、强动画、无障碍、Agent 和测试的 UI 框架。
 
-![Markdown 墙：一个文件夹的文档作为活的窗口摆在无限画布上](../../../showcase/markdown-wall/media/wall.png)
+![Markdown 墙：一个文件夹的文档作为活的窗口摆在无限画布上](apps/markdown-wall/media/wall.png)
 
 ## 标志性特性
 

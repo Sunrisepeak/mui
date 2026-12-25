@@ -66,7 +66,7 @@ The post burns upward piece by piece and leaves ash; the crate floats if it fall
 
 A game's level is a world document (world@2): `defineWorld` (`meng/define`) gives it a label, its cells — a legend, a character a cell, each a material or a role the game gives it, and rows, which a module may paint by code — and the game's own numbers as a component; it evaluates to JSON the game reads, and the world's design service (`meng.dynamics.design`) reads and edits the same document. Kiln's caverns are written so (`showcase/kiln/levels/`; the legend and the painter are in `cavern.ts`):
 
-<!-- code: showcase:works/kiln/levels/first.world.xdef.ts -->
+<!-- code: showcase:apps/kiln/levels/first.world.xdef.ts -->
 ```ts
 // The first cavern: a barricade of wood to burn, a pool with a crate afloat, a stone wall to blast, lava to cool
 // into a floor, the exit beyond. Two bombs.

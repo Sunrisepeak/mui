@@ -1,7 +1,7 @@
 // The site's one page, designed live (G5; the site's design §8): from what `omui new` leaves, through the designer's
 // verbs — the same an agent reaches over MCP (`design_*`) — every step a commit of the design's history:
 //
-//   1. the template, as `omui new` writes it (design/start.ts);
+//   1. the template, as `omui new` writes it (data/design/start.ts);
 //   2. the agent drafts: the mark, the sentence under it, the Live Design key, the install's two tabs;
 //   3. Mui: the four states of one picture, her head in the circle when an agent connects;
 //   4. the person takes over: the sentence in their words, the install given more room;
@@ -9,7 +9,7 @@
 //   6. a narrower install tried on a branch from before the person's touch, and left;
 //   7. at rest: the key plays this very design in place.
 //
-// It ends as app/main.ts is, and the design ships as design/main.replay.xdef.json, which the page plays in itself
+// It ends as src/main.ts is, and the design ships as data/design/main.replay.xdef.json, which the page plays in itself
 // (generate.replay, omui.config.ts names it); OMUI_EXAMPLE_WRITE=1 writes the two instead of comparing them, for a
 // change of the design that is meant.
 import std;
@@ -124,14 +124,14 @@ static UTest cases{"site.design", [] {
         std::string from_template = file_text(template_file);
         for (std::size_t at = from_template.find("{{project.name}}"); at != std::string::npos; at = from_template.find("{{project.name}}", at))
             from_template.replace(at, std::string_view("{{project.name}}").size(), "site");
-        expect(start == from_template) << "design/start.ts is what omui new writes";
-        const std::string page = file_text(here() / "app" / "main.ts");
+        expect(start == from_template) << "data/design/start.ts is what omui new writes";
+        const std::string page = file_text(here() / "src" / "main.ts");
         const auto dir = std::filesystem::temp_directory_path() / "omui-site-design";
         std::error_code error;
         std::filesystem::remove_all(dir, error);
-        std::filesystem::create_directories(dir / "app", error);
+        std::filesystem::create_directories(dir / "src", error);
         std::filesystem::copy_file(here() / "mcpp.toml", dir / "mcpp.toml", error);
-        std::ofstream(dir / "app" / "main.ts", std::ios::binary) << start;
+        std::ofstream(dir / "src" / "main.ts", std::ios::binary) << start;
         auto manifest = read_manifest(dir / "mcpp.toml");
         expect(fatal(manifest.has_value())) << (manifest ? "" : manifest.error());
 
@@ -160,7 +160,7 @@ static UTest cases{"site.design", [] {
             return data;
         };
         const auto edit = [&](std::string text, std::string_view say) {
-            (void)done("design.edit", Value{}.set("path", "app/main.ts").set("text", std::move(text)).set("say", say));
+            (void)done("design.edit", Value{}.set("path", "src/main.ts").set("text", std::move(text)).set("say", say));
         };
         // A node by its own id, wherever it sits (an unnamed container's place is in the path: main/column:0/line).
         const auto path_of = [&](std::string_view id) -> std::string {
@@ -227,9 +227,9 @@ static UTest cases{"site.design", [] {
         expect(shown("docs")) << "the documents' link";
         edit(page, "the Live Design key plays this design in place");
         (void)done("design.commit");
-        const std::string final_text = file_text(dir / "app" / "main.ts");
+        const std::string final_text = file_text(dir / "src" / "main.ts");
         expect(final_text == page) << "what the design came to is the page";
-        auto compiled = mlibs::ts::compile(dir / "app" / "main.ts");
+        auto compiled = mlibs::ts::compile(dir / "src" / "main.ts");
         expect(compiled.has_value()) << (compiled ? "" : compiled.error().text());
 
         // The design the page ships, from what omui new wrote to the page it is.
@@ -237,7 +237,7 @@ static UTest cases{"site.design", [] {
         const std::string replay_text = file_text(dir / "main.replay.xdef.json");
         const auto replay = meng::agent::read_replay(replay_text, "main.replay.xdef.json");
         expect(fatal(replay.has_value())) << (replay ? "" : replay.error());
-        expect(replay->steps.front().texts.at("app/main.ts") == start && replay->steps.back().texts.at("app/main.ts") == page)
+        expect(replay->steps.front().texts.at("src/main.ts") == start && replay->steps.back().texts.at("src/main.ts") == page)
             << "from the page omui new leaves to the page as it ships";
         expect(replay_text.contains("the sentence, in the person's words")) << "each step in its maker's words";
         pinned(here() / "design" / "main.replay.xdef.json", replay_text);

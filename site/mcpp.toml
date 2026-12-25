@@ -24,13 +24,13 @@ title = "omui"
 size  = "1280x800"
 
 [package.metadata.openmui.scripts]
-main = "app/main.ts"
+main = "src/main.ts"
 
 [package.metadata.openmui.runtime]
 openmui = "0.5"
 needs   = ["generate"]  # its design, played in place
 
-# The declared data kinds this package owns (mlibs.xdef registry, D-209): the brand's (brand/), read by tools and
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): the brand's (assets/brand/), read by tools and
 # copied into the page (head16's rows).
 [package.metadata.openmui.xdef]
 kinds = { mark = 1, sprite = 1 }

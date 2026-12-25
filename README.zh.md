@@ -35,7 +35,7 @@
 
 | | |
 |---|---|
-| [文档墙](showcase/markdown-wall) · [风格工坊](showcase/style-gallery) · [Markdown](examples/08-markdown-viewer) · [笔记](examples/12-notes) | 用 omui 做的应用 |
+| [文档墙](modules/projects/omui/apps/markdown-wall) · [风格工坊](modules/projects/omui/apps/style-gallery) · [Markdown](examples/08-markdown-viewer) · [笔记](examples/12-notes) | 用 omui 做的应用 |
 | [宣传片](showcase/promo-video) | 从时间线渲染的六十秒短片，每个镜头都是实时场景 |
 | [Swarm](showcase/swarm) · [组件打砖块](showcase/widget-breakout) · [格斗](showcase/fighting) | Agent 能像人一样玩的游戏 |
 | [Kiln](showcase/kiln) · [Glade](showcase/glade) · [Quay](showcase/quay) | 物质构成的世界（实现中） |

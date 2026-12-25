@@ -16,7 +16,7 @@ A real reading tool: openmui's own design documents are read with it (`omui-wall
 | Canvas behaviours | `omui.ui.canvas.kit` | select, drag, snap, resize, and declarative statecharts (`*.behavior.xdef.ts`) |
 | Markdown | `openmui.markdown`, `omui.ui.markdown` | parsing (incremental: a stream parses only its tail), the document component |
 | Scripts | `omui.lang.{js,lua}`, the Python binding | the tour, one scene script in three languages |
-| The application | `showcase/markdown-wall` | documents into workspaces, the window element, the HUD, the verbs |
+| The application | `modules/projects/omui/apps/markdown-wall` | documents into workspaces, the window element, the HUD, the verbs |
 
 ## 3. How each part was built
 
@@ -37,4 +37,4 @@ The canvas's benchmarks hold a frame of panning or zooming 1,000 windows, or 100
 
 ## 6. Practices that generalise
 
-See [best practices](../../docs/en/best-practices.md): one element for every tier of a node (no reflow when it goes live); heavy painting off the UI thread at the resolution the screen asks for; interaction as declarative behaviours where a statechart says it; script-facing features checked in more than one language.
+See [best practices](../../../../../docs/en/best-practices.md): one element for every tier of a node (no reflow when it goes live); heavy painting off the UI thread at the resolution the screen asks for; interaction as declarative behaviours where a statechart says it; script-facing features checked in more than one language.

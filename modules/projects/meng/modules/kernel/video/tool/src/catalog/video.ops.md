@@ -29,7 +29,7 @@ Each step is a request as it is sent; `describe` gives the same to an agent.
 A film is made in code, `film({ … })` of "meng/video": size, rate, length, where the frames come from (the sync card, PNG files by pattern, a view, an animation) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame).
 
 ```json
-{"op":"video.check","file":"site/design/main.show.video.xdef.json"}
+{"op":"video.check","file":"site/data/design/main.show.video.xdef.json"}
 ```
 
 **look-at-a-moment** — Take a still at a moment that matters
@@ -37,7 +37,7 @@ A film is made in code, `film({ … })` of "meng/video": size, rate, length, whe
 `video.still` at the moments that matter, and look at them.
 
 ```json
-{"op":"video.still","file":"site/design/main.show.video.xdef.json","at":0.5,"out":"still.png"}
+{"op":"video.still","file":"site/data/design/main.show.video.xdef.json","at":0.5,"out":"still.png"}
 ```
 
 **make-the-film-and-probe-it** — Render a description to a file and read back what it holds
@@ -45,6 +45,6 @@ A film is made in code, `film({ … })` of "meng/video": size, rate, length, whe
 `video.render` to `x.webm` (or y4m, wav, shots/): the answer names each file with its size and hash, and how much faster than real time it ran. `video.probe` the result: the frame count and sample count are the description's exactly, and a WebM says VP9, Opus and BT.709. With one encoder thread (the default) the same description gives the same video bytes everywhere, so the hash a test depends on can be pinned. Keep the commands, the files and their hashes.
 
 ```json
-{"op":"video.render","file":"site/design/main.show.video.xdef.json","out":"out/x.webm"}
+{"op":"video.render","file":"site/data/design/main.show.video.xdef.json","out":"out/x.webm"}
 {"op":"video.probe","file":"out/x.webm"}
 ```

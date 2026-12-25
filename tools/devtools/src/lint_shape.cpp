@@ -2,11 +2,12 @@
 // where its files are in this tree — through the repositories' table in the system's tree, at the root in a repository of its own;
 // a tree that is neither (a planted one) has no repository's shape to hold.
 //
-// readme      its README at most 100 lines, opening with its title and its identity's sentence word for word; the
-//             Chinese twin beside it; AGENTS.md at most 60 lines; STATUS.md at most 200.
+// readme      its README at most 50 lines, opening with its title and its identity's sentence word for word; the
+//             Chinese twin beside it; AGENTS.md at most 60 lines; STATUS.md at most 200. Every package has a README,
+//             and none is over 50 lines: the detail is a document's, under docs/.
 // root-shape  its root holds what every repository holds (the licence, the build's settings, the manifest, its
-//             identity, the four documents) and, of directories, only those §4.3 names — or, a repository that is one
-//             package, that package's own.
+//             identity, the four documents) and, of directories, src, modules, apps, tools, examples, templates, tests,
+//             docs and media — with a root package, its shaders, assets and data too.
 // links       a document's relative link names a file or directory that is there (an address, an anchor and a fenced
 //             block are left alone; the records under .agents/ are history).
 module mlibs.devtools.lint;
@@ -22,8 +23,11 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr std::array root_files{"README.md", "README.zh.md", "AGENTS.md", "STATUS.md", "LICENSE", ".clang-format", ".xlings.json", "mcpp.toml"};
-constexpr std::array root_directories{"modules", "apps", "tools", "examples", "templates", "tests", "docs", "media", ".github",
-                                      "components", "gallery", "works", "bench"};  // omui's components and gallery, the showcase's works and bench
+// A repository's root (as hanim's): its main package's sources, its libraries, its programs, and what is about them.
+constexpr std::array root_directories{"src", "modules", "apps", "tools", "examples", "templates", "tests", "docs", "media", ".github"};
+// Beside a root package's sources, what it is made of that is no code: its shaders, a page's pictures and its records.
+constexpr std::array package_directories{"shaders", "assets", "data"};
+constexpr std::size_t most_lines = 50;  // of a README
 constexpr std::array skipped_documents{".agents", "spec"};  // the records (history), the specification (its own repository's)
 
 std::size_t lines_in(std::string_view text) {
@@ -83,13 +87,13 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
             if (!text) {
                 add("readme", readme, std::format("{} has no README.md at its root", data->name));
             } else {
-                if (const auto count = lines_in(*text); count > 100)
-                    add("readme", readme, std::format("{} lines: a README is at most 100 (design 2026-12-17 §4.3); the detail goes to docs/", count));
+                if (const auto count = lines_in(*text); count > most_lines)
+                    add("readme", readme, std::format("{} lines: a README is at most {}; the detail goes to docs/", count, most_lines));
                 if (!text->starts_with("# ")) add("readme", readme, "a README opens with its title (`# <name>`)");
                 if (!data->summary.empty() && !text->contains(data->summary))
                     add("readme", readme, std::format("does not say its identity's sentence word for word: \"{}\"", data->summary));
             }
-            for (const auto& [name, most] : {std::pair<std::string_view, std::size_t>{"README.zh.md", 100}, {"AGENTS.md", 60}, {"STATUS.md", 200}}) {
+            for (const auto& [name, most] : {std::pair<std::string_view, std::size_t>{"README.zh.md", most_lines}, {"AGENTS.md", 60}, {"STATUS.md", 200}}) {
                 const std::string at = file(name);
                 const auto document = mcpplibs::os::fs::read(workspace.root / mcpplibs::os::fs::from_utf8(at));
                 if (!document) add("readme", at, std::format("{} has no {} at its root", data->name, name));
@@ -107,12 +111,27 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
                 if (!entry.is_directory(error)) continue;
                 const std::string name = mcpplibs::os::fs::generic_utf8(entry.path().filename());
                 if (name.starts_with('.') && name != ".github") continue;  // tools' state (.git, .mcpp, .xlings)
-                if (std::ranges::contains(root_directories, std::string_view(name)) || skipped_directory(entry.path()) || one_package) continue;
-                add("root-shape", name, std::format("a directory at the root that a repository does not hold (modules, apps, tools, examples, templates, tests, docs, "
-                                                    "media, .github; omui's components and gallery, the showcase's works and bench): {}",
+                if (std::ranges::contains(root_directories, std::string_view(name)) || skipped_directory(entry.path())) continue;
+                if (one_package && std::ranges::contains(package_directories, std::string_view(name))) continue;
+                add("root-shape", name, std::format("a directory at the root that a repository does not hold (src, modules, apps, tools, examples, templates, tests, docs, "
+                                                    "media, .github; beside a root package's sources shaders, assets, data): {}",
                                                     name));
             }
         }
+
+    // readme, of every package and directory that has one: short, and there for each package. (What is under docs/ is a
+    // document, and a template's is the one its project begins with.)
+    for (const auto& member : workspace.members)
+        if (!fs::exists(workspace.root / mcpplibs::os::fs::from_utf8(member.path) / "README.md", error))
+            add("readme", member.path.empty() ? std::string("README.md") : member.path + "/README.md", "a package says what it is in a README.md of its own");
+    for (const std::string& file : every_file(workspace.root)) {
+        if (!(file.ends_with("/README.md") || file.ends_with("/README.zh.md"))) continue;
+        if (std::ranges::any_of(skipped_documents, [&](std::string_view prefix) { return file.starts_with(std::string(prefix) + "/"); })) continue;
+        if (file.starts_with("docs/") || file.contains("/docs/") || file.contains("templates/") || file.contains("/repository/README")) continue;
+        const auto text = mcpplibs::os::fs::read(workspace.root / mcpplibs::os::fs::from_utf8(file));
+        if (const auto count = text ? lines_in(*text) : 0; count > most_lines && !std::ranges::any_of(problems, [&](const Problem& one) { return one.rule == "readme" && one.where == file; }))
+            add("readme", file, std::format("{} lines: a README is at most {}; the detail goes to docs/", count, most_lines));
+    }
 
     // links: every document of the tree but the records and the specification's.
     for (const std::string& file : every_file(workspace.root)) {

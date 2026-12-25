@@ -5,7 +5,7 @@
 // its parameters (typed, limited, animatable like any property) and how far
 // it reaches outside its layer — and a Slang fragment shader written against
 // the effect template mrender carries (`import openmui_effect;`, see
-// render's effects/lib/openmui_effect.slang). The library reads and checks
+// render's shaders/effects/lib/openmui_effect.slang). The library reads and checks
 // the file, compiles the shader for the device's shader format, checks that
 // it binds only what the template offers, and registers the effect with the
 // renderer's effects (mrender::effects()): from then on a layer — any node's

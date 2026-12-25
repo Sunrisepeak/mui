@@ -10,8 +10,8 @@
 // in a fixed order (their refs are the same in every process), and a program
 // adds its own. An effect has a CPU reference implementation, a GPU path, or
 // both: the built-ins have both, the GPU path held to the CPU's pixels
-// (effects/<name>.slang, written against the effect template
-// effects/lib/openmui_effect.slang); a program's Slang effect (mrender.effect)
+// (shaders/effects/<name>.slang, written against the effect template
+// shaders/effects/lib/openmui_effect.slang); a program's Slang effect (mrender.effect)
 // may have only the GPU path, and the CPU renderer counts it as skipped.
 //
 //     auto ref = render::effects().find("dissolve");
@@ -24,7 +24,7 @@ import mrender.raster;
 import mlibs.rhi;
 import mrender.display;
 import mlibs.compose;
-// The built-ins' GPU paths (effects/*.slang), compiled by build.mcpp.
+// The built-ins' GPU paths (shaders/effects/*.slang), compiled by build.mcpp.
 export import :quad_shaders;
 export import :dissolve_shaders;
 export import :wipe_shaders;
@@ -43,7 +43,7 @@ export import :wobble_shaders;
 export import :metaball_shaders;
 export import :tone_shaders;
 export import :opacity_shaders;
-// The template's text (effects/lib/openmui_effect.slang), for a program's
+// The template's text (shaders/effects/lib/openmui_effect.slang), for a program's
 // effects compiled while it runs (mrender.effect).
 export import :effect_template;
 
@@ -97,7 +97,7 @@ enum class EffectPass : std::uint8_t {
     pixel,      // `fragment`, the template's, once per pixel of the surface
     blur,       // three box passes each way (derived 0: the radius)
     pixelate,   // a compute pass, one invocation a block (derived 0…3: size, origin, byte weight)
-    particles,  // one instance a cell (derived 0…7, see effects/particles.slang)
+    particles,  // one instance a cell (derived 0…7, see shaders/effects/particles.slang)
 };
 
 // What the GPU path reads besides the parameters, computed on the CPU the

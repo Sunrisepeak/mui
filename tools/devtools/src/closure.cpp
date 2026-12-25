@@ -283,6 +283,8 @@ std::expected<Report, std::string> check(const fs::path& root) {
                 if (rank(package.label) > rank(project.label)) project.label = package.label;
             }
         const std::string readme = mcpplibs::os::fs::read(root / place.readme).value_or("");
+        // What the README has no room for, under the same headings.
+        const std::string status = mcpplibs::os::fs::read((root / place.readme).parent_path() / "docs" / "status.md").value_or("");
         const bool experimental = project.label == "experimental";
         auto& items = project.items;
 
@@ -444,7 +446,8 @@ std::expected<Report, std::string> check(const fs::path& root) {
         }
         // 10 ★ Known limitations, each with the level it is solved at.
         {
-            const auto limits = limitations_owed(readme);
+            auto limits = limitations_owed(readme);
+            if (auto others = limitations_owed(status)) limits = limits ? (limits->append_range(*others), std::move(limits)) : std::move(others);
             if (!limits) items[9] = owed("no Known limitations section");
             else if (!limits->empty()) items[9] = owed(std::format("{} item(s) without a level, the first: {}", limits->size(), limits->front()));
             else items[9] = pass("each item names its level");
@@ -453,7 +456,9 @@ std::expected<Report, std::string> check(const fs::path& root) {
         for (std::size_t index = 0; index < item_count; ++index) {
             if (experimental && !starred[index]) items[index] = {Mark::not_required, "experimental: the starred items only"};
         }
-        for (const auto& [number, why] : exceptions(readme))
+        auto exempt = exceptions(status);
+        exempt.merge(exceptions(readme));
+        for (const auto& [number, why] : exempt)
             if (number >= 1 && number <= item_count && items[number - 1].mark == Mark::owed) items[number - 1] = {Mark::exempt, why};
         report.projects.push_back(std::move(project));
     }

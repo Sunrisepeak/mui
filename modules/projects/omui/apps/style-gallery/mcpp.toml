@@ -16,6 +16,7 @@ license     = "Apache-2.0"
 
 [package.metadata.openmui]
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+agent = { part = "omui.agent" }  # an application: the subject `ui`, at the endpoint omui.agent serves (D-174)
 separate = "product: the style gallery showcase"
 kind = "showcase"
 profile = "app"  # its profile (D-207): what omui doctor holds it to
@@ -33,14 +34,14 @@ main = "src/main.cpp"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
+mlibs.text.fonts = { path = "../../../../content/text/fonts" }  # every script it shows carried with it (D-214)
 mcpplibs.cmdline = "0.7.0"
-omui.sdk          = { path = "../../modules/projects/omui/modules/sdk" }
-omui.theme      = { path = "../../modules/projects/omui/modules/theme" }
-mlibs.math         = { path = "../../modules/base/math" }
-mlibs.geom         = { path = "../../modules/base/geom" }  # a colour as #rrggbb
+omui.sdk          = { path = "../../modules/sdk" }
+omui.theme      = { path = "../../modules/theme" }
+mlibs.math         = { path = "../../../../base/math" }
+mlibs.geom         = { path = "../../../../base/geom" }  # a colour as #rrggbb
 mcpplibs.os          = "0.4.23"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
-mlibs.utils = { path = "../../modules/base/utils" }
+mlibs.utils = { path = "../../../../base/utils" }

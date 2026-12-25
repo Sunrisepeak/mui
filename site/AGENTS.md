@@ -5,11 +5,11 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 ## What this repository is
 
 - The system's face, layer 5: one page and the documents behind it, one package (`site`) at the repository's root. It is built with the system's own parts (omui, oweb, mstudio's designer, hanim's show) and writes no engine code; nothing depends on it.
-- `docs/` is the documents' content (`en`, `zh`), generated pages among them; the detail of the page is [app/README.md](app/README.md).
+- `docs/` is the documents' content (`en`, `zh`), generated pages among them; the detail of the page is [app/README.md](src/README.md).
 
 ## Rules of this repository
 
-- **The page is TypeScript, made by an agent in Live Design**: `app/main.ts` is the one source; the design's history ships as a replay the page plays in place. A change is a design step, not a hand edit the history cannot show.
+- **The page is TypeScript, made by an agent in Live Design**: `src/main.ts` is the one source; the design's history ships as a replay the page plays in place. A change is a design step, not a hand edit the history cannot show.
 - **The brand is fixed**: the logo is a plain circle around `mui`; the mascot is Mui's head in the same circle, pixel-style, each pixel a vector; no ellipse, no ears. Both are built from the framework's own vector code.
 - **The page's states are pictures a test draws**: `media/` is written by `omui-devtools media site` from `tests/page_test.cpp`, never by hand; a picture that differs from what the test draws fails the media check.
 - **Delivery is budgeted**: `delivery.budget.xdef.json` holds a cold visit and a route's bytes sent; a number only gets tighter by measurement, and a gap is a red, not a threshold change.
@@ -35,4 +35,4 @@ Run through the governor (90% of the machine at most): `site-devtools govern -- 
 
 - [STATUS.md](STATUS.md): this repository's open tasks and reds, at most 200 lines, a row a task (≤ 600 characters, with its evidence).
 - A commit is one checkpoint with its evidence in the body; its subject at most 100 characters. Work arrives on the `design` branch's pull request; it merges with a merge commit only at release quality, after the repositories it depends on.
-- Detail lives in [docs/](../docs) and [app/README.md](app/README.md); the README stays within 100 lines.
+- Detail lives in [docs/](../docs) and [app/README.md](src/README.md); the README stays within 100 lines.

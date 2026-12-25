@@ -317,9 +317,9 @@ int sweep(const fs::path& root, const std::vector<std::string>& profile_args) {
         {"omui.example.markdown-stream", "md-stream", "examples/09-markdown-stream"},
         {"omui.example.canvas-basics", "space", "examples/10-canvas-basics"},
         {"omui.example.notes", "notes", "examples/12-notes"},
-        {"omui.gallery.style_gallery", "omui-styles", "showcase/style-gallery"},
+        {"omui.gallery.style_gallery", "omui-styles", "modules/projects/omui/apps/style-gallery"},
         {"showcase.widget_breakout", "widget-breakout", "showcase/widget-breakout"},
-        {"omui.gallery.markdown_wall", "omui-wall", "showcase/markdown-wall"},
+        {"omui.gallery.markdown_wall", "omui-wall", "modules/projects/omui/apps/markdown-wall"},
         {"showcase.fighting", "fighting", "showcase/fighting"},
         {"site", "site", "site"},
     }};

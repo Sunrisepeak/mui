@@ -53,8 +53,8 @@ One row a package, with its label (`maturity`, D-189). Each package's README is 
 
 | Package | Label | What it is |
 |---|---|---|
-| [omui.gallery.markdown_wall](../../../../showcase/markdown-wall) | preview | The Markdown wall: a folder's documents on the infinite canvas |
-| [omui.gallery.style_gallery](../../../../showcase/style-gallery) | preview | One interface in eight style packs, edited live and exported |
+| [omui.gallery.markdown_wall](../apps/markdown-wall) | preview | The Markdown wall: a folder's documents on the infinite canvas |
+| [omui.gallery.style_gallery](../apps/style-gallery) | preview | One interface in eight style packs, edited live and exported |
 | [omui.size.terminal](../../../../tests/size/terminal), [terminal-agent](../../../../tests/size/terminal-agent) | preview | The least terminal application, without and with its agent endpoint, held to byte budgets |
 | [acme.plugins](../../../../tests/plugins) | stable | A third-party package whose bindings and data files the build plugins make |
 | [the examples](../../../../examples) | stable | Eleven applications, 01 to 12, each a guide's code |

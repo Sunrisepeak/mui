@@ -27,7 +27,7 @@ const dot = "M75.5 35A2.5 2.5 0 1 0 80.5 35A2.5 2.5 0 1 0 75.5 35Z";
 // The same circle in a 1×1 box: the course Live Design's steps lie along.
 const course = "M0.5 0.1A0.42 0.42 0 1 1 0.5 0.94A0.42 0.42 0 1 1 0.5 0.1Z";
 
-// Mui's head (site/brand/mascot.sprite.xdef.json, head16 idle): every pixel a vector square, one path a colour.
+// Mui's head (site/assets/brand/mascot.sprite.xdef.json, head16 idle): every pixel a vector square, one path a colour.
 const head = [
   "................", "...o........o...", "..oko......oko..", "..obko....okbo..",
   ".obbbooooooobbbo", ".obbbbbbbbbbbbbo", "obblbbbbbbbbblbo", "obbpwbbbbbbpwbbo",

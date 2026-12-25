@@ -5,7 +5,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 ## What this repository is
 
 - The UI framework, layer 3: windows, input and UI are omui's; pixels are mrender's, motion is hanim's. It is meng's UI framework and stands on its own; it never depends on a game layer, oweb, Meng Studio or a work.
-- Three parts: the framework (`src/`, its root package; `modules/`, `apps/`, `tools/`), the component library (`modules/components/`, `omui.ui.*`) and the component works (`gallery/`). Components and works use only the framework's public interface; the framework depends on neither.
+- Three parts: the framework (`src/`, its root package; `modules/`, `apps/`, `tools/`), the component library (`modules/components/`, `omui.ui.*`) and the component works (`apps/markdown-wall`, `apps/style-gallery`). Components and works use only the framework's public interface; the framework depends on neither.
 
 ## Rules of this repository
 

@@ -1,4 +1,4 @@
-# works
+# apps
 
 The works, a directory each: every one a real tool or game that shows a feature of the system, with a signature shot that replays exactly under the headless host.
 

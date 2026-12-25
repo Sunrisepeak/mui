@@ -66,7 +66,7 @@ std::unique_ptr<bodies::MatterWorld> cavern() {
 
 游戏的关卡是一份世界文档（world@2）：`defineWorld`（`meng/define`）给出它的标签、格点（图例：一格一个字符，每个字符是一种材料，或者游戏赋予它的角色；若干行，可以由模块用代码画出来）和游戏自己的数值（一个组件）；它求值成游戏读取的 JSON，世界的设计服务（`meng.dynamics.design`）读写的也是这份文档。Kiln 的洞穴就是这样写的（`showcase/kiln/levels/`；图例与画笔在 `cavern.ts`）：
 
-<!-- code: showcase:works/kiln/levels/first.world.xdef.ts -->
+<!-- code: showcase:apps/kiln/levels/first.world.xdef.ts -->
 ```ts
 // The first cavern: a barricade of wood to burn, a pool with a crate afloat, a stone wall to blast, lava to cool
 // into a floor, the exit beyond. Two bombs.

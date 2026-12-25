@@ -504,7 +504,7 @@ static UTest cases{"site.show", [] {
         expect(eq(filmed->frames, film.size()) && film.size() >= static_cast<std::size_t>(filmed->seconds * 30)) << std::format("{} frames for {:.2f} s", film.size(), filmed->seconds);
         // The page as the visitor's key plays it, at the show's own 60 a second: every other frame is the film's time.
         Stage stage(*site.manifest, site.replay, site.show);
-        // Its sound, as the show states it (design/main.direction.xdef.json): the score under it and the chimes' bank,
+        // Its sound, as the show states it (data/design/main.direction.xdef.json): the score under it and the chimes' bank,
         // beside the show; a `step` chime at the start of each beat that changes what is seen — not the still last one.
         expect(filmed->score.filename() == "score.ts" && std::filesystem::exists(filmed->score)) << filmed->score.generic_string();
         expect(filmed->sounds.filename() == "sounds.ts" && std::filesystem::exists(filmed->sounds)) << filmed->sounds.generic_string();

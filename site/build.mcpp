@@ -17,7 +17,7 @@ int main() {
     for (int c = 32; c < 127; ++c) ascii += static_cast<char>(c);
     const std::string latin = ascii + " áéíóúàèìòùäëïöüÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÑñçÇß°·×−–—‘’“”…→←✓";
     // The components it carries are the ones its scripts and its design's steps create by name (B7b).
-    const bool components = omui::build::closure({.files = {"app", "design/main.replay.xdef.json"}});
+    const bool components = omui::build::closure({.files = {"src", "data/design/main.replay.xdef.json"}});
     // The show's sound (AG8): what its timeline states — the score under it, a chime at each seen beat — rendered by
     // the engine's video command when the page is packed, Opus alone in a WebM; served beside the page and fetched
     // only when the person turns the sound on (omui.config.ts's `generation.replay.sound`).
@@ -33,11 +33,11 @@ int main() {
             a.id = "show-sound";
             a.role = mcpp::roles::artifact;
             a.description = "the show's sound";
-            for (const std::string& arg : {video, std::string("render"), here + "/design/main.show.video.xdef.json", std::string("--out"), sound,
+            for (const std::string& arg : {video, std::string("render"), here + "/data/design/main.show.video.xdef.json", std::string("--out"), sound,
                                            std::string("--format"), std::string("weba")})
                 a.arg(arg.c_str());
             for (const char* file : {"main.show.video.xdef.json", "main.show.timeline.xdef.json", "score.ts", "sounds.ts"})
-                a.input((here + "/design/" + file).c_str());
+                a.input((here + "/data/design/" + file).c_str());
             a.input(video.c_str());
             a.output(sound.c_str());
             a.submit();
@@ -46,12 +46,12 @@ int main() {
     const bool page = omui::build::dist_toy({.target = "site", .title = "omui", .fonts = {"Inter", "JetBrainsMono"}, .background = "#faf9f6",
                                              .sdk = false,
                                              .font_initial = {{"Inter", latin}, {"JetBrainsMono", ascii + "·…"}},
-                                             .font_initial_text = {{.font = "Inter", .text = {here + "/app"}}, {.font = "JetBrainsMono", .text = {here + "/app"}}},
+                                             .font_initial_text = {{.font = "Inter", .text = {here + "/src"}}, {.font = "JetBrainsMono", .text = {here + "/src"}}},
                                              .fonts_on_demand = {"Inter", "JetBrainsMono"},
                                              .static_html = "target/web/site.static.html", .lang = "en",
                                              .description = "A UI framework where one semantic tree drives the pixels, the motion, accessibility, agents and tests. "
                                                             "An agent made this page in Live Design; press the key to watch it.",
-                                             .files = {"mcpp.toml", "omui.config.ts", "app", "design/main.replay.xdef.json", "design/main.show.timeline.xdef.json"},
+                                             .files = {"mcpp.toml", "omui.config.ts", "src", "data/design/main.replay.xdef.json", "data/design/main.show.timeline.xdef.json"},
                                              .assets = {{"sound/show.webm", sound}}});
     return components && page && sounding ? 0 : 1;
 }

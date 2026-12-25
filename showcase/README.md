@@ -41,7 +41,7 @@ Each work has a README with its signature shot and a `dev-story.md`: how it was 
 | [fighting](fighting) | experimental | 格斗游戏, gongfu's match played from the keyboard or by an agent, with a training mode |
 | [glade](glade) | experimental | A pocket valley of matter poked by a few verbs, answering by the laws |
 | [swarm](swarm) | experimental | A small top-down shooter: waves that chase, three lives |
-| [markdown-wall](markdown-wall), [style-gallery](style-gallery) | | omui's gallery of components (its repository's `gallery/`, not exported here) |
+| [markdown-wall](../modules/projects/omui/apps/markdown-wall), [style-gallery](../modules/projects/omui/apps/style-gallery) | | omui's gallery of components (its repository's `gallery/`, not exported here) |
 | [tools](tools) | stable | `showcase-devtools`: the repositories' common commands for this repository |
 
 The benchmarks are `showcase.bench` (frame costs, pieces alone, budgets) and its competitors, in `tests/bench` here and `bench/` in the exported repository.

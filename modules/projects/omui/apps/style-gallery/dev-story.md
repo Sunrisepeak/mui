@@ -16,7 +16,7 @@ A tool a designer would actually use to make a style pack, and, in using it, the
 | The eight packs | `omui.theme.styles` | glass, neon, retro, ink, liquid, and the platforms' fluent, cupertino, material: data embedded in the program |
 | Effects | `mrender.effect`, Slang shaders | `liquid_glass`, `neon`, `wobble`, `metaball`, and the window's `crt` and `paper` |
 | Components | `omui.ui.base` | each says which surfaces it paints (`effect_shapes`: a switch's track and thumb), so a pack's effect reaches the right shapes |
-| The application | `showcase/style-gallery` | the preview, the sidebar, the editor, the export, the verbs `styles.show` and `styles.export` |
+| The application | `modules/projects/omui/apps/style-gallery` | the preview, the sidebar, the editor, the export, the verbs `styles.show` and `styles.export` |
 
 A pack never names an application's widget. It targets component types (`button`), roles (`role:region`) and the window, so the same pack works for any program.
 
@@ -39,4 +39,4 @@ Effects run on the GPU path (`omui.rhi`) and in the CPU reference renderer, whic
 
 ## 6. Practices that generalise
 
-See [best practices](../../docs/en/best-practices.md): styles target types and roles, never an application's widgets; components declare the surfaces they paint; a style is proven to be only pixels by asserting the semantic tree, not by looking.
+See [best practices](../../../../../docs/en/best-practices.md): styles target types and roles, never an application's widgets; components declare the surfaces they paint; a style is proven to be only pixels by asserting the semantic tree, not by looking.

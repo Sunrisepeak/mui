@@ -1,7 +1,7 @@
 {
  "$comment": "What a visitor's agent does once linked (G5): the page's own source, edited live through the designer (design.sources, then design.edit with its whole new text). The page ships none of it.",
  "say": "The project's name top left, GitHub as its mark, and Mui looking at the pointer",
- "path": "app/main.ts",
+ "path": "src/main.ts",
  "edits": [
   {
    "find": "  fmt, linkAgent, agentLink,\n} from \"openmui\";",

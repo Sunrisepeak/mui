@@ -65,8 +65,8 @@ sunrisepeak.hanim = { path = "../../modules/projects/hanim", features = ["timeli
 omui.ui.canvas       = { path = "../../modules/projects/omui/modules/components/canvas" }
 omui.ui.graph        = { path = "../../modules/projects/omui/modules/components/graph" }  # a large graph under the pointer (ui/graph/hover)
 mlibs.statechart     = { path = "../../modules/base/statechart" }  # canvas-kit/behavior-event: a behaviour's event on its chart (CV1.8)
-omui.gallery.markdown_wall   = { path = "../../showcase/markdown-wall" }
-omui.gallery.style_gallery = { path = "../../showcase/style-gallery" }
+omui.gallery.markdown_wall   = { path = "../../modules/projects/omui/apps/markdown-wall" }
+omui.gallery.style_gallery = { path = "../../modules/projects/omui/apps/style-gallery" }
 showcase.fighting = { path = "../../showcase/fighting" }
 showcase.widget_breakout.headless = { path = "../../showcase/widget-breakout/headless" }  # its simulation (src/sim)
 # A frame of the FPS slice on a device (game/quay-frame-1080p-gpu, D-187).

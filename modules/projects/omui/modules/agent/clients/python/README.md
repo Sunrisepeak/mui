@@ -9,4 +9,4 @@ app.act("main/wall", "zoom_to", {"zoom": 1})
 app.invoke("wall.stream", {"windows": 4, "rate": 50})
 ```
 
-It is a client of the protocol, not a way to write an application: applications are written in TypeScript (and C++), D-138. The markdown wall's tour (`showcase/markdown-wall/scripts/tour.py`) is driven with it.
+It is a client of the protocol, not a way to write an application: applications are written in TypeScript (and C++), D-138. The markdown wall's tour (`modules/projects/omui/apps/markdown-wall/scripts/tour.py`) is driven with it.

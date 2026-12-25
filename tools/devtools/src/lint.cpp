@@ -91,7 +91,7 @@ constexpr Rule all_rules[]{
     {"platform-table", "every cell of docs/release.platforms.xdef.json is real, software, unverified or unsupported, with its evidence or need (D-201)"},
     {"docs-code", "a guide's code is a member's file CI runs (<!-- code: file#region -->) or ```sh; en and zh keep the same headings (plan §6.3)"},
     {"api", "a package's committed api.omui.txt is its exported surface now (api -p MEMBER --write)"},
-    {"readme", "a repository's README at most 100 lines, opening with its identity's sentence; its zh twin, AGENTS.md (≤ 60) and STATUS.md (≤ 200) (design 2026-12-17 §4.3)"},
+    {"readme", "every package has a README, each at most 50 lines; a repository's opens with its identity's sentence, beside it its zh twin, AGENTS.md (≤ 60) and STATUS.md (≤ 200) (design 2026-12-17 §4.3)"},
     {"root-shape", "a repository's root holds the files every one holds and only the directories §4.3 names (design 2026-12-17 §4.3)"},
     {"links", "a document's relative link names a file or directory that is there"},
     {"workflows", "a workflow's plain value holds no `: ` — the file would not parse, and nothing of it would run (quote it or say it otherwise)"},
@@ -1071,13 +1071,13 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
                     "layer: 0, repository: \"https://example.org/low\", dependsOn: [\"spec\"] });\n"},
                    {"modules/gfx/high.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"high\", tier: \"foundation\", "
                     "layer: 1, repository: \"https://example.org/high\", dependsOn: [\"low\"] });\n"}}},
-        // a repository's shape (design 2026-12-17 §4.3): a README over 100 lines, through the table
+        // a repository's shape (design 2026-12-17 §4.3): a README over 50 lines, through the table
         {.rule = "readme",
          .files = {{"system.repos.xdef.ts", "import { defineRepos } from \"mlibs/devtools\";\nexport default defineRepos({ shared: [], external: { spec: \"https://example.org/spec\" }, "
                     "repos: [{ name: \"lone\", paths: { \"\": \"\" } }] });\n"},
                    {"lone.project.xdef.ts", "import { defineProject } from \"mlibs/define\";\nexport default defineProject({ name: \"lone\", tier: \"foundation\", "
                     "layer: 0, summary: \"One sentence.\", repository: \"https://example.org/lone\", dependsOn: [\"spec\"] });\n"},
-                   {"README.md", "# lone\n\nOne sentence.\n" + std::string(100, '\n')},
+                   {"README.md", "# lone\n\nOne sentence.\n" + std::string(50, '\n')},
                    {"README.zh.md", "# lone\n"}, {"AGENTS.md", "# AGENTS.md\n"}, {"STATUS.md", "# STATUS\n"}}},
         // a repository of its own without its licence
         {.rule = "root-shape",

@@ -1,8 +1,8 @@
-# The page (`site/app`)
+# The page (`site/src`)
 
 omui's site is one page: the logo, one sentence, the Live Design key and the install, in four states of one picture (G5; [the site's design](../../.agents/docs/2026-11-19-site-live-design-design.md) §4). GitHub Pages publishes it at https://meng-engine.github.io/site/.
 
-The page is TypeScript (`app/main.ts`) run by the player, like any omui application. It is made by an agent in Live Design. The brand: **the logo is `mui` in a circle; the mascot is Mui's head in the same circle** (AGENTS §1). The four states below, and a design a visitor's agent made, are what `tests/page_test.cpp` draws (1280×800, headless); `omui-devtools media site` copies them in.
+The page is TypeScript (`src/main.ts`) run by the player, like any omui application. It is made by an agent in Live Design. The brand: **the logo is `mui` in a circle; the mascot is Mui's head in the same circle** (AGENTS §1). The four states below, and a design a visitor's agent made, are what `tests/page_test.cpp` draws (1280×800, headless); `omui-devtools media site` copies them in.
 
 | State | Picture | What it says |
 |---|---|---|
@@ -10,7 +10,7 @@ The page is TypeScript (`app/main.ts`) run by the player, like any omui applicat
 | Live Design | ![Live Design](../media/state-design.png) | The page is back to its sketch (grey) and grows again step by step. The logo's circle is the course of the design's steps: its own stroke is drawn in ink as far as the design has come, the steps' marks and the playhead (step 3 of 8) on it. Under the key: the step, its maker and the source it wrote. |
 | Waiting | ![Waiting](../media/state-waiting.png) | The prompt is copied ("Copied"). The circle opens, with a fainter, wider circle breathing around it. The pairing code is in the copied words only. |
 | Connected | ![Connected](../media/state-connected.png) | The circle closes and holds Mui: the mascot, her head (head16's, every pixel a vector square) in the circle. The visitor's agent and its omui appear beside it. The structure the agent changed is outlined and named for that moment. |
-| Designed by the visitor's agent | ![Designed](../media/state-designed.png) | Linked, the page is the agent's to design: it edits the page's own TypeScript as it runs. Here it added the project's name top left, made GitHub its mark, and made Mui's eyes follow the pointer. None of it is in `app/main.ts`. |
+| Designed by the visitor's agent | ![Designed](../media/state-designed.png) | Linked, the page is the agent's to design: it edits the page's own TypeScript as it runs. Here it added the project's name top left, made GitHub its mark, and made Mui's eyes follow the pointer. None of it is in `src/main.ts`. |
 
 ## How the states are driven
 
@@ -33,7 +33,7 @@ omui agent capture site --out waiting.png
 
 ## Made in Live Design
 
-`tests/design_test.cpp` designs the page through the designer's verbs, the same ones an agent reaches over MCP (`design_*`), starting from what `omui new` writes ([`design/start.ts`](../design/start.ts)). Each step is a commit of the design's history (the site's design §8):
+`tests/design_test.cpp` designs the page through the designer's verbs, the same ones an agent reaches over MCP (`design_*`), starting from what `omui new` writes ([`data/design/start.ts`](../data/design/start.ts)). Each step is a commit of the design's history (the site's design §8):
 
 1. The template.
 2. The agent's drafts: the mark, the sentence under it, the Live Design key, the install's two tabs and Copy.
@@ -43,7 +43,7 @@ omui agent capture site --out waiting.png
 6. A narrower install, tried on a branch from before the person's touch, and left.
 7. At rest: the Live Design key plays this design.
 
-The page ends as `app/main.ts` is. Its history ships as [`design/main.replay.xdef.json`](../design/main.replay.xdef.json): nine steps, each in its maker's words, `agent:designer` or `person:maintainer`. [`omui.config.ts`](../omui.config.ts) names that file. The Live Design key plays it in place (`generate.replay`): each step is the real page as it was, its maker framed at what it built. `OMUI_EXAMPLE_WRITE=1` writes the page and the replay instead of comparing them, for a change that is meant.
+The page ends as `src/main.ts` is. Its history ships as [`data/design/main.replay.xdef.json`](../data/design/main.replay.xdef.json): nine steps, each in its maker's words, `agent:designer` or `person:maintainer`. [`omui.config.ts`](../omui.config.ts) names that file. The Live Design key plays it in place (`generate.replay`): each step is the real page as it was, its maker framed at what it built. `OMUI_EXAMPLE_WRITE=1` writes the page and the replay instead of comparing them, for a change that is meant.
 
 Copy starts looking for the visitor's own agent (`linkAgent()`, openmui 0.4.10: on the Web, a bridge on their machine) and puts the chosen tab's words on the clipboard with the pairing code in them (`copy()`, 0.4.7); the words on the page show the same code, and the page waits. When their agent runs `omui connect <code>`, the bridge pairs and says the omui it runs and the machine it is on; the page hears it through `agentLink()` (a signal the runtime keeps), turns connected, and names them: "Claude Code · omui 0.1.0 · linux-x86_64". If the bridge goes, it waits again. GitHub is a `link`.
 
@@ -65,7 +65,7 @@ The page's program carries only the base components its scripts and its design's
 | The motion between states | The default recipes (`path`: `default.structure`); the pictures are at rest |
 | Chinese | G2's projection in a second language; the site's fonts on demand |
 
-The page carries a copy of head16's rows from `brand/mascot.sprite.xdef.json`, because this round does not read the brand's file from the script.
+The page carries a copy of head16's rows from `assets/brand/mascot.sprite.xdef.json`, because this round does not read the brand's file from the script.
 
 ## Decided in review (2026-11-20)
 

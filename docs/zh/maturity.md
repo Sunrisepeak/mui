@@ -284,9 +284,9 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `showcase.devtools` | [showcase/tools/devtools](../../showcase/tools/devtools) | 预览 |
 | `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | 实验 |
 | `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | 实验 |
-| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../showcase/markdown-wall) | 预览 |
+| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../modules/projects/omui/apps/markdown-wall) | 预览 |
 | `showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | 预览 |
-| `omui.gallery.style_gallery` | [showcase/style-gallery](../../showcase/style-gallery) | 预览 |
+| `omui.gallery.style_gallery` | [showcase/style-gallery](../../modules/projects/omui/apps/style-gallery) | 预览 |
 | `showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | 预览 |
 | `showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | 预览 |
 | `showcase.kiln` | [showcase/kiln](../../showcase/kiln) | 预览 |

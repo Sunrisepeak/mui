@@ -356,7 +356,7 @@ void particles(const EffectInput& in) {
 // light and the eye, a Fresnel rim brighter where it faces the light, a fine
 // line inside the edge, and shaded inside the edge turned away from the
 // light, so its depth reads on a bright backdrop too. The layer's own content
-// over it. Every operation is the GPU path's (effects/liquid_glass.slang), in
+// over it. Every operation is the GPU path's (shaders/effects/liquid_glass.slang), in
 // the same order.
 
 struct Glass {
@@ -662,7 +662,7 @@ float no_reach(std::span<const float>) { return 0; }
 
 // ── the GPU paths' derived values: the CPU reference's own computations ──
 
-namespace fx = shaders;  // effects/*.slang
+namespace fx = shaders;  // shaders/effects/*.slang
 
 void derive_dissolve(std::span<const float> p, float scale, mlibs::geom::Rect, EffectFrame& out) { out.derived[0] = dissolve_cell(p, scale); }
 void derive_wipe(std::span<const float> p, float, mlibs::geom::Rect layer, EffectFrame& out) {

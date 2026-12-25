@@ -237,9 +237,9 @@ static UTest cases{"gen", [] {
         const auto render = in_project("mrender", "");
         std::ifstream in(render / "effects" / "lib" / "openmui_effect.slang", std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), {}};
-        expect(!text.empty()) << "effects/lib/openmui_effect.slang";
+        expect(!text.empty()) << "shaders/effects/lib/openmui_effect.slang";
         expect(read(render / "src" / "vector" / "generated" / "effect_template.cppm") ==
-                  mlibs::xdef::emit_embed(text, "openmui_effect.slang", "mrender.vector.api", "mrender", "effect_template")) << "modules/projects/mrender/src/vector: run xdef embed modules/projects/mrender/effects/lib/openmui_effect.slang --module mrender.vector.api "
+                  mlibs::xdef::emit_embed(text, "openmui_effect.slang", "mrender.vector.api", "mrender", "effect_template")) << "modules/projects/mrender/src/vector: run xdef embed modules/projects/mrender/shaders/effects/lib/openmui_effect.slang --module mrender.vector.api "
               "--name effect_template --namespace mrender --out modules/projects/mrender/src/vector/generated";
     };
 

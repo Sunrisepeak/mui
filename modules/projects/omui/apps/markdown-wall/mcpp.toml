@@ -20,6 +20,7 @@ license     = "Apache-2.0"
 
 [package.metadata.openmui]
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+agent = { part = "omui.agent" }  # an application: the subject `ui`, at the endpoint omui.agent serves (D-174)
 separate = "product: the markdown wall showcase"
 kind = "showcase"
 profile = "app"  # its profile (D-207): what omui doctor holds it to
@@ -39,22 +40,22 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.text.fonts = { path = "../../modules/content/text/fonts" }  # every script it shows carried with it (D-214)
+mlibs.text.fonts = { path = "../../../../content/text/fonts" }  # every script it shows carried with it (D-214)
 mcpplibs.cmdline = "0.7.0"
-mrender.text = { path = "../../modules/projects/mrender/modules/text" }
-mlibs.utils = { path = "../../modules/base/utils" }
-omui.sdk           = { path = "../../modules/projects/omui/modules/sdk" }
-omui.ui.canvas     = { path = "../../modules/projects/omui/modules/components/canvas" }
-omui.ui.markdown   = { path = "../../modules/projects/omui/modules/components/markdown" }
+mrender.text = { path = "../../../mrender/modules/text" }
+mlibs.utils = { path = "../../../../base/utils" }
+omui.sdk           = { path = "../../modules/sdk" }
+omui.ui.canvas     = { path = "../../modules/components/canvas" }
+omui.ui.markdown   = { path = "../../modules/components/markdown" }
 
 [build-dependencies]
-omui.build = { path = "../../mcpp/build", host-module = true }
+omui.build = { path = "../../../../../mcpp/build", host-module = true }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
-omui.abi      = { path = "../../modules/projects/omui/modules/abi" }
-omui.agent    = { path = "../../modules/projects/omui/modules/agent" }
-omui.lang.js  = { path = "../../modules/projects/omui/modules/lang/js" }
+omui.abi      = { path = "../../modules/abi" }
+omui.agent    = { path = "../../modules/agent" }
+omui.lang.js  = { path = "../../modules/lang/js" }
 mcpplibs.os      = "0.4.23"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

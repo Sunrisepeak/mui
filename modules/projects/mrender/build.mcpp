@@ -1,7 +1,7 @@
 // The GPU backend's shaders become partitions of mrender.vector.api, for the
 // formats this build's target takes: shaders/<name>.slang (drawing,
-// compositing) and effects/<name>.slang (the built-in effects' GPU paths,
-// written against the effect template in effects/lib) as :<name>_shaders.
+// compositing) and shaders/effects/<name>.slang (the built-in effects' GPU paths,
+// written against the effect template in shaders/effects/lib) as :<name>_shaders.
 import std;
 import mcpp;
 import mlibs.shader.rules;
@@ -12,6 +12,6 @@ int main() {
     // both import the same resource-free types and shading functions.
     const bool drawing = mlibs::shader::rules::shaders({.module = "mrender.vector.api", .ns = "mrender::shaders", .includes = {"shaders/lib"}});
     const bool effects = mlibs::shader::rules::shaders(
-        {.module = "mrender.vector.api", .ns = "mrender::shaders", .shaders = "effects", .includes = {"effects/lib"}});
+        {.module = "mrender.vector.api", .ns = "mrender::shaders", .shaders = "shaders/effects", .includes = {"shaders/effects/lib"}});
     return drawing && effects ? 0 : 1;
 }

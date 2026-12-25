@@ -8,9 +8,9 @@ The system's site: one page designed live by an agent, and the documents behind 
 
 | Feature | Label | Evidence |
 |---|---|---|
-| A page designed live by an agent in TypeScript, its design history a replay the page plays in place, each step the real page as it was | preview | [design_test](tests/design_test.cpp), [main.replay.xdef.json](design/main.replay.xdef.json) |
+| A page designed live by an agent in TypeScript, its design history a replay the page plays in place, each step the real page as it was | preview | [design_test](tests/design_test.cpp), [main.replay.xdef.json](data/design/main.replay.xdef.json) |
 | The visitor's own agent links to the page and redesigns it in their browser; nothing goes to a server and a reload shows the page as it ships | preview | [page_test](tests/page_test.cpp), [visitor-agent.json](tests/visitor-agent.json) |
-| The logo's circle is the design's course: one picture in four states (at rest, Live Design, waiting, connected), each a different picture, returning to rest the first again | preview | [page_test](tests/page_test.cpp), [the page](app/README.md) |
+| The logo's circle is the design's course: one picture in four states (at rest, Live Design, waiting, connected), each a different picture, returning to rest the first again | preview | [page_test](tests/page_test.cpp), [the page](src/README.md) |
 | Delivery held to a budget on a cold visit (bytes before the first frame, in all, first paint); the page's first screen is a document before the program runs | preview | [delivery.budget.xdef.json](delivery.budget.xdef.json), [build.mcpp](build.mcpp) |
 | The documents are pages of one tree (oweb's), in English and Chinese with matched headings (lint `docs-code`) | preview | [docs/en](../docs/en), [docs/zh](../docs/zh) |
 
@@ -24,7 +24,7 @@ mcpp run                  # the page in a window
 omui build --web          # the page on the Web, as a static site
 ```
 
-The page's source is [app/main.ts](app/main.ts); an agent drives it through the protocol:
+The page's source is [src/main.ts](src/main.ts); an agent drives it through the protocol:
 
 ```sh
 omui-player --manifest site --serve --size 1280x800 --agent-name site
@@ -42,9 +42,9 @@ One package, the root: `site` (the page, its tests, its brand and its design his
 
 | Directory | What it is |
 |---|---|
-| [app](app) | The page's TypeScript and its description |
-| [brand](brand) | The logo's marks and Mui's sprite |
-| [design](design) | The design's start, its history as a replay, the show's direction, timeline and sound |
+| [app](src) | The page's TypeScript and its description |
+| [brand](assets/brand) | The logo's marks and Mui's sprite |
+| [design](data/design) | The design's start, its history as a replay, the show's direction, timeline and sound |
 | [media](media) | The four states' pictures, written by `omui-devtools media site` |
 | [tests](tests) | The page, its design and its show, headless |
 | [docs](../docs) | The documents: guide, reference, closure and platforms pages, in `en` and `zh` |
@@ -52,7 +52,7 @@ One package, the root: `site` (the page, its tests, its brand and its design his
 
 ## Status
 
-Preview. Platforms: the Web (published by Pages) and the desktop window. The page's detail, its states and its decisions: [app/README.md](app/README.md).
+Preview. Platforms: the Web (published by Pages) and the desktop window. The page's detail, its states and its decisions: [app/README.md](src/README.md).
 
 ### Known limitations
 

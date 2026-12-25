@@ -859,11 +859,10 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
                                 "or say the isolation it keeps",
                                 reason, users, reason));
             if (reason == "product") {
-                // A work by where it lies, in this tree or in its repository (omui's gallery, the showcase's works and benchmarks).
+                // A work by where it lies, in this tree or in its repository (the showcase's works, the benchmarks).
                 const Place at = workspace.place(member.path);
                 const auto work = [](std::string_view path) {
-                    return path.starts_with("examples/") || path.starts_with("showcase/") || path.starts_with("tests/") || path.starts_with("gallery/") ||
-                           path.starts_with("works/") || path == "bench" || path.starts_with("bench/") || path == "site";
+                    return path.starts_with("examples/") || path.starts_with("showcase/") || path.starts_with("tests/") || path == "site";
                 };
                 bool program = work(member.path) || (at.repository && work(at.path));
                 if (const auto* targets = deps::table_at(&*member.data, "targets"))

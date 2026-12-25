@@ -960,8 +960,8 @@ static UTest cases{"view", [] {
             rt.mount("main", row({}, {box({.id = "left", .width = 50, .height = 50, .on = {{"press", [&](const Value&) { ++left; }}}}),
                                       box({.id = "right", .width = 50, .height = 50, .on = {{"press", [&](const Value&) { ++right; }}}})}));
             rt.frame({seconds(0), {}});
-            const auto finger = [](std::uint32_t which, PointerKind kind) {
-                return PointerEvent{.kind = kind, .position = {which == 1 ? 20.0f : 70.0f, 20}, .pointer = which, .type = PointerType::touch, .button = MouseButton::left, .buttons = kind == PointerKind::up ? 0u : 1u};
+            const auto finger = [&rt](std::uint32_t which, PointerKind kind) {
+                return PointerEvent{.kind = kind, .position = rt.drawn_bounds(rt.find(which == 1 ? "main/left" : "main/right")).center(), .pointer = which, .type = PointerType::touch, .button = MouseButton::left, .buttons = kind == PointerKind::up ? 0u : 1u};
             };
             rt.frame({seconds(0.01), {finger(1, PointerKind::down), finger(2, PointerKind::down)}});
             expect(rt.state(rt.find("main/left")).pressed && rt.state(rt.find("main/right")).pressed);

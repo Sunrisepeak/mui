@@ -2,6 +2,7 @@
 // changed each frame, the picture going on and the picture held still under a review. A held picture is copied, not drawn
 // again: a change is answered at most five milliseconds later for it.
 import std;
+import mcpplibs.os;
 import mcpplibs.mtest;
 import mcpplibs.mtest.bench;
 import omui.core;
@@ -12,7 +13,9 @@ import omui.host.headless;
 using namespace mcpplibs::mtest;
 using namespace omui;
 
-static Bench held{"ui/review-held", at_most{"dearer", 5}, [] {
+static Bench held{"ui/review-held",
+                  skip_if{mcpplibs::os::env::get("OMUI_BENCH").value_or("").empty(), "a time is of a release build on a machine nothing else uses: OMUI_BENCH=1"},
+                  at_most{"dearer", 5}, [] {
     HeadlessOptions options;
     options.size = {1280, 800};
     Headless window(options);

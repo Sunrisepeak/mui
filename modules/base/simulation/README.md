@@ -1,6 +1,6 @@
 # mlibs.simulation
 
-The stepping substrate every simulation runs on (D-133): fixed-step clocks, owned checkpoint/input timelines (seek, replay, rollback, branches) and the tiers a simulation declares. **It holds no solver**: physics is `meng.dynamics` (soft bodies today in `meng.simulation`, until D-133 §7.1 S2), cellular rules `meng.cellular`, a game its own model. Domain-agnostic, so in mlibs; it owns no renderer, device, network endpoint or application world.
+The stepping substrate every simulation runs on: fixed-step clocks, owned checkpoint/input timelines (seek, replay, rollback, branches) and the tiers a simulation declares. **It holds no solver**: physics is `meng.dynamics` (soft bodies today in `meng.simulation`, until a separate step), cellular rules `meng.cellular`, a game its own model. Domain-agnostic, so in mlibs; it owns no renderer, device, network endpoint or application world.
 
 ```cpp
 import mlibs.simulation;

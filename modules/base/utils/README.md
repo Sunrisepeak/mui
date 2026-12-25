@@ -1,6 +1,6 @@
 # mlibs.utils
 
-Small domain-agnostic tools that are not libraries of their own yet, one directory each under `src/` (convergence plan §9.3). Each keeps its module name, so a tool that grows into its own library moves out with no `import` changed, only the dependency key (`mlibs.utils` → its own).
+Small domain-agnostic tools that are not libraries of their own yet, one directory each under `src/`. Each keeps its module name, so a tool that grows into its own library moves out with no `import` changed, only the dependency key (`mlibs.utils` → its own).
 
 | Tool | Module | |
 |---|---|---|
@@ -17,10 +17,12 @@ Small domain-agnostic tools that are not libraries of their own yet, one directo
 | [log](src/log/README.md) | `mlibs.log` | Categories, filters, sinks, record history and invariants |
 | [trace](src/trace/README.md) | `mlibs.trace` | Spans, counters and marks; Chrome trace JSON; per-span statistics; near-free while off |
 | [stats](src/stats/README.md) | `mlibs.stats` | Quantiles by the nearest rank, a run's summary, frames as a display showed them (the lows, the refreshes missed) and their gate — the one implementation |
-| [testing](src/testing/README.md) | `mlibs.testing` | The checks test programs share: suites, `check*` with source locations, pinned hashes |
+| [error](src/error/error.cppm) | `mlibs.error` | One shape for every engine's errors: a domain's code, a message, where it concerns, the errors beneath it, and the way out each code says |
+| [time](src/time/time.cppm) | `mlibs.time` | Time types and exact conversions: continuous seconds, exact flicks, frame rates as ratios |
+| [testing](src/testing/README.md) | `mlibs.testing` | What test programs share beyond mtest: a scratch directory kept after the run, the target's constants, work on a thread's stack, pinned hashes |
 
-Depends on: the standard library alone (an independent component, D-55); it is the bottom of the base layer, so any package may use it.
+Depends on: the standard library alone; it is the bottom of the base layer, so any package may use it.
 
-**Every tool is built**, without a feature per tool. The tools are small and need nothing but the standard library, while a feature per tool would give this package a different feature set for each selection of members: mcpp then compiles it again, and everything that imports it, whenever a command selects other members than the last one did (measured with mcpp 2026.11.2.2: `build --workspace`, then `test`, then `build` again recompiled the whole graph each time). `mlibs.testing` is for test programs only: lint `testing` allows `import mlibs.testing` under `tests/` alone, so no artifact carries it.
+**Every tool is built**, without a feature per tool. The tools are small and need nothing but the standard library, while a feature per tool would give this package a different feature set for each selection of members: mcpp then compiles it again, and everything that imports it, whenever a command selects other members than the last one did (measured: `build --workspace`, then `test`, then `build` again recompiled the whole graph each time). `mlibs.testing` is for test programs only: lint `testing` allows `import mlibs.testing` under `tests/` alone, so no artifact carries it.
 
-**Admission**: domain-agnostic, small, no third-party dependency to isolate, not published on its own. **Leaving**: the graduation criteria of [modules](../../README.md), or a third-party dependency of its own.
+**Admission**: domain-agnostic, small, no third-party dependency to isolate, not published on its own. **Leaving**: a cohesive API of its own that others use (the graduation criteria of [the design](../../mlibs/docs/design.md)), or a third-party dependency of its own.

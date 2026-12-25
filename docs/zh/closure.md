@@ -4,7 +4,7 @@
 
 | 项目 | 标注 | 1★ 定义与特性 | 2 API 复查 | 3 错误 | 4★ Agent 面 | 5 ops 与任务 | 6★ 测试 | 7 基准 | 8 并排对照 | 9 独立消费 | 10★ 已知局限 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| mlibs | stable | ✓ | ✓ | ✓ | ✓ | 例外 | ✓ | ✓ | ✓ | ○ | ✓ |
+| mlibs | stable | ○ | ✓ | ✓ | ✓ | ○ | ✓ | ✓ | ✓ | ○ | ○ |
 | mrender | stable | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ✓ |
 | hanim | stable | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ✓ |
 | omui | stable | ✓ | ✓ | ✓ | ✓ | ✓ | 例外 | ✓ | ○ | ○ | ✓ |
@@ -12,11 +12,14 @@
 | gongfu | experimental | ✓ | — | — | ✓ | — | ✓ | — | — | — | ✓ |
 | meng | experimental | ✓ | — | — | ✓ | — | ✓ | — | — | — | ✓ |
 
-通过 51 项，欠 7 项。
+通过 48 项，欠 10 项。
 
 ## 欠着的
 
+- **mlibs**, 1 定义与特性: the line under the title is not one sentence (and 1 more)
+- **mlibs**, 5 ops 与任务: no operation catalog (*.ops.xdef.ts)
 - **mlibs**, 9 独立消费: probe features-consumer builds from paths; from published packages once RC3.1 publishes them
+- **mlibs**, 10 已知局限: no Known limitations section
 - **mrender**, 9 独立消费: probe hanim-play-consumer builds from paths; from published packages once RC3.1 publishes them
 - **hanim**, 9 独立消费: no out-of-tree probe (tools/ci/*/mcpp.toml.in)
 - **omui**, 8 并排对照: no claim in the ledger dated from 2026-11-15

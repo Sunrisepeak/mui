@@ -1,6 +1,6 @@
 # mlibs.svg
 
-Static SVG as data. `read` turns a document's text into a model. You get its elements in document order, each with its attributes as written (every one kept, `xlink:href` and `href` alike) and its own transform. You also get the root's viewport and viewBox fitted as `preserveAspectRatio` says, lengths in every unit resolved to user units (percentages of the nearest viewport), and the shapes' outlines as path data. Every problem comes with its line and column. A document that is not XML, or whose root is not `<svg>`, is refused. An element with a value it cannot take is kept and the problem said, since SVG draws what it can: a path up to where its data breaks, a polygon without its odd coordinate. Text stays data, shaped by whoever maps it (D-377). The XML is pugixml's, through mwrap's collection.
+Static SVG as data. `read` turns a document's text into a model. You get its elements in document order, each with its attributes as written (every one kept, `xlink:href` and `href` alike) and its own transform. You also get the root's viewport and viewBox fitted as `preserveAspectRatio` says, lengths in every unit resolved to user units (percentages of the nearest viewport), and the shapes' outlines as path data. Every problem comes with its line and column. A document that is not XML, or whose root is not `<svg>`, is refused. An element with a value it cannot take is kept and the problem said, since SVG draws what it can: a path up to where its data breaks, a polygon without its odd coordinate. Text stays data, shaped by whoever maps it. The XML is pugixml's, through mwrap's collection.
 
 ```cpp
 import mlibs.svg;
@@ -28,6 +28,6 @@ Compared with resvg's test suite: the static subset of 35 of its directories (sh
 
 ## Users
 
-hanim's `svg` feature (the mapping to its objects, HX3), the asset importer.
+hanim's `svg` feature (the mapping to its objects), the asset importer.
 
 Run `mcpp test -p mlibs.svg`.

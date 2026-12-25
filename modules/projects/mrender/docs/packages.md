@@ -1,6 +1,6 @@
 # mrender's packages
 
-One row a package, with its label (`[package.metadata.openmui] maturity`, D-189). Each package's README is beside its sources.
+One row a package, with its label (`[package.metadata.openmui] maturity`). Each package's README is beside its sources.
 
 | Package | Label | What it is |
 |---|---|---|
@@ -22,7 +22,7 @@ One row a package, with its label (`[package.metadata.openmui] maturity`, D-189)
 | [mrender.rhi.sdl](../modules/rhi/sdl) | stable | The SDL_GPU backend of `mlibs.rhi` (Vulkan, Metal, Direct3D 12) |
 | [mrender.rhi.webgpu](../modules/rhi/webgpu) | stable | The WebGPU backend |
 | [mrender.rhi.webgl](../modules/rhi/webgl) | stable | The WebGL2 backend |
-| [mrender.cts](../modules/cts) | stable | The render contract's suite on mlibs.cts, run by each backend's tests (D-118) |
+| [mrender.cts](../modules/cts) | stable | The render contract's suite on mlibs.cts, run by each backend's tests |
 | [mrender.tool](../apps/mrender) | preview | The `mrender` command: effects checked and previewed, the conformance suite, models looked at, the fidelity table; headless |
 | [mrender.devtools](../tools/devtools) | stable | `mrender-devtools`: the repositories' common commands (mlibs.devtools) for this repository |
 

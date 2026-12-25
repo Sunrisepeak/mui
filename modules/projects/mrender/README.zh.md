@@ -9,9 +9,10 @@ CPU 与 GPU 同源、支持 Web 的通用渲染引擎，像素可供 Agent 审�
 | 特性 | 标注 | 证据 |
 |---|---|---|
 | **CPU 与 GPU 同源**：一个确定的 CPU 参考，设备后端逐像素对照它；Skia、resvg 与它三者中离图像本身最近（描边比 resvg 近 3.5 倍） <!-- claim:mrender.exact-error --> | 稳定 | [cts](modules/cts)、[cpu_test](tests/vector/cpu_test.cpp) |
-| **CPU 上快**：填充、渐变与小图形是 Skia 与 resvg 的 1.26–3.7 倍；描边在开发机上与 Skia 持平，CI 的 4 线程机器上 0.92 倍 <!-- claim:mrender.throughput --> | 稳定 | [raster_test](tests/raster/raster_test.cpp) |
+| **CPU 上快**：开发机上五个场景都比 Skia 与 resvg 中较快者快 1.32–5.99 倍（2026-12-22）；CI 的 4 线程机器上描边为 0.92 倍（2026-11-17 测得，之后未再测） <!-- claim:mrender.throughput --> | 稳定 | [raster_test](tests/raster/raster_test.cpp) |
 | **Web**：一次提交以一段字节流越过 Wasm 边界，一次调用 | 稳定 | [wire_test](tests/vector/wire_test.cpp) |
 | **像素可供 Agent 审查**：每个像素都能追溯到画它的东西（`frame.at`），也可读成 SVG | 稳定 | [frame](modules/frame/README.md)、[svg_test](tests/vector/svg_test.cpp) |
+| **缩放不损失的 3D**：形体按每个视图被询问，给出与它相差不到十分之一像素的网格，部分有名字 | 预览 | [shapes_test](modules/mesh/tests/shapes_test.cpp) |
 
 ## 开始
 
@@ -20,17 +21,14 @@ CPU 与 GPU 同源、支持 Web 的通用渲染引擎，像素可供 Agent 审�
 mrender = { git = "https://github.com/meng-engine/mrender", rev = "…" }  # 列车所记录的提交
 ```
 
-## 包
+## 布局
 
-| 分组 | 包 |
+| 目录 | 内容 |
 |---|---|
-| 2D | 主包 `mrender`（[src](src)：绘制列表、CPU 光栅、矢量渲染器）、[text](modules/text)、[effect](modules/effect) |
-| 帧 | [graph](modules/graph)、[frame](modules/frame)、[film](modules/film)（由光组成的画面：逐个时刻曝光，再显影） |
-| 终端、3D | [cells](modules/cells)；[scene](modules/scene)、[mesh](modules/mesh)、[particle](modules/particle)、[asset](modules/asset)（glTF 2.0） |
-| 设备 | [rhi](modules/rhi)（SDL_GPU、WebGPU、WebGL2）、[cts](modules/cts)（渲染契约的套件） |
-| 程序与工具 | [tool](apps/mrender)（命令 `mrender`）、[tools](tools)（`mrender-devtools`） |
-
-每个包一行的列表：[docs/packages.md](docs/packages.md)。
+| [src](src) | 主包 `mrender`：绘制列表、CPU 光栅、矢量渲染器、2D 精灵 |
+| [modules](modules/README.md) | 文字、效果、渲染图、帧、胶片、终端单元格；3D 场景、网格、覆盖层、粒子、glTF；设备后端及其套件 |
+| [apps](apps)、[tools](tools) | 命令 `mrender`；`mrender-devtools` |
+| [docs](docs/README.md) | 设计、各专题、每个包一行 |
 
 ## Agent 面
 

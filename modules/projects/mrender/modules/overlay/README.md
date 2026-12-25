@@ -1,6 +1,6 @@
 # mrender.overlay
 
-What an editor lays over a 3D scene's picture: the grid of the ground, the handles that move, turn or scale what is selected, the outline that says what is (the plan's MR6). It draws nothing and owns no device: each overlay is *described* as commands of a [mrender.display](../../src/display) list, in the picture's pixels, so the CPU reference and the device draw it alike and `frame.at` answers it by node.
+What an editor lays over a 3D scene's picture: the grid of the ground, the handles that move, turn or scale what is selected, the outline that says what is. It draws nothing and owns no device: each overlay is *described* as commands of a [mrender.display](../../src/display) list, in the picture's pixels, so the CPU reference and the device draw it alike and `frame.at` answers it by node.
 
 ```cpp
 import mrender.overlay;

@@ -1,6 +1,6 @@
 # mrender.raster
 
-A deterministic CPU 2D rasterizer (module `mrender.raster`, D-43): the shared CPU reference used by omui and hanim.
+A deterministic CPU 2D rasterizer (module `mrender.raster`): the shared CPU reference used by omui and hanim. How the renderers use it: [docs/vector.md](../../docs/vector.md).
 
 Path data, fill rules and polyline storage are aliases of the shared
 `mlibs.geom` contract. Curve flattening now lives there; `raster::flatten`

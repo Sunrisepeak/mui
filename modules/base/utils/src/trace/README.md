@@ -18,7 +18,6 @@ write_file("frame.trace.json", t.chrome_json());
 ```
 
 The runtime traces each frame's phases, hosts add render and present, and
-`omui agent profile` records a running application. An independent component
-(D-55): the standard library only.
+`omui agent profile` records a running application. The standard library only.
 
-The package and public import are `mlibs.trace`.
+A directory of [mlibs.utils](../../README.md); import `mlibs.trace`.

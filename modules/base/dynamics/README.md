@@ -1,6 +1,6 @@
 # mlibs.dynamics
 
-The generic solver core, with no domain in it: the shapes a solver collides with and the queries on them, and the XPBD family of 2D soft bodies — deterministic, stepped on [mlibs.simulation](../simulation)'s timeline, with no renderer, no UI and no materials. It moved here from the engine's [meng.dynamics](../../projects/meng/modules/kernel/dynamics) (implementation plan A5, D-231): hanim's engine steps its bodies with it, so it belongs to the foundation; the engine's dynamics builds its families, its materials and its agent face on it.
+The generic solver core, with no domain in it: the shapes a solver collides with and the queries on them, and the XPBD family of 2D soft bodies — deterministic, stepped on [mlibs.simulation](../simulation)'s timeline, with no renderer, no UI and no materials. hanim's engine steps its bodies with it; the engine's [meng.dynamics](../../projects/meng/modules/kernel/dynamics) builds its families, materials and agent face on it.
 
 ```cpp
 import mlibs.dynamics;

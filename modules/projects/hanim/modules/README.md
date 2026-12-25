@@ -1,6 +1,6 @@
 # modules
 
-hanim's packages beside its core, a directory each, each with the reason it is a package of its own (D-327). Packages are `sunrisepeak.hanim.<name>`, modules `hanim.<name>` (D-292). The core is the repository's root package ([src](../src)); the command is [apps/hanim](../apps/hanim).
+hanim's packages beside its core, a directory each, each with the reason it is a package of its own. Packages are `sunrisepeak.hanim.<name>`, modules `hanim.<name>`. The core is the repository's root package ([src](../src)); the command is [apps/hanim](../apps/hanim).
 
 | Directory | Package | Why a package |
 |---|---|---|

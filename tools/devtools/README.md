@@ -20,7 +20,7 @@ mcpp run mlibs-devtools -p mlibs.devtools -- govern -- mcpp test --workspace
 mcpp run mlibs-devtools -p mlibs.devtools -- api -p src --write
 ```
 
-- A rule's data (layers, owners, allowed exceptions) are declared files beside the repository's sources; the tool holds none of a project's names.
+- A rule's data (layers, owners, allowed exceptions) are declared files beside the repository's sources.
 - `govern` takes 90 % of the machine by default and runs what it starts at a low priority; two builds at once share it by `--jobs`.
 - An exit code of 0 is a pass; what could not be run is said and is no pass.
 

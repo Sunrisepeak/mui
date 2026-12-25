@@ -34,18 +34,16 @@ Where it runs, and what it measured there (480 × 270; pixels further than 6 lev
 | the page's WebGPU (headless Chromium, SwiftShader) | `tests/mesh_webgpu_test.cpp`, `omui-devtools check browser` | 24 | 367 | 128 | 871 |
 | the page's WebGL2 (ANGLE on SwiftShader) | `tests/mesh_webgl_test.cpp`, `omui-devtools check browser` | 24 | 367 | 128 | 871 |
 
-All 24 cases pass on each, and on an RTX 4080 through SDL_GPU. WebGL2 runs the same shaders (ESSL) and the same float targets as WebGPU: no case is lowered for it.
+All 24 cases pass on each, and on an RTX 4080 through SDL_GPU. WebGL2 runs the same shaders (ESSL) and float targets: no case is lowered for it.
 
 ## Agent surface
 
-A library: a conformance suite, for tests only. Its results are mtest's conformance cases (`<device>/mesh.*`), or a tally where one is asked for (`mlibs.cts`).
+A library: a conformance suite for tests only; its results are mtest's cases (`<device>/mesh.*`) or a tally (`mlibs.cts`).
 
-## Not yet
+## Edges
 
-- **What a device lacks** is not yet said case by case (`needs`): a device without float colour targets fails the cases that use them and is not reported as unsupported.
-- **A device's own picture kept** as a pinned image: the cases compare with the reference drawn in the same run, not with a stored picture.
+A device without float colour targets fails the cases that use them rather than being reported unsupported. No device picture is stored: cases compare with the reference drawn in the same run.
 
 ```sh
 mlibs-devtools gpu -- mcpp test -p mrender.rhi.sdl mesh_test   # CI's device on this machine (--real: its own GPU)
-omui-devtools check browser                                        # the page's WebGPU and WebGL2
 ```

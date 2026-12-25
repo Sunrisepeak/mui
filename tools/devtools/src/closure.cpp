@@ -21,7 +21,7 @@ struct Place {
     std::array<std::string_view, 3> directories;
 };
 constexpr std::array<Place, 7> places{{
-    {"mlibs", "modules/base/README.md", {"modules/base", "modules/gfx", "modules/content"}},
+    {"mlibs", "modules/mlibs/README.md", {"modules/base", "modules/gfx", "modules/content"}},
     {"mrender", "modules/projects/mrender/README.md", {"modules/projects/mrender", "", ""}},
     {"hanim", "modules/projects/hanim/README.md", {"modules/projects/hanim", "", ""}},
     {"omui", "modules/projects/omui/README.md", {"modules/projects/omui", "", ""}},

@@ -1,6 +1,6 @@
 # mrender.film
 
-A picture made of light: what is there at each instant of a shutter is exposed onto one film, and the film is developed. Every producer of such a picture — an animation's film, a game's frame, a model's look — says what is there and how it is looked at; the order of the steps and their arithmetic are here once, for the CPU reference and for a device alike (D-427).
+A picture made of light: what is there at each instant of a shutter is exposed onto one film, and the film is developed. Every producer of such a picture — an animation's film, a game's frame, a model's look — says what is there and how it is looked at; the order of the steps and their arithmetic are here once, for the CPU reference and for a device alike.
 
 ```cpp
 import mrender.film;
@@ -11,9 +11,8 @@ film.begin(1920, 804);
 for (const auto& [at, weight] : shutter) film.expose(stage.at(at), weight);
 film.develop({.bloom = {.radius = 12}, .tone = {.neutral = true}});
 film.copy(surface);                                    // rgba8, as a display shows it; or `film.texture()`, where it is
+// the least of it: film.expose({.world = {.scene = &scene, .view = view, .meshes = meshes, .materials = materials}}), film.develop()
 ```
-
-The least of it is one instant of a world: `film.expose({.world = {.scene = &scene, .view = view, .meshes = meshes, .materials = materials}})`, `film.develop()`.
 
 ## The chain
 
@@ -44,10 +43,8 @@ Part of the frame's subject ([mrender.frame](../frame)).
 | Budget | The picture's size and the number of instants, both the caller's |
 | Not here | Control, time, authority: the producer's subject (hanim's documents, a game's world) |
 
-## Against the strongest
+## Edges
 
-Offline renderers (Blender's Cycles, Arnold) gather a shutter by path tracing in minutes a frame; engines (Unreal, Unity) blur by a velocity buffer, which is wrong where things turn or change shape. Here each instant is drawn exactly and they are added, on a CPU reference with the same bytes on every machine and on a device held to it. Behind: no light followed more than once between surfaces, no depth of field but the points' own; how open a place is (`mesh::Options::occlusion_rays`) is counted by the reference alone, and a film on a device refuses it.
+No light is followed more than once between surfaces, and there is no depth of field but the points' own. `mesh::Options::occlusion_rays` is counted by the reference alone; a film on a device refuses it.
 
-```sh
-mcpp test -p mrender.film
-```
+Each instant is drawn exactly and added, not blurred by a velocity buffer. Tests: `mcpp test -p mrender.film`.

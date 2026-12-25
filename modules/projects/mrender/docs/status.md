@@ -1,8 +1,8 @@
 # mrender's status
 
-## Labels in 0.1
+## Labels
 
-Each package's manifest says its label (`maturity`, D-189); lint `maturity` holds a stable package to stable dependencies. Stable: kept source-compatible within 0.1.x. Preview: complete within its stated scope, its interface may change. Experimental: ships with its target and gap written (D-199).
+Each package's manifest says its label (`maturity`); lint `maturity` holds a stable package to stable dependencies. Stable: kept source-compatible within 0.1.x. Preview: complete within its stated scope, its interface may change. Experimental: ships with its target and gap written.
 
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
@@ -12,7 +12,16 @@ Each package's manifest says its label (`maturity`, D-189); lint `maturity` hold
 
 ## Platforms
 
-Each capability on each platform is real, software, unverified or unsupported (D-201); the system's platform table is the site's [platforms page](https://github.com/meng-engine/site/blob/HEAD/docs/en/platforms.md). Unverified for mrender: the Direct3D 12 backend (Windows reaches the device through Vulkan) and 2D on a device in a real browser on a real GPU.
+Each capability on each platform is real, software, unverified or unsupported; the system's platform table is the site's [platforms page](https://github.com/meng-engine/site/blob/HEAD/docs/en/platforms.md). Unverified for mrender: the Direct3D 12 backend (Windows reaches the device through Vulkan) and 2D on a device in a real browser on a real GPU.
+
+## Known limitations
+
+- **Materials beyond metal-roughness on devices** (foundation): transmission, volume, sheen and the rest are experimental, not claimed.
+- **Direct3D 12** (foundation): implemented to the contract, unverified; Windows reaches the device through Vulkan.
+- **2D on a device in the browser** (foundation): implemented to the contract, unverified on a real GPU.
+- **Rays on a device** (part): a ray meets a surface cut out by a picture as if it were whole, and a lamp with a size casts hard shadows where a device reads no storage buffers.
+- **Importer** (part): animations and skins are read as numbers and not played; some material extensions are notes only.
+- **A glyph's mask** (part): placed a quarter pixel off where its fraction is in [7/8, 1).
 
 ## Planned
 

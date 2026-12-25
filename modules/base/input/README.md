@@ -1,6 +1,6 @@
 # mlibs.input
 
-The one input model: what devices say, for every host, interface and game (D-419).
+The one input model: what devices say, for every host, interface and game.
 
 | What | |
 |---|---|

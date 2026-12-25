@@ -1,8 +1,8 @@
 # The default fonts
 
-Part of rendering determinism (D-48): the default text of openmui renders with these files on every platform, never with whatever the system has.
+Part of rendering determinism: default text renders with these files on every platform, never with whatever the system has. Label: **stable**.
 
-Inter goes with every program (mlibs.text's own deploy). Every other font is a pack, a package of its own in its directory (D-214): a program carries the scripts it depends on — `mlibs.text.fonts.han` ([han](han)), `.arabic` ([arabic](arabic)), `.emoji` ([emoji](emoji)), `.mono` ([mono](mono)), or `mlibs.text.fonts` for all four (the site, the showcases, the readers of any text). `.math` ([math](math)) is the face formulas are set in, outside the fallback chain, taken by what sets formulas; `.stix` ([stix](stix)) is a second one, a Times-like face beside it. `FontCollection::default_file` finds a font beside the program or in its pack's directory here; a program built in a checkout without a pack draws it from the checkout, so the tests draw with the fixed set while a distribution carries only what it took.
+Inter goes with every program (mlibs.text's own deploy). Every other font is a pack, a package of its own in its directory: a program carries the scripts it depends on — `mlibs.text.fonts.han` ([han](han)), `.arabic` ([arabic](arabic)), `.emoji` ([emoji](emoji)), `.mono` ([mono](mono)), or `mlibs.text.fonts` for all four (the site, the showcases, the readers of any text). `.math` ([math](math)) is the face formulas are set in, outside the fallback chain, taken by what sets formulas; `.stix` ([stix](stix)) is a second one, a Times-like face beside it. `FontCollection::default_file` finds a font beside the program or in its pack's directory here; a program built in a checkout without a pack draws it from the checkout, so the tests draw with the fixed set while a distribution carries only what it took.
 
 | File | Font | Coverage | Licence |
 |---|---|---|---|

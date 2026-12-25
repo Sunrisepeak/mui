@@ -1,6 +1,6 @@
 # mrender/rhi
 
-mrender's implementations of the GPU abstraction [mlibs.rhi](../../../../gfx/rhi): the abstract interface stays in mlibs, because renderer and computation share it; the backends are the renderer's (plan §7). A host chooses one and hands it, as an `mlibs::rhi::Device`, to rendering, simulation and the UI.
+mrender's implementations of the GPU abstraction [mlibs.rhi](../../../../gfx/rhi): the abstract interface stays in mlibs, because renderer and computation share it; the backends are the renderer's. A host chooses one and hands it, as an `mlibs::rhi::Device`, to rendering, simulation and the UI.
 
 | Package | |
 |---|---|

@@ -1,6 +1,6 @@
 # mlibs.expr
 
-The expression language's one tree (D-389; [the world plan](../../../.agents/docs/2026-12-21-meng-world-design.md) §5.4): its CEL-compatible text, its nodes and the combinators that build them, printing that parses back to the same tree, and diagnostics that say where, what and how to fix it. Its readers evaluate it each their own way: [omui.expr](../../projects/omui/modules/expr) over openmui's values for interface bindings; meng.matter lowered to fixed point for a law's `when`.
+The expression language's one tree: its CEL-compatible text, its nodes and the combinators that build them, printing that parses back to the same tree, and diagnostics that say where, what and how to fix it. Its readers evaluate it each their own way: [omui.expr](../../projects/omui/modules/expr) over openmui's values for interface bindings; meng.matter lowered to fixed point for a law's `when`.
 
 ```cpp
 using namespace mlibs::expr;

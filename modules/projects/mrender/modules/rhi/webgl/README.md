@@ -1,6 +1,6 @@
 # mrender.rhi.webgl
 
-[mlibs.rhi](../../../../../gfx/rhi) on the page's WebGL2: the Web's compatibility path, for the browsers and WebViews without WebGPU — Bilibili Toy's among them (D-84 §6.3, Q-22). Shaders are ESSL (GLSL ES 3.00), which [mlibs.shader](../../../../../gfx/shader) writes from Slang for a `wasm32-emscripten` build.
+[mlibs.rhi](../../../../../gfx/rhi) on the page's WebGL2: the Web's compatibility path, for the browsers and WebViews without WebGPU — Bilibili Toy's among them. Shaders are ESSL (GLSL ES 3.00), which [mlibs.shader](../../../../../gfx/shader) writes from Slang for a `wasm32-emscripten` build.
 
 ```cpp
 import mlibs.rhi;

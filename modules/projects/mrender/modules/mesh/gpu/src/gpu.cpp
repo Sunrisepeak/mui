@@ -1194,10 +1194,8 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         }))
         keep_shares(list, true);
     // The sheet of the materials' other pictures is made for the pictures these materials name; else again.
-    if (more_.tiled) {
-        wanted_more(materials, asked_more_);
-        if (asked_more_ != more_.wanted) static_cast<void>(keep_more(materials));
-    }
+    wanted_more(materials, asked_more_);
+    if (asked_more_ != more_.wanted) static_cast<void>(keep_more(materials));
     const Mat4 clip = view.projection * view.view;
     const bool many = samples_ > 1 && options.samples >= 4;  // four looks a pixel, where the frame asks and the pass can
     const FarCut cut = far_cut(view.projection, reversed_, many);

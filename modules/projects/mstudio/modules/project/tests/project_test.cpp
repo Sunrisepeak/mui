@@ -176,6 +176,7 @@ UTest cases{"mstudio.project", [] {
     };
 
     "a live window has its pictures drawn apart, by the domains made again: the bytes drawn where they are asked, an edit's too"_test = [] {
+        if (!mlibs::testing::threads) skip("a page draws its pictures in the window's own turn (no threads)");
         const auto directory = temp_dir() / "project-apart";
         std::filesystem::remove_all(directory);
         std::filesystem::create_directories(directory);

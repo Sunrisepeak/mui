@@ -150,7 +150,9 @@ UTest cases{"mstudio.page", [] {
             if (!cdp::truthy(page.browser->value("typeof window.omuiHeld === 'function'").value_or(json(false)))) return void(skip("a page that is not split"));
             // The document on the canvas is drawn too: its ball is among what is shown.
             std::size_t ball = 0;
-            for (int turn = 0; turn < 20 && ball <= 500; ++turn) {
+            std::string seen;  // the last picture, a character for each 32 by 32 pixels by how light it is there
+            const auto until_shown = std::chrono::steady_clock::now() + std::chrono::seconds(60);  // (a device drawn by a processor of four cores)
+            for (int turn = 0; ball <= 500 && std::chrono::steady_clock::now() < until_shown; ++turn) {
                 page.browser->pump(std::chrono::milliseconds(turn == 0 ? 0 : 500));
                 const auto held = page.browser->call("Page.captureScreenshot");
                 expect(fatal(held.has_value()));
@@ -158,13 +160,17 @@ UTest cases{"mstudio.page", [] {
                 const auto shown = mlibs::image::decode_png({reinterpret_cast<const std::uint8_t*>(png.data()), png.size()});
                 expect(fatal(shown.has_value())) << (shown ? "" : shown.error());
                 ball = 0;
+                seen.clear();
+                for (int row = 16; row < shown->height; row += 32, seen += '\n')
+                    for (int column = 16; column < shown->width; column += 32) seen += " .:-=+*#%@"[shown->row(row)[static_cast<std::size_t>(column) * 4 + 1] * 9 / 255];
                 for (int row = 0; row < shown->height; ++row)
                     for (int column = 0; column < shown->width; ++column) {
                         const auto* const pixel = shown->row(row).data() + column * 4;
                         ball += pixel[0] > 240 && pixel[1] > 110 && pixel[1] < 135 && pixel[2] < 80 ? 1u : 0u;
                     }
             }
-            expect(ball > 500u) << (*renderer ? renderer : "its own") << ": " << ball << " pixels of the ball";
+            expect(ball > 500u) << (*renderer ? renderer : "its own") << ": " << ball << " pixels of the ball; " << page.browser->value("JSON.stringify(window.omuiApartState)").value_or(json("")).dump() << " " << (page.thrown->empty() ? "" : page.thrown->front())
+                                 << "\n" << seen;
             (void)page.browser->value("window.asked = null; window.omui.request({op: 'workbench.saved'}).then((answer) => { window.asked = answer.exitCode; }); true");
             for (const char* kind : {"mouseMoved", "mousePressed", "mouseReleased"})
                 (void)page.browser->call("Input.dispatchMouseEvent", {{"type", kind}, {"x", 400}, {"y", 300}, {"button", std::string_view(kind) == "mouseMoved" ? "none" : "left"}, {"clickCount", 1}});

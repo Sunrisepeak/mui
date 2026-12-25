@@ -29,7 +29,7 @@ std::string events(const std::vector<mlibs::signal::Event>& found) {
 
 // What the sound says of time: its tempo, beats and onsets.
 std::string timing(std::span<const float> samples, double rate, int channels) {
-    const mlibs::signal::Analysis analysis = mlibs::signal::analyze({.samples = samples, .rate = rate, .channels = channels});
+    const mlibs::signal::Analysis analysis = mlibs::signal::analyze({.samples = samples, .rate = static_cast<double>(rate), .channels = channels});
     return std::format(R"("tempo":{{"bpm":{},"confidence":{}}},"beats":{},"onsets":{})", seconds(analysis.tempo.bpm), seconds(analysis.tempo.confidence),
                        events(analysis.beats), events(analysis.onsets));
 }

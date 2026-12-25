@@ -329,7 +329,7 @@ void Sounds::render(const agent::Request& request, agent::Answer& answer) {
 std::string level_json(double level) { return std::isfinite(level) ? std::format("{:.2f}", level) : std::string("null"); }
 
 std::string measured(std::span<const float> samples, std::int32_t rate) {
-    const mlibs::signal::Audio audio{.samples = samples, .rate = rate, .channels = 2};
+    const mlibs::signal::Audio audio{.samples = samples, .rate = static_cast<double>(rate), .channels = 2};
     const float peak = mlibs::signal::true_peak(audio);
     return std::format(R"("seconds":{:.3f},"rate":{},"loudness_lufs":{},"true_peak_dbtp":{})", static_cast<double>(samples.size() / 2) / rate, rate,
                        level_json(mlibs::signal::integrated_loudness(audio)), level_json(peak > 0 ? 20 * mlibs::math::det::log(peak) / std::numbers::ln10 : -std::numeric_limits<double>::infinity()));

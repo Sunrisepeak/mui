@@ -38,7 +38,7 @@ Levels levels(std::span<const float> lr, std::int32_t rate_) {
     out.rms = db(sum / static_cast<double>(2 * frames));
     out.correlation = ll > 0 && rr > 0 ? lrs / dm::sqrt(ll * rr) : 1.0;
 
-    if (const double heard = mlibs::signal::integrated_loudness({.samples = lr, .rate = rate, .channels = 2}); std::isfinite(heard)) out.loudness = heard;
+    if (const double heard = mlibs::signal::integrated_loudness({.samples = lr, .rate = static_cast<double>(rate), .channels = 2}); std::isfinite(heard)) out.loudness = heard;
 
     // Bands: Linkwitz–Riley (two Butterworths) high- and lowpasses at the crossovers.
     constexpr std::array<double, 6> edges{0, 80, 250, 2000, 6000, 0};

@@ -51,14 +51,19 @@ std::uint64_t Changes::publish(std::vector<Delta> batch) {
         kept_.push_back(delta);
         if (kept_.size() > capacity_) kept_.pop_front();
     }
-    std::erase_if(told_, [](const auto& one) { return one.expired(); });
-    // (A copy: one told may let go, or ask to be told.)
-    for (const auto& one : std::vector(told_))
-        if (const auto told = one.lock()) (*told)(merged);
+    tell(merged);
     return number;
 }
 
-std::shared_ptr<void> Changes::on_publish(Told told) {
+void Changes::tell(std::span<const Delta> batch) {
+    std::erase_if(told_, [](const auto& one) { return one.expired(); });
+    // (A copy: one told may let go, or ask to be told.)
+    for (const auto& one : std::vector(told_))
+        if (const auto told = one.lock()) (*told)(batch);
+}
+void Changes::held(std::span<const Delta> batch) { tell(batch); }
+
+std::shared_ptr<void> Changes::on_change(Told told) {
     auto held = std::make_shared<Told>(std::move(told));
     told_.push_back(held);
     return held;

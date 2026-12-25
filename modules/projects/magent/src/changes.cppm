@@ -73,10 +73,12 @@ public:
     // Whether the changes after `since` are all still kept (false: some were dropped; read the tree again).
     [[nodiscard]] bool kept_since(std::uint64_t since) const noexcept;
 
-    // Told of each batch as it is published, while what it answers is held: how a window shows a change when it is made,
-    // whoever made it, instead of looking for one. It publishes nothing itself.
+    // Told of each batch as it is made — published, or held in an open transaction (`held`: no cursor yet) — while what it
+    // answers is held: how a window shows a change when it is made, whoever made it, instead of looking for one. It
+    // publishes nothing itself.
     using Told = std::function<void(std::span<const Delta> batch)>;
-    [[nodiscard]] std::shared_ptr<void> on_publish(Told told);
+    [[nodiscard]] std::shared_ptr<void> on_change(Told told);
+    void held(std::span<const Delta> batch);  // (the session says so)
 
     // The latest batch of `actor`'s (by its short form) that is not taken back, nor itself a taking back: what
     // `undo` takes back. Empty: none.
@@ -117,6 +119,7 @@ public:
     [[nodiscard]] bool changed_by_other_since(std::uint64_t since, std::string_view actor, std::string_view subject, std::string_view address, std::string_view property) const;
 
 private:
+    void tell(std::span<const Delta> batch);
     [[nodiscard]] std::vector<Delta> of_batch(std::uint64_t batch) const;
 
     std::size_t capacity_;

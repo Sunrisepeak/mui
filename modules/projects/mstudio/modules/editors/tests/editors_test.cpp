@@ -841,6 +841,22 @@ static UTest cases{"mstudio.editors", [] {
         editors::detach(*desk.studio, desk.headless.runtime());
     };
 
+    test("a change in an agent's transaction shows at the frame after it, as any other: before its commit") = [] {
+        Desk desk;
+        editors::attach(*desk.studio, desk.headless.runtime());
+        expect(desk.studio->ask(R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})").done);
+        desk.headless.settle();
+        const auto before = desk.pixel(128, 24);
+        const auto& books = desk.headless.runtime().kernel_books();
+        agent::SubjectSession ada({&desk.poster}, {.actor = {openas::Kind::agent, "ada", {}}, .facts = books.facts, .changes = books.changes});
+        ada.request(R"({"op":"begin"})", [](std::string_view) {});
+        ada.request(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})", [](std::string_view) {});
+        desk.headless.advance(omui::seconds(1.0 / 60));
+        const auto after = desk.pixel(128, 24);
+        expect(before[2] < 120 && after[2] > 200) << std::format("blue {} before, {} at the next frame", before[2], after[2]);
+        editors::detach(*desk.studio, desk.headless.runtime());
+    };
+
     test("a picture still owed is not kept: the views ask again at the next frame until it is drawn") = [] {
         // A domain whose picture is drawn elsewhere: asked the first few times after a change, it has nothing yet.
         struct Later final : agent::DesignSubject {

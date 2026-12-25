@@ -751,7 +751,8 @@ namespace meng::agent {
     [[nodiscard]] std::uint64_t last() const noexcept;
     [[nodiscard]] bool kept_since(std::uint64_t since) const noexcept;
     using Told = std::function<void(std::span<const Delta> batch)>;
-    [[nodiscard]] std::shared_ptr<void> on_publish(Told told);
+    [[nodiscard]] std::shared_ptr<void> on_change(Told told);
+    void held(std::span<const Delta> batch);
     [[nodiscard]] std::vector<Delta> last_of(std::string_view actor) const;
     [[nodiscard]] std::optional<Delta> since_by_other(std::uint64_t batch, std::string_view actor) const;
     struct TakenBack {

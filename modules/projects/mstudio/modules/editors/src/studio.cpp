@@ -219,7 +219,7 @@ struct Studio::Impl {
         std::string subject;
     };
     std::map<std::string, Holder, std::less<>> holders;
-    // The subjects a change was published of since the last refresh: at the next frame theirs alone are read again.
+    // The subjects a change was made in since the last refresh: at the next frame theirs alone are read again.
     std::set<std::string, std::less<>> changed;
     bool owed = false;
     std::optional<double> unsaved_since;  // since when something is not saved, on the window's clock
@@ -245,7 +245,7 @@ struct Studio::Impl {
         bool asking = false, fresh = false;
     };
     std::map<std::string, std::shared_ptr<Looked>, std::less<>> looks;
-    std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
+    std::shared_ptr<void> told_of_changes;  // while it is held: anyone's, as they are made (follow_changes)
     std::shared_ptr<void> hears;      // what is done is kept as acts, shown or not: where a value came from is read of them
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
     // Who is not marked here: the person at the window, as its books name them; none where the window names none (a
@@ -654,7 +654,7 @@ void Studio::Impl::serve_subjects(const std::vector<meng::agent::Subject*>& own)
 }
 
 void Studio::unserve() {
-    impl_->published.reset();
+    impl_->told_of_changes.reset();
     if (impl_->services) {
         if (impl_->settling) impl_->services->cancel(std::exchange(impl_->settling, 0));
         if (impl_->again_timer) impl_->services->cancel(std::exchange(impl_->again_timer, 0));
@@ -1211,8 +1211,8 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
 
 void Studio::follow_changes(omui::Services& services) {
     const Governance& rule = impl_->workbench->governance();
-    if (!rule.changes) return impl_->published.reset();
-    impl_->published = rule.changes->on_publish([this, &services, still = std::weak_ptr<int>(impl_->alive)](std::span<const meng::agent::Delta> batch) {
+    if (!rule.changes) return impl_->told_of_changes.reset();
+    impl_->told_of_changes = rule.changes->on_change([this, &services, still = std::weak_ptr<int>(impl_->alive)](std::span<const meng::agent::Delta> batch) {
         if (impl_->asking > 0) return;  // the person's own is read as it is answered
         // (The workbench tells of its own at once: `on_change`.)
         for (const meng::agent::Delta& delta : batch)

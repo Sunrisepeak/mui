@@ -128,6 +128,7 @@ namespace mstudio::editors {
     void unserve();
     [[nodiscard]] omui::Services* services() const noexcept;
     void shows_in(omui::Runtime* runtime, std::filesystem::path project = {…});
+    [[nodiscard]] std::function<double()> clock() const;
     void keys_to(omui::NodeId node);
     [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
     omui::Signal<std::uint64_t> presented = omui::signal<std::uint64_t>(0);

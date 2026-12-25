@@ -1166,6 +1166,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 } else if (!noted->undo.empty()) {
                     pending->undos.push_back(noted->undo);
                 }
+                book->held(batch);
                 std::ranges::move(batch, std::back_inserter(pending->deltas));
                 if (mark != 0 && !std::ranges::contains(pending->marks, mark)) pending->marks.push_back(mark);
                 if (!noted->undo.empty()) pending->answered.push_back(fact.subject);

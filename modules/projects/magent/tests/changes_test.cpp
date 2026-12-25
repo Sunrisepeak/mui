@@ -95,6 +95,20 @@ static UTest cases{"agent.changes", [] {
         expect(lost && lost->root()["lost"].boolean() == true);
     };
 
+    "who shows changes is told of each as it is made: one held in an open transaction too, before the commit puts it in the book"_test = [] {
+        Board board;
+        auto book = std::make_shared<agent::Changes>();
+        std::vector<std::string> told;
+        const auto held = book->on_change([&](std::span<const agent::Delta> batch) {
+            for (const agent::Delta& each : batch) told.push_back(std::format("{} {}", each.address, each.cursor == 0 ? "held" : "published"));
+        });
+        agent::SubjectSession ada({&board}, {.actor = {openas::Kind::agent, "ada", {}}, .changes = book});
+        expect(ask(ada, R"({"op":"begin"})").done && ask(ada, R"({"op":"board.set","cell":"a/one","value":"x"})").done);
+        expect(told == std::vector<std::string>{"a/one held"} && book->last() == 0u) << std::format("{}", told);
+        expect(ask(ada, R"({"op":"commit"})").done);
+        expect(told == std::vector<std::string>{"a/one held", "a/one published"} && book->last() == 1u) << std::format("{}", told);
+    };
+
     "each takes back its own last change; refused, with ways out, when another changed the same place since"_test = [] {
         Board board;
         auto book = std::make_shared<agent::Changes>();

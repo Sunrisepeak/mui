@@ -106,6 +106,9 @@ Targets targets_named(std::string_view name) {
     return name == "desktop" ? Targets::desktop : name == "web" ? Targets::web : name == "android" ? Targets::android : Targets::all;
 }
 
+// The namespace mcpp's graph gives a package whose manifest declares none; a root's `installs` names it as the manifest does.
+constexpr std::string_view unspaced = "mcpplibs.";
+
 struct Install {
     std::string root, feature, package, targets;
     bool        feature_on = false, on_target = false;
@@ -144,7 +147,7 @@ std::expected<std::string, std::string> report_text(std::string_view graph, cons
         std::string listed;
         bool        any = false;
         for (const std::string& package : providers[slot]) {
-            const auto row = std::ranges::find(installs, package, &Install::package);
+            const auto row = std::ranges::find_if(installs, [&](const Install& one) { return one.package == package || package == std::string(unspaced) + one.package; });
             const bool installed = row != installs.end() && row->feature_on && row->on_target;
             any = any || installed;
             std::string why = row == installs.end() ? "no root of this build installs it"

@@ -808,8 +808,8 @@ bool Pass::layers_made(bool traced, bool pictured) {
                                          .more_targets = and_deep,
                                          .label = label};
     };
-    if (traced) make(rays_.through, layer_of(shaders::rays::mesh_rays_fs, "mrender.mesh.rays.through"));
-    else if (pictured) make(about_.through, layer_of(shaders::mesh::mesh_about_fs, "mrender.mesh.about.through"));
+    if (traced) make(rays_.through, layer_of(*rays_.shader, "mrender.mesh.rays.through"));
+    else if (pictured) make(about_.through, layer_of(*about_.shader, "mrender.mesh.about.through"));
     else make(through_pipeline_, layer_of(shaders::mesh::mesh_fs, "mrender.mesh.through"));
     // How deep what stops the eye is.
     make(deep_pipeline_, {.vertex = &shaders::ids::ids_vs,
@@ -841,11 +841,12 @@ bool Pass::layers_made(bool traced, bool pictured) {
 rhi::Result<void> Pass::cast(std::uint32_t which, const mlibs::geom::Bvh& tree, const mlibs::geom::ClusteredMesh& given) {
     // The shader's walk holds 32 nodes: a tree deeper than 31 would not be walked whole.
     if (tree.depth > 31) return rhi::fail(rhi::Errc::unsupported, mlibs::message::format("mesh {}'s tree is {} deep; rays walk 31", which, tree.depth));
+    rays_.shader = &shaders::rays::mesh_rays_fs;
     if (!rays_.pipeline[0] && !rays_.unable) {
         const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
         const rhi::DepthState nearest_wins{.test = true, .write = true, .compare = reversed_ ? rhi::Compare::greater : rhi::Compare::less};
         auto made = looked(*device_, {.vertex = &shaders::mesh::mesh_vs,
-                                      .fragment = &shaders::rays::mesh_rays_fs,
+                                      .fragment = rays_.shader,
                                       .vertex_buffers = layout,
                                       .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
                                       .blend = rhi::Blend::replace(),
@@ -1056,6 +1057,7 @@ rhi::Result<void> Pass::load_surroundings(const Surroundings* surroundings) {
     auto sheet = device_->create(rhi::TextureDesc{.format = rhi::Format::rgba16_float, .width = wide, .height = high, .usage = rhi::TextureUsage::sampled, .label = "mrender.mesh.about"});
     if (!sheet) return std::unexpected(sheet.error());
     about_.sheet = *sheet;
+    about_.shader = &shaders::mesh::mesh_about_fs;
     rhi::CommandList list;
     list.upload(*sheet, rhi::Region{0, 0, wide, high}, std::as_bytes(std::span<const std::uint16_t>(texels)), 0, 0);
     auto submitted = device_->submit(list);
@@ -1516,7 +1518,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     const bool pictured = options.environment.on && options.environment.picture && about_.sheet;
     // What draws the frame: the pass with rays; else the one that reads the picture, or the pass's own — each made the
     // first time a frame draws with it.
-    const bool drawable = traced || (pictured ? made_for(about_.pipeline, shaders::mesh::mesh_about_fs, "mrender.mesh.about") : made_for(pipeline_, shaders::mesh::mesh_fs, "mrender.mesh"));
+    const bool drawable = traced || (pictured ? made_for(about_.pipeline, *about_.shader, "mrender.mesh.about") : made_for(pipeline_, shaders::mesh::mesh_fs, "mrender.mesh"));
     if (!drawable || (many && !looks(width, height))) {
         // Nothing to draw it with, or to look on: the background alone, and every draw told as missing.
         list.begin_render({colour, rhi::LoadOp::clear, {shown(options.background.x), shown(options.background.y), shown(options.background.z), 1.0f}});

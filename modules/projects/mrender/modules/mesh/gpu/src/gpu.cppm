@@ -321,7 +321,10 @@ private:
     std::vector<Material>        materials_;  // what `use` was given
     // The surroundings' picture: the pass's two pipelines with the shader that reads it, the sheet, a sampler
     // between texels held at the sheet's rim, and what the shader is told of where each square lies.
+    // `shader`, here and below: set by the call that loads one, and all a frame draws with, so that a program that makes no
+    // such call does not carry it (its text is a third of a page's bytes: tests/size/yard).
     struct About {
+        const mlibs::rhi::ShaderDesc* shader = nullptr;
         Looked                       pipeline;
         mlibs::rhi::GraphicsPipeline through;
         mlibs::rhi::Texture          sheet;
@@ -352,6 +355,7 @@ private:
         bool          here = false, changed = false;
     };
     struct Rays {
+        const mlibs::rhi::ShaderDesc* shader = nullptr;
         Looked                       pipeline;
         mlibs::rhi::GraphicsPipeline ahead;  // depth alone, before it, at one look: what is hidden is not shaded
         mlibs::rhi::GraphicsPipeline through;

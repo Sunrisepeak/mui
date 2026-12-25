@@ -30,6 +30,7 @@ Each names the level it is solved at.
 - **A caret's blink is a hard cut** (part): the text box's caret is drawn on or off, not faded on the runtime's clock.
 - **The GPU's first frame** (foundation): an `automatic` window draws its first frames with the CPU and makes its device after the first, taking over at rest (RTX 4080: 86.3/45.8 ms cold/warm against the CPU window's 84.2/43.1). A window makes a device only when it needs one. Linux X11 measured; macOS and Wayland draw through the device from the start; Windows unverified.
 - **A lost GPU device** (foundation): made again, the CPU drawing meanwhile; a third loss within a minute ends the application (exit code 3). A driver's reset and a resume from sleep on a machine are not run.
+- **A page cannot verify `omui connect`** (foundation): the bridge checks the pairing code, the page does not check the bridge, so a malicious program listening on this machine could stand in for it. The code has about 40 bits, too few to prove both ways without a password-authenticated key exchange, which `mlibs.crypto` does not have.
 
 ## Closure exceptions
 

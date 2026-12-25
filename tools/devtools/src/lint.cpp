@@ -988,7 +988,8 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
     // Every package says what it is (lint readme), but the one a case plants without.
     std::vector<fs::path> packages;
     for (const auto& entry : fs::recursive_directory_iterator(root, error))
-        if (entry.path().filename() == "mcpp.toml" && entry.path().parent_path() != root) packages.push_back(entry.path().parent_path());
+        if (entry.path().filename() == "mcpp.toml" && (entry.path().parent_path() != root || mcpplibs::os::fs::read(entry.path()).value_or("").contains("[package]")))
+            packages.push_back(entry.path().parent_path());
     for (const auto& package : packages)
         if (!fs::exists(package / "README.md", error) && package != root / mcpplibs::os::fs::from_utf8(planted.silent.empty() ? "-" : planted.silent))
             write(package / "README.md", "# a package\n");

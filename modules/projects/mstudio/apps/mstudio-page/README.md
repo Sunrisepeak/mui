@@ -35,7 +35,7 @@ loaded again — in headless Firefox 159 and WebKit 27.2.
 
 **A project followed.** Opened by the link a window's authority gives (`authority.invite`'s `route`, after the page's
 address and `#/`), the page joins that window's project over `wss://` and keeps a copy of it and its key in this
-browser ([how](../../docs/design.md#a-project-shared-and-followed)). [tests/join_test.cpp](tests/join_test.cpp): a
+browser ([how](../../docs/workbench.md#a-project-shared-and-followed)). [tests/join_test.cpp](tests/join_test.cpp): a
 headless Chromium joins a window over TLS, each side's edit on the other, loaded again the same participant, what was made
 while the window was gone merged when it is back.
 

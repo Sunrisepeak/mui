@@ -1,8 +1,8 @@
 # How omui and meng find Meng Studio
 
-Founded 2026-12-18 by the repository split (D-294): the designer, its catalog and commands, the development player and host, and the Live Design example moved here from omui. omui keeps the runtime's substrate — the designer slot (`omui::player::provide_designer`) and its conformance suite (`omui.player.cts`, D-314), the sources' interface, incremental evaluation and the Replayer — and depends on nothing here.
+Founded 2026-12-18 by the repository split: the designer, its catalog and commands, the development player and host, and the Live Design example moved here from omui. omui keeps the runtime's substrate — the designer slot (`omui::player::provide_designer`) and its conformance suite (`omui.player.cts`), the sources' interface, incremental evaluation and the Replayer — and depends on nothing here.
 
-Nothing below Meng Studio depends on it (D-313). Its packages offer themselves in their manifests, and the front ends find them at run time in the dependency graph of the project they were started in (`mlibs.project`'s contributions):
+Nothing below Meng Studio depends on it. Its packages offer themselves in their manifests, and the front ends find them at run time in the dependency graph of the project they were started in (`mlibs.project`'s contributions):
 
 | Package | Offers | Found by |
 |---|---|---|

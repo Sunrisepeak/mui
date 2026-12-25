@@ -58,14 +58,18 @@ std::optional<std::filesystem::path> packed() {
     return mcpplibs::os::fs::from_utf8(*directory);
 }
 
-Page opened(const std::filesystem::path& directory) {
+// `presents`: the switches with which a headless Chromium shows what WebGPU draws on a canvas (without them it loses the
+// device, or shows nothing: omui-devtools check browser does the same).
+Page opened(const std::filesystem::path& directory, bool presents = false) {
     Page page;
     auto server = cdp::Server::start(cdp::pages(directory));
     expect(fatal(server.has_value())) << (server ? "" : server.error());
     page.server = std::move(*server);
     const auto chrome = omui::devtools::browser::chromium();
     expect(fatal(chrome.has_value())) << "no Chromium here (OMUI_CHROME, or one on PATH)";
-    auto browser = cdp::Browser::launch(*chrome, {.flags = {"--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"}});
+    std::vector<std::string> flags{"--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"};
+    if (presents) flags.insert(flags.end(), {"--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-angle=vulkan"});
+    auto browser = cdp::Browser::launch(*chrome, {.flags = flags});
     expect(fatal(browser.has_value())) << (browser ? "" : browser.error());
     page.browser = std::move(*browser);
     page.browser->on([thrown = page.thrown](const std::string& method, const json& params) {
@@ -120,7 +124,8 @@ UTest cases{"mstudio.page", [] {
         if (!directory) return void(skip("MSTUDIO_PAGE names no packed page"));
         // Each way a browser may draw it: a person's has a GPU, whose device is code of its own; and as the page chooses.
         for (const auto& [renderer, texts] : {std::pair{"", ""}, std::pair{"cpu", ""}, std::pair{"webgl", "essl"}, std::pair{"webgpu", "wgsl"}}) {
-            Page page = opened(*directory);
+            const bool webgpu = std::string_view(renderer) == "webgpu";
+            Page page = opened(*directory, webgpu);
             // The second half held back until the test lets it in.
             expect(fatal(page.browser->call("Page.addScriptToEvaluateOnNewDocument", {{"source", R"((() => {
                 const own = window.fetch; window.letIn = null;
@@ -137,11 +142,13 @@ UTest cases{"mstudio.page", [] {
             };
             expect(fatal(until("window.omuiReady === true"))) << renderer << ": the first screen, by the first half alone: " << (page.thrown->empty() ? "" : page.thrown->front());
             expect(cdp::truthy(page.browser->value("document.body.innerText.includes('Find a command')").value_or(json(false)))) << renderer << ": the workbench, not a word that it is being opened";
+            if (webgpu && !cdp::truthy(page.browser->value("navigator.gpu ? navigator.gpu.requestAdapter().then((adapter) => adapter !== null) : false").value_or(json(false)))) {
+                std::println("this browser has no WebGPU that shows a canvas: the page's other ways were checked");
+                continue;
+            }
             if (*texts) expect(cdp::truthy(page.browser->value(std::format("'{}' in window.omuiApartState", texts)).value_or(json(false)))) << renderer << " draws it";
             if (!cdp::truthy(page.browser->value("typeof window.omuiHeld === 'function'").value_or(json(false)))) return void(skip("a page that is not split"));
             // The document on the canvas is drawn too: its ball is among what is shown.
-            // (A browser whose WebGPU cannot show a picture — a headless one's — loses its device each time: the page goes
-            // on to what can, by itself.)
             std::size_t ball = 0;
             for (int turn = 0; turn < 20 && ball <= 500; ++turn) {
                 page.browser->pump(std::chrono::milliseconds(turn == 0 ? 0 : 500));

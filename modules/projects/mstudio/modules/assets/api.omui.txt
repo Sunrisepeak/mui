@@ -28,14 +28,13 @@ namespace mstudio::assets {
     std::string kind, format, bytes, facts = "{}";
     std::string importer;
   };
-  struct Importer;
-  [[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}", std::span<const Importer> more = {…});
   struct Importer {
     std::string kind;
     std::string reads;
     std::function<std::optional<std::expected<Imported, std::string>>(std::string_view bytes)> import;
     std::function<std::expected<meng::agent::Picture, std::string>(std::string_view block, double time, double scale)> picture;
   };
+  [[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}", std::span<const Importer> more = {…});
   struct Derived {
     std::string platform, format, hash;
     std::uint64_t bytes = 0;

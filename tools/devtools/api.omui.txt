@@ -447,7 +447,7 @@ namespace mlibs::devtools::run {
     std::filesystem::path path;
   };
   [[nodiscard]] std::expected<std::vector<Artifact>, std::string> build(const std::filesystem::path& root, std::vector<std::string> args);
-  [[nodiscard]] std::optional<std::filesystem::path> packed(const std::filesystem::path& root, std::vector<std::string> args, std::string_view suffix);
+  [[nodiscard]] std::expected<std::filesystem::path, std::string> packed(const std::filesystem::path& root, std::vector<std::string> args, std::string_view suffix);
   [[nodiscard]] std::expected<std::map<std::string, std::filesystem::path>, std::string> tests(const std::filesystem::path& root, std::vector<std::string> args);
   [[nodiscard]] std::string commit(const std::filesystem::path& root);
   [[nodiscard]] std::string today();

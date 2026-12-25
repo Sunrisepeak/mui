@@ -242,7 +242,7 @@
         "linux-x64": {"status": "real", "evidence": "mstudio's suites on the development machine, 2026-12-22 (core 63, project 10, editors 25, command 64, plugin suite 97) and its window on the RTX 4080 (three agents at 119.9 fps)"},
         "web": {"status": "real", "evidence": "mstudio.page's page_test in headless Chromium, 2026-12-22 (found, edited, saved and loaded again through its endpoint); the core's, project's, editors' and plugin suites as WebAssembly under node; by hand in headless Firefox 159 and WebKit 27.2 (its private browsing keeps no files)."},
         "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
-        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.project and mstudio.cli's suites"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, runs 51802852948, 51849001678 and 51857771708 (2026-12-26): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
         "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
@@ -372,7 +372,7 @@
         "linux-x64": {"status": "real", "evidence": "mstudio.cli's cli_test and acceptance_test on the development machine, 2026-12-23"},
         "web": {"status": "unsupported", "evidence": "no program: a page is reached by its own endpoint"},
         "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test"},
-        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.cli's suites"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51857771708 (2026-12-26): mstudio.cli's cli_test and acceptance_test"},
         "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
@@ -385,7 +385,7 @@
         "linux-x64": {"status": "real", "evidence": "mstudio.cli's bundle_test, plugin_test and plugins_test on the development machine, 2026-12-23"},
         "web": {"status": "unverified", "needs": "a page installs no plugin of its own; it runs those its project holds (mstudio.page's page_test covers a script plugin)"},
         "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test"},
-        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.cli's suites"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51857771708 (2026-12-26): mstudio.cli's bundle_test, plugin_test and plugins_test"},
         "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }

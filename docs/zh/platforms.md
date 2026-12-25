@@ -23,7 +23,7 @@
 | Sound in a place (meng.audio.space), rendered on the CPU | 预览 | 实机 | 实机 | 实机 | 实机 | 实机 | 未验证 |
 | Several windows in one process (omui.host.sdl3: a runtime, tree, device and agent endpoint each; children, modal windows, detach and dock; OM1) | 预览 | 实机 | 不支持 | 未验证 | 未验证 | 软件 | 不支持 |
 | What a started program may use: a memory ceiling and a processor time (mcpplibs.os 0.4.20 spawn_options::limit over openkal's job limit; how_limited says how each is held) | 预览 | 实机 | 不支持 | 实机 | 实机 | 实机 | 未验证 |
-| Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings) | 预览 | 实机 | 实机 | 实机 | 未验证 | 实机 | 不支持 |
+| Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings) | 预览 | 实机 | 实机 | 实机 | 实机 | 实机 | 不支持 |
 | A project shared by one window and followed by others (`mstudio open --share [--tls]`, `--join`; a page by its link) | 预览 | 实机 | 实机 | 实机 | 实机 | 实机 | 不支持 |
 | State machines and bindings: one kernel for a figure, a canvas and a document (mlibs.statechart, hanim.core, `machines` of an animation document) | 预览 | 实机 | 实机 | 实机 | 实机 | 实机 | 未验证 |
 | Formulas typeset and animated: LaTeX and MathML read, matched by content from one to the next (mlibs.text.math, hanim.math) | 预览 | 实机 | 未验证 | 实机 | 实机 | 实机 | 未验证 |
@@ -33,8 +33,8 @@
 | hanim's player for a page: an npm package that plays a document (hanim.player) | 预览 | 实机 | 实机 | 实机 | 实机 | 实机 | 未验证 |
 | Widgets an editor is made of: curve, graph, timeline, handles and guides, 3D viewport (omui.components.curve, .graph, .timeline, .manipulate, .viewport) | 预览 | 实机 | 未验证 | 软件 | 软件 | 软件 | 未验证 |
 | A connection between two machines: sockets, WebSocket, TLS, signed grants, an encrypted relay (mlibs.http, mlibs.crypto) | 预览 | 实机 | 实机 | 实机 | 实机 | 实机 | 未验证 |
-| `mstudio connect`: a client configured to work in an open project | 预览 | 实机 | 不支持 | 实机 | 未验证 | 实机 | 不支持 |
-| A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`) | 预览 | 实机 | 未验证 | 实机 | 未验证 | 实机 | 不支持 |
+| `mstudio connect`: a client configured to work in an open project | 预览 | 实机 | 不支持 | 实机 | 实机 | 实机 | 不支持 |
+| A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`) | 预览 | 实机 | 未验证 | 实机 | 实机 | 实机 | 不支持 |
 | A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3) | 预览 | 软件 | 不支持 | 未验证 | 未验证 | 未验证 | 不支持 |
 | A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3) | 预览 | 实机 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 |
 
@@ -135,7 +135,7 @@
 - **Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)**, Linux x64: mstudio's suites on the development machine, 2026-12-22 (core 63, project 10, editors 25, command 64, plugin suite 97) and its window on the RTX 4080 (three agents at 119.9 fps)
 - **Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)**, Web (wasm32): mstudio.page's page_test in headless Chromium, 2026-12-22 (found, edited, saved and loaded again through its endpoint); the core's, project's, editors' and plugin suites as WebAssembly under node; by hand in headless Firefox 159 and WebKit 27.2 (its private browsing keeps no files).
 - **Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)**, macOS arm64: CI row macos-15, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite
-- **Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)**, Windows x64: 缺: the next round of the windows-2022 row with mstudio.project and mstudio.cli's suites
+- **Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)**, Windows x64: CI row windows-2022, runs 51802852948, 51849001678 and 51857771708 (2026-12-26): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite
 - **Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)**, Linux arm64: CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite
 - **Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)**, Android: no program: the workbench is a desktop's window and a page
 - **A project shared by one window and followed by others (`mstudio open --share [--tls]`, `--join`; a page by its link)**, Linux x64: shared_test (mstudio.project), 2026-12-22: two windows over a relay and a link of 20 ms each way, cut and put back; the command's join over TLS (remote_test)
@@ -195,13 +195,13 @@
 - **`mstudio connect`: a client configured to work in an open project**, Linux x64: mstudio.cli's cli_test and acceptance_test on the development machine, 2026-12-23
 - **`mstudio connect`: a client configured to work in an open project**, Web (wasm32): no program: a page is reached by its own endpoint
 - **`mstudio connect`: a client configured to work in an open project**, macOS arm64: CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test
-- **`mstudio connect`: a client configured to work in an open project**, Windows x64: 缺: the next round of the windows-2022 row with mstudio.cli's suites
+- **`mstudio connect`: a client configured to work in an open project**, Windows x64: CI row windows-2022, run 51857771708 (2026-12-26): mstudio.cli's cli_test and acceptance_test
 - **`mstudio connect`: a client configured to work in an open project**, Linux arm64: CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test
 - **`mstudio connect`: a client configured to work in an open project**, Android: no program: the workbench is a desktop's window and a page
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Linux x64: mstudio.cli's bundle_test, plugin_test and plugins_test on the development machine, 2026-12-23
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Web (wasm32): 缺: a page installs no plugin of its own; it runs those its project holds (mstudio.page's page_test covers a script plugin)
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, macOS arm64: CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test
-- **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Windows x64: 缺: the next round of the windows-2022 row with mstudio.cli's suites
+- **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Windows x64: CI row windows-2022, run 51857771708 (2026-12-26): mstudio.cli's bundle_test, plugin_test and plugins_test
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Linux arm64: CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test
 - **A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)**, Android: no program: the workbench is a desktop's window and a page
 - **A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)**, Linux x64: framed_window_test under a nested X server (Xephyr) with mutter 46.2: move, resize at each edge and corner, maximize, tiling, the menu asked, focus, minimize, close, 200 %; ui.window and sdk.window_bar, 2026-12-24; not run on the real display, Wayland not run

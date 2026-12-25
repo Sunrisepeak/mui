@@ -97,10 +97,11 @@ openas::Actor agent_named(std::string name) { return {openas::Kind::agent, std::
 static UTest cases{"meng.agent.documents.code", [] {
     "a project given by a relative path, as from inside it, is the one its full path names: its modules by their paths from its root"_test = [] {
         const auto directory = fresh("relative");
-        // Asked from the temporary directory: Windows has no relative path from one drive to another.
+        // Asked from the temporary directory: Windows has no relative path from one drive to another. By its own name: Windows
+        // may give a short one (`RUNNER~1`), and names are compared as they are written.
         const struct From {
             std::filesystem::path before = std::filesystem::current_path();
-            From() { std::filesystem::current_path(std::filesystem::temp_directory_path()); }
+            From() { std::filesystem::current_path(std::filesystem::canonical(std::filesystem::temp_directory_path())); }
             ~From() { std::filesystem::current_path(before); }
         } from;
         const auto relative = directory.lexically_relative(std::filesystem::canonical(std::filesystem::current_path()));

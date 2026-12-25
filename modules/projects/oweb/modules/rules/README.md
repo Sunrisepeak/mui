@@ -15,7 +15,7 @@ int main() { return oweb::rules::site() ? 0 : 1; }
 oweb         = { version = "…", tools = ["oweb"] }       # the command, built for the build: a tool, no library
 ```
 
-Preview (0.1.0 plan ST4; design `.agents/docs/2026-11-26-oweb-site-framework-design.md` §3.1, §3.5).
+Preview.
 
 - **What it writes:** the site, into `target/site` (`site_options::out`): every route's `index.html` and `index.md`, the routes table, the search index, `llms.txt`, the sitemap, `404.html`, the delivery manifest.
 - **How it runs:** as one build action, `oweb site.build --site <the package> --out <out>`, by the command `oweb` built for the build (the site's package names it as a tool of its build; nothing of the builder is linked into the build program). Its inputs are the site's configuration and every file under `pages/`, `public/`, `theme/` and `layouts/`; it runs again when one changed, and the build program runs again when a file is added or taken away.

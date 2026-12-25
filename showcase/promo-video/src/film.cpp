@@ -105,7 +105,7 @@ std::expected<Cut, std::vector<Problem>> load_cut(const Files& files, std::strin
     auto t = tl::read_timeline(*text, file);
     if (!t) {
         std::vector<Problem> out;
-        for (const auto& p : t.error()) out.push_back({p.file, p.line, p.column, p.hint.empty() ? p.message : std::format("{} ({})", p.message, p.hint)});
+        for (const auto& p : t.error()) out.push_back({p.file, static_cast<int>(p.line), static_cast<int>(p.column), p.hint.empty() ? p.message : std::format("{} ({})", p.message, p.hint)});
         return std::unexpected(std::move(out));
     }
     Cut c;

@@ -585,7 +585,8 @@ static UTest cases{"mrender.mesh", [] {
             }
         };
         alike(frames(0), "shared:");
-        // And where several threads draw at once, each with its part of the machine.
+        // And where several threads draw at once, each with its part of the machine (a page has none).
+        if constexpr (mcpplibs::os::is_emscripten) return;
         std::array<std::vector<Frame>, 4> together;
         {
             std::vector<std::jthread> threads;

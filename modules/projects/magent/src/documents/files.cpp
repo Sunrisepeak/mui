@@ -176,41 +176,55 @@ struct Writes::State {
     std::deque<std::filesystem::path> order;                                // the files, in the order written
     std::map<std::filesystem::path, std::string> failed;                    // a file whose last write failed: why
     std::size_t writing = 0;
+
+    void next(std::unique_lock<std::mutex>& lock);
+    // What waits is written: by the thread of its own, told here; in a page, which has none, at once.
+    void go_on(std::unique_lock<std::mutex>& lock) {
+        if constexpr (os::is_emscripten)
+            while (!order.empty()) next(lock);
+        else wake.notify_one();
+    }
 };
 
+// The first file that waits, written; the lock is let go meanwhile.
+void Writes::State::next(std::unique_lock<std::mutex>& lock) {
+    const std::filesystem::path file = std::move(order.front());
+    order.pop_front();
+    const auto found = pending.find(file);
+    if (found == pending.end()) {  // written already, by an earlier turn
+        done.notify_all();
+        return;
+    }
+    const std::optional<std::string> text = found->second;
+    ++writing;
+    lock.unlock();
+    std::string why;
+    if (text) {
+        if (auto written = os::fs::write_atomic(file, *text); !written) why = written.error().message();
+    } else {
+        std::error_code error;
+        std::filesystem::remove(file, error);
+        if (error) why = error.message();
+    }
+    const bool kept = why.empty();
+    disk_texts().written(file);  // before its readers are sent to the disk
+    lock.lock();
+    --writing;
+    if (kept) failed.erase(file);
+    else failed.insert_or_assign(file, std::move(why));
+    // Taken off unless a newer text came meanwhile (its turn is queued); one not written stays for its readers.
+    if (const auto now = pending.find(file); kept && now != pending.end() && now->second == text) pending.erase(now);
+    done.notify_all();
+}
+
 Writes::Writes() : state_(std::make_shared<State>()) {
+    if constexpr (os::is_emscripten) return;
     writer_ = std::jthread([state = state_](std::stop_token stop) {
         std::unique_lock lock(state->mutex);
         while (true) {
             state->wake.wait(lock, stop, [&] { return !state->order.empty(); });
             if (state->order.empty()) return;  // stopped, nothing left
-            const std::filesystem::path file = std::move(state->order.front());
-            state->order.pop_front();
-            const auto found = state->pending.find(file);
-            if (found == state->pending.end()) {  // written already, by an earlier turn
-                state->done.notify_all();
-                continue;
-            }
-            const std::optional<std::string> text = found->second;
-            ++state->writing;
-            lock.unlock();
-            std::string why;
-            if (text) {
-                if (auto written = os::fs::write_atomic(file, *text); !written) why = written.error().message();
-            } else {
-                std::error_code error;
-                std::filesystem::remove(file, error);
-                if (error) why = error.message();
-            }
-            const bool kept = why.empty();
-            disk_texts().written(file);  // before its readers are sent to the disk
-            lock.lock();
-            --state->writing;
-            if (kept) state->failed.erase(file);
-            else state->failed.insert_or_assign(file, std::move(why));
-            // Taken off unless a newer text came meanwhile (its turn is queued); one not written stays for its readers.
-            if (const auto now = state->pending.find(file); kept && now != state->pending.end() && now->second == text) state->pending.erase(now);
-            state->done.notify_all();
+            state->next(lock);
         }
     });
 }
@@ -227,11 +241,11 @@ Writes::~Writes() {
 void Writes::write(const std::filesystem::path& given, std::optional<std::string> text) {
     const std::filesystem::path file = given.lexically_normal();
     {
-        const std::scoped_lock lock(state_->mutex);
+        std::unique_lock lock(state_->mutex);
         state_->pending.insert_or_assign(file, std::move(text));
         state_->order.push_back(file);
+        state_->go_on(lock);
     }
-    state_->wake.notify_one();
     Look::again();
 }
 
@@ -273,7 +287,7 @@ void Writes::flush() {
     std::unique_lock lock(state_->mutex);
     // What failed before is tried once more, in order with whatever is queued.
     for (const auto& [file, why] : state_->failed) state_->order.push_back(file);
-    if (!state_->failed.empty()) state_->wake.notify_one();
+    if (!state_->failed.empty()) state_->go_on(lock);
     // Done when nothing is queued, nothing is being written, and what stays pending is only what could not be written.
     state_->done.wait(lock, [&] { return state_->order.empty() && state_->writing == 0; });
 }
@@ -284,7 +298,7 @@ std::expected<void, std::string> Writes::settle(const std::filesystem::path& dir
     for (const auto& [file, why] : state_->failed)
         if (below(file, directory)) state_->order.push_back(file), again = true;
     if (!again) return {};
-    state_->wake.notify_one();  // the writer, in order with whatever is queued before
+    state_->go_on(lock);  // the writer, in order with whatever is queued before
     state_->done.wait(lock, [&] { return state_->order.empty() && state_->writing == 0; });
     for (const auto& [file, why] : state_->failed)
         if (below(file, directory))

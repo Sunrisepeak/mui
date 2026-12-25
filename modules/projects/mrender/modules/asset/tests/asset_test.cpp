@@ -7,6 +7,7 @@ import mrender.asset;
 import mlibs.base64;
 import mlibs.image;
 import mcpplibs.mtest;
+import mcpplibs.os;
 
 using namespace mcpplibs::mtest;
 namespace asset = mrender::asset;
@@ -231,10 +232,13 @@ static UTest cases{"mrender.asset", [] {
         std::vector<std::shared_ptr<const asset::Imported>> got(8);
         {
             std::vector<std::jthread> askers;
-            for (auto& one : got)
-                askers.emplace_back([&] {
+            for (auto& one : got) {
+                const auto ask = [&] {
                     if (auto read = readings.gltf(directory / "square.gltf")) one = *read;
-                });
+                };
+                if constexpr (mcpplibs::os::is_emscripten) ask();  // a page has no threads: one after another
+                else askers.emplace_back(ask);
+            }
         }
         expect(fatal(got.front() != nullptr));
         expect(std::ranges::all_of(got, [&](const auto& one) { return one == got.front(); }));

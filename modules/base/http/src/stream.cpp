@@ -1,4 +1,4 @@
-// A connection of mcpplibs.os as a Stream: its bytes as they are.
+// A connection of mcpplibs.os as a Stream: its bytes as they are; and an address read for one.
 module mlibs.http;
 
 import std;
@@ -40,6 +40,15 @@ private:
 
 std::unique_ptr<Stream> plain(mcpplibs::os::ipc::connection connection) {
     return std::make_unique<Plain>(std::move(connection));
+}
+
+std::expected<SocketAddress, std::string> socket_address(std::string_view rest) {
+    const auto slash = rest.find('/');
+    const std::string host(rest.substr(0, slash)), target(slash == std::string_view::npos ? std::string_view("/") : rest.substr(slash));
+    // An address of numbers: names are not looked up here.
+    const auto at = mcpplibs::os::net::endpoint::parse(host);
+    if (!at) return std::unexpected(std::format("`{}` is no `HOST:PORT` of numbers ({})", host, at.error().message()));
+    return SocketAddress{*at, host, target};
 }
 
 }  // namespace mlibs::http

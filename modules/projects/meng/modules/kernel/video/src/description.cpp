@@ -79,10 +79,10 @@ public:
                 if (!opened) return std::unexpected(std::format("{}: {}", name_of(which), opened.error()));
                 shot.frames = std::move(*opened);
             }
-            // The next shot is opened, and its first frames drawn, while the last of this one are asked for.
+            // The next shot is opened, and its first frames drawn, while the last of this one are asked for (in a page, which has no threads, when it is come to).
             if (which + 1 < placed_.size() && index >= shot.last - lead)
                 if (Placed& next = placed_[which + 1]; !next.frames && !next.coming.valid() && (!ahead_ || ahead_(alone(which + 1))))
-                    next.coming = std::async(std::launch::async, [this, which, first = next.skipped] {
+                    next.coming = std::async(mcpplibs::os::is_emscripten ? std::launch::deferred : std::launch::async, [this, which, first = next.skipped] {
                         auto opened = opened_at(which + 1, first);
                         if (opened) (*opened)->begin(first);
                         return opened;

@@ -376,7 +376,11 @@ jobs:
         run: echo "SDL_VIDEO_DRIVER=offscreen" >> "$GITHUB_ENV"
 
       - name: A GPU for omui.rhi (lavapipe on Linux and Windows, Metal on macOS; required, not skipped)
-        run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- gpu
+        run: |
+          mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- gpu
+          # What it installs changes the base: the next build empties the build programs' directory and compiles again only
+          # those that changed, so another it starts is gone (mcpp#1136). All of them are compiled again instead.
+          rm -rf target/.build-mcpp/host
 
       - name: Build every member
         run: mcpp build --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect

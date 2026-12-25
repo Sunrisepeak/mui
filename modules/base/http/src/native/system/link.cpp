@@ -23,15 +23,6 @@ Link::~Link() {
     if (state_) shutdown();
 }
 
-std::expected<SocketAddress, std::string> socket_address(std::string_view rest) {
-    const auto slash = rest.find('/');
-    const std::string host(rest.substr(0, slash)), target(slash == std::string_view::npos ? std::string_view("/") : rest.substr(slash));
-    // An address of numbers: names are not looked up here.
-    const auto at = mcpplibs::os::net::endpoint::parse(host);
-    if (!at) return std::unexpected(std::format("`{}` is no `HOST:PORT` of numbers ({})", host, at.error().message()));
-    return SocketAddress{*at, host, target};
-}
-
 std::expected<Link, std::string> Link::open(std::string_view address, SocketLimits limits) {
     if (address.starts_with("wss://"))
         return std::unexpected(std::format("`{}`: under TLS a connection is made by "

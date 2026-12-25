@@ -62,7 +62,6 @@ struct Description {
 // A description read back. Error: what is wrong, where.
 [[nodiscard]] std::expected<Description, std::string> read_description(std::string_view text);
 
-
 // What an import takes as settings (the plan 2026-12-21's AS2), JSON: `max_side` — an image's longer side at most, the
 // picture halved until within (mlibs.image's `reduced`) — and `platforms`, each platform's derivation (`desktop`, `web`,
 // `mobile`: an image's `max_side` and `format`, png or webp). Anything else is refused, naming what it takes.
@@ -73,16 +72,6 @@ struct Imported {
     std::string kind, format, bytes, facts = "{}";
     std::string importer;  // its name and version ("mstudio.image@1")
 };
-// The importers: an image (PNG, WebP, JPEG) into PNG, decoded and written again so that its bytes depend on its pixels
-// alone; a font (OpenType: TrueType or CFF outlines) kept as it is, its names read; and, dispatched to the formats'
-// owners (the plan 2026-12-21's AS1), an SVG drawing (`drawing`: mlibs.svg and hanim.svg; its text with one kind of
-// line end), a Lottie animation (`animation`: mlibs.lottie and hanim.lottie; as mlibs.lottie writes it) and a glTF
-// scene (`scene`: mrender.asset; a .glb, or a .gltf holding its buffers and pictures), each with what the mapping did
-// not take in its facts. Error: not a file of a kind imported here, or one that does not read.
-// `more`: the importers given from outside, asked before a file is refused.
-struct Importer;
-[[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}", std::span<const Importer> more = {});
-
 // An importer this package does not know: a composition gives it (a film's is the engine's media kernel's, D-410), and
 // it reads and draws the kind it owns.
 struct Importer {
@@ -91,6 +80,16 @@ struct Importer {
     std::function<std::optional<std::expected<Imported, std::string>>(std::string_view bytes)> import;  // none: a file of another kind
     std::function<std::expected<meng::agent::Picture, std::string>(std::string_view block, double time, double scale)> picture;
 };
+
+
+// The importers: an image (PNG, WebP, JPEG) into PNG, decoded and written again so that its bytes depend on its pixels
+// alone; a font (OpenType: TrueType or CFF outlines) kept as it is, its names read; and, dispatched to the formats'
+// owners (the plan 2026-12-21's AS1), an SVG drawing (`drawing`: mlibs.svg and hanim.svg; its text with one kind of
+// line end), a Lottie animation (`animation`: mlibs.lottie and hanim.lottie; as mlibs.lottie writes it) and a glTF
+// scene (`scene`: mrender.asset; a .glb, or a .gltf holding its buffers and pictures), each with what the mapping did
+// not take in its facts. Error: not a file of a kind imported here, or one that does not read.
+// `more`: the importers given from outside, asked before a file is refused.
+[[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}", std::span<const Importer> more = {});
 
 // What an asset is made into for a platform (`asset.derive`; the design 2026-12-20 §15.1): a product outside the
 // history, kept in `.studio/derived` by the hash of what it is made from — the block, the platform and its settings,

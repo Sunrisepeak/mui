@@ -58,6 +58,7 @@ meng.audio  = { path = "../../modules/projects/meng/modules/kernel/audio" }
 omui.build = { path = "../../mcpp/build", host-module = true }
 mlibs.build = { path = "../../modules/base/build", host-module = true }  # its sounds and music: modules, carried as what they give
 openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts are generated against
+mlibs.utils = { path = "../../modules/base/utils", host-module = true }  # one for the two that ask for it, below and above: by git where each is a repository of its own
 gongfu.rules            = { path = "../../modules/projects/gongfu/modules/rules", host-module = true }
 
 # The files of tests/match/ are one program, run a file at a time: one link of the closure for all of them.

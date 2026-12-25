@@ -40,3 +40,4 @@ mcpplibs.mwrap.meshoptimizer = "1.3.1"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
+mcpplibs.os    = "0.4.23"

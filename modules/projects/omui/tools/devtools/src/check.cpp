@@ -323,14 +323,19 @@ int sweep(const fs::path& root, const std::vector<std::string>& profile_args) {
         {"showcase.fighting", "fighting", "showcase/fighting"},
         {"site", "site", "site"},
     }};
-    std::vector<std::string> args{"-p", "omui.cli"};
-    for (const auto& program : programs) args.insert(args.end(), {"-p", std::string(program.package)});
-    args.insert(args.end(), profile_args.begin(), profile_args.end());
-    const auto built = run::build(root, std::move(args));
-    if (!built) return failed(std::format("the programs did not build: {}", built.error()));
     std::map<std::string, fs::path> binary;
-    for (const auto& artifact : *built)
-        if (artifact.kind == "bin") binary[mcpplibs::os::fs::utf8(artifact.path.filename())] = artifact.path;
+    // The site apart: its build program's packages lend their features to what is built with it, not what those take (mcpp#1134).
+    for (const bool site : {false, true}) {
+        std::vector<std::string> args;
+        if (!site) args = {"-p", "omui.cli"};
+        for (const auto& program : programs)
+            if ((program.package == "site") == site) args.insert(args.end(), {"-p", std::string(program.package)});
+        args.insert(args.end(), profile_args.begin(), profile_args.end());
+        const auto built = run::build(root, std::move(args));
+        if (!built) return failed(std::format("the programs did not build: {}", built.error()));
+        for (const auto& artifact : *built)
+            if (artifact.kind == "bin") binary[mcpplibs::os::fs::utf8(artifact.path.filename())] = artifact.path;
+    }
     if (!binary.contains("omui")) return failed("the build reported no omui");
     const fs::path out = root / "target" / "sweep";
     std::error_code error;

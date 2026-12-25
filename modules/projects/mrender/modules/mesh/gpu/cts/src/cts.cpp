@@ -1698,8 +1698,12 @@ Cases suite_of() {
         if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return;
         if (!(expect(pass->load(yard.meshes).has_value()))) return;
         for (std::uint32_t which = 0; which < yard.meshes.size(); ++which) expect(pass->cast(which, yard.grown[which], *yard.meshes[which]).has_value());
+        // The view ends beyond the floor, which so ends at its own rim: of four looks the device's own far plane makes the cut,
+        // as exactly as it does (a look of 29 pixels of the horizon's row otherwise on Apple's).
+        scene::View view = yard.view();
+        view.projection = math::perspective(1.0f, 16.0f / 9.0f, 0.5f, 400.0f);
         scene::Extracted seen;
-        scene::extract(yard.world, yard.view(), seen);
+        scene::extract(yard.world, view, seen);
         std::vector<std::byte> first;
         for (const std::uint32_t looks : {1u, 4u, 1u}) {
             if (looks > pass->samples()) continue;
@@ -1707,9 +1711,9 @@ Cases suite_of() {
             mesh::Targets reference;
             reference.resize(static_cast<int>(width), static_cast<int>(height));
             mesh::Pass on_cpu;
-            on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees}, reference, as_device(options));
+            on_cpu.draw(yard.world, seen, view, {yard.meshes, yard.materials, yard.trees}, reference, as_device(options));
             rhi::CommandList list;
-            const auto pixels = finished(*device, *pass, list, yard.world, seen, yard.view(), yard.materials, options);
+            const auto pixels = finished(*device, *pass, list, yard.world, seen, view, yard.materials, options);
             if (!pixels) return;
             if (pass->last().untraced) {
                 std::println("the device's shaders walk no trees: not run");

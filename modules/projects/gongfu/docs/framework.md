@@ -1,113 +1,67 @@
-# gongfu in depth
+# The framework
 
-The core, its rules and data, the studio and the presentation; the README is the short form.
-
-A deterministic, rollback-ready fighting-game framework whose characters are data.
-
-
-| Capability | Label | Packages | Evidence |
-|---|---|---|---|
-| The deterministic, rollback-ready match: fixed-point frames, inputs and commands, hits, a save in one copy | experimental | `gongfu` | [gongfu_test](../tests/gongfu_test.cpp) |
-| Fighters and rules as data, checked on compile | experimental | `gongfu.data`, `gongfu.rules` | [rules_test](../tests/rules_test.cpp) |
-| Opponents and training | experimental | `gongfu` | [ai_test](../tests/ai_test.cpp), [training_test](../tests/training_test.cpp) |
-| The studio and 2D presentation | experimental | `gongfu.studio`, `gongfu.present2d` | [studio_test](../apps/gongfu-studio/tests/studio_test.cpp) |
-
-The core, `gongfu` (D-85): a match between two fighters, one frame (1/60 s) at a time, in fixed-point numbers, with rollback. It depends on the standard library alone; drawing (2D now, 3D later), sound, devices and the network read its state and its events from outside.
+A match between two fighters, one frame (1/60 s) at a time, in fixed-point numbers, with rollback. The core depends on the standard library alone; drawing, sound, devices and a network read its state and events from outside.
 
 ```cpp
 import gongfu;
 
-  - Commands:
-    - motions in a window (236, 214, 623, 63214);
-    - dashes, a direction tapped twice with no button (66, 44);
-    - charges (back or down held, then the other way);
-    - a direction held at the press;
-    - buttons, any one or all together;
-    - a buffer.
+const gongfu::Fighter fighter = *gongfu::compile(definition);   // a checked fighter; problems listed
+gongfu::Match match(system, fighter, fighter);
+match.tick(gongfu::pad(6), gongfu::pad(5, gongfu::bit(gongfu::Button::lp)));
+const gongfu::State saved = match.state();                      // a rollback's save: one copy
+match.restore(saved);                                           // and its load
+```
 
-  When moves of the same priority match, the more particular command wins, so 2HP is not read as 5HP.
-- **Data** (`:data`): a fighter's body and moves, and the system's rules. `compile` checks a fighter and resolves its cancels.
-  - A move has:
-    - its frames;
-    - hits: boxes, damage, chip, hitstun, blockstun, hitstop for each side, pushback, level, knockdown with its own frames down, launch with juggle points, juggle cost, and the impact profile that drawing reads;
-    - cancels on contact;
-    - invulnerability by kind (strikes, air attacks, projectiles, throws);
-    - its own hurtboxes on some frames;
-    - movement steps;
-    - throws, forward or back (the two change places);
-    - projectiles: a velocity, so one can fall; several hits with an interval; strength in a clash; a limit on screen;
-    - meter cost and gain, and a super's freeze.
-  - The system's rules: combo scaling, counter hits, the round, the stage, proximity guard and SOCD.
-- **The match** (`:match`):
-  - **Each frame:** both fighters decide from the frame's start, move, are pushed apart and kept on the stage. Strikes, throws and projectiles are all found before any is applied, so two on one frame trade.
-  - **Blocking:** high blocks either way, low only crouching, overhead only standing. Holding back near a move guards in place.
-  - **Throws:**
-    - A throw breaks when both throw, or when the defender presses LP+LK within its window from the frame it takes hold.
-    - No one is thrown in the frames just after waking up, hitstun or blockstun.
-    - A fighter about to jump can be thrown.
-  - **Hitstop and flashes:**
-    - Each fighter stands still for its own hitstop. A projectile's owner keeps moving.
-    - In a super's flash everything stands still, including the timer and invulnerability.
-    - A move asked for while standing still starts on the first frame after.
-  - **Juggles:**
-    - A launch gives juggle points, and each hit in the air spends some.
-    - With too few left, the defender air-resets: it falls untouchable and lands free.
-    - A defender can be launched again only once in a juggle.
-  - **Meter:** a defender gains a tenth of the damage it takes. There are three bars (3000), and a super's level is the bars it costs. A super locks its damage scaling at its first hit, never under its level's floor (30 / 40 / 50%), and gives no meter back.
-  - **Posture** (system 0.3, the posture and supers design of 2026-10-28):
-    - Blocking a move costs the defender its posture, shared among the move's hits. A full posture is a guard break: 40 frames of stagger, and the first hit after resets it, protects it for 180 frames and scales that combo from 80%.
-    - Posture recovers after 45 quiet frames, half as fast holding back and twice as fast going forward.
-  - **Clashes:** two strikes whose hit boxes meet, the fighters facing each other.
-    - A super wins over any other move.
-    - Within 2 frames of each other, the heavier wins. With equal weight it is a perfect clash, which changes nothing for either side.
-    - Otherwise the fresher strike wins, and the loser takes its posture.
-    - A strike the other is invulnerable to passes through.
-  - **Deflects:** back pressed afresh at most 3 frames before a hit, read from the directions as given, so turning round is not a press. It costs no posture and no chip, the defender is 4 frames better off, and the attacker loses nothing. It never works on a super; a string can be deflected hit by hit.
-- **The state** (`:state`): one block of plain data without padding (checked at compile time); `checksum` is the hash of its bytes.
+## Inputs and commands
 
-`tests/rules_test.cpp` checks system 0.2's rules one by one (the characters design of 2026-10-28, §2, G-1..G-10):
-- dashes, and a back dash that strikes pass through but throws do not;
-- projectiles that fall, hit three times, outweigh another and are limited on screen;
-- back throws and the frames no one can be thrown;
-- an anti-air invulnerable only to the air;
-- a stretched arm that can be hit;
-- a target combo;
-- juggle points ending in an air reset;
-- hitstop by side, and input kept through a flash;
-- meter for the defender, and a knockdown's own length.
+A `Pad` is what one player holds in a frame: four directions and six buttons. The log keeps the last 64 frames as the fighter saw them, directions in numpad notation relative to its facing, and is part of the state. SOCD is resolved before anything reads it. A command is a motion in a window (236, 214, 623, 63214), a dash (66, 44), a charge (back or down held, then the other way), a direction held at the press and any or all of the buttons, with a buffer. When moves of the same priority match, the more particular command wins.
 
-It also checks system 0.3's rules one by one (P-1..P-4): posture and guard breaks, recovery rates, the four kinds of clash, deflects and their limits, and supers' scaling and meter.
+## Data
 
-It also plays 5,000 frames of all of these, rolled back every frame, against a straight run. A scripted start makes sure guards break, blades meet and deflects happen. The hash is pinned and the same on GCC, LLVM and wasm.
+A fighter's body and moves and the system's rules are data; `compile` checks a fighter and resolves its cancels, `check` checks a system. A move has its frames; hits (boxes, damage, chip, hitstun, blockstun, hitstop by side, pushback, level, knockdown, launch with juggle points, impact profile); cancels on contact; invulnerability by kind; hurtboxes on some frames; movement; throws; projectiles; meter cost and gain. The system holds combo scaling, counter hits, the round, the stage, proximity guard and SOCD.
 
-A round ends at a K.O. or when the clock runs out (`over`, `winner`). It then plays on as its finish: no pad is read, nothing lands and the clock stays, but bodies fall and moves run out, so a K.O. can be shown as it happens.
+## The match
 
-`tests/gongfu_test.cpp` holds the numbers, the input reading, the data's problems, movement, frame data measured as declared (startup, active, recovery on whiff; advantage on hit and block = stun − what the attacker has left), blocking, cancels and combo scaling, counter hits, throws and breaks, projectiles and clashes, invulnerability — and 10,000 rollbacks of random depth over 10,000 random frames leaving every frame's state the bytes of a run without them. The run's hash is pinned: GCC, LLVM and wasm32-emscripten play those inputs into the same bytes.
+- Both fighters decide from the frame's start, move, are pushed apart and kept on the stage. Strikes, throws and projectiles are all found before any is applied, so two on one frame trade.
+- High blocks either way, low only crouching, overhead only standing. A throw breaks when both throw or when the defender presses LP+LK in its window; no one is thrown just after wake-up, hitstun or blockstun.
+- Each fighter stands still for its own hitstop; in a super's flash everything stands still, the timer too.
+- A launch gives juggle points and each hit in the air spends some; with too few the defender air-resets and lands free.
+- Meter: three bars; a defender gains a tenth of the damage taken; a super's level is its bars, locks its scaling at the first hit (floors 30, 40, 50%) and gives no meter back.
+- Posture: a blocked move costs posture; a full bar is a guard break of 40 frames. It recovers after 45 quiet frames, half as fast holding back and twice as fast going forward.
+- Clashes: two strikes whose boxes meet; a super wins; within 2 frames the heavier wins (equal weight changes nothing); else the fresher strike. A deflect (back pressed afresh at most 3 frames before a hit) costs no posture or chip and never works on a super.
+- A round ends at a K.O. or the clock (`over`, `winner`) and then plays on as its finish: no pad is read and nothing lands, so a K.O. can be shown.
 
-## Inside
+The state is one block of plain data without padding, checked at compile time; `checksum` hashes its bytes, and `events()` is what happened in the last frame.
 
-- [present2d](../modules/present2d) (`gongfu.present2d`): a match drawn in 2D: skeletons with vector parts posed by clips, the camera, and impact profiles (shake, punch in, flash, sparks). Looks are files (`*.look.gongfu.toml`). Every picture is a pure function of the state and its events.
-- [training](../src/training) (`gongfu.training`, a module of the core package): what training mode shows, measured from the match after each frame:
-  - each player's input history;
-  - the frame meter: startup, active, recovery and stun, with hitstop not counted;
-  - the frame advantage once both sides recover;
-  - the combo's hits and damage;
-  - a recorder that plays a player's pads back, looped (the dummy);
-  - a move's frame data, measured by playing it from where it reaches against a dummy standing and guarding, and the demonstration it was measured from (a move list's).
+## Around the core
 
-  It uses only the standard library and allocates nothing per frame.
-- [ai](../src/ai) (`gongfu.ai`, a module of the core package): a computer opponent, and fighters measured against each other.
-  - The kit: what a fighter's moves are for, read from their data.
-  - The bot: it sees the other side a reaction late; it guards, anti-airs, jumps projectiles, punishes whiffs (stepping in when it has to), zones, pokes, throws and spends meter. It is seeded, so a round plays the same everywhere.
-  - Rounds and records: wins, damage (by move), round length and supers, with the sides swapped every other round.
+| Part | What |
+|---|---|
+| [present2d](../modules/present2d) (`gongfu.present2d`) | A match drawn in 2D ([detail](present2d.md)): a pure function of the state and its events |
+| [training](../src/training) (`gongfu.training`) | What training mode shows, measured from the match: input history, frame meter, advantage, combo, a recorded dummy, move-list frame data |
+| [ai](../src/ai) (`gongfu.ai`) | A computer opponent that sees the other side a reaction late, seeded so a round plays the same; rounds and records that the roster's balance is tuned by |
+| [studio](../apps/gongfu-studio) (`gongfu.studio`) | Making fighters: bake hurtboxes from looks, check them, embed them, draw contact sheets and play every pair |
+| [rules](../modules/rules) (`gongfu.rules`) | The build rule: a program's fighters become a module partition; a stale bake fails the build |
+| [data](../modules/data) (`gongfu.data`) | Characters and rules as files, read with every problem at its line and column, moves in numpad notation |
 
-  The fighting game's tests hold the roster to its balance gates with it.
-- [studio](../apps/gongfu-studio) (`gongfu.studio`): making fighters. The library and the command line (`gongfu-studio`, JSON output and exit codes) for people, agents and CI:
-  - `bake` writes each fighter's hurtboxes from its look's animation (`<name>.boxes.gongfu.toml`): where a limb reaches out of the stance's box, frame by frame (G-5);
-  - `check` says whether those files are current;
-  - `embed` gives a program its fighters;
-  - `versus` has bots play every pair of a directory's fighters, and reports each pair's record and where each fighter's damage comes from.
+## What is held
 
-  The graphical studio comes later, on the same library.
-- [rules](../modules/rules) (`gongfu.rules`): the build rule. A program's fighters (with their looks and baked hurtboxes) become a module partition it carries, and a stale bake fails the build, naming the command to run. The simulation never samples an animation.
-- [data](../modules/data) (`gongfu.data`): characters and rules as files — `*.fighter.gongfu.toml`, `*.system.gongfu.toml` — read with every problem at its line and column, moves in numpad notation (`236P`, `[4]6P`, `2LK`, `LP+LK`).
+[gongfu_test](../tests/gongfu_test.cpp) holds the numbers, the input reading, the data's problems, movement, frame data measured as declared, blocking, cancels, counter hits, throws, projectiles, clashes and invulnerability, and 10,000 rollbacks of random depth over 10,000 random frames leaving every frame's state the bytes of a run without them; the hash is pinned, the same on GCC, LLVM and WebAssembly. The loop that rolls back:
+
+<!-- code: tests/gongfu_test.cpp#rollback -->
+```cpp
+for (int i = 0; i < frames; ++i) {
+    saved.push_back(rolled.state());
+    rolled.tick(inputs[static_cast<std::size_t>(i)].first, inputs[static_cast<std::size_t>(i)].second);
+    const int back = 1 + static_cast<int>(depth.next() % 10);
+    if (back <= i + 1) {
+        rolled.restore(saved[static_cast<std::size_t>(i + 1 - back)]);
+        for (int j = i + 1 - back; j <= i; ++j) rolled.tick(inputs[static_cast<std::size_t>(j)].first, inputs[static_cast<std::size_t>(j)].second);
+        ++rollbacks;
+    }
+    if (rolled.checksum() != hashes[static_cast<std::size_t>(i)]) ++mismatches;
+}
+expect(rollbacks >= 9990 && mismatches == 0) << std::format("{} rollbacks, {} frames differ", rollbacks, mismatches);
+```
+
+[rules_test](../tests/rules_test.cpp) checks the system's rules one by one (dashes, falling projectiles, back throws, anti-airs, juggles, posture, clashes, deflects, supers) and 5,000 rolled-back frames of them against a straight run.

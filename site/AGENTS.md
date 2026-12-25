@@ -5,7 +5,7 @@ The rules of the whole system (layers, single owners, agent-native design, deter
 ## What this repository is
 
 - The system's face, layer 5: one page and the documents behind it, one package (`site`) at the repository's root. It is built with the system's own parts (omui, oweb, mstudio's designer, hanim's show) and writes no engine code; nothing depends on it.
-- `docs/` is the documents' content (`en`, `zh`), generated pages among them; the detail of the page is [app/README.md](src/README.md).
+- `docs/` is the documents' content (`en`, `zh`), generated pages among them; the detail of the page is [src/README.md](src/README.md).
 
 ## Rules of this repository
 
@@ -35,4 +35,4 @@ Run through the governor (90% of the machine at most): `site-devtools govern -- 
 
 - [STATUS.md](STATUS.md): this repository's open tasks and reds, at most 200 lines, a row a task (≤ 600 characters, with its evidence).
 - A commit is one checkpoint with its evidence in the body; its subject at most 100 characters. Work arrives on the `design` branch's pull request; it merges with a merge commit only at release quality, after the repositories it depends on.
-- Detail lives in [docs/](../docs) and [app/README.md](src/README.md); the README stays within 100 lines.
+- Detail lives in [docs/](../docs) and [src/README.md](src/README.md); the README stays within 100 lines.

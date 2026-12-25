@@ -2,7 +2,7 @@
 
 A page's shell as a view: what stands around a route's document — the site's pages, the page's own sections, the page before and the page after — built by one function from what the site's routes say and from what the page's own HTML says.
 
-Preview (0.1.0 plan ST2; design `.agents/docs/2026-11-26-oweb-site-framework-design.md` §3.3, D-284).
+Preview.
 
 ## Why it is a package
 

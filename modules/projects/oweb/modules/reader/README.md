@@ -2,7 +2,7 @@
 
 The program a site's pages load in a browser: it reads the page it finds and draws it. One program for every page of every site that uses oweb's own shell.
 
-Preview (0.1.0 plan ST2; design `.agents/docs/2026-11-26-oweb-site-framework-design.md` §3.3, D-284).
+Preview.
 
 ## What it does
 
@@ -12,7 +12,7 @@ Nothing else is sent for it to draw a page: no routes table, no serialized state
 
 ## In two parts
 
-Most pages of a site of documents have no live example; what runs one — every base component by name, view documents and their expressions — is wanted only by a page that holds one. The package has two programs linked from the same units: `oweb-reader`, the world's, and `oweb-reader-reading`, the same program that runs no example (`Layout{.examples = nullptr}`), the measure of what every page needs. The world is packed in two parts by what the second carries (`build.mcpp`'s `.part`; `omui-gen dist-toy --part-first`): its functions first, the examples' in `<target>-<hash>.deferred.wasm`, fetched before main only by a page whose document holds a block of the language `view` (`code.language-view`), never by another. Measured (`web` profile, 2026-11-27): the first part 4,648,449 B (1,684,924 gzip), the examples' 1,058,195 B (344,735 gzip), the launcher 208,710 B (53,944 gzip) — a page without an example takes 1.74 MB as sent, one with an example 2.08 MB (the design `.agents/docs/2026-11-27-web-program-size-design.md`).
+Most pages of a site of documents have no live example; what runs one — every base component by name, view documents and their expressions — is wanted only by a page that holds one. The package has two programs linked from the same units: `oweb-reader`, the world's, and `oweb-reader-reading`, the same program that runs no example (`Layout{.examples = nullptr}`), the measure of what every page needs. The world is packed in two parts by what the second carries (`build.mcpp`'s `.part`; `omui-gen dist-toy --part-first`): its functions first, the examples' in `<target>-<hash>.deferred.wasm`, fetched before main only by a page whose document holds a block of the language `view` (`code.language-view`), never by another. In the `web` profile a page without an example takes 1.74 MB as sent, one with an example 2.08 MB.
 
 ## Building it
 
@@ -34,7 +34,7 @@ A world (`omui-gen dist-toy --world`) is a page waiting for its document; the si
 
 An application: at `omui.agent`'s endpoint its nodes are the page's — the navigation's links, the document's blocks — read and operated as any application's.
 
-Beside the interface, the site the page is of: the subject `site` (interface `oweb.site@1`; catalog [`site.ops.xdef.ts`](site.ops.xdef.ts), listed in [`src/catalog`](src/catalog)), added to the page's runtime and asked where the interface is — `window.omui.request`, the tools the page offers a browser's agent (WebMCP: one an operation, from its listing), an agent connected by `omui connect` — `site.describe`, `site.routes`, `site.page`, `site.search`, all read. They are the `oweb` command's reading operations without `site`, answered by the same functions (`oweb.shell`'s `describe_answer`, `routes_answer`, `page_answer`, `search_answer`): a site says the same at each of its doors ([design §4.10](../../../../../.agents/docs/2026-11-26-oweb-site-framework-design.md)). Its files come by the page's own fetch, so an answer ends when its file has come; nothing is fetched until something is asked, and the two tables once — the index a reader's search fetched is the one an agent's is answered from (`keeping_tables`). The words of a `site.search` are put in the page's own search box: a reader sees what an agent asked and what was found. How an agent uses it is [`site.ops.md`](src/catalog/site.ops.md). What it adds to the world's first part (`web` profile, 2026-11-27): 4,648,981 → 4,699,980 B, 1,685,028 → 1,701,428 B gzip — 16.4 kB as sent, on every page that takes the program.
+Beside the interface, the site the page is of: the subject `site` (interface `oweb.site@1`; catalog [`site.ops.xdef.ts`](site.ops.xdef.ts), listed in [`src/catalog`](src/catalog)), added to the page's runtime and asked where the interface is — `window.omui.request`, the tools the page offers a browser's agent (WebMCP: one an operation, from its listing), an agent connected by `omui connect` — `site.describe`, `site.routes`, `site.page`, `site.search`, all read. They are the `oweb` command's reading operations without `site`, answered by the same functions (`oweb.shell`'s `describe_answer`, `routes_answer`, `page_answer`, `search_answer`): a site says the same at each of its doors. Its files come by the page's own fetch, so an answer ends when its file has come; nothing is fetched until something is asked, and the two tables once — the index a reader's search fetched is the one an agent's is answered from (`keeping_tables`). The words of a `site.search` are put in the page's own search box: a reader sees what an agent asked and what was found. How an agent uses it is [`site.ops.md`](src/catalog/site.ops.md). It adds 16.4 kB as sent to every page that takes the program.
 
 ## Tests
 

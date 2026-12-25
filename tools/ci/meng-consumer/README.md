@@ -13,6 +13,6 @@ mlibs-devtools consumer meng
 mlibs-devtools consumer meng --keep-project --output /tmp/meng-consumer.report.xdef.json
 ```
 
-The probe builds and runs the program in the `dev` and `release` profiles (its own lock first, then `--locked`), requires the same hash from both, and audits what mcpp actually resolved and compiled: no package of omui, hanim, mrender, gongfu or the openmui specification in the graph, and no repository source compiled outside `modules/projects/meng/{kernel,game}` and `modules/base`. The repository's lock must not change.
+The probe builds and runs the program in the `dev` and `release` profiles (its own lock first, then `--locked`), requires the same hash from both, and audits what mcpp actually resolved and compiled: no package of omui, hanim, mrender, gongfu or the openmui specification in the graph, and no repository source compiled outside `modules/projects/meng/modules/{kernel,game}` and `modules/base`. The repository's lock must not change.
 
 This is meng consumed from this checkout's paths. Item 9 asks for the published packages; the fixture takes them once the release channel (RL2) publishes meng. No window, sound, GPU or performance is claimed.

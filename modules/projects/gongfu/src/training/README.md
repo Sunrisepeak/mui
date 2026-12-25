@@ -1,6 +1,6 @@
 # gongfu.training
 
-What training mode shows, measured (D-85 §8.5). Everything is read from the match after each frame: its state, its events, and whether each fighter has recovered. So the numbers hold for any fighter's data, and nothing is allocated per frame (fixed rings).
+What training mode shows, measured. Everything is read from the match after each frame: its state, its events, and whether each fighter has recovered. So the numbers hold for any fighter's data, and nothing is allocated per frame (fixed rings).
 
 ```cpp
 gongfu::training::Readout readout;

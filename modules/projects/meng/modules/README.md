@@ -1,6 +1,6 @@
 # modules
 
-meng's library packages in two halves with omui between them (D-161), and a tool's subject above both; the directory is the package name's last segments (`meng.cellular.rhi` is `kernel/cellular/rhi`). One row a package with its label: [docs/packages.md](../docs/packages.md).
+meng's library packages in two halves with omui between them, and a tool's subject above both; the directory is the package name's last segments (`meng.cellular.rhi` is `kernel/cellular/rhi`). One row a package with its label: [docs/packages.md](../docs/packages.md).
 
 | Directory | |
 |---|---|

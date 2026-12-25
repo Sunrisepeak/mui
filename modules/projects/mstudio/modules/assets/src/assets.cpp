@@ -151,7 +151,7 @@ struct Assets::Impl {
         if (!made) return std::unexpected(std::format("`{}` is not made into {}: {}", asset.id, format, made.error()));
         const std::string_view bytes(reinterpret_cast<const char*>(made->data()), made->size());
         std::error_code error;
-        fs::create_directories(out.file.parent_path(), error);
+        fs::create_directories(os::fs::extended(out.file.parent_path()), error);
         if (!os::fs::write_atomic(out.file, bytes)) return std::unexpected(std::format("{} not written", os::fs::utf8(out.file)));
         out.hash = "sha256:" + mlibs::hash::sha256_hex(bytes);
         out.bytes = bytes.size();
@@ -165,7 +165,7 @@ struct Assets::Impl {
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> files() const {
         std::vector<std::pair<std::string, std::string>> out;
         std::error_code error;
-        for (const auto& entry : fs::directory_iterator(directory(), error)) {
+        for (const auto& entry : fs::directory_iterator(os::fs::extended(directory()), error)) {
             const std::string name = os::fs::utf8(entry.path().filename());
             if (!name.ends_with(".asset.xdef.json")) continue;
             out.emplace_back(name.substr(0, name.size() - std::string_view(".asset.xdef.json").size()), read_text(entry.path()));
@@ -182,7 +182,7 @@ struct Assets::Impl {
     }
     std::expected<void, std::string> keep(const Description& description) {
         std::error_code error;
-        fs::create_directories(directory(), error);
+        fs::create_directories(os::fs::extended(directory()), error);
         if (!os::fs::write_atomic(file_of(description.id), write_description(description))) return std::unexpected(std::format("{} not written", description.id));
         return {};
     }
@@ -441,7 +441,7 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
         const auto found = impl.find(id);
         if (!found) return missing();
         std::error_code error;
-        fs::remove(impl.file_of(id), error);
+        fs::remove(os::fs::extended(impl.file_of(id)), error);
         if (error) return answer.fail(openas::error_code::failed, std::format("`{}` was not taken out: {}", id, error.message()));
         const std::string undo = std::format(R"({{"op":"asset.put","description":{}}})", compact(write_description(*found)));
         answer.changed(id, "", "remove");
@@ -468,11 +468,12 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
         std::string out = "{\"references\":[";
         bool comma = false;
         std::error_code error;
-        for (auto entry = fs::recursive_directory_iterator(impl.project, fs::directory_options::skip_permission_denied, error); entry != fs::recursive_directory_iterator();
+        const fs::path root = os::fs::extended(impl.project), kept = os::fs::extended(impl.directory());
+        for (auto entry = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, error); entry != fs::recursive_directory_iterator();
              entry.increment(error)) {
             if (error) break;
             const std::string name = os::fs::utf8(entry->path().filename());
-            if (entry->is_directory() && (name.starts_with(".") || entry->path() == impl.directory())) {
+            if (entry->is_directory() && (name.starts_with(".") || entry->path() == kept)) {
                 entry.disable_recursion_pending();
                 continue;
             }
@@ -483,7 +484,7 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
             for (std::size_t found = text.find(quoted); found != std::string::npos; found = text.find(quoted, found + 1)) {
                 line += static_cast<std::size_t>(std::count(text.begin() + static_cast<std::ptrdiff_t>(at), text.begin() + static_cast<std::ptrdiff_t>(found), '\n'));
                 at = found;
-                out += std::format(R"({}{{"file":{},"line":{}}})", comma ? "," : "", json_text(os::fs::generic_utf8(fs::relative(entry->path(), impl.project, error))), line);
+                out += std::format(R"({}{{"file":{},"line":{}}})", comma ? "," : "", json_text(os::fs::generic_utf8(entry->path().lexically_relative(root))), line);
                 comma = true;
             }
         }

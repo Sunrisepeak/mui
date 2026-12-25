@@ -63,9 +63,9 @@ Reply ask(agent::Session& session, std::string_view line) {
 std::optional<std::filesystem::path> manifest_in(const std::filesystem::path& directory, std::size_t* count = nullptr) {
     std::vector<std::filesystem::path> found;
     std::error_code error;
-    for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
+    for (const auto& file : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(directory), error)) {
         const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
-        if (name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) found.push_back(file.path());
+        if (name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) found.push_back(directory / file.path().filename());
     }
     if (count) *count = found.size();
     if (found.size() != 1) return std::nullopt;
@@ -76,7 +76,7 @@ std::optional<std::filesystem::path> cases_of(const std::filesystem::path& direc
     for (const std::string_view suffix : {".cases.xdef.ts", ".cases.xdef.json"}) {
         const auto file = directory / mcpplibs::os::fs::from_utf8(std::format("{}{}", name, suffix));
         std::error_code error;
-        if (std::filesystem::is_regular_file(file, error)) return file;
+        if (std::filesystem::is_regular_file(mcpplibs::os::fs::extended(file), error)) return file;
     }
     return std::nullopt;
 }
@@ -88,7 +88,7 @@ std::filesystem::path directory_of_its_own(std::string_view name) {
     std::filesystem::path out =
         std::filesystem::temp_directory_path() / "mstudio-plugin-check" / std::format("{}-{:08x}-{}", name, process, made.fetch_add(1));
     std::error_code error;
-    std::filesystem::create_directories(out, error);
+    std::filesystem::create_directories(mcpplibs::os::fs::extended(out), error);
     return out;
 }
 
@@ -109,7 +109,7 @@ struct Desk {
         : directory(std::move(where)), home(neighbours.empty() ? directory.parent_path() : std::move(neighbours)) {
         // A service runs in its project: a copy of its fixtures.
         std::error_code error;
-        if (std::filesystem::is_directory(directory / "fixtures", error)) project = fixtures();
+        if (std::filesystem::is_directory(mcpplibs::os::fs::extended(directory / "fixtures"), error)) project = fixtures();
         host = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
                                                         .request = [this](const Manifest& plugin, std::string_view request) { return answer_plugin(plugin, request, subjects()); },
                                                         .limits = {},
@@ -162,10 +162,11 @@ struct Desk {
         std::error_code error;
         for (const Requirement& requirement : manifest.requirements) {
             if (host->find(requirement.name)) continue;
-            for (const auto& folder : std::filesystem::directory_iterator(home, error)) {
-                const auto file = folder.is_directory(error) && !mcpplibs::os::fs::utf8(folder.path().filename()).starts_with('.') ? manifest_in(folder.path()) : std::nullopt;
+            for (const auto& folder : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(home), error)) {
+                const auto place = home / folder.path().filename();
+                const auto file = folder.is_directory(error) && !mcpplibs::os::fs::utf8(place.filename()).starts_with('.') ? manifest_in(place) : std::nullopt;
                 if (!file || !mcpplibs::os::fs::utf8(file->filename()).starts_with(requirement.name + ".plugin.")) continue;
-                if (const auto found = host->discover_plugin(folder.path()); !found || !beside(host->find(*found)->manifest)) continue;
+                if (const auto found = host->discover_plugin(place); !found || !beside(host->find(*found)->manifest)) continue;
                 if (auto enabled = host->enable(requirement.name); !enabled) {
                     why = enabled.error();
                     return false;
@@ -179,7 +180,7 @@ struct Desk {
         workbench.reset();
         host.reset();
         std::error_code error;
-        if (!project.empty()) std::filesystem::remove_all(project, error);
+        if (!project.empty()) std::filesystem::remove_all(mcpplibs::os::fs::extended(project), error);
     }
     Desk(const Desk&) = delete;
     Desk& operator=(const Desk&) = delete;
@@ -188,8 +189,8 @@ struct Desk {
     [[nodiscard]] std::filesystem::path fixtures() const {
         const std::filesystem::path out = directory_of_its_own(name);
         std::error_code error;
-        if (std::filesystem::is_directory(directory / "fixtures", error))
-            std::filesystem::copy(directory / "fixtures", out, std::filesystem::copy_options::recursive, error);
+        if (std::filesystem::is_directory(mcpplibs::os::fs::extended(directory / "fixtures"), error))
+            std::filesystem::copy(mcpplibs::os::fs::extended(directory / "fixtures"), mcpplibs::os::fs::extended(out), std::filesystem::copy_options::recursive, error);
         return out;
     }
 
@@ -270,10 +271,10 @@ public:
             copied_ = directory_of_its_own(mcpplibs::os::fs::utf8(directory.filename()));
             held = copied_ / directory.filename();
             std::error_code error;
-            std::filesystem::create_directories(held, error);
-            for (const auto& entry : std::filesystem::directory_iterator(directory, error))
+            std::filesystem::create_directories(mcpplibs::os::fs::extended(held), error);
+            for (const auto& entry : std::filesystem::directory_iterator(mcpplibs::os::fs::extended(directory), error))
                 if (!mcpplibs::os::fs::utf8(entry.path().filename()).starts_with('.'))
-                    std::filesystem::copy(entry.path(), held / entry.path().filename(), std::filesystem::copy_options::recursive, error);
+                    std::filesystem::copy(entry.path(), mcpplibs::os::fs::extended(held) / entry.path().filename(), std::filesystem::copy_options::recursive, error);
         }
         desk_ = std::make_unique<Desk>(held, provided, directory.parent_path());
         if (files && desk_->held()) {
@@ -288,7 +289,7 @@ public:
         files_.reset();
         desk_.reset();
         std::error_code error;
-        if (!copied_.empty()) std::filesystem::remove_all(copied_, error);
+        if (!copied_.empty()) std::filesystem::remove_all(mcpplibs::os::fs::extended(copied_), error);
     }
     std::string_view name() const noexcept override { return inner_ ? inner_->name() : std::string_view(desk_->name); }
     std::string_view interface_name() const noexcept override { return inner_ ? inner_->interface_name() : std::string_view("mstudio.script@1"); }
@@ -436,7 +437,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                                      std::ranges::copy(views_of(*read), std::back_inserter(named));
                                      for (const std::string& each : named) {
                                          std::error_code error;
-                                         check.that(std::filesystem::is_regular_file(directory / mcpplibs::os::fs::from_utf8(each), error),
+                                         check.that(std::filesystem::is_regular_file(mcpplibs::os::fs::extended(directory / mcpplibs::os::fs::from_utf8(each)), error),
                                                     std::format("the manifest names `{}`, which is not in the plugin's directory", each));
                                      }
                                      check.evidence("files", std::to_string(named.size()));

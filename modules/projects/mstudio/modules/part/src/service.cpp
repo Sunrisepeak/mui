@@ -70,7 +70,7 @@ void refresh(Files& state) {
 
 std::expected<void, std::string> write_file(const std::filesystem::path& path, std::string_view text) {
     std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
+    std::filesystem::create_directories(fs::extended(path.parent_path()), error);
     if (error) return std::unexpected(std::format("{}: {}", fs::utf8(path.parent_path()), error.message()));
     if (const auto written = fs::write_atomic(path, text); !written) return std::unexpected(std::format("{}: {}", fs::utf8(path), written.error().message()));
     return {};
@@ -739,8 +739,8 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     if (words.size() == 2 && at.starts_with(made_directory)) {
         const std::filesystem::path file = state.folder.directory / fs::from_utf8(at);
         std::error_code error;
-        if (!meng::agent::documents::below(at) || !std::filesystem::is_regular_file(file, error)) return absent(answer, std::format("there is no file `{}`", at));
-        if (!std::filesystem::remove(file, error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", at, error.message()));
+        if (!meng::agent::documents::below(at) || !std::filesystem::is_regular_file(fs::extended(file), error)) return absent(answer, std::format("there is no file `{}`", at));
+        if (!std::filesystem::remove(fs::extended(file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", at, error.message()));
         answer.changed(at, {}, "remove");
         return done(answer, {{"removed", at}});
     }
@@ -750,7 +750,7 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     if (words.size() == 1) {
         const Json undo = put_back(part.name, part.text, nullptr);
         std::error_code error;
-        if (!std::filesystem::remove(state.folder.file(part.file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", part.file, error.message()));
+        if (!std::filesystem::remove(fs::extended(state.folder.file(part.file)), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", part.file, error.message()));
         answer.changed(part.name, {}, "remove");
         answer.undo(undo.dump());
         refresh(state);
@@ -860,7 +860,7 @@ void exported(Files& state, const Request& request, Answer& answer) {
     for (int count = 2;; ++count) {
         std::error_code error;
         const std::filesystem::path file = state.folder.directory / fs::from_utf8(made_directory) / fs::from_utf8(name);
-        if (!std::filesystem::exists(file, error)) break;
+        if (!std::filesystem::exists(fs::extended(file), error)) break;
         if (const auto there = fs::read(file); there && *there == bytes) return done(answer, {{"file", std::string(made_directory) + name}, {"bytes", bytes.size()}, {"unchanged", true}});
         name = std::format("{}-{}.{}", part->name, count, format);
     }
@@ -899,7 +899,7 @@ void put(Files& state, const Request& request, Answer& answer) {
     if (!text) {
         if (!there) return done(answer, {{"part", name}});
         std::error_code error;
-        if (!std::filesystem::remove(state.folder.file(file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", file, error.message()));
+        if (!std::filesystem::remove(fs::extended(state.folder.file(file)), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", file, error.message()));
     } else {
         const auto read = read_part(*text, file);
         if (!read) return wrong(answer, told(read.error()));

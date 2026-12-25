@@ -29,6 +29,6 @@ Each names the level it is solved at (foundation, part, specialised, application
 - **Formats of a face** (part): `mlibs.text.subset` cuts TrueType only, empties glyphs without renumbering and writes no WOFF2.
 - **One tempo a sound** (part): `mlibs.signal` finds no bar or downbeat.
 
-### Closure exceptions
+## Closure exceptions
 
 - **5**: mlibs is libraries without operations of their own: the projects' catalogs are served by magent's kernel (`meng.agent`), and mlibs' programs (`xdef`, `ops-gen`, `schema-gen`, `mlibs-devtools`, `omui-shader`) are commands without a catalog.

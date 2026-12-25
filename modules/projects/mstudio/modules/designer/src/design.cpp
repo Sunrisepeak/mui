@@ -7,6 +7,7 @@
 module mstudio.designer;
 
 import std;
+import mcpplibs.os;
 import omui.core;
 import omui.view;
 import omui.abi;
@@ -1081,7 +1082,7 @@ private:
         const std::string script_text(args.get("script") ? args.get("script")->as_string() : std::string());
         made.file = script_text.empty() ? history.directory() / "film" / std::format("{}.film.xdef.json", made.branch) : path_of(script_text);
         Value script(Value::Map{});
-        if (std::ifstream in{made.file, std::ios::binary}) {
+        if (std::ifstream in{mcpplibs::os::fs::extended(made.file), std::ios::binary}) {
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             auto read = parse_json(text);
             if (!read) return std::unexpected(std::format("{}:{}", generic_utf8(made.file), read.error().text()));
@@ -1130,8 +1131,8 @@ private:
                                        .set("fps", made.fps)
                                        .set("steps", Value(std::move(steps)));
         std::error_code error;
-        std::filesystem::create_directories(made.file.parent_path(), error);
-        std::ofstream(made.file, std::ios::binary) << indented_json(Value(Value::Map{}).set("film", written_back));
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(made.file.parent_path()), error);
+        std::ofstream(mcpplibs::os::fs::extended(made.file), std::ios::binary) << indented_json(Value(Value::Map{}).set("film", written_back));
         return made;
     }
 
@@ -1165,9 +1166,9 @@ private:
         const std::filesystem::path out = out_text.empty() ? history.directory() / std::format("{}.replay.xdef.json", script->branch) : path_of(out_text);
         const std::string text = meng::agent::write_replay(replay);
         std::error_code error;
-        if (out.has_parent_path()) std::filesystem::create_directories(out.parent_path(), error);
-        std::ofstream(out, std::ios::binary) << text;
-        if (!std::filesystem::exists(out)) return std::unexpected(std::format("{}: not written", generic_utf8(out)));
+        if (out.has_parent_path()) std::filesystem::create_directories(mcpplibs::os::fs::extended(out.parent_path()), error);
+        std::ofstream(mcpplibs::os::fs::extended(out), std::ios::binary) << text;
+        if (!std::filesystem::exists(mcpplibs::os::fs::extended(out))) return std::unexpected(std::format("{}: not written", generic_utf8(out)));
         return Value{}
             .set("replay", generic_utf8(out))
             .set("branch", script->branch)
@@ -1200,8 +1201,8 @@ private:
         if (const auto dot = stem.find('.'); dot != std::string::npos) stem.resize(dot);
         const std::filesystem::path out = out_text.empty() ? file.parent_path() / std::format("{}.film", stem) : path_of(out_text);
         std::error_code error;
-        std::filesystem::remove_all(out / "frames", error);
-        std::filesystem::create_directories(out / "frames", error);
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(out / "frames"), error);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(out / "frames"), error);
         if (error) return std::unexpected(std::format("{}: {}", generic_utf8(out), error.message()));
         auto made = twin(false);
         if (!made) return std::unexpected(made.error().text());
@@ -1219,7 +1220,7 @@ private:
                                 .set("fps", fps)
                                 .set("frames", static_cast<std::int64_t>(*frames))
                                 .set("from", Value(Value::Map{}).set("png", "frames/{:05}.png"));
-        std::ofstream(description, std::ios::binary) << indented_json(Value(Value::Map{}).set("$format", "video@1").set("video", video));
+        std::ofstream(mcpplibs::os::fs::extended(description), std::ios::binary) << indented_json(Value(Value::Map{}).set("$format", "video@1").set("video", video));
         return Value{}
             .set("replay", generic_utf8(file))
             .set("frames", static_cast<double>(*frames))
@@ -1241,8 +1242,8 @@ private:
         const std::filesystem::path out = out_text.empty() ? history.directory() / "film" / branch : path_of(out_text);
 
         std::error_code error;
-        std::filesystem::remove_all(out / "frames", error);
-        std::filesystem::create_directories(out / "frames", error);
+        std::filesystem::remove_all(mcpplibs::os::fs::extended(out / "frames"), error);
+        std::filesystem::create_directories(mcpplibs::os::fs::extended(out / "frames"), error);
         if (error) return std::unexpected(std::format("{}: {}", generic_utf8(out), error.message()));
 
         // The twin: the application again, unseen, designing as the person's does.
@@ -1297,7 +1298,7 @@ private:
                                 .set("fps", fps)
                                 .set("frames", static_cast<std::int64_t>(frame))
                                 .set("from", Value(Value::Map{}).set("png", "frames/{:05}.png"));
-        std::ofstream(description, std::ios::binary) << indented_json(Value(Value::Map{}).set("$format", "video@1").set("video", video));
+        std::ofstream(mcpplibs::os::fs::extended(description), std::ios::binary) << indented_json(Value(Value::Map{}).set("$format", "video@1").set("video", video));
         return Value{}
             .set("branch", branch)
             .set("steps", static_cast<double>(steps_filmed))
@@ -1334,7 +1335,7 @@ private:
         std::string script_named;      // what answers name as the steps' source
         if (const Value* named = args.get("replay"); named && !named->as_string().empty()) {
             const std::filesystem::path file = path_of(named->as_string());
-            std::ifstream in{file, std::ios::binary};
+            std::ifstream in{mcpplibs::os::fs::extended(file), std::ios::binary};
             if (!in) return std::unexpected(std::format("{}: no such file (a replay@1 file: design.history.export writes one)", named->as_string()));
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             auto replay = meng::agent::read_replay(text, generic_utf8(file));
@@ -1434,7 +1435,7 @@ private:
         const std::filesystem::path rules_file =
             rules_text.empty() ? beside / std::format("{}.direction.xdef.json", branch) : path_of(rules_text);
         hanim::timeline::Direction rules;
-        if (std::ifstream in{rules_file, std::ios::binary}) {
+        if (std::ifstream in{mcpplibs::os::fs::extended(rules_file), std::ios::binary}) {
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             auto read = hanim::timeline::read_direction(text, generic_utf8(rules_file));
             if (!read) return std::unexpected(read.error().front().text());
@@ -1448,16 +1449,16 @@ private:
         const std::string out_text(args.get("out") ? args.get("out")->as_string() : std::string());
         const std::filesystem::path out = out_text.empty() ? beside / std::format("{}.show.timeline.xdef.json", branch) : path_of(out_text);
         std::error_code error;
-        if (out.has_parent_path()) std::filesystem::create_directories(out.parent_path(), error);
-        std::ofstream(out, std::ios::binary) << hanim::timeline::write_timeline(timeline);
-        if (!std::filesystem::exists(out)) return std::unexpected(std::format("{}: not written", generic_utf8(out)));
+        if (out.has_parent_path()) std::filesystem::create_directories(mcpplibs::os::fs::extended(out.parent_path()), error);
+        std::ofstream(mcpplibs::os::fs::extended(out), std::ios::binary) << hanim::timeline::write_timeline(timeline);
+        if (!std::filesystem::exists(mcpplibs::os::fs::extended(out))) return std::unexpected(std::format("{}: not written", generic_utf8(out)));
         // Paced (`pace`, a replay's): each step's time on screen is its beat's length — what a page that plays the
         // replay in place (generate.replay) goes by.
         if (pace) {
             const auto& clips = timeline.tracks.front().clips;
             for (std::size_t index = 0; index < replay_read->steps.size() && index < clips.size(); ++index)
                 replay_read->steps[index].seconds = std::round(mlibs::time::to_seconds(clips[index].length) * 1000) / 1000;
-            std::ofstream(replay_file, std::ios::binary) << meng::agent::write_replay(*replay_read);
+            std::ofstream(mcpplibs::os::fs::extended(replay_file), std::ios::binary) << meng::agent::write_replay(*replay_read);
         }
         // What the show is: its beats, how long, how much of it shows a change, how often the camera moves.
         std::size_t still = 0;
@@ -1492,7 +1493,7 @@ private:
             .set("lengths", Value(std::move(lengths)))
             .set("seen", Value(std::move(seen)))
             .set("moves", static_cast<std::int64_t>(moves))
-            .set("rules", std::filesystem::exists(rules_file) ? Value(generic_utf8(rules_file)) : Value("defaults"))
+            .set("rules", std::filesystem::exists(mcpplibs::os::fs::extended(rules_file)) ? Value(generic_utf8(rules_file)) : Value("defaults"))
             .set("steps_from", script_named)
             .set("paced", pace);
     }
@@ -2100,8 +2101,8 @@ private:
                 const Value scenario = Value{}.set("omui", "0.1").set("scenario", name).set("steps", Value(steps)).set("expect", Value(std::move(expect)));
                 const auto file = player.manifest().base / "tests" / (name + ".scenario.xdef.json");
                 std::error_code error;
-                std::filesystem::create_directories(file.parent_path(), error);
-                std::ofstream(file, std::ios::binary) << scenario.json() << '\n';
+                std::filesystem::create_directories(mcpplibs::os::fs::extended(file.parent_path()), error);
+                std::ofstream(mcpplibs::os::fs::extended(file), std::ios::binary) << scenario.json() << '\n';
                 return Value{}.set("file", generic_utf8(file)).set("steps", static_cast<double>(steps.size()));
             });
         add("design.replay",

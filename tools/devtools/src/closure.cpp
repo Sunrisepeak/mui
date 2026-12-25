@@ -447,7 +447,10 @@ std::expected<Report, std::string> check(const fs::path& root) {
         // 10 ★ Known limitations, each with the level it is solved at.
         {
             auto limits = limitations_owed(readme);
-            if (auto others = limitations_owed(status)) limits = limits ? (limits->append_range(*others), std::move(limits)) : std::move(others);
+            if (auto others = limitations_owed(status)) {
+                if (limits) limits->append_range(*others);
+                else limits = std::move(others);
+            }
             if (!limits) items[9] = owed("no Known limitations section");
             else if (!limits->empty()) items[9] = owed(std::format("{} item(s) without a level, the first: {}", limits->size(), limits->front()));
             else items[9] = pass("each item names its level");

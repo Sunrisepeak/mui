@@ -1,6 +1,6 @@
 # gongfu.studio
 
-Making gongfu fighters. It is a library with a command line now; the graphical studio (hanim's timeline, onion skins, box and impact editing) will be built on the same library.
+Making gongfu fighters. It is a library with a command line; a graphical studio (hanim's timeline, onion skins, box and impact editing) on the same library is not built.
 
 ```sh
 gongfu-studio fighter.bake  showcase/fighting/fighters   # writes kata.boxes.gongfu.toml …

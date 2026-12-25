@@ -49,11 +49,11 @@ Measured 2026-11-26 to 27, 10 rounds, other builds running (1-minute load 1.8–
 
 Verdicts against the strongest: start cold and warm, memory at rest, USS, processor and wakeups at rest, click and list CPU a frame behind; programs and package par; list p95 ahead (Slint holds 60 Hz here) and the live board ahead, though its board is not the same work. Flutter draws into a quarter of its window on this desktop, so its click is not measured.
 
-**The start** is now the CPU window's: its first frames are drawn by the CPU and the device takes over after. Measured 86 ms cold and 46 warm against 84 and 43 for `--cpu`. **At rest with a device** the NVIDIA driver's own thread wakes about 100 times a second; the main thread does not wake.
+**The start** is the CPU window's: the first frames are drawn by the CPU and the device takes over after. Measured 86 ms cold and 46 warm against 84 and 43 for `--cpu`. **At rest with a device** the NVIDIA driver's own thread wakes about 100 times a second; the main thread does not wake.
 
 ## Without the pointer
 
-Measured 2026-12-22 (`--no-pointer --dry-run`, 10 rounds, not in the ledger). omui's hello now draws with the CPU and maps no GPU driver.
+Measured 2026-12-22 (`--no-pointer --dry-run`, 10 rounds, not in the ledger). omui's hello draws with the CPU and maps no GPU driver.
 
 | side | cold ms (p90) | warm ms | private dirty MiB | USS | switches/s | programs B | package B |
 |---|---:|---:|---:|---:|---:|---:|---:|

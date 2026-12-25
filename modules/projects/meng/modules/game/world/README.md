@@ -1,6 +1,6 @@
 # meng.world
 
-Entities and their components as one block of plain data ([S4 design](../../../../../../.agents/docs/2026-10-29-mgame-s4-breakout-design.md) G-1).
+Entities and their components as one block of plain data.
 
 ```cpp
 import meng.world;

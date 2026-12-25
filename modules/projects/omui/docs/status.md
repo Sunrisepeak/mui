@@ -2,7 +2,7 @@
 
 ## Labels in 0.1
 
-Each package's manifest says its label (`maturity`, D-189); lint `maturity` holds stable to stable. Stable: kept source-compatible within 0.1.x. Preview: complete within its stated scope, its interface may change (each change in the release notes). Experimental: ships with its target and gap written (D-199).
+Each package's manifest says its label (`maturity`); lint `maturity` holds stable to stable. Stable: kept source-compatible within 0.1.x. Preview: complete within its stated scope, its interface may change (each change in the release notes). Experimental: ships with its target and gap written.
 
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
@@ -19,13 +19,18 @@ Each package's manifest says its label (`maturity`, D-189); lint `maturity` hold
 
 ## Platforms
 
-Each capability on each platform is real, software, unverified or unsupported (D-201); the system's table is the site's [platforms page](https://github.com/meng-engine/site/blob/HEAD/docs/en/platforms.md). Verified on Linux on real machines: the accessibility bridge through AT-SPI in real windows, an input method (ibus) in a real window, the system's dark appearance and less motion. Unverified: UI Automation, NSAccessibility, the Web's accessibility, input methods off Linux, the GPU's first frame on Windows.
+Each capability on each platform is real, software, unverified or unsupported; the system's table is the site's [platforms page](https://github.com/meng-engine/site/blob/HEAD/docs/en/platforms.md). Verified on Linux on real machines: the accessibility bridge through AT-SPI in real windows, an input method (ibus) in a real window, the system's dark appearance and less motion. Unverified: UI Automation, NSAccessibility, the Web's accessibility, input methods off Linux, the GPU's first frame on Windows.
 
-## Known limitations in detail
+## Known limitations
 
-Each names the level it is solved at (D-179: foundation, part, specialised, application).
+Each names the level it is solved at.
 
 - **Screen readers off Linux** (foundation): the accessibility bridge is run against AT-SPI on Linux; UI Automation, NSAccessibility and the Web's are implemented to the contract but not verified on machines.
 - **Input methods on machines** (foundation): composition and candidates are tested with synthetic events on every row; a real IME on each platform is not, but Linux's (ibus with libpinyin, in a real window).
 - **A caret's blink is a hard cut** (part): the text box's caret is drawn on or off, not faded on the runtime's clock.
-- **The GPU's first frame** (foundation): an `automatic` window draws its first frames with the CPU and makes its device after the first, taking over at rest (D-289; RTX 4080: 86.3/45.8 ms cold/warm against the CPU window's 84.2/43.1). A window makes a device only when it needs one (D-290). Linux X11 measured; macOS and Wayland draw through the device from the start; Windows unverified.
+- **The GPU's first frame** (foundation): an `automatic` window draws its first frames with the CPU and makes its device after the first, taking over at rest (RTX 4080: 86.3/45.8 ms cold/warm against the CPU window's 84.2/43.1). A window makes a device only when it needs one. Linux X11 measured; macOS and Wayland draw through the device from the start; Windows unverified.
+- **A lost GPU device** (foundation): made again, the CPU drawing meanwhile; a third loss within a minute ends the application (exit code 3). A driver's reset and a resume from sleep on a machine are not run.
+
+## Closure exceptions
+
+- **6**: `omui.host.android` is tested by CI's Android job (example 01 packed as an APK and run on the emulator), not by a test of its own: a host test needs the emulator.

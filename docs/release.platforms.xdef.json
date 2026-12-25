@@ -344,7 +344,7 @@
       "label": "preview",
       "cells": {
         "linux-x64": {"status": "real", "evidence": "curve_test, graph_test, timeline_test and dope_test, manipulate_test, viewport_test on the development machine, 2026-12-23"},
-        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with a page that holds them (mstudio.page's page_test)"},
+        "web": {"status": "unverified", "needs": "each widget operated in a page: mstudio.page's page_test finds the designers made of them there and opens one (run 51824828467, 2026-12-25)"},
         "macos-arm64": {"status": "software", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the suites of omui.components.curve, .graph, .timeline, .manipulate and .viewport; the pictures by the CPU and the runner's Apple Paravirtual device"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with the five packages' suites"},
         "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the suites of omui.components.curve, .graph, .timeline, .manipulate and .viewport; the pictures by the CPU and lavapipe"},

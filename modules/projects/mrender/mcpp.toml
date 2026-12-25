@@ -74,4 +74,4 @@ features = ["sprite"]  # tests/vector/sprite_test.cpp
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.image   = { path = "../../base/image" }
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"

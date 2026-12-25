@@ -39,7 +39,7 @@ mlibs.utils     = { path = "../../../../../../base/utils" }     # mlibs.trace: t
 [dev-dependencies]
 "mlibs.text.harfbuzz" = { path = "../../../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
 mcpplibs.mtest = "0.11.7"
-mcpplibs.os    = "0.4.23"
+mcpplibs.os    = "0.4.24"
 omui.ui.base   = { path = "../../../components/base" }  # a button in the first frame
 mcpplibs.mwrap.sdl3 = "3.4.18.2"  # the framed window's drive reads the window SDL made
 mlibs.image    = { path = "../../../../../../base/image" }  # its pictures

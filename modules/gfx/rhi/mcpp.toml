@@ -29,4 +29,4 @@ mlibs.utils   = { path = "../../base/utils" }
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.cts = { path = "../../base/cts" }
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"

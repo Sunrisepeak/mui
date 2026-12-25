@@ -70,7 +70,7 @@ meng.agent   = { path = "../../../magent" }    # the site as a subject of the pa
 "meng.agent.control" = { path = "../../../magent/modules/control" }  # its catalog
 mlibs.json    = { path = "../../../../base/json" }
 mlibs.utils   = { path = "../../../../base/utils" }    # mlibs.hash: its state's hash, the site it reads
-mcpplibs.os     = "0.4.23"                             # a page's program, or one that runs on its own
+mcpplibs.os     = "0.4.24"                             # a page's program, or one that runs on its own
 openlifa.openas = "0.2.8"
 
 [dev-dependencies]

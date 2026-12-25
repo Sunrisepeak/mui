@@ -46,7 +46,7 @@ mlibs.pipeline = { path = "../../../../base/pipeline" }
 # islands' pixels encoded as PNG.
 mrender        = { path = "../../../mrender" }
 mlibs.image    = { path = "../../../../base/image" }
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 
 # The files of tests/agent/ are one program, run a file at a time: one link of the closure for all of them.
 [test]

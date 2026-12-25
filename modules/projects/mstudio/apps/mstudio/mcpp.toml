@@ -49,7 +49,7 @@ omui.lang.ts     = { path = "../../../omui/modules/lang/ts" }  # a cut, its dire
 omui.agent       = { path = "../../../omui/modules/agent" }  # what an agent says in a film of work; the endpoint's tests
 # The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
 mstudio.designer = { path = "../../modules/designer" }
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 # mstudio new | check | render: an entry of a project read and made by the engine's films, with hanim's animations and omui's views.
 meng.cli         = { path = "../../../meng/apps/meng" }
 # The types of "hanim", "meng/audio" and "meng/video", their owners', written beside a project for its editor and tsc.

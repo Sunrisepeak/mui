@@ -38,7 +38,7 @@ features = ["noise"]
 
 [dependencies]
 mcpplibs.mwrap = { version = "2026.12.23.1", features = ["libsodium"] }
-mcpplibs.os = "0.4.23"  # the keyring
+mcpplibs.os = "0.4.24"  # the keyring
 mlibs.utils = { path = "../utils" }
 
 [dev-dependencies]

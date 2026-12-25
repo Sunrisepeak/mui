@@ -53,7 +53,7 @@ omui.host.headless = { path = "../omui/modules/host/headless" }
 omui.ui.base       = { path = "../omui/modules/components/base" }
 omui.ui.markdown   = { path = "../omui/modules/components/markdown" }
 openlifa.openas = "0.2.8"
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"
 
 # Its build program (build.mcpp): the catalog's reference page carried in the library.
 [build-dependencies]

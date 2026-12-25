@@ -97,7 +97,7 @@ omui.core       = { path = "../../../omui", default-features = false, features =
 mlibs.rhi       = { path = "../../../../gfx/rhi" }  # what its pictures are drawn on where no window draws them
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.project   = { path = "../../../../base/project" }  # what a project starts from, by its manifest
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"
 
 [dev-dependencies]
 mlibs.ts       = { path = "../../../../base/ts" }  # kept_answers_test: what modules evaluated to, kept and not

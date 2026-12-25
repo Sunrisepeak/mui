@@ -32,7 +32,7 @@ omui.theme   = { path = "../theme" }
 mrender        = { path = "../../../mrender", default-features = false }
 mlibs.utils   = { path = "../../../../base/utils" }
 # The saved files' notice (fs::watcher): a reload looks only when the system says something changed.
-mcpplibs.os   = "0.4.23"
+mcpplibs.os   = "0.4.24"
 
 [dev-dependencies]
 # Tests are mtest's (D-147).

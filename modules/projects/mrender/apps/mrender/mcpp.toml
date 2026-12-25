@@ -46,7 +46,7 @@ mlibs.rhi       = { path = "../../../../gfx/rhi" }
 mlibs.cts       = { path = "../../../../base/cts" }
 mlibs.image     = { path = "../../../../base/image" }
 mlibs.geom      = { path = "../../../../base/geom" }
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"
 nlohmann.json   = "3.12.0"
 
 [dev-dependencies]

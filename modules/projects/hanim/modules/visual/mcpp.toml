@@ -68,4 +68,4 @@ mlibs.cts = { path = "../../../../base/cts" }  # tests/errors_test.cpp: the brid
 mrender         = { path = "../../../mrender", default-features = false }
 # shape_morph_test: a prepared morph drawn by the renderer, written out as pictures.
 mlibs.image     = { path = "../../../../base/image" }
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"

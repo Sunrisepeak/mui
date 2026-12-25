@@ -56,7 +56,7 @@ mcpplibs.mtest = "0.11.7"
 omui.abi      = { path = "../../modules/abi" }
 omui.agent    = { path = "../../modules/agent" }
 omui.lang.js  = { path = "../../modules/lang/js" }
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

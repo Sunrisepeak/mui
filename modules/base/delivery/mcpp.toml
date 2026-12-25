@@ -27,7 +27,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 [dependencies]
 mcpplibs.mwrap.zlib = "1.3.2"
 mlibs.utils         = { path = "../utils" }  # mlibs.hash: a block's hash
-mcpplibs.os         = "0.4.23"
+mcpplibs.os         = "0.4.24"
 
 # The resolver's contract (src/cts/, module mlibs.delivery.cts; WO5): one suite a project's store and a release's pack
 # both pass — the contract's owner carries it (D-65). A feature: a resolver links no suite.

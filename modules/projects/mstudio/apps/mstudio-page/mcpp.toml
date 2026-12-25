@@ -26,7 +26,7 @@ sources = ["src/*.cpp"]
 [dependencies]
 mstudio.project = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "vector", "designers"] }
 omui.sdk       = { path = "../../../omui/modules/sdk" }
-mcpplibs.os    = "0.4.23"
+mcpplibs.os    = "0.4.24"
 meng.agent     = { path = "../../../magent", features = ["remote"] }  # the link of a project it follows
 openlifa.openas = "0.2.8"
 

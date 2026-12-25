@@ -37,7 +37,7 @@ omui.viewdoc   = { path = "../../../../omui/modules/viewdoc" }
 omui.ui.base   = { path = "../../../../omui/modules/components/base" }  # the components a view names, registered
 omui.lang.ts   = { path = "../../../../omui/modules/lang/ts" }           # a view's `defineView` ("openmui/define") evaluated
 mlibs.ts       = { path = "../../../../../base/ts" }              # … by mlibs.ts, in a window and in a page
-mcpplibs.os    = "0.4.23"
+mcpplibs.os    = "0.4.24"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

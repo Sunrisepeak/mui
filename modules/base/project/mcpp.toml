@@ -27,7 +27,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 mlibs.xdef = { path = "../xdef" }  # a data file's name, a snapshot's format
 mlibs.json = { path = "../json" }  # the profiles owners declare, as data
 marzer.tomlplusplus = "3.4.0"      # the manifests
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

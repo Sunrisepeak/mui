@@ -31,7 +31,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/native/quickjs/*.cpp"]  # native/: the host, the one unit that speaks QuickJS
 
 [dependencies]
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"
 mcpplibs.mwrap = { version = "2026.12.23.1", features = ["quickjs_ng"] }
 mlibs.utils = { path = "../utils" }  # mlibs.error: why a source cannot be read or run
 

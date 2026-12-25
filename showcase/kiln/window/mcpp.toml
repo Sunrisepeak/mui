@@ -40,7 +40,7 @@ omui.sdk         = { path = "../../../modules/projects/omui/modules/sdk" }
 meng.ui       = { path = "../../../modules/projects/meng/modules/game/ui", features = ["game"] }
 mrender          = { path = "../../../modules/projects/mrender" }
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)

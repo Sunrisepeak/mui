@@ -30,7 +30,7 @@ sources = ["src/macos/*.cpp"]
 sources = ["src/windows/*.cpp"]
 
 [dependencies]
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"
 mlibs.utils = { path = "../utils" }
 
 [dev-dependencies]

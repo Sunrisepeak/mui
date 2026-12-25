@@ -35,7 +35,7 @@ mlibs.math         = { path = "../../../../base/math" }
 mlibs.geom         = { path = "../../../../base/geom" }  # a blend space's clips joined by triangles
 mlibs.utils        = { path = "../../../../base/utils" }
 # Whether the target can start threads (the Web cannot): step_all's workers.
-mcpplibs.os        = "0.4.23"
+mcpplibs.os        = "0.4.24"
 mcpplibs.mwrap.acl = "2.1.0"
 
 [features]

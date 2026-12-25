@@ -59,7 +59,7 @@ features = ["ktx2", "gif"]
 [dependencies]
 mlibs.compose = { path = "../compose" }  # the decoder's slot
 mlibs.math = { path = "../math" }  # rounding-down division
-mcpplibs.os = "0.4.23"  # files and path text (mcpplibs.os.fs)
+mcpplibs.os = "0.4.24"  # files and path text (mcpplibs.os.fs)
 mcpplibs.mwrap.libpng = "1.6.43"
 mcpplibs.mwrap.libjpeg_turbo = "3.2.1"
 mcpplibs.mwrap.libwebp = { version = "1.5.0", features = ["demux", "mux"] }

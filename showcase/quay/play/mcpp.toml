@@ -31,7 +31,7 @@ mrender.rhi.sdl  = { path = "../../../modules/projects/mrender/modules/rhi/sdl" 
 mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
 mlibs.image      = { path = "../../../modules/base/image" }
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 
 [dev-dependencies]
 showcase.quay.window = { path = "../window" }

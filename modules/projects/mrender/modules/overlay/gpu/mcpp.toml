@@ -35,7 +35,7 @@ mlibs.geom      = { path = "../../../../../base/geom" }
 
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.7"
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"
 mrender.rhi.sdl = { path = "../../rhi/sdl" }
 mrender.mesh    = { path = "../../mesh" }
 "mrender.mesh.gpu" = { path = "../../mesh/gpu" }

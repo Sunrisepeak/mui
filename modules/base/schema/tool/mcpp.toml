@@ -30,7 +30,7 @@ mlibs.schema = { path = ".." }
 mlibs.ts = { path = "../../ts" }
 mlibs.xdef = { path = "../../xdef" }
 "mlibs.xdef.tool" = { path = "../../xdef/tool" }  # a declaration evaluated with its workspace's define modules
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [dev-dependencies]

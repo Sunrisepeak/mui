@@ -46,4 +46,4 @@ mrender        = { path = "../../../../mrender" }
 "mrender.frame" = { path = "../../../../mrender/modules/frame" }
 "mrender.text" = { path = "../../../../mrender/modules/text" }
 mlibs.text     = { path = "../../../../../content/text" }
-mcpplibs.os    = "0.4.23"
+mcpplibs.os    = "0.4.24"

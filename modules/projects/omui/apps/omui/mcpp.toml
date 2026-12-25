@@ -42,7 +42,7 @@ mlibs.ts         = { path = "../../../../base/ts" }  # strip_types: a data modul
 omui.ui.base     = { path = "../../modules/components/base" }
 omui.ui.markdown = { path = "../../modules/components/markdown" }
 omui.host.headless = { path = "../../modules/host/headless" }
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 mlibs.http       = { path = "../../../../base/http" }  # omui connect's bridge
 mlibs.project = { path = "../../../../base/project" }  # omui doctor: the project's health (general rules, omui's profiles)
 omui.entry.launcher = { path = "../omui-launch" }  # omui doctor: a declared runtime read as omui-launch reads it, and the one it takes

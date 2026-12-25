@@ -79,7 +79,7 @@ mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }  # an animation made i
 mlibs.image    = { path = "../../../../base/image", features = ["gif"] }  # frames as PNG; animations as WebP, PNG and GIF
 mlibs.utils    = { path = "../../../../base/utils" }
 openlifa.openas = "0.2.8"
-mcpplibs.os    = "0.4.23"
+mcpplibs.os    = "0.4.24"
 nlohmann.json  = "3.12.0"
 
 # What the command gives `document.render` to draw a developed document on (src/main.cpp; the library takes any
@@ -102,7 +102,7 @@ mrender.effect  = { path = "../../../mrender/modules/effect" }  # shutter_blur_t
 # here, because hanim.rhi runs on the Web too and this backend does not.
 sunrisepeak.hanim.rhi = { path = "../../modules/rhi" }
 mlibs.cts = { path = "../../../../base/cts" }
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"
 
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

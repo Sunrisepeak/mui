@@ -42,7 +42,7 @@ mlibs.lottie    = { path = "../../../../base/lottie" }
 mrender         = { path = "../../../mrender", default-features = false }
 # Sound (AS4): a WAV file read, and what it says of time found, by mlibs.signal.
 mlibs.signal    = { path = "../../../../base/signal" }
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

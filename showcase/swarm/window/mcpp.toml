@@ -40,7 +40,7 @@ meng.ui       = { path = "../../../modules/projects/meng/modules/game/ui", featu
 mrender          = { path = "../../../modules/projects/mrender" }
 mlibs.geom       = { path = "../../../modules/base/geom" }
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../modules/content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)

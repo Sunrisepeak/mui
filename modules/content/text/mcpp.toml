@@ -65,7 +65,7 @@ mlibs.geom    = { path = "../../base/geom" }
 mlibs.unicode = { path = "../../base/unicode" }
 mlibs.compose = { path = "../../base/compose" }  # the shaper's slot
 mlibs.utils   = { path = "../../base/utils" }    # mlibs.hash: a formula node's id (and geom's already)
-mcpplibs.os     = "0.4.23"
+mcpplibs.os     = "0.4.24"
 mcpplibs.mwrap.sheenbidi = "3.0.0"
 
 [dev-dependencies]

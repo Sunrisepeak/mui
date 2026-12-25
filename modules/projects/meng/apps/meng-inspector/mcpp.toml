@@ -41,7 +41,7 @@ meng.cellular = { path = "../../modules/kernel/cellular" }
 "meng.cellular.present" = { path = "../../modules/kernel/cellular/present" }
 # The motion workbench reads, draws and tunes hanim's animation documents.
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"
 mlibs.json = { path = "../../../../base/json" }
 
 [dev-dependencies]

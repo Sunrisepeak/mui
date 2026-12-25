@@ -76,5 +76,5 @@ mcpplibs.mtest = "0.11.7"
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 
 [target.'cfg(not(os = "emscripten"))'.dev-dependencies]
-mcpplibs.os    = "0.4.23"
+mcpplibs.os    = "0.4.24"
 mlibs.http     = { path = "../../../../base/http" }

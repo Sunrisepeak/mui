@@ -63,7 +63,7 @@ mlibs.utils    = { path = "../../../../../base/utils" }
 mlibs.rhi         = { path = "../../../../../gfx/rhi" }
 mlibs.compose     = { path = "../../../../../base/compose" }
 "mrender.effect" = { path = "../../../../mrender/modules/effect" }
-mcpplibs.os      = "0.4.23"
+mcpplibs.os      = "0.4.24"
 mcpplibs.mwrap.sdl3 = "3.4.18.2"  # .2: SDL's switches as its features (no-hidapi, no-render-accelerated; D-355)
 
 [test]

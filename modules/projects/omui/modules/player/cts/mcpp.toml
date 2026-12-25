@@ -28,7 +28,7 @@ omui.player = { path = ".." }
 omui.core   = { path = "../../..", default-features = false, features = ["view"] }
 mlibs.cts   = { path = "../../../../../base/cts" }
 mlibs.utils = { path = "../../../../../base/utils" }  # a refusal's kind (mlibs.error)
-mcpplibs.os = "0.4.23"
+mcpplibs.os = "0.4.24"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

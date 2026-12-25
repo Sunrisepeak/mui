@@ -19,5 +19,5 @@ making = "src/making.ts"
 [dev-dependencies]
 mstudio.cli    = { path = "../../apps/mstudio" }  # its film read, and the record played again
 mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.testing: a scratch directory
-mcpplibs.os    = "0.4.23"
+mcpplibs.os    = "0.4.24"
 mcpplibs.mtest = "0.11.7"

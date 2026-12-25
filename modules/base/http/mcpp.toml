@@ -48,7 +48,7 @@ features = ["tls"]
 
 [dependencies]
 mcpplibs.mwrap = { version = "2026.12.23.1", features = ["llhttp", "wslay"] }
-mcpplibs.os = "0.4.23"  # the connection a message is received from; listening at any address
+mcpplibs.os = "0.4.24"  # the connection a message is received from; listening at any address
 mlibs.utils = { path = "../utils" }  # WebSocket's handshake: SHA-1 and base64
 
 [dev-dependencies]

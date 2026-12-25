@@ -50,7 +50,7 @@ mlibs.i18n          = { path = "../../../../content/i18n" }                   # 
 mlibs.text          = { path = "../../../../content/text" }
 
 [dependencies]
-mcpplibs.os = "0.4.23"  # files and path text (mcpplibs.os.fs)
+mcpplibs.os = "0.4.24"  # files and path text (mcpplibs.os.fs)
 omui.core  = { path = "../..", default-features = false, features = ["view"] }
 omui.expr  = { path = "../expr" }
 mlibs.utils = { path = "../../../../base/utils" }

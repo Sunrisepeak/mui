@@ -148,6 +148,12 @@ struct Window {
     std::string act(std::string_view action, omui::Value args, std::string_view on = "view") { return headless.act(on, action, std::move(args)); }
     // A bone chosen in the tree, as a press or an arrow does.
     std::string choose(std::string_view bone) { return act("set_value", omui::Value{}.set("value", std::string(bone)), "bones"); }
+    // How the designer is, and what is shown: why a row is not there.
+    std::string said() {
+        std::string out = std::format(" [{}: {}]", mstudio::state_name(host.find("skeleton.designer")->state), host.find("skeleton.designer")->why);
+        for (const auto& item : headless.tree().snapshot({}).nodes) out += " " + item.id;
+        return out;
+    }
     // What the tree says of a bone.
     std::string row(std::string_view bone) {
         for (const auto& item : headless.tree().snapshot({}).nodes)
@@ -170,7 +176,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
     "the arm's bones a tree, a row each; a child added at the lower arm's tip, the person's undo giving the bytes back"_test = [] {
         const Project project("bones");
         Window window(project);
-        expect(eq(window.row("upper"), std::string("upper · 40 · 0°"))) << " — " << window.get("area.skeleton.missing", "text");
+        expect(eq(window.row("upper"), std::string("upper · 40 · 0°"))) << " — " << window.get("area.skeleton.missing", "text") << window.said();
         expect(window.row("lower").starts_with("lower · 36 · ")) << window.row("lower");
         const std::string before = read(project.document);
         expect(fatal(window.choose("lower").empty())) << window.choose("lower");
@@ -229,7 +235,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         const auto document = project.root / "walker.animation.xdef.json";
         Window window(project, "walker/world/figure/joints");
         const std::string before = read(document);
-        expect(eq(window.row("head"), std::string("head"))) << " — " << window.get("area.skeleton.missing", "text");
+        expect(eq(window.row("head"), std::string("head"))) << " — " << window.get("area.skeleton.missing", "text") << window.said();
         const auto acted = [&](std::string_view action, omui::Value args) { return window.act(action, std::move(args)); };
         // The left arm chosen by its joint in the viewport, turned 30 degrees about its own z.
         expect(fatal(window.choose("arm_l").empty())) << window.choose("arm_l");

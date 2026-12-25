@@ -15,5 +15,6 @@ namespace mstudio::plugin::cts {
   void declare(const PluginProbe& probe, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
   [[nodiscard]] mlibs::cts::Tally check(const std::filesystem::path& directory, std::vector<Provided> provided = {…});
   [[nodiscard]] std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& directory);
+  [[nodiscard]] bool passed(std::string_view report);
   [[nodiscard]] std::vector<std::string> case_ids();
 }

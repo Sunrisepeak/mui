@@ -30,6 +30,14 @@ std::string covers(const Counts& c, const Bound& b, std::string_view stage) {
     return missing("a storage buffer", c.storage_buffers, b.storage_buffers, stage);
 }
 
+// What a pipeline the device's formats refuse is: right on a device that takes its shaders' formats, it is not what this
+// one can do (the caller falls back); wrong on any, it is the caller's mistake.
+Errc refusal(const auto& pipeline) {
+    ShaderFormats every;
+    for (std::size_t format = 0; format < shader_format_count; ++format) every.add(static_cast<ShaderFormat>(format));
+    return check(pipeline, every).empty() ? Errc::unsupported : Errc::invalid;
+}
+
 }  // namespace
 
 Result<Buffer> Device::create(const BufferDesc& d) {
@@ -45,7 +53,7 @@ Result<Texture> Device::create(const TextureDesc& d) {
 }
 
 Result<GraphicsPipeline> Device::create(const GraphicsPipelineDesc& d) {
-    if (auto e = check(d, caps().formats); !e.empty()) return fail(Errc::invalid, std::move(e));
+    if (auto e = check(d, caps().formats); !e.empty()) return fail(refusal(d), std::move(e));
     if (d.more_targets.size() > max_more_targets)
         return fail(Errc::invalid, mlibs::message::format("a pipeline of {} colour targets; a pass has {} at the most", 1 + d.more_targets.size(), max_color_targets));
     if (1 + d.more_targets.size() > caps().max_color_targets)
@@ -61,7 +69,7 @@ Result<GraphicsPipeline> Device::create(const GraphicsPipelineDesc& d) {
 
 Result<ComputePipeline> Device::create(const ComputePipelineDesc& d) {
     if (!caps().compute) return fail(Errc::unsupported, mlibs::message::format("{} has no compute shaders", caps().device));
-    if (auto e = check(d, caps().formats); !e.empty()) return fail(Errc::invalid, std::move(e));
+    if (auto e = check(d, caps().formats); !e.empty()) return fail(refusal(d), std::move(e));
     return make(d);
 }
 

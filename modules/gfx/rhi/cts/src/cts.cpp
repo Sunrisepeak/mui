@@ -249,6 +249,33 @@ void multisample(Bench& b) {
     expect(b, b.pixels(), W, [](auto x, auto) { return x < 4 ? red : x == 4 ? Rgba{128, 0, 0, 255} : black; }, 1);
 }
 
+// Shaders compiled to nothing the device takes (a set without its format, as a page's with storage has none for WebGL2):
+// refused as unsupported, so that the caller falls back; a description wrong on every device is invalid.
+void foreign_shaders(Bench& b) {
+    std::optional<ShaderFormat> other;
+    for (std::size_t format = 0; format < shader_format_count && !other; ++format)
+        if (!b.d.caps().formats.has(static_cast<ShaderFormat>(format))) other = static_cast<ShaderFormat>(format);
+    if (!other) {
+        b.note = "the device takes every format";
+        return;
+    }
+    constexpr std::array bytes{std::byte{1}};
+    const std::array code{ShaderCode{*other, bytes}};
+    ShaderDesc vertex = shaders::fill::fill_vs, fragment = shaders::fill::fill_fs;
+    vertex.code = fragment.code = code;
+    const auto refused = [&](const ShaderDesc& last, Errc as, std::string_view what) {
+        auto made = b.d.create(GraphicsPipelineDesc{.vertex = &vertex, .fragment = &last, .vertex_buffers = b.fill_layout, .label = "cts.foreign"});
+        if (made) {
+            b.d.destroy(*made);
+            b.fail(std::format("{} made a pipeline", what));
+        } else if (made.error().code != as) {
+            b.fail(std::format("{} is refused as {}", what, made.error().text()));
+        }
+    };
+    refused(fragment, Errc::unsupported, "a pair of shaders in a format the device does not take");
+    refused(vertex, Errc::invalid, "a vertex shader given as the fragment's");
+}
+
 // Several colour targets a pass (Caps::max_color_targets): a fragment's outputs each in its own texture, of
 // its own format, cleared to its own colour; what one target's blending does is that target's. A device
 // that says it has one refuses a pipeline of more as unsupported, which is what holds for it.
@@ -841,6 +868,7 @@ constexpr std::array<Case, 25> all{{
     {"depth_test", depth_test},
     {"depth_kept", depth_kept},
     {"multisample", multisample, within},
+    {"foreign_shaders", foreign_shaders},
     {"several_targets", several_targets, within},
     {"levels", levels, within},
     {"blocks", blocks, within},

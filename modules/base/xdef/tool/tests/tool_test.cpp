@@ -58,6 +58,26 @@ UTest cases{"mlibs.xdef.tool", [] {
         expect(registry->find("log") != nullptr) << "the root package's own kind";
     };
 
+    "packages taken by git from a checkout beside the workspace: its manifests are read once, however many are asked for"_test = [] {
+        // 120 packages, each taking the 120 of the checkout. Read at every look they were 860,000 manifests, which the
+        // run's time limit ends; read once they are 240.
+        const auto beside = temp_dir() / "many";
+        std::string takes = "[dependencies]\n";
+        for (int at = 0; at < 120; ++at) {
+            write(beside / "low" / "p" / std::format("m{}", at) / "mcpp.toml",
+                  std::format("[package]\nnamespace = \"low\"\nname = \"m{0}\"\n[package.metadata.openmui.xdef]\nkinds = {{ kind{0} = 1 }}\n", at));
+            takes += std::format("low.m{} = {{ git = \"https://example.org/org/low\", rev = \"0\" }}\n", at);
+        }
+        write(beside / "low" / "mcpp.toml", "[workspace]\nmembers = [\"p/*\"]\n");
+        write(beside / "high" / "mcpp.toml", "[workspace]\nmembers = [\"p/*\"]\n");
+        for (int at = 0; at < 120; ++at) write(beside / "high" / "p" / std::format("m{}", at) / "mcpp.toml", std::format("[package]\nname = \"high{}\"\n{}", at, takes));
+        const auto registry = xdef::Registry::read(beside / "high");
+        expect(fatal(registry.has_value()));
+        expect(registry->problems.empty() && registry->kinds.size() == 120u);
+        const auto* last = registry->find("kind119");
+        expect(last && last->owner == "low.m119");
+    };
+
     "a snapshot: the module's define module from the registry, one canonical form"_test = [] {
         const auto root = workspace("snapshot");
         const auto registry = xdef::Registry::read(root);

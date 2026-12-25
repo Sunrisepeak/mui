@@ -40,10 +40,50 @@ std::filesystem::path directory_of(const std::filesystem::path& path) {
     return normal.has_filename() || !normal.has_parent_path() ? normal : normal.parent_path();
 }
 
+std::string package_name(const toml::table& manifest) {
+    const auto space = manifest["package"]["namespace"].value<std::string>();
+    const auto name = manifest["package"]["name"].value<std::string>().value_or("?");
+    return space ? std::format("{}.{}", *space, name) : name;
+}
+
+// The checkouts beside a workspace, each read once: the packages one holds, by name. A workspace takes hundreds of
+// packages by git, and a checkout has as many manifests, so a look for one package does not read them again.
+class Checkouts {
+public:
+    explicit Checkouts(const std::filesystem::path& workspace) : beside_(directory_of(std::filesystem::absolute(workspace)).parent_path()) {}
+
+    std::optional<std::filesystem::path> find(std::string_view address, std::string_view package) {
+        const std::string name = beside_directory(address);
+        if (name.empty()) return std::nullopt;
+        const auto [checkout, added] = read_.try_emplace(name);
+        if (added) checkout->second = packages_of(beside_ / mcpplibs::os::fs::from_utf8(name));
+        const auto found = checkout->second.find(package);
+        return found == checkout->second.end() ? std::nullopt : std::optional(found->second);
+    }
+
+private:
+    using Packages = std::map<std::string, std::filesystem::path, std::less<>>;
+
+    // The first of a name is the one: the root's own package, then the members in their order.
+    static Packages packages_of(const std::filesystem::path& checkout) {
+        Packages out;
+        std::string problem;
+        const auto root = project::read_toml(checkout / "mcpp.toml", problem);
+        if (!root) return out;
+        if ((*root)["package"].as_table()) out.emplace(package_name(*root), directory_of(checkout));
+        for (const auto& member : members(checkout, *root))
+            if (const auto manifest = project::read_toml(member / "mcpp.toml", problem); manifest && (*manifest)["package"].as_table())
+                out.emplace(package_name(*manifest), directory_of(member));
+        return out;
+    }
+
+    std::filesystem::path beside_;
+    std::map<std::string, Packages> read_;
+};
+
 // The directories of the packages a manifest takes by `path` (every dependency table, a platform's too), from its
-// own directory, and by git where the checkout beside `workspace` holds them.
-std::vector<std::filesystem::path> path_dependencies(const std::filesystem::path& workspace, const std::filesystem::path& directory,
-                                                     const toml::table& manifest) {
+// own directory, and by git where a checkout beside the workspace holds them.
+std::vector<std::filesystem::path> path_dependencies(Checkouts& checkouts, const std::filesystem::path& directory, const toml::table& manifest) {
     std::vector<std::filesystem::path> out;
     const auto from_table = [&](const toml::table* table) {
         if (!table) return;
@@ -58,7 +98,7 @@ std::vector<std::filesystem::path> path_dependencies(const std::filesystem::path
                     continue;
                 }
                 if (const auto address = (*spec)["git"].value<std::string>()) {
-                    if (auto found = beside(workspace, *address, name)) out.push_back(std::move(*found));
+                    if (auto found = checkouts.find(*address, name)) out.push_back(std::move(*found));
                     continue;
                 }
                 self(self, *spec, name);
@@ -72,12 +112,6 @@ std::vector<std::filesystem::path> path_dependencies(const std::filesystem::path
             if (const auto* one = target.as_table())
                 for (const auto* kind : {"dependencies", "dev-dependencies", "build-dependencies"}) from_table((*one)[kind].as_table());
     return out;
-}
-
-std::string package_name(const toml::table& manifest) {
-    const auto space = manifest["package"]["namespace"].value<std::string>();
-    const auto name = manifest["package"]["name"].value<std::string>().value_or("?");
-    return space ? std::format("{}.{}", *space, name) : name;
 }
 
 // The modules an owner offers scripts by name (D-426): `[package.metadata.typescript.contributes] module = { name, file }`,
@@ -120,19 +154,7 @@ std::string beside_directory(std::string_view address) {
 }
 
 std::optional<std::filesystem::path> beside(const std::filesystem::path& workspace, std::string_view address, std::string_view package) {
-    const std::string name = beside_directory(address);
-    if (name.empty()) return std::nullopt;
-    const auto checkout = directory_of(std::filesystem::absolute(workspace)).parent_path() / mcpplibs::os::fs::from_utf8(name);
-    std::string problem;
-    const auto root = project::read_toml(checkout / "mcpp.toml", problem);
-    if (!root) return std::nullopt;
-    std::vector<std::filesystem::path> candidates = members(checkout, *root);
-    if ((*root)["package"].as_table()) candidates.insert(candidates.begin(), checkout);
-    for (const auto& candidate : candidates)
-        if (const auto manifest = project::read_toml(candidate / "mcpp.toml", problem);
-            manifest && (*manifest)["package"].as_table() && package_name(*manifest) == package)
-            return directory_of(candidate);
-    return std::nullopt;
+    return Checkouts(workspace).find(address, package);
 }
 
 std::expected<Registry, std::string> Registry::read(const std::filesystem::path& workspace) {
@@ -146,12 +168,13 @@ std::expected<Registry, std::string> Registry::read(const std::filesystem::path&
     std::vector<std::filesystem::path> packages = members(workspace, *root);
     if ((*root)["package"].as_table()) packages.insert(packages.begin(), workspace);  // a root that is a package itself
     std::set<std::filesystem::path> seen;
+    Checkouts checkouts(workspace);
     for (const auto& member : packages) seen.insert(directory_of(member));
     for (std::size_t at = 0; at < packages.size(); ++at) {
         const auto member = packages[at];
         auto manifest = project::read_toml(member / "mcpp.toml", problem);
         if (!manifest) continue;  // a member that is not TOML is the lint's (toml)
-        for (auto& reached : path_dependencies(workspace, member, *manifest))
+        for (auto& reached : path_dependencies(checkouts, member, *manifest))
             if (std::error_code error; seen.insert(reached).second && std::filesystem::exists(reached / "mcpp.toml", error)) packages.push_back(std::move(reached));
         const std::string owner = package_name(*manifest);
         offered_by(*manifest, member, owner, registry);

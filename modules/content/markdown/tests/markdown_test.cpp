@@ -138,11 +138,11 @@ UTest cases{"markdown", [] {
             skip("no docs/ here: a tree without the repository's pages (a split)");
             return;
         }
-        // The pages: docs/, and the READMEs of modules/ where docs/ is a repository's few (a repository of the split).
+        // The pages: docs/ and the READMEs of modules/.
         std::vector<std::filesystem::path> files;
         for (const auto& entry : std::filesystem::recursive_directory_iterator(root / "docs"))
             if (entry.path().extension() == ".md") files.push_back(entry.path());
-        if (files.size() < 8 && std::filesystem::exists(root / "modules"))
+        if (std::filesystem::exists(root / "modules"))
             for (auto it = std::filesystem::recursive_directory_iterator(root / "modules"); it != std::filesystem::recursive_directory_iterator(); ++it) {
                 if (it->is_directory() && (it->path().filename() == "target" || it->path().filename() == "node_modules")) it.disable_recursion_pending();
                 else if (it->path().filename() == "README.md") files.push_back(it->path());

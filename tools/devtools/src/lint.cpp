@@ -365,7 +365,7 @@ struct Patterns {
     std::regex thrown{R"(\bthrow\b)"};
     std::regex thrown_or_caught{R"(\bthrow\b|\btry\s*\{|\bcatch\s*\()"};
     std::regex narrowed{R"(\.(generic_)?string\(\))"};
-    std::regex kept_view{R"(\bstring_view\s+\w+\s*=[^;]*\.text\(\)\.value_or\()"};
+    std::regex kept_view{R"(\bstring_view\s+\w+\s*=[^;{}]*\.text\(\)\.value_or\()"};
     std::regex transcendental{
         R"(\bstd::(exp|exp2|expm1|log|log2|log10|log1p|pow|sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|cbrt|hypot|lerp)\s*\()"};
 };

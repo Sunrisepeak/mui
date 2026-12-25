@@ -497,6 +497,9 @@ struct Options {
     // `subPixelPrecisionBits` says it rasterizes (rhi::Caps::subpixel_bits). 8: most devices; 4: Vulkan's least,
     // SwiftShader in Chrome (red 107). Which pixels a silhouette covers depends on it.
     std::uint32_t subpixel_bits = 8;
+    // Of four looks: each one's depth is the triangle's at its place mirrored left to right. SwiftShader takes it so (its
+    // offset across has the other sign), and which look is a box's and which its floor's, where the two meet, depends on it.
+    bool looks_mirrored = false;
     Fog  fog;
     // How much of the light from everywhere reaches a surface: with `occlusion_rays` above 0 (and the assets'
     // trees) that many rays leave each sample about its normal, and `ambient` is given only the share of them

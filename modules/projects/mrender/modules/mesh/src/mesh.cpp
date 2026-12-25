@@ -748,7 +748,8 @@ struct Raster {
                 const double dx = looks_of_four[place].x * 256.0, dy = looks_of_four[place].y * 256.0;
                 const auto differs = [&](int a, int b) { return (x[b] - x[a]) * dy - (y[b] - y[a]) * dx; };
                 beside[place] = {differs(1, 2), differs(2, 0), differs(0, 1)};
-                deeper[place] = static_cast<float>((beside[place][0] * z[0] + beside[place][1] * z[1] + beside[place][2] * z[2]) / area);
+                const std::array<double, 3> deep = options.looks_mirrored ? std::array{(x[2] - x[1]) * dy + (y[2] - y[1]) * dx, (x[0] - x[2]) * dy + (y[0] - y[2]) * dx, (x[1] - x[0]) * dy + (y[1] - y[0]) * dx} : beside[place];
+                deeper[place] = static_cast<float>((deep[0] * z[0] + deep[1] * z[1] + deep[2] * z[2]) / area);
                 for (std::size_t index = 0; index < 3; ++index) within[index] = std::max(within[index], -beside[place][index]);
             }
         // (Where nothing casts, no ray leaves a surface.)

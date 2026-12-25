@@ -204,6 +204,7 @@ namespace mrender::mesh {
     Vec2 jitter{…};
     std::uint32_t samples = 1;
     std::uint32_t subpixel_bits = 8;
+    bool looks_mirrored = false;
     Fog fog;
     std::uint32_t occlusion_rays = 0;
     float occlusion_reach = 4;

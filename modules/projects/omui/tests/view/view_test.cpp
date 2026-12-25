@@ -927,7 +927,7 @@ static UTest cases{"view", [] {
         int done = 0;
         rt.mount("main", column({}, {when([open] { return open.get(); }, [&done, open] {
                                          return column({.id = "dialog", .animate = {{"exit", Transition::tween(seconds(0.2))}}},
-                                                       {box({.id = "yes", .width = 40, .height = 20, .focusable = true, .on = {{"press", [&done, open](const Value&) { ++done, open.set(false); }}}})});
+                                                       {box({.id = "yes", .width = 40, .height = 20, .on = {{"press", [&done, open](const Value&) { ++done, open.set(false); }}}})});
                                      })}));
         rt.frame({seconds(0), {}});
         const NodeId yes = rt.find("main/dialog/yes");
@@ -975,7 +975,7 @@ static UTest cases{"view", [] {
     "words selected in a text that is shorter now: what is left of them is copied"_test = [] {
         Runtime rt(options({200, 100}));
         auto said = signal(std::string("a long sentence"));
-        rt.mount("main", column({}, {text({.id = "said", .text = [said] { return said.get(); }})}));
+        rt.mount("main", column({}, {text({.id = "said", .text = derive([said] { return said.get(); })})}));
         rt.frame({seconds(0), {}});
         rt.select_text(rt.find("main/said"), 7, 15);
         expect(eq(rt.selected_text(), std::string("sentence")));

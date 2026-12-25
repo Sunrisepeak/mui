@@ -1,6 +1,6 @@
 # The agent contract on one page (`meng.agent.contract@1`)
 
-What any subject — an interface, a world, an animation stage, a frame — gives an agent, and what an agent can count on, whatever engine is behind it. The parts are explained in the [README](docs/kernel.md); the cases that hold a subject to this are [meng.agent.cts](modules/cts/README.md). Records, exit codes, error codes and decisions are [openas](https://github.com/openlifa/openas)'s; this page says how the kernel uses them. `tests/contract_test.cpp` in [cts](modules/cts) holds every list here to the code.
+What any subject — an interface, a world, an animation stage, a frame — gives an agent, and what an agent can count on, whatever engine is behind it. The parts are explained in [docs/](docs/README.md); the cases that hold a subject to this are [meng.agent.cts](modules/cts/README.md). Records, exit codes, error codes and decisions are [openas](https://github.com/openlifa/openas)'s; this page says how the kernel uses them. `tests/contract_test.cpp` in [cts](modules/cts) holds every list here to the code.
 
 ## 1. Where
 

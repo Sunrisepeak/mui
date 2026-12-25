@@ -32,4 +32,4 @@ Run through the governor (90% of the machine at most): `magent-devtools govern -
 
 - [STATUS.md](STATUS.md): this repository's open tasks and reds, at most 200 lines, a row a task (≤ 600 characters, with its evidence).
 - A commit is one checkpoint with its evidence in the body; its subject at most 100 characters. Work arrives on the `design` branch's pull request; it merges with a merge commit only at release quality, after mlibs.
-- Detail lives in [docs/](docs); the README stays within 100 lines.
+- Detail lives in [docs/](docs); each README stays within 50 lines.

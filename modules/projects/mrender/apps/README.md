@@ -1,6 +1,6 @@
 # apps
 
-mrender's programs (D-327): a directory a program, named by the command people type.
+mrender's programs: a directory a program, named by the command people type.
 
 | Directory | Package | The program |
 |---|---|---|

@@ -1,6 +1,6 @@
 # mrender.frame
 
-The frame's entry (D-162; the plan's §5.6): a target and the layers drawn into it in order. Every producer of content hands its layers here — omui's hosts the interface's display list, a game with no interface its world's, a batch its pictures — and the composition, the capture and the way from a pixel back to what drew it are the renderer's, the same for all of them. Nothing above the renderer composes on its own.
+The frame's entry: a target and the layers drawn into it in order. Every producer of content hands its layers here — omui's hosts the interface's display list, a game with no interface its world's, a batch its pictures — and the composition, the capture and the way from a pixel back to what drew it are the renderer's, the same for all of them. Nothing above the renderer composes on its own.
 
 ```cpp
 import mrender.frame;
@@ -38,7 +38,7 @@ The frame is a `Subject` of the agent kernel ([meng.agent](../../../magent)): `F
 | Observation | `frame.layers`: the size, the hash, each layer's name, how much it drew and what it could not (missing images, glyphs, effects, external textures); `frame.capture`: the pixels as drawn, whole or a region, as a PNG (at most 4 megapixels a request) |
 | Source | `frame.at`: a pixel's colour and the chain from it back — the topmost layer that keeps ids, and its object there; empty where no object drew. A layer in three dimensions (a `PictureLayer` of [mrender.mesh](../mesh)'s frame) says more: the instance by its stable id, its mesh and material, the cluster, the triangle, the depth and the normal |
 | Budgets and tiers | `frame.capture` by region: ask for the part in question, not the whole |
-| Not here | **Control, time, preview, history**: a frame is a function of the layers it was given — what changes it is its producers' subjects (`ui`, `world`), and so is their time. **Causes** beyond the chain to an object: why the object is there is its producer's. **A device's frame as the subject** (`GpuFrame`'s target read back for `frame.capture`, its ids for `frame.at`) and **a 3D layer's id buffer** come with the mesh feature (M6.3): on a device the subject is not shown yet, and a pixel's source is the interface's (`ui.drew`, by the reference renderer) |
+| Not here | **Control, time, preview, history**: a frame is a function of the layers it was given — what changes it is its producers' subjects (`ui`, `world`), and so is their time. **Causes** beyond the chain to an object: why the object is there is its producer's. **A device's frame as the subject** (`GpuFrame`'s target read back for `frame.capture`, its ids for `frame.at`) and **a 3D layer's id buffer** are not here: on a device the subject is not shown, and a pixel's source is the interface's (`ui.drew`, by the reference renderer) |
 
 ```sh
 mcpp test -p mrender.frame

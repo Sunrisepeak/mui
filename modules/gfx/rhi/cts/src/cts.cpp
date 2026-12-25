@@ -845,7 +845,7 @@ struct Case {
     mlibs::cts::Level         level = mlibs::cts::Level::exact;
 };
 constexpr auto within = mlibs::cts::Level::tolerance;  // blending and resolving round: ±1
-constexpr std::array<Case, 25> all{{
+constexpr std::array<Case, 26> all{{
     {"clear", clear},
     {"orientation", orientation},
     {"facing", facing},

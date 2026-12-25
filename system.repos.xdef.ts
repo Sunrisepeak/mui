@@ -50,7 +50,7 @@ export default defineRepos({
                 "tools/devtools": "tools/devtools",
                 "tools/lint": "tools/lint",
                 "tests/features": "tests/features",
-                "tools/ci/features-consumer": "tests/consumers/features",
+                "tools/ci/features-consumer": "tools/consumers/features",
             },
         },
         { name: "mpal", paths: { "modules/base/mpal": "" } },
@@ -82,12 +82,12 @@ export default defineRepos({
                 examples: "examples",
                 "tests/size": "tests/size",
                 "tests/plugins": "tests/plugins",
-                "tools/ci/omui-hanim-consumer": "tests/consumers/omui-hanim",
+                "tools/ci/omui-hanim-consumer": "tools/consumers/omui-hanim",
             },
         },
         { name: "gongfu", paths: { [gongfu]: "" } },
         { name: "oweb", paths: { [oweb]: "" } },
-        { name: "meng", paths: { [meng]: "", ...only(meng, ["tests"]), "tools/ci/meng-consumer": "tests/consumers/meng" } },
+        { name: "meng", paths: { [meng]: "", ...only(meng, ["tests"]), "tools/ci/meng-consumer": "tools/consumers/meng" } },
         {
             name: "mstudio",
             // `repository/tests` holds the README of `tests/`, where the evaluations' data lands.

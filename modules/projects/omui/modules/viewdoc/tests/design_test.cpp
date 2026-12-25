@@ -39,12 +39,12 @@ void write(const std::filesystem::path& file, std::string_view text) {
     std::ofstream(file, std::ios::binary) << text;
 }
 
-// A directory with three plugins' views, as their authors wrote them: the first in the directory's own `ui/`, the
+// A directory with three plugins' views (tests/plugins/: as three of Meng Studio's were written): the first in the directory's own `ui/`, the
 // others where their plugins keep them.
 std::filesystem::path fresh(std::string_view name) {
     omui::register_base_components();
     const auto directory = empty_directory(name);
-    const auto from = std::filesystem::path(std::source_location::current().file_name()).parent_path() / "../../../../mstudio/modules/plugins";
+    const auto from = std::filesystem::path(std::source_location::current().file_name()).parent_path() / "plugins";
     for (const std::string_view one : plugins) {
         const std::string text = read(from / (std::string(one) + ".view.xdef.ts"));
         const std::string_view file = one.substr(one.rfind('/') + 1);

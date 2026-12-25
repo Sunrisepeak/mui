@@ -124,8 +124,8 @@ std::vector<Source> member_sources(const Workspace& workspace) {
         if (!rel.ends_with(".cpp") && !rel.ends_with(".cppm"))
             continue;
         for (const auto& member : by_depth) {
-            // (the root's own are its src/ and tests/: what a consumer's project is made of belongs to that project)
-            if (member == "." ? !(rel.starts_with("src/") || (rel.starts_with("tests/") && !rel.contains("/consumers/"))) : !rel.starts_with(member + "/")) continue;
+            // (the root's own are its src/ and tests/)
+            if (member == "." ? !(rel.starts_with("src/") || rel.starts_with("tests/")) : !rel.starts_with(member + "/")) continue;
             out.push_back({member, rel, {}});
             break;
         }

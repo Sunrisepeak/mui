@@ -2,6 +2,7 @@ module omui.view;
 
 import std;
 import mlibs.geom;
+import meng.agent;
 import omui.core;
 
 namespace omui {  // names this file uses unqualified, from their owner

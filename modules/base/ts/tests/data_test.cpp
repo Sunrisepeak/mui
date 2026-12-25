@@ -5,6 +5,7 @@
 // inside its directory, a loop that does not end stopped by its time.
 import std;
 import mcpplibs.mtest;
+import mcpplibs.os;
 import mlibs.testing;
 import mlibs.ts;
 
@@ -123,7 +124,8 @@ export default defineContract({
         const auto dir = scratch("nested");
         write(dir / "nested.ts", "import { defineContract } from \"test/define\";\nlet one: any = { last: true };\nfor (let level = 0; level < 32; ++level) one = { children: [one], props: { level } };\nexport default defineContract({ one });\n");
         auto options = defined();
-        options.stack_bytes = 64 * 1024;
+        // A page's; elsewhere a script has 256 KB, and an engine built unoptimised takes up to twice a page's for the same.
+        options.stack_bytes = (mcpplibs::os::is_emscripten ? 64 : 128) * 1024;
         const auto read = ts::evaluate(dir / "nested.ts", options);
         expect(read && read->json.contains("\"last\":true")) << (read ? read->json : read.error().text());
     };

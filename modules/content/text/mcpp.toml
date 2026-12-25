@@ -30,7 +30,9 @@ kind = "lib"
 
 [build]
 sources  = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
-cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+# -O1 in every build: a formula is read and set by calls one inside another, and a hundred levels of them, unoptimised, take
+# more stack than a thread has (macOS 512 KB, Windows 1 MB); optimised they stay within 384 KB (math_test).
+cxxflags = ["-ffp-contract=off", "-fno-fast-math", "-O1"]
 
 # The default UI font goes with a packed application: `fonts/` beside the
 # program (default_directory's second place), and an APK's assets/fonts, which

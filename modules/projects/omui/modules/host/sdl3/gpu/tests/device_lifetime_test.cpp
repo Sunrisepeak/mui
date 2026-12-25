@@ -286,6 +286,7 @@ DesktopOptions resting(std::string app, double rest) {
     o.renderer = DesktopOptions::Renderer::automatic;
     o.render_driver.clear();  // the window's own framebuffer, as an application's
     o.device_rest = rest;
+    if (mcpplibs::os::is_macos) skip("a window has no framebuffer of its own here: it keeps its device (DesktopOptions::device_rest)");
     return o;
 }
 

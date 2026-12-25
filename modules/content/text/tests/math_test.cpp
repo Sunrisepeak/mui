@@ -437,6 +437,14 @@ UTest cases{"text.math", [] {
         const auto roots = mlibs::testing::on_a_thread([&] { return math::parse(times(R"(\sqrt )", 99) + "x"); });
         expect(fatal(roots.has_value())) << (roots ? "" : roots.error().what);
         expect(eq(mlibs::testing::on_a_thread([&] { return set(*roots).glyphs.empty(); }), false));
+        // Every kind that holds a formula, forty-nine of each (a level of the reader for the command, one for what it holds).
+        const std::array<std::pair<std::string_view, std::string_view>, 9> holders{{{R"(\begin{matrix})", R"(\end{matrix})"}, {R"(\frac{)", "}{x}"}, {R"(\overset{x}{)", "}"}, {R"(\text{$)", "$}"}, {"x^{", "}"},
+                                                                                   {R"(\left()", R"(\right))"}, {R"(\hat{)", "}"}, {R"(\underbrace{)", "}"}, {R"(\boxed{)", "}"}}};
+        for (const auto& [open, close] : holders) {
+            const auto held = mlibs::testing::on_a_thread([&] { return math::parse(times(open, 49) + "x" + times(close, 49)); });
+            expect(fatal(held.has_value())) << open << (held ? "" : held.error().what);
+            expect(!mlibs::testing::on_a_thread([&] { return set(*held).glyphs.empty(); })) << open;
+        }
         expect(math::parse(R"(\frac)" + times(R"(\relax )", 20000) + "ab").has_value());
     };
 

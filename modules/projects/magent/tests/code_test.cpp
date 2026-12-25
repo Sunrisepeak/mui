@@ -41,7 +41,7 @@ std::filesystem::path fresh(std::string_view name) {
     write(directory / "mcpp.toml", manifest);
     write(directory / "src" / "things.ts", things);
     write(directory / "src" / "sizes.ts", sizes);
-    return directory;
+    return std::filesystem::canonical(directory);  // (macOS' temporary directory is reached by a link)
 }
 
 // The `thing` domain: a box of the value is a node `<export>/boxes/<i>`, its member a property.

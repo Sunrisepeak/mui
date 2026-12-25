@@ -82,6 +82,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's dir
 mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
 
 [test]
+discover = ["tests/*.cpp", "tests/native/*.cpp"]
 features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works", "content", "views"]
 
 [dependencies]
@@ -109,9 +110,6 @@ mlibs.i18n     = { path = "../../../../content/i18n" }  # the person's language 
 
 # tests/native/: One Dot's film drawn by the films' own sources, its cues mixed. meng's command draws on SDL's device,
 # which in a page reaches X11's wraps.
-[test]
-discover = ["tests/*.cpp", "tests/native/*.cpp"]
-
 [target.'cfg(os = "emscripten")'.test]
 discover = ["!tests/native/**"]
 

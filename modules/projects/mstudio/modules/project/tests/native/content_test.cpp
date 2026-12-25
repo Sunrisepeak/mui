@@ -25,7 +25,7 @@ namespace {
 
 // One Dot, beside this package's modules: a test changes its own copy.
 std::filesystem::path one_dot() {
-    return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path().parent_path() / "examples" / "one-dot";
+    return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path().parent_path().parent_path() / "examples" / "one-dot";
 }
 std::filesystem::path copy_of(std::string_view name) {
     const auto directory = std::filesystem::temp_directory_path() / "mstudio-content" / name;

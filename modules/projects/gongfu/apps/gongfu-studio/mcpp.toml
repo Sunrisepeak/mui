@@ -21,9 +21,8 @@ agent = "tool"
 [package.metadata.meng.contributes]
 toolkit = "gongfu-studio"
 
-[targets.gongfu-studio-core]
-kind = "lib"
-
+# A program alone: as a library too it would stand in the graph of every build program that takes the tool, beside the
+# packages that program names itself (gongfu.rules).
 [targets.gongfu-studio]
 kind = "bin"
 main = "src/main.cpp"

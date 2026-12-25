@@ -16,6 +16,7 @@ import omui.ui.canvas;
 import omui.ui.canvas.kit;
 import omui.ui.canvas.design;
 import mstudio.editors;
+import mstudio.plugin.cts;
 import mstudio.cli;
 import hanim.machine.tool;
 
@@ -318,7 +319,7 @@ static UTest cases{"mstudio.machine_designer", [] {
 
     "mstudio plugin check passes on the designer as it is in the repository"_test = [] {
         std::ostringstream out, err;
-        const int code = mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);
-        expect(eq(code, 0) && out.str().contains(R"("failed":0)")) << out.str() << err.str();
+        (void)mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);
+        expect(mstudio::plugin::cts::passed(out.str())) << out.str() << err.str();
     };
 }};

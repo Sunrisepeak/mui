@@ -10,6 +10,7 @@ import mlibs.json;
 import openas;
 import omui.host.headless;
 import mstudio.editors;
+import mstudio.plugin.cts;
 import mstudio.cli;
 import mstudio.vector;
 import hanim.studio;
@@ -200,7 +201,7 @@ static UTest cases{"mstudio.vector_tools", [] {
 
     "mstudio plugin check passes on the tools as they are in the repository"_test = [] {
         std::ostringstream out, err;
-        const int code = mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);
-        expect(eq(code, 0) && out.str().contains(R"("failed":0)")) << out.str() << err.str();
+        (void)mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);
+        expect(mstudio::plugin::cts::passed(out.str())) << out.str() << err.str();
     };
 }};

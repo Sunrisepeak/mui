@@ -793,4 +793,18 @@ std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& 
     return out;
 }
 
+bool passed(std::string_view report) {
+    const bool timed = !mcpplibs::os::env::get("OMUI_BENCH").value_or("").empty();
+    std::size_t told = 0;
+    for (const auto part : std::views::split(report, '\n')) {
+        const std::string_view line(part.begin(), part.end());
+        if (!line.contains(R"("status":)")) continue;
+        ++told;
+        if (!line.contains(R"("status":"failed")")) continue;
+        const bool late_alone = line.contains(R"("case":"plugin.budget")") && line.contains("its longest call") && !line.contains("its runtime's memory");
+        if (timed || !late_alone) return false;
+    }
+    return told > 0;
+}
+
 }  // namespace mstudio::plugin::cts

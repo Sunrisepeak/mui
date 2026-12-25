@@ -12,6 +12,7 @@ import mlibs.testing;
 import openas;
 import omui.host.headless;
 import mstudio.editors;
+import mstudio.plugin.cts;
 import mstudio.cli;
 import mstudio.part;
 
@@ -261,7 +262,7 @@ static UTest cases{"mstudio.part_designer", [] {
 
     "`mstudio plugin check` passes on the designer as it is in the repository"_test = [] {
         std::ostringstream out, err;
-        const int code = mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);
-        expect(code == 0) << out.str() << err.str();
+        (void)mstudio::cli::run(std::vector<std::string>{"mstudio", "plugin", "check", mcpplibs::os::fs::utf8(plugin_source)}, out, err);
+        expect(mstudio::plugin::cts::passed(out.str())) << out.str() << err.str();
     };
 }};

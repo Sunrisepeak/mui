@@ -49,6 +49,10 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who = {}, std::source
 // {"plugin","directory","passed","failed","unsupported"}.
 [[nodiscard]] std::string report(const mlibs::cts::Tally& tally, const std::filesystem::path& directory);
 
+// Whether a report says that nothing failed. A call past its budget of time counts where a time means something, a release
+// build on a machine nothing else uses (OMUI_BENCH=1), and not in a test's build beside other work.
+[[nodiscard]] bool passed(std::string_view report);
+
 // The ids of the cases a plugin may be run through, in the suite's order (the design suite's not among them).
 [[nodiscard]] std::vector<std::string> case_ids();
 

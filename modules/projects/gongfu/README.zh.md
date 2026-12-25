@@ -22,7 +22,7 @@ A deterministic, rollback-ready fighting-game framework whose characters are dat
 | 目录 | 内容 |
 |---|---|
 | [src](src)、[modules](modules/README.md)、[apps](apps/README.md) | 内核；`data`、`rules`、`present2d`；命令 `gongfu-studio` |
-| [docs](docs/README.md) | [设计](docs/design.zh.md)（[English](docs/design.md)）、[框架](docs/framework.md)、[包](docs/packages.md)、[状态](docs/status.md) |
+| [docs](docs/README.md)、[tools](tools/README.md) | [设计](docs/design.zh.md)（[English](docs/design.md)）、[框架](docs/framework.md)、[状态](docs/status.md)；`gongfu-devtools` |
 
 ## Agent 面
 

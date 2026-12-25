@@ -20,7 +20,7 @@ Depend on `gongfu = { git = "https://github.com/meng-engine/gongfu", rev = "…"
 | Directory | What it holds |
 |---|---|
 | [src](src), [modules](modules/README.md), [apps](apps/README.md) | The core; `data`, `rules`, `present2d`; the `gongfu-studio` command |
-| [docs](docs/README.md) | [Design](docs/design.md) ([中文](docs/design.zh.md)), the [framework](docs/framework.md), [packages](docs/packages.md), [status](docs/status.md) |
+| [docs](docs/README.md), [tools](tools/README.md) | [Design](docs/design.md) ([中文](docs/design.zh.md)), [framework](docs/framework.md), [status](docs/status.md); `gongfu-devtools` |
 
 ## Agent surface
 

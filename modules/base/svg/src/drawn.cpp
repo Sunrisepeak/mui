@@ -47,10 +47,40 @@ struct Walker {
         return tree.size() - 1;
     }
 
-    // `prefix`: what comes between the parent node's user space and this element's own step (a
-    // <use>'s placement); `inherited`: in an instance, the instance parent's style.
-    void walk(std::size_t at, std::size_t parent, const geom::AffineD& prefix,
-              const Style* inherited) {
+    // An element to come to, or a <use> to leave. `prefix`: what comes between the parent node's user
+    // space and this element's own step (a <use>'s placement); `inherited`: in an instance, the
+    // instance parent's style.
+    struct Step {
+        std::size_t at = 0, parent = none;
+        geom::AffineD prefix = {};
+        std::shared_ptr<const Style> inherited = {};
+        bool leaves = false;
+    };
+    std::vector<Step> steps;  // the next one last: as deep as the document allows, on any thread's stack
+
+    void walk(std::size_t root) {
+        steps.push_back({.at = root});
+        while (!steps.empty()) {
+            const Step step = std::move(steps.back());
+            steps.pop_back();
+            if (step.leaves) {
+                uses.pop_back();
+                contexts.pop_back();
+                instancing.pop_back();
+            } else {
+                come_to(step.at, step.parent, step.prefix, step.inherited);
+            }
+        }
+    }
+
+    void then(std::span<const std::size_t> children, std::size_t parent,
+              const std::shared_ptr<const Style>& inherited) {
+        for (const std::size_t child : children | std::views::reverse)
+            steps.push_back({.at = child, .parent = parent, .inherited = inherited});
+    }
+
+    void come_to(std::size_t at, std::size_t parent, const geom::AffineD& prefix,
+                 const std::shared_ptr<const Style>& inherited) {
         const Element& element = document.elements[at];
         const Style style = inherited ? document.style_in(at, *inherited) : document.style(at);
         if (!style.display)
@@ -63,14 +93,13 @@ struct Walker {
         if (own.a * own.d - own.b * own.c == 0)
             return;  // a transform that cannot be inverted: nothing of it drawn
         const geom::AffineD local = prefix * own;
-        const Style* passed = inherited ? &style : nullptr;
         switch (element.kind) {
             case Kind::svg:
             case Kind::g:
             case Kind::a: {
                 const std::size_t node = add(at, parent, local, style);
-                for (const std::size_t child : element.children)
-                    walk(child, node, {}, passed);
+                then(element.children, node,
+                     inherited ? std::make_shared<const Style>(style) : nullptr);
                 break;
             }
             case Kind::use: {
@@ -78,6 +107,7 @@ struct Walker {
                 if (!placed || std::ranges::contains(instancing, at))
                     break;
                 const std::size_t node = add(at, parent, local, style);
+                steps.push_back({.leaves = true});
                 instancing.push_back(at);
                 Style context = style;
                 context.fill = resolved(style.fill);
@@ -88,16 +118,16 @@ struct Walker {
                 if (target.kind == Kind::symbol || target.kind == Kind::svg) {
                     // Its viewport is the placement; its children drawn in it (`display` does
                     // not apply to a symbol: one is drawn only through a <use>, always).
-                    const Style held = document.style_in(placed->target, style);
-                    const std::size_t holder = add(placed->target, node, placed->transform, held);
-                    for (const std::size_t child : target.children)
-                        walk(child, holder, {}, &held);
+                    const auto held =
+                        std::make_shared<const Style>(document.style_in(placed->target, style));
+                    const std::size_t holder = add(placed->target, node, placed->transform, *held);
+                    then(target.children, holder, held);
                 } else {
-                    walk(placed->target, node, placed->transform, &style);
+                    steps.push_back({.at = placed->target,
+                                     .parent = node,
+                                     .prefix = placed->transform,
+                                     .inherited = std::make_shared<const Style>(style)});
                 }
-                uses.pop_back();
-                contexts.pop_back();
-                instancing.pop_back();
                 break;
             }
             case Kind::text:
@@ -186,9 +216,9 @@ Painted Document::painted(const Paint& paint, float opacity, std::size_t at) con
 }
 
 std::vector<Drawn> Document::drawn() const {
-    Walker walker{*this, {}, {}, {}, {}};
+    Walker walker{.document = *this};
     if (!elements.empty())
-        walker.walk(0, none, {}, nullptr);
+        walker.walk(0);
     return std::move(walker.tree);
 }
 

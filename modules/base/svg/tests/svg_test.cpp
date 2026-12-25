@@ -330,7 +330,16 @@ static UTest reading{
             const auto deep = mlibs::testing::on_a_thread([&] { return svg::read(head + times("<g>", 50000) + times("</g>", 50000) + "</svg>"); });
             expect(!deep && deep.error().front().message.contains("nested deeper")) << (deep ? "read" : deep.error().front().message);
             // As deep as is allowed: read, and drawn.
-            const auto most = mlibs::testing::on_a_thread([&] { return svg::read(head + times("<g>", 500) + R"(<rect width="5" height="5"/>)" + times("</g>", 500) + "</svg>"); });
+            const auto most = mlibs::testing::on_a_thread([&] { return svg::read(head + times("<g>", 1000) + R"(<rect width="5" height="5"/>)" + times("</g>", 1000) + "</svg>"); });
             expect(fatal(most.has_value())) << (most ? "" : most.error().front().message);
+            const auto drawn = mlibs::testing::on_a_thread([&] { return most->drawn(); });
+            expect(drawn.size() == 1002u) << drawn.size();
+            // Through <use>s of one another too.
+            std::string uses = R"(<g id="u0"><rect width="5" height="5"/></g>)";
+            for (int n = 1; n < 300; ++n) uses += std::format(R"(<g id="u{}"><use href="#u{}"/></g>)", n, n - 1);
+            const auto used = mlibs::testing::on_a_thread([&] { return svg::read(head + "<defs>" + uses + R"(</defs><use href="#u299"/></svg>)"); });
+            expect(fatal(used.has_value())) << (used ? "" : used.error().front().message);
+            const auto shown = mlibs::testing::on_a_thread([&] { return used->drawn(); });
+            expect(shown.size() == 602u) << shown.size();  // the root, 300 uses, 300 groups, the rectangle
         };
     }};

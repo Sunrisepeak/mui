@@ -1,5 +1,6 @@
 == omui.devtools.atspi
 namespace omui::devtools::atspi {
+  [[nodiscard]] std::string system_data_dirs();
   [[nodiscard]] std::string role_name(std::uint32_t role);
   struct Check {
     bool ok = false;

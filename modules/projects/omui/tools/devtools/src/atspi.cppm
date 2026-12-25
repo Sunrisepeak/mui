@@ -31,6 +31,10 @@ import std;
 
 export namespace omui::devtools::atspi {
 
+// XDG_DATA_DIRS for a program of the system's, its own data directories last: what starts this tool may name a package
+// environment's alone, and the accessibility bus ends at once where it finds no GSettings schema.
+[[nodiscard]] std::string system_data_dirs();
+
 // AT-SPI's name for a role number (atspi-constants.h), "role N" for one this check does not speak of.
 [[nodiscard]] std::string role_name(std::uint32_t role);
 

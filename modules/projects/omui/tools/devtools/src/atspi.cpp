@@ -8,6 +8,20 @@ import omui.devtools.x11;
 import mlibs.image;
 
 namespace omui::devtools::atspi {
+
+std::string system_data_dirs() {
+    std::string dirs = mcpplibs::os::env::get("XDG_DATA_DIRS").value_or("");
+    for (const std::string_view of_system : {"/usr/local/share", "/usr/share"}) {
+        const auto named = std::ranges::any_of(dirs | std::views::split(':'), [&](const auto& part) {
+            std::string_view dir(part);
+            while (dir.size() > 1 && dir.ends_with('/')) dir.remove_suffix(1);
+            return dir == of_system;
+        });
+        if (!named) dirs += (dirs.empty() ? "" : ":") + std::string(of_system);
+    }
+    return dirs;
+}
+
 namespace {
 
 namespace dbus = mcpplibs::mpal::dbus;
@@ -144,7 +158,7 @@ std::expected<std::pair<mcpplibs::os::process::process, mcpplibs::os::process::p
     for (int attempt = 0; attempt < 100 && !std::filesystem::exists(socket); ++attempt) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     constexpr std::string_view launcher_path = "/usr/libexec/at-spi-bus-launcher";
     process::spawn_options launch{.program = std::filesystem::path(launcher_path),
-                                  .env = {{"DBUS_SESSION_BUS_ADDRESS", address}, {"GSETTINGS_BACKEND", "memory"}}};
+                                  .env = {{"DBUS_SESSION_BUS_ADDRESS", address}, {"GSETTINGS_BACKEND", "memory"}, {"XDG_DATA_DIRS", system_data_dirs()}}};
     launch.out = launch.err = process::stdio::null;
     launch.bound_lifetime = true;
     auto launcher = process::process::spawn(launch);

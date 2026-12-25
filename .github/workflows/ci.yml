@@ -38,6 +38,9 @@ on:
       lanes:
         description: "Lanes and groups (.github/ci.lanes.xdef.json), -name takes one away: all, elsewhere, desktop; linux arm macos windows gcc web android split (split:REPO, its one row); pages sanitize bench omui mpal"
         default: all
+      packages:
+        description: "Only these members, by their paths with spaces between (a fix confirmed on a row without the row's hours); empty: the whole row"
+        default: ""
   # The GCC rows (and the steps they carry: the consumers, the templates,
   # the sweep, the benchmarks) run nightly, on main, and when named; `all`
   # leaves them out (they took over 150 minutes, red list 9).
@@ -49,7 +52,7 @@ on:
 # names (a run a push, minutes). Runs asked with different lanes do not wait on
 # one another.
 concurrency:
-  group: ci-${{ github.event.pull_request.head.sha || github.ref }}-${{ github.event_name }}-${{ inputs.lanes }}
+  group: ci-${{ github.event.pull_request.head.sha || github.ref }}-${{ github.event_name }}-${{ inputs.lanes }}-${{ inputs.packages }}
   cancel-in-progress: false
 
 env:
@@ -384,10 +387,12 @@ jobs:
           rm -rf target/.build-mcpp/host
 
       - name: Build every member
+        if: inputs.packages == ''
         id: built
         run: mcpp build --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
 
       - name: Test every member
+        if: inputs.packages == ''
         run: |
           mcpp test --workspace --timeout 900 --profile '${{ matrix.profile }}' --exclude omui.reflect --exclude mstudio.devhost 2>&1 | tee "$RUNNER_TEMP/tests.log"
           grep -q "workspace result ok" "$RUNNER_TEMP/tests.log" || { echo "::error::workspace tests failed"; exit 1; }
@@ -398,12 +403,12 @@ jobs:
         # program took 6 of the 15 minutes there, and the two builds more than the other 9 (run 51754634062). Planning the
         # workspace is most of it: 25 minutes the first time on Windows, 3 on Linux (run 51780986675). After the tests, so
         # that its time never keeps their results back.
-        if: always() && steps.built.outcome == 'success'
+        if: always() && inputs.packages == '' && steps.built.outcome == 'success'
         timeout-minutes: 60
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- incremental --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
 
       - name: Keep the incremental build check
-        if: always()
+        if: always() && inputs.packages == ''
         uses: actions/upload-artifact@v4
         with:
           name: incremental-${{ matrix.os }}-${{ matrix.toolchain }}-${{ matrix.profile }}
@@ -416,8 +421,37 @@ jobs:
       # The showcases' README pictures are what their tests draw (deterministic:
       # meng-system media makes them again after a change in the picture).
       - name: The showcases' README media are up to date
-        if: runner.os == 'Linux' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile ci -- media --check  # the showcases' and the site's
+
+      - name: Test the members named
+        if: inputs.packages != ''
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          selection=(); for package in $PACKAGES; do selection+=(-p "$package"); done
+          mcpp test "${selection[@]}" --timeout 900 --profile '${{ matrix.profile }}' 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          grep -qE "(workspace|test) result ok" "$RUNNER_TEMP/tests.log" && ! grep -qE "(workspace test:|test result: FAILED)" "$RUNNER_TEMP/tests.log" || { echo "::error::the members named failed"; exit 1; }
+
+      # A program ended inside one of the system's libraries says its frames as addresses: those libraries lie where they
+      # lie for every program until the machine starts again, so another program names them.
+      - name: The system's functions a crash was in (macOS, on failure)
+        if: failure() && runner.os == 'macOS'
+        run: |
+          python3 - "$RUNNER_TEMP/tests.log" <<'NAMES'
+          import ctypes, re, sys
+          class Info(ctypes.Structure):
+              _fields_ = [("file", ctypes.c_char_p), ("base", ctypes.c_void_p), ("name", ctypes.c_char_p), ("at", ctypes.c_void_p)]
+          for library in ("/usr/lib/libsandbox.1.dylib", "/System/Library/Frameworks/Metal.framework/Metal", "/System/Library/Frameworks/AppKit.framework/AppKit"):
+              ctypes.CDLL(library)
+          this, seen = ctypes.CDLL(None), set()
+          for line in open(sys.argv[1], errors="replace"):
+              frame = re.search(r"openkal: +#(\d+) (0x[0-9a-f]+)\s*$", line)
+              if not frame or frame[2] in seen: continue
+              seen.add(frame[2]); info, address = Info(), int(frame[2], 16)
+              if this.dladdr(ctypes.c_void_p(address), ctypes.byref(info)) and info.name:
+                  print(f"#{frame[1]} {frame[2]} {info.file.decode()} {info.name.decode()}+{address - info.at:#x}")
+          NAMES
 
       # A pinned picture that differs on one platform is looked at, not
       # guessed at: every test's pictures, kept when a test failed.
@@ -440,33 +474,33 @@ jobs:
       # build of its graph of its own, so on one row — gated on a toolchain
       # that builds reflection beside C headers (V-08, meng-system check reflect).
       - name: omui.reflect (C++26 reflection, GCC 16)
-        if: runner.os == 'Linux' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check reflect --profile '${{ matrix.profile }}'
 
       - name: An agent drives example 07 in its own process (M1 acceptance ②)
-        if: runner.os == 'Linux'
+        if: inputs.packages == '' && runner.os == 'Linux'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check agent-e2e --profile '${{ matrix.profile }}'
 
       - name: omui dev for a C++ application, end to end (W16; Meng Studio's development host builds example 01 several times)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
+        if: inputs.packages == '' && runner.os == 'Linux' && runner.arch == 'X64'
         # The case runs `mcpp build` in this workspace: `mcpp test` lets go of the build directory before its
         # tests run (mcpp#915, fixed in 2026.11.10.1).
         run: mcpp test -p mstudio.devhost --profile '${{ matrix.profile }}'
 
       - name: mpal as an ok image (openkal), its services found when loaded
-        if: runner.os == 'Linux' && runner.arch == 'X64' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && runner.arch == 'X64' && matrix.profile != 'release'
         run: mcpp test -p mcpplibs.mpal --target x86_64-openkal
 
       - name: The products' commands as an Agent uses them (hanim, mrender; plan §10.3)
-        if: runner.os == 'Linux'
+        if: inputs.packages == '' && runner.os == 'Linux'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check tools-e2e --profile '${{ matrix.profile }}'
 
       - name: The interaction sweep — every program, every action an agent can perform (D-91)
-        if: runner.os == 'Linux' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check sweep --profile '${{ matrix.profile }}'
 
       - name: Upload the sweep's verdicts
-        if: always() && runner.os == 'Linux' && matrix.profile != 'release'
+        if: always() && inputs.packages == '' && runner.os == 'Linux' && matrix.profile != 'release'
         uses: actions/upload-artifact@v4
         with:
           name: sweep-${{ matrix.os }}-${{ matrix.toolchain }}
@@ -474,40 +508,40 @@ jobs:
           if-no-files-found: ignore
 
       - name: A screen reader's protocol reads and operates examples 03 and 07 (AT-SPI over D-Bus)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
+        if: inputs.packages == '' && runner.os == 'Linux' && runner.arch == 'X64'
         run: |
           command -v /usr/libexec/at-spi-bus-launcher > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq at-spi2-core; }
           mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check atspi --profile '${{ matrix.profile }}'
 
       - name: The smallest application's distribution carries Inter alone and no window system's library (B4)
-        if: runner.os == 'Linux' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check distribution --profile '${{ matrix.profile }}'
 
       # The budget is Linux x64's: its bytes, and its links and installs (AccessKit has no library on Linux arm64, so
       # the program links two packages fewer there — red 139). Other Linux rows say what they measure and hold nothing.
       - name: The smallest application's program by owner, held to its budget (B3)
-        if: runner.os == 'Linux' && runner.arch == 'X64' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && runner.arch == 'X64' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check size --native -p omui.example.hello-im --budget examples/01-hello-im/size.budget.xdef.json
 
       - name: The smallest application's program by owner, said (B3; no budget off Linux x64)
-        if: runner.os == 'Linux' && runner.arch != 'X64' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && runner.arch != 'X64' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check size --native -p omui.example.hello-im
 
       - name: A feature selects one of two exclusive sources (M0 acceptance ⑤)
-        if: runner.os == 'Linux' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check features
 
       - name: The templates build and pass their tests (M0 acceptance ①)
-        if: runner.os == 'Linux' && matrix.profile != 'release'
+        if: inputs.packages == '' && runner.os == 'Linux' && matrix.profile != 'release'
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- check templates
 
       - name: Independent core and log consumer has no UI or renderer dependency
         timeout-minutes: 10
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         run: mcpp run meng-system -p system --profile release -- consumer hanim-core
 
       - name: Keep the independent consumer graph and results
-        if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: always() && inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: hanim-core-independent-consumer
@@ -516,16 +550,16 @@ jobs:
 
       - name: Independent playback and shared Agent control export real process frames without a GUI
         timeout-minutes: 15
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         run: mcpp run meng-system -p system --profile release -- consumer hanim-play
 
       - name: Native UI playback and provider recovery render the same process on native and Web
         timeout-minutes: 30
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         run: mcpp run meng-system -p system --profile release -- consumer omui-hanim --web
 
       - name: Keep UI playback pixels provider recovery and feature dependency evidence
-        if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: always() && inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: omui-hanim-independent-consumer
@@ -534,16 +568,16 @@ jobs:
 
       - name: Public hanim authoring and umbrella stay independent
         timeout-minutes: 15
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         run: mcpp run meng-system -p system --profile release -- consumer hanim-api
 
       - name: Hanim features exclude unselected sources and renderer dependencies
         timeout-minutes: 15
-        if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         run: mcpp run meng-system -p system --profile release -- consumer hanim-features
 
       - name: Keep Hanim feature dependency evidence
-        if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: always() && inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: hanim-features
@@ -551,7 +585,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Keep public authoring checks and dependency evidence
-        if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: always() && inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: hanim-public-authoring
@@ -559,7 +593,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Keep the independent playback graph pixels and provenance
-        if: always() && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
+        if: always() && inputs.packages == '' && matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0' && matrix.profile == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: hanim-play-independent-consumer
@@ -570,7 +604,7 @@ jobs:
       # (tests/bench/tests/budgets_test.cpp; M1 acceptance ⑤; the foundation plan's §6.13.1, T2.12 step 7): what
       # each measured is in the run's record, and a case over a budget fails.
       - name: Benchmarks against their budgets
-        if: matrix.profile == 'release'
+        if: inputs.packages == '' && matrix.profile == 'release'
         env:
           OMUI_BENCH: "1"
         run: mcpp test -p showcase.bench --profile release budgets

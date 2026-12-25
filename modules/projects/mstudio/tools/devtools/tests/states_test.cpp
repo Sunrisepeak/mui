@@ -14,12 +14,8 @@ namespace {
 
 constexpr std::array<std::uint8_t, 3> focus{0x63, 0x66, 0xf1};
 
-// The repository: the nearest directory above this file with `.xlings.json` (as eval_test finds it).
-std::filesystem::path root() {
-    auto at = std::filesystem::path(std::source_location::current().file_name()).parent_path();
-    while (at.has_parent_path() && at != at.parent_path() && !std::filesystem::exists(at / ".xlings.json")) at = at.parent_path();
-    return at;
-}
+// The tool's own directory: above this file's.
+std::filesystem::path tool() { return std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path(); }
 
 mlibs::image::Image ground(int width, int height, std::array<std::uint8_t, 3> colour) {
     mlibs::image::Image out{.width = width, .height = height, .alpha = mlibs::image::Alpha::straight, .rgba = {}};
@@ -37,7 +33,7 @@ void paint(mlibs::image::Image& image, int left, int top, int width, int height,
 
 static UTest cases{"mstudio.devtools.states", [] {
     "the repository's list reads: every editor widget and designer, each target in every state or saying why not"_test = [] {
-        const auto read = states::read(mcpplibs::os::fs::read(root() / "modules/projects/mstudio/tools/devtools/editors.states.xdef.json").value_or(""));
+        const auto read = states::read(mcpplibs::os::fs::read(tool() / "editors.states.xdef.json").value_or(""));
         expect(fatal(read.has_value())) << (read ? "" : read.error());
         std::set<std::string> widgets, designers;
         for (const states::Scene& scene : *read) (scene.widget.empty() ? designers : widgets).insert(scene.widget.empty() ? scene.editor : scene.widget);

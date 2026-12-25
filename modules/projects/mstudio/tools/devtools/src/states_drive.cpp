@@ -22,7 +22,13 @@ namespace fs = std::filesystem;
 namespace run_ = mlibs::devtools::run;
 using omui::Value;
 
-constexpr std::string_view states_file = "modules/projects/mstudio/tools/devtools/editors.states.xdef.json";
+constexpr std::string_view states_file = "tools/devtools/editors.states.xdef.json";
+
+// Meng Studio's own directory, from the workspace's: that itself, or where a workspace of several projects has it.
+fs::path own_directory(const fs::path& root) {
+    const fs::path among = "modules/projects/mstudio";
+    return fs::exists(root / among / states_file) ? among : fs::path();
+}
 
 struct Box {
     double x = 0, y = 0, width = 0, height = 0;
@@ -392,7 +398,8 @@ mcpplibs::cmdline::App command() {
 }
 
 int run(const mcpplibs::cmdline::ParsedArgs& given, const fs::path& root) {
-    const auto text = mcpplibs::os::fs::read(root / states_file);
+    const fs::path own = own_directory(root);
+    const auto text = mcpplibs::os::fs::read(root / own / states_file);
     if (!text) {
         std::cerr << std::format("mstudio-devtools check states: no {}\n", states_file);
         return 2;
@@ -405,7 +412,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& given, const fs::path& root) {
     Run all{.root = root, .out = given.value("out") ? mcpplibs::os::fs::from_utf8(*given.value("out")) : root / "target/states"};
     all.sheets = given.is_flag_set("sheets");
     all.list = given.is_flag_set("list");
-    all.plugins = root / "modules/projects/mstudio/modules/plugins";
+    all.plugins = root / own / "modules/plugins";
     if (const auto screen = given.value("screen")) {
         const auto at = place_on(root, *screen);
         if (!at) {
@@ -428,7 +435,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& given, const fs::path& root) {
     if (const auto named = given.value("mstudio")) {
         all.workbench = fs::absolute(mcpplibs::os::fs::from_utf8(*named));
     } else if (wants_workbench) {
-        const auto built = run_::build(root, {"-p", "modules/projects/mstudio/apps/mstudio"});
+        const auto built = run_::build(root, {"-p", mcpplibs::os::fs::generic_utf8(own / "apps/mstudio")});
         if (!built) {
             std::cerr << std::format("mstudio-devtools check states: {}\n", built.error());
             return 2;

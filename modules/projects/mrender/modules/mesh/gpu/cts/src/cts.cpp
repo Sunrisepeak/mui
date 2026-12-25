@@ -199,15 +199,29 @@ Apart apart(std::span<const std::byte> first, std::span<const std::byte> second,
     all.mean = all.compared ? sum / (static_cast<double>(all.compared) * 3) : 0;
     return all;
 }
-// Which pixels those are, said a line each (at most `most`): what a run elsewhere leaves to work from.
-void say_apart(const mesh::Targets& reference, std::span<const std::byte> device, int near, std::size_t most = 160) {
-    for (std::size_t pixel = 0; pixel < reference.ids.size() && most; ++pixel) {
-        const auto was = [&](std::size_t channel) { return static_cast<int>(reference.colour[pixel * 4 + channel]); };
-        const auto now = [&](std::size_t channel) { return std::to_integer<int>(device[pixel * 4 + channel]); };
-        if (std::max({std::abs(was(0) - now(0)), std::abs(was(1) - now(1)), std::abs(was(2) - now(2))}) <= near) continue;
-        std::println("    {} {}: {} {} {} for {} {} {}, draw {}", pixel % width, pixel / width, now(0), now(1), now(2), was(0), was(1), was(2), static_cast<std::int64_t>(static_cast<std::int32_t>(reference.ids[pixel].draw)));
-        --most;
+// What the reference says of a picture whose corners a device keeps to its own step (`subpixel_bits`): the least and the
+// most of each pixel's channels in it and in the four with every corner a step aside. Which thing has a look at an
+// outline, or where a box meets its floor, may turn on less than the step; what each thing is lit as does not.
+struct Between {
+    std::vector<std::byte> least, most;
+};
+void take_in(Between& all, std::span<const std::uint8_t> colour) {
+    if (all.least.empty()) all.least.assign(colour.size(), std::byte{255}), all.most.assign(colour.size(), std::byte{0});
+    for (std::size_t at = 0; at < colour.size(); ++at) all.least[at] = std::min(all.least[at], std::byte{colour[at]}), all.most[at] = std::max(all.most[at], std::byte{colour[at]});
+}
+// The pixels further than `near` levels outside it, the first `most` said a line each: what a run elsewhere leaves to work from.
+std::size_t outside(const Between& all, std::span<const std::byte> device, int near, std::size_t most = 40) {
+    std::size_t count = 0;
+    for (std::size_t pixel = 0; pixel * 4 + 3 < device.size(); ++pixel) {
+        int furthest = 0;
+        const auto of = [&](std::span<const std::byte> from, std::size_t channel) { return std::to_integer<int>(from[pixel * 4 + channel]); };
+        for (std::size_t channel = 0; channel < 3; ++channel) furthest = std::max({furthest, of(all.least, channel) - of(device, channel), of(device, channel) - of(all.most, channel)});
+        if (furthest <= near) continue;
+        if (count++ < most)
+            std::println("    {} {}: {} {} {}, the reference {}-{} {}-{} {}-{}", pixel % width, pixel / width, of(device, 0), of(device, 1), of(device, 2), of(all.least, 0), of(all.most, 0), of(all.least, 1), of(all.most, 1),
+                         of(all.least, 2), of(all.most, 2));
     }
+    return count;
 }
 // Where the pixels further than `near` from the reference are, by the reference's own picture about each (its
 // eight neighbours): beside another draw (or nothing), and at a step of its colour — an edge, of a thing or of a
@@ -1714,17 +1728,29 @@ Cases suite_of() {
                 std::println("the device's shaders walk no trees: not run");
                 return;
             }
+            Between between;
+            take_in(between, reference.colour);
+            const float step = std::ldexp(1.0f, -static_cast<int>(device_subpixel_bits));
+            for (const math::Vec2 aside : {math::Vec2{step, 0}, math::Vec2{-step, 0}, math::Vec2{0, step}, math::Vec2{0, -step}}) {
+                mesh::Options moved = as_device(options);
+                moved.jitter = aside;
+                mesh::Targets other;
+                other.resize(static_cast<int>(width), static_cast<int>(height));
+                on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees}, other, moved);
+                take_in(between, other.colour);
+            }
             const Apart all = apart(reference, *pixels, false, 6);
             const Blocks8 blocks = blocks_apart(reference, *pixels);
             std::println("{} looks of a pass that takes four: {} of {} pixels further than 6 levels from the reference ({:.3f}%), mean {:.3f}, worst {}; the furthest block of 8 {:.2f}", looks, all.off, all.compared,
                          100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, blocks.worst);
             keep(*pixels, std::format("turns-{}", looks));
             if (looks == 4) keep(std::as_bytes(std::span(reference.colour)), "turns-4-reference");
-            if (blocks.worst >= 3.0 || static_cast<double>(all.off) >= 0.0004 * static_cast<double>(all.compared)) say_apart(reference, *pixels, 6);
+            const std::size_t beyond = outside(between, *pixels, 6);
+            std::println("    {} of them further than 6 levels from it with every corner a step of the device's aside (1/{} of a pixel)", beyond, 1u << device_subpixel_bits);
             expect(lt(blocks.worst, 3.0)) << looks << "looks, the block at" << blocks.left << blocks.top;
             // (A pixel an outline crosses, worked out beside its triangle, is in the box's shadow under the floor it stands
             // on: a row of them, 75 pixels on the RTX 4080 before the shading was held to the triangle.)
-            expect(lt(static_cast<double>(all.off), 0.0004 * static_cast<double>(all.compared))) << looks;
+            expect(lt(static_cast<double>(beyond), 0.0004 * static_cast<double>(all.compared))) << looks;
             expect(lt(all.mean, 0.1)) << looks;
             if (looks != 1) continue;
             if (first.empty()) first = *pixels;

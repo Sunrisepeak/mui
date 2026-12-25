@@ -186,8 +186,8 @@ Site read_site() {
     auto manifest = read_manifest(here() / "mcpp.toml");
     expect(fatal(manifest.has_value())) << (manifest ? std::string() : manifest.error());
     site.manifest = std::move(*manifest);
-    site.replay = file_text(here() / "design" / "main.replay.xdef.json");
-    site.show = file_text(here() / "design" / "main.show.timeline.xdef.json");
+    site.replay = file_text(here() / "data" / "design" / "main.replay.xdef.json");
+    site.show = file_text(here() / "data" / "design" / "main.show.timeline.xdef.json");
     expect(fatal(!site.replay.empty() && !site.show.empty())) << "the replay and its show (design.show writes it)";
     // What the page carries draws a change of words as a morph (omui.core.morphs; in every world that draws pixels):
     // the test program measures with it too, else a change of words would show at once here and not there.

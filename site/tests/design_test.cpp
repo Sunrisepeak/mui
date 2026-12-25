@@ -114,7 +114,7 @@ static UTest cases{"site.design", [] {
 
     "the page designed live from omui new: the agent's drafts, Mui, the person's touch, the facts, a branch left, and the design it ships"_test = [] {
         // 1. The application as `omui new` leaves it, in a scratch copy (the replay is written beside it).
-        const std::string start = file_text(here() / "design" / "start.ts");
+        const std::string start = file_text(here() / "data" / "design" / "start.ts");
         // omui's template: in this tree (modules/projects/omui/modules/sdk/templates), or omui's checkout beside the site's (../omui).
         std::filesystem::path template_file;
         std::error_code missing;
@@ -240,7 +240,7 @@ static UTest cases{"site.design", [] {
         expect(replay->steps.front().texts.at("src/main.ts") == start && replay->steps.back().texts.at("src/main.ts") == page)
             << "from the page omui new leaves to the page as it ships";
         expect(replay_text.contains("the sentence, in the person's words")) << "each step in its maker's words";
-        pinned(here() / "design" / "main.replay.xdef.json", replay_text);
+        pinned(here() / "data" / "design" / "main.replay.xdef.json", replay_text);
 
         // 8. Played in place as the Live Design key plays it, its course on the mark's O (omui.config.ts): at omui new's
         // page, which has no O, the card's own line; once a step's page has the O, the steps lie on it where it is

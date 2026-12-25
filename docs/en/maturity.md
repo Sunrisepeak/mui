@@ -14,7 +14,7 @@ A capability below its package's label is marked in its project's feature table 
 
 | Project | stable | preview | experimental |
 |---|---|---|---|
-| omui | 29 | 7 | 1 |
+| omui | 29 | 9 | 1 |
 | hanim | 3 | 6 | 2 |
 | mrender | 10 | 12 | 0 |
 | meng | 2 | 21 | 4 |
@@ -25,7 +25,7 @@ A capability below its package's label is marked in its project's feature table 
 | build plugins (mcpp) | 1 | 0 | 0 |
 | mstudio | 2 | 13 | 3 |
 | oweb | 0 | 5 | 0 |
-| works (showcase) | 0 | 11 | 5 |
+| works (showcase) | 0 | 9 | 5 |
 | site | 0 | 2 | 0 |
 | repository tests | 7 | 2 | 0 |
 | repository tools | 1 | 0 | 0 |
@@ -71,6 +71,8 @@ A capability below its package's label is marked in its project's feature table 
 | `omui.entry.player` | [modules/projects/omui/apps/omui-player](../../modules/projects/omui/apps/omui-player) | stable |
 | `omui.entry.launcher` | [modules/projects/omui/apps/omui-launch](../../modules/projects/omui/apps/omui-launch) | preview |
 | `omui.cts` | [modules/projects/omui/modules/cts](../../modules/projects/omui/modules/cts) | stable |
+| `omui.gallery.markdown_wall` | [modules/projects/omui/apps/markdown-wall](../../modules/projects/omui/apps/markdown-wall) | preview |
+| `omui.gallery.style_gallery` | [modules/projects/omui/apps/style-gallery](../../modules/projects/omui/apps/style-gallery) | preview |
 
 ### hanim
 
@@ -284,9 +286,7 @@ A capability below its package's label is marked in its project's feature table 
 | `showcase.devtools` | [showcase/tools/devtools](../../showcase/tools/devtools) | preview |
 | `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | experimental |
 | `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | experimental |
-| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../modules/projects/omui/apps/markdown-wall) | preview |
 | `showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | preview |
-| `omui.gallery.style_gallery` | [showcase/style-gallery](../../modules/projects/omui/apps/style-gallery) | preview |
 | `showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | preview |
 | `showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | preview |
 | `showcase.kiln` | [showcase/kiln](../../showcase/kiln) | preview |

@@ -14,7 +14,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 
 | 项目 | 稳定 | 预览 | 实验 |
 |---|---|---|---|
-| omui | 29 | 7 | 1 |
+| omui | 29 | 9 | 1 |
 | hanim | 3 | 6 | 2 |
 | mrender | 10 | 12 | 0 |
 | meng | 2 | 21 | 4 |
@@ -25,7 +25,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 构建插件（mcpp） | 1 | 0 | 0 |
 | mstudio | 2 | 13 | 3 |
 | oweb | 0 | 5 | 0 |
-| 作品（showcase） | 0 | 11 | 5 |
+| 作品（showcase） | 0 | 9 | 5 |
 | 官网 | 0 | 2 | 0 |
 | 仓库测试 | 7 | 2 | 0 |
 | 仓库工具 | 1 | 0 | 0 |
@@ -71,6 +71,8 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `omui.entry.player` | [modules/projects/omui/apps/omui-player](../../modules/projects/omui/apps/omui-player) | 稳定 |
 | `omui.entry.launcher` | [modules/projects/omui/apps/omui-launch](../../modules/projects/omui/apps/omui-launch) | 预览 |
 | `omui.cts` | [modules/projects/omui/modules/cts](../../modules/projects/omui/modules/cts) | 稳定 |
+| `omui.gallery.markdown_wall` | [modules/projects/omui/apps/markdown-wall](../../modules/projects/omui/apps/markdown-wall) | 预览 |
+| `omui.gallery.style_gallery` | [modules/projects/omui/apps/style-gallery](../../modules/projects/omui/apps/style-gallery) | 预览 |
 
 ### hanim
 
@@ -284,9 +286,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `showcase.devtools` | [showcase/tools/devtools](../../showcase/tools/devtools) | 预览 |
 | `showcase.fighting` | [showcase/fighting](../../showcase/fighting) | 实验 |
 | `showcase.fighting.headless` | [showcase/fighting/headless](../../showcase/fighting/headless) | 实验 |
-| `omui.gallery.markdown_wall` | [showcase/markdown-wall](../../modules/projects/omui/apps/markdown-wall) | 预览 |
 | `showcase.promo_video` | [showcase/promo-video](../../showcase/promo-video) | 预览 |
-| `omui.gallery.style_gallery` | [showcase/style-gallery](../../modules/projects/omui/apps/style-gallery) | 预览 |
 | `showcase.widget_breakout` | [showcase/widget-breakout](../../showcase/widget-breakout) | 预览 |
 | `showcase.widget_breakout.headless` | [showcase/widget-breakout/headless](../../showcase/widget-breakout/headless) | 预览 |
 | `showcase.kiln` | [showcase/kiln](../../showcase/kiln) | 预览 |

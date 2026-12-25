@@ -902,6 +902,7 @@ struct Planted {
     std::string ui_kind;                              // the UI core's kind, when it is planted as one
     bool project = false;                             // a project's package that says nothing of its agent surface
     bool view_schema = false;                         // the repository's view schema, copied in
+    std::string silent;                               // a package planted without its README
 };
 
 void plant(const fs::path& root, const Planted& planted, const fs::path& owners_table) {
@@ -984,6 +985,13 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
                                     "dependsOn: [\"mlibs\"], lint: {{ agentSurface: [\".\"] }} }});\n",
                                     leaf));
     }
+    // Every package says what it is (lint readme), but the one a case plants without.
+    std::vector<fs::path> packages;
+    for (const auto& entry : fs::recursive_directory_iterator(root, error))
+        if (entry.path().filename() == "mcpp.toml" && entry.path().parent_path() != root) packages.push_back(entry.path().parent_path());
+    for (const auto& package : packages)
+        if (!fs::exists(package / "README.md", error) && package != root / mcpplibs::os::fs::from_utf8(planted.silent.empty() ? "-" : planted.silent))
+            write(package / "README.md", "# a package\n");
 }
 
 }  // namespace
@@ -1079,6 +1087,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
                     "layer: 0, summary: \"One sentence.\", repository: \"https://example.org/lone\", dependsOn: [\"spec\"] });\n"},
                    {"README.md", "# lone\n\nOne sentence.\n" + std::string(50, '\n')},
                    {"README.zh.md", "# lone\n"}, {"AGENTS.md", "# AGENTS.md\n"}, {"STATUS.md", "# STATUS\n"}}},
+        {.rule = "readme", .silent = "modules/gfx/hanim"},  // a package that does not say what it is
         // a repository of its own without its licence
         {.rule = "root-shape",
          .also_unexpected = {"agent-surface", "packages", "project-dag"},

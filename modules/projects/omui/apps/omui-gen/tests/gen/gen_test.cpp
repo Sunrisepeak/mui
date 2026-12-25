@@ -235,7 +235,7 @@ static UTest cases{"gen", [] {
 
     "the effect template the renderer carries is current (modules/projects/mrender/src/vector)"_test = [] {
         const auto render = in_project("mrender", "");
-        std::ifstream in(render / "effects" / "lib" / "openmui_effect.slang", std::ios::binary);
+        std::ifstream in(render / "shaders" / "effects" / "lib" / "openmui_effect.slang", std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(in), {}};
         expect(!text.empty()) << "shaders/effects/lib/openmui_effect.slang";
         expect(read(render / "src" / "vector" / "generated" / "effect_template.cppm") ==

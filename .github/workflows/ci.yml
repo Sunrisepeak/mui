@@ -321,8 +321,9 @@ jobs:
     if: ${{ !cancelled() && needs.lint.outputs.rows == 'true' }}
     runs-on: ${{ matrix.os }}
     # Every member's tests, then the scripts: 2 h 06 min on Linux x64 at e1749f83, more on macOS (each member's
-    # tests rebuild what it reaches: mcpp#874). 150 minutes cancelled both rows with nothing failing (red list 67).
-    timeout-minutes: 240
+    # tests rebuild what it reaches: mcpp#874). 150 minutes cancelled both rows with nothing failing (red list 67);
+    # Windows builds for 75 minutes before its first test (run 51780986675). A runner's own limit is 360.
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
@@ -383,13 +384,22 @@ jobs:
           rm -rf target/.build-mcpp/host
 
       - name: Build every member
+        id: built
         run: mcpp build --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
+
+      - name: Test every member
+        run: |
+          mcpp test --workspace --timeout 900 --profile '${{ matrix.profile }}' --exclude omui.reflect --exclude mstudio.devhost 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          grep -q "workspace result ok" "$RUNNER_TEMP/tests.log" || { echo "::error::workspace tests failed"; exit 1; }
 
       - name: An unchanged build leaves compilation outputs untouched
         # A limit on the step's time, not on what it checks (0 outputs changed): Windows' warm build and repeat took
         # 368 + 113 s and 362 + 126 s (runs 44061517307, 44103060931), the second past 10 minutes (red 127); with 217 members the check's own
-        # program took 6 of the 15 minutes there, and the two builds more than the other 9 (run 51754634062).
-        timeout-minutes: 30
+        # program took 6 of the 15 minutes there, and the two builds more than the other 9 (run 51754634062). Planning the
+        # workspace is most of it: 25 minutes the first time on Windows, 3 on Linux (run 51780986675). After the tests, so
+        # that its time never keeps their results back.
+        if: always() && steps.built.outcome == 'success'
+        timeout-minutes: 60
         run: mcpp run meng-system -p system --profile '${{ matrix.profile }}' -- incremental --workspace --profile '${{ matrix.profile }}' --exclude omui.reflect
 
       - name: Keep the incremental build check
@@ -402,11 +412,6 @@ jobs:
             target/incremental-*.events.xdef.jsonl
             target/incremental-*.log
           if-no-files-found: ignore
-
-      - name: Test every member
-        run: |
-          mcpp test --workspace --timeout 900 --profile '${{ matrix.profile }}' --exclude omui.reflect --exclude mstudio.devhost 2>&1 | tee "$RUNNER_TEMP/tests.log"
-          grep -q "workspace result ok" "$RUNNER_TEMP/tests.log" || { echo "::error::workspace tests failed"; exit 1; }
 
       # The showcases' README pictures are what their tests draw (deterministic:
       # meng-system media makes them again after a change in the picture).

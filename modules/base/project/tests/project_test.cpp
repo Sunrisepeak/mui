@@ -209,7 +209,7 @@ UTest cases{"mlibs.project", [] {
         std::error_code error;
         std::size_t examples = 0;
         std::vector<std::filesystem::path> corpus;
-        for (const auto* place : {"examples", "showcase"})
+        for (const auto* place : {"examples", "showcase", "modules/projects/omui/apps"})
             for (const auto& entry : std::filesystem::directory_iterator(repository() / place, error)) corpus.push_back(entry.path());
         for (const auto& entry : corpus | std::views::transform([](const auto& path) { return std::filesystem::directory_entry(path); })) {
             if (!std::filesystem::exists(entry.path() / "mcpp.toml")) continue;

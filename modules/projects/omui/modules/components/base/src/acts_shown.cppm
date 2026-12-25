@@ -124,7 +124,7 @@ private:
     void plan(double time, const Manner& manner, const MarkPlace& place);
     // Where a stop's places are at `time`; how it is shown; how long, at its own pace, from setting out until it is done.
     static void placed(Stop& stop, double time, const MarkPlace& place);
-    static void closest(Stop& stop, const MarkPlace& place);
+    static void closest(Stop& stop);
     static void decide(Stop& stop, const Manner& manner);
     [[nodiscard]] double takes(const Stop& stop, hanim::Vec2 from, const Manner& manner) const;
     void set_out(Stop& stop, double when, double pace, bool more, const Manner& manner);

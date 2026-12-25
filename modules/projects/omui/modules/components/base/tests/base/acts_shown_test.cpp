@@ -122,8 +122,17 @@ static UTest cases{"ui.base.acts_shown", [] {
         const auto [both, there] = marked(1);
         expect(both.contains(120.0f) && !both.contains(900.0f)) << both.size();
         expect(within(there, desk.board.boxes["page/bar/end"])) << there.x << there.y;
-        insert(6, {{"view", "page/signals"}});
-        expect(marked(6).first.contains(900.0f)) << "alone it is all there is to show";
+        // Told of before it is done, with the places a first run saw: the page is another size by then.
+        Act ahead{.number = ++desk.acts, .actor = "agent:ada", .kind = ActKind::insert, .operation = "view.edit",
+                  .targets = {{"view", "page/signals"}, {"view", "page/bar/end"}}, .place = {}, .time = {}, .property = {}, .before = {}, .after = {}, .intent = {},
+                  .code = {}, .text = {}, .at = 4.5};
+        desk.shown.tell(ahead, nullptr, 3.5, desk.board.place(), std::array{Rect{0, 0, 960, 420}, Rect{700, 40, 160, 30}});
+        const auto [early, reached] = marked(3.5);
+        expect(!early.contains(960.0f) && !early.contains(900.0f)) << early.size();
+        ahead.ended = 4.5, ahead.batch = ++desk.batches;
+        desk.shown.tell(ahead, nullptr, 4.5, desk.board.place());
+        insert(8, {{"view", "page/signals"}});
+        expect(marked(8).first.contains(900.0f)) << "alone it is all there is to show";
     };
 
     "five quick acts, the last taken back: each place is gone to in turn, without a jump, and it is soon where the work is"_test = [] {

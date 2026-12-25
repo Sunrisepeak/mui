@@ -324,18 +324,25 @@ void ActsShown::placed(Stop& stop, double time, const MarkPlace& place) {
         if (will_be) stop.boxes[each] = stop.foreseen[each];
         else if (now) stop.boxes[each] = *now;
     }
-    if (stop.pieces.empty() && !stop.act.place.count) closest(stop, place);
+    if (stop.pieces.empty() && !stop.act.place.count) closest(stop);
 }
 
 // What has no place of its own — a value a page keeps, among the elements it is changed with — is shown at the whole of
-// its document. Beside a target that has one inside it, that says nothing more, and would mark all of it.
-void ActsShown::closest(Stop& stop, const MarkPlace& place) {
+// its document. Beside a target that has one inside it, that says nothing more, and would mark all of it. It is known by
+// lying about another target without being what holds it: a page's size may be another by the time it is done.
+void ActsShown::closest(Stop& stop) {
     for (std::size_t each = stop.act.targets.size(); each-- > 0 && stop.act.targets.size() > 1;) {
         const Target& target = stop.act.targets[each];
         const Rect box = stop.boxes[each];
-        const std::size_t slash = target.at.find('/');
-        if (slash == std::string::npos || nowhere(box) || place({target.subject, target.at.substr(0, slash)}, nullptr) != std::optional(box)) continue;
-        if (std::ranges::none_of(stop.boxes, [&](const Rect& other) { return !nowhere(other) && other.width * other.height < box.width * box.height; })) continue;
+        if (!target.at.contains('/') || nowhere(box)) continue;
+        const auto lies_about = [&](std::size_t other) {
+            const Rect& inner = stop.boxes[other];
+            const Target& held = stop.act.targets[other];
+            return !nowhere(inner) && inner.width * inner.height < box.width * box.height && inner.x >= box.x - 0.5f && inner.y >= box.y - 0.5f &&
+                   inner.right() <= box.right() + 0.5f && inner.bottom() <= box.bottom() + 0.5f && held.subject == target.subject &&
+                   !held.at.starts_with(target.at + "/");
+        };
+        if (std::ranges::none_of(std::views::iota(std::size_t{0}, stop.act.targets.size()), lies_about)) continue;
         const auto at = static_cast<std::ptrdiff_t>(each);
         stop.act.targets.erase(stop.act.targets.begin() + at), stop.boxes.erase(stop.boxes.begin() + at), stop.before.erase(stop.before.begin() + at);
         if (each < stop.foreseen.size()) stop.foreseen.erase(stop.foreseen.begin() + at);

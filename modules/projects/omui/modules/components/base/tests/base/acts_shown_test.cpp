@@ -337,21 +337,25 @@ static UTest cases{"ui.base.acts_shown", [] {
     "the same acts give the same moments, asked for sixty times a second or two hundred and forty"_test = [] {
         const auto course = [](int rate) {
             Desk desk;
-            std::vector<Point> out;
+            std::vector<std::optional<Point>> out;  // none: before it has come
             const std::array<std::pair<double, std::string>, 5> script{{{0.0, "a"}, {0.5, "e"}, {0.6, "b"}, {0.65, "c"}, {1.4, "d"}}};
             std::size_t next = 0;
             for (int step = 0; step <= 3 * rate; ++step) {
                 const double time = static_cast<double>(step) / rate;
                 while (next < script.size() && script[next].first <= time) desk.act(script[next].first, ActKind::set, script[next].second, {}, "x", "1", "2"), ++next;
                 const ActsSeen& seen = desk.at(time);
-                if (step % (rate / 20) == 0) out.push_back(*seen.pointer);
+                if (step % (rate / 20) == 0) out.push_back(seen.pointer);
             }
             return out;
         };
-        const std::vector<Point> slow = course(60), fast = course(240);
+        const std::vector<std::optional<Point>> slow = course(60), fast = course(240);
         expect(fatal(eq(slow.size(), fast.size())));
+        expect(std::ranges::count_if(slow, [](const auto& at) { return at.has_value(); }) > 50);
         float most = 0;
-        for (std::size_t index = 0; index < slow.size(); ++index) most = std::max(most, apart(slow[index], fast[index]));
+        for (std::size_t index = 0; index < slow.size(); ++index) {
+            expect(slow[index].has_value() == fast[index].has_value()) << index;
+            if (slow[index] && fast[index]) most = std::max(most, apart(*slow[index], *fast[index]));
+        }
         expect(most == 0) << std::format("{} px apart", most);
     };
 

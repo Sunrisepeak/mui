@@ -1,6 +1,6 @@
 # Animation state machines
 
-`hanim.machine` (feature `machine`, D-358) is a statechart whose states play what hanim plays. The chart is `mlibs.statechart`'s: hierarchical and parallel states, typed inputs (booleans, numbers, triggers), events, conditions and dwells, with SCXML's order of exits and entries. A state names a source by number (a program, a recipe, a clip, another machine: the host resolves it), a speed, and a length that loops or holds at its end. A transition hands its layer to the next state by an eased crossfade.
+`hanim.machine` (feature `machine`) is a statechart whose states play what hanim plays. The chart is `mlibs.statechart`'s: hierarchical and parallel states, typed inputs (booleans, numbers, triggers), events, conditions and dwells, with SCXML's order of exits and entries. A state names a source by number (a program, a recipe, a clip, another machine: the host resolves it), a speed, and a length that loops or holds at its end. A transition hands its layer to the next state by an eased crossfade.
 
 ## A function of the input timeline
 
@@ -8,7 +8,7 @@ A machine is written to at instants (`set`, `fire`, `send`, and `apply`: a batch
 
 ## Layers and crossfades
 
-Each layer is a compound state (the chart's root when none is named) that crossfades its active child. The layers follow the run's effects (CV1.3): a child of a layer's state that a step enters adds an entry `(state, at, fade, ease)` to that layer, handed over by the step's transition whose domain holds it; a layer whose state a step exits and does not enter again is emptied. The statechart says what is exited and entered; the machine does not derive the entry set again, and an internal transition, which exits and enters nothing, leaves the layers alone. The weight of entry k is
+Each layer is a compound state (the chart's root when none is named) that crossfades its active child. The layers follow the run's effects: a child of a layer's state that a step enters adds an entry `(state, at, fade, ease)` to that layer, handed over by the step's transition whose domain holds it; a layer whose state a step exits and does not enter again is emptied. The statechart says what is exited and entered; the machine does not derive the entry set again, and an internal transition, which exits and enters nothing, leaves the layers alone. The weight of entry k is
 
   w_k · Π_{j>k} (1 − w_j),  w_j = ease((t − at_j) / fade_j),
 
@@ -20,7 +20,7 @@ A binding maps an input to a named property at each safe point: as it is, by a r
 
 ## Documents (`machine@1`)
 
-A machine is data: `{ "$format": "machine@1", "machine": { … } }`, written by `defineMachine` from `"hanim/define"` or as JSON (`*.machine.xdef.json`). The section is `mlibs.statechart`'s chart (`inputs`, `events`, `states`, `initial`, `transitions`; a transition's `when` structured or as text, `"hovered && speed > 2"`, D-398) with hanim's keys beside it:
+A machine is data: `{ "$format": "machine@1", "machine": { … } }`, written by `defineMachine` from `"hanim/define"` or as JSON (`*.machine.xdef.json`). The section is `mlibs.statechart`'s chart (`inputs`, `events`, `states`, `initial`, `transitions`; a transition's `when` structured or as text, `"hovered && speed > 2"`) with hanim's keys beside it:
 
 | Key | Where | Meaning |
 |---|---|---|

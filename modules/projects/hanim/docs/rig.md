@@ -1,6 +1,6 @@
 # Two-dimensional rigs as documents
 
-`hanim.skeleton:flat` (HA7) is a two-dimensional skeleton: bones, slots and their attachments, skins, weighted meshes, IK, transform and path constraints, and clips keyed on hanim's eases. `hanim.skeleton.rig` (feature `rig`, the plan's HX7) writes it as a document, and the `hanim` command's subject `rig` serves the document to Agents and to Meng Studio's generic editor. The format is hanim's own; no vendor's file is read.
+`hanim.skeleton:flat` is a two-dimensional skeleton: bones, slots and their attachments, skins, weighted meshes, IK, transform and path constraints, and clips keyed on hanim's eases. `hanim.skeleton.rig` (feature `rig`) writes it as a document, and the `hanim` command's subject `rig` serves the document to Agents and to Meng Studio's generic editor. The format is hanim's own; no vendor's file is read.
 
 ## Masks
 

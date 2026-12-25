@@ -120,7 +120,7 @@ struct Desk {
 }  // namespace
 
 static UTest cases{"mstudio.editors", [] {
-    test("a picture that takes long holds up no frame of the window; a quick one is shown first, then the whole") = [] {
+    test("a picture that takes long holds up no frame of the window; a quick one is shown first, then the whole")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         Desk desk(30, 4);  // 0.3 s a picture without its blur, 1.2 s with it
         desk.headless.mount("main", editors::window(*desk.studio));
         const auto whole = [&] {
@@ -139,7 +139,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(*desk.made == 1);
     };
 
-    test("the last picture is shown while another is drawn, and what stands is shown whole") = [] {
+    test("the last picture is shown while another is drawn, and what stands is shown whole")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         Desk desk(5);
         const auto shown = [&](double time) { return desk.studio->shown("a", "page", time, 1, "sheet"); };
         const auto first = shown(1);
@@ -160,7 +160,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.sheet.log->all().size() == drawn) << "nothing changed: nothing is drawn again";
     };
 
-    test("a moment asked while another is drawn takes the place of those that wait; a whole one no longer wanted is let go") = [] {
+    test("a moment asked while another is drawn takes the place of those that wait; a whole one no longer wanted is let go")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         Desk desk(3, 100);  // 30 ms without its blur, 3 s with it
         double time = 0;
         const auto shown = [&] { return desk.studio->shown("a", "page", time, 1, "sheet"); };
@@ -184,7 +184,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.sheet.log->let_go == 1u) << "the whole one, given up";
     };
 
-    test("played, the frames after the one shown are drawn before they are asked, each once; elsewhere on the way, it goes on from there") = [] {
+    test("played, the frames after the one shown are drawn before they are asked, each once; elsewhere on the way, it goes on from there")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         Desk desk(3);  // 30 ms a picture, ten frames a second
         const auto shown = [&](int frame) { return desk.studio->shown("a", "page", frame / 10.0, 1, "sheet", true, 10); };
         const auto play = [&](int from, int count) {
@@ -208,7 +208,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.sheet.log->all().size() == stopped);
     };
 
-    test("what is not on disk yet is drawn, and drawn again once it is") = [] {
+    test("what is not on disk yet is drawn, and drawn again once it is")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         Desk desk(1);
         auto files = std::make_shared<std::size_t>(1);
         desk.workbench.keep({.where = "disk", .unsaved = [files] { return mstudio::Unsaved{.files = *files, .why = {}}; }, .save = {}});
@@ -219,7 +219,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.until([&] { return shown()->whole; }));
     };
 
-    test("why there is no picture is told; two views of one document have each its own") = [] {
+    test("why there is no picture is told; two views of one document have each its own")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         Desk desk(1);
         expect(desk.until([&] { return !desk.studio->shown("a", "torn", 0, 1, "sheet").has_value(); }));
         expect(desk.studio->shown("a", "torn", 0, 1, "sheet").error() == "it does not read");
@@ -230,7 +230,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->shown("a", "page", 1, 0.5, "sheet")->surface->width() == 80 && desk.blue(*desk.studio->shown("b", "page", 3, 1, "sheet")) == 30);
     };
 
-    test("a window let go of while a picture is drawn does not wait for it") = [] {
+    test("a window let go of while a picture is drawn does not wait for it")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         const auto began = [] {
             Desk desk(3, 200);  // 6 s, whole
             (void)desk.until([&] {
@@ -243,7 +243,7 @@ static UTest cases{"mstudio.editors", [] {
         expect(since(began) < 1) << std::format("{:.2f} s", since(began));
     };
 
-    test("opened again, a window shows at once what it showed, and draws it anew; of another moment or another state it shows nothing") = [] {
+    test("opened again, a window shows at once what it showed, and draws it anew; of another moment or another state it shows nothing")[skip_if{!mlibs::testing::threads, "a page has no thread to draw on"}] = [] {
         const auto kept = mlibs::testing::scratch_dir("mstudio-pictures");
         {
             Desk desk(5);

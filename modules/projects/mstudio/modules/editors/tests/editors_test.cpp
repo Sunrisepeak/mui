@@ -429,8 +429,8 @@ static UTest cases{"mstudio.editors", [] {
             const omui::Rect box = desk.bounds(id);
             const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
             for (const int clicks : {1, 2}) {
-                desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1, .clicks = clicks}});
-                desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left, .clicks = clicks}});
+                desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1, .clicks = static_cast<std::uint8_t>(clicks)}});
+                desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left, .clicks = static_cast<std::uint8_t>(clicks)}});
             }
             desk.headless.settle();
         };

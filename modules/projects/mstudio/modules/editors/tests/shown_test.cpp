@@ -133,7 +133,7 @@ struct Window {
 }  // namespace
 
 static UTest cases{"mstudio.shown", [] {
-    test("a plugin, a project and a person each change one motion, and the picture of the act follows the last of them") = [] {
+    test("a plugin, a project and a person each change one motion, and the picture of the act follows the last of them")[skip_if{mcpplibs::os::is_emscripten, "a page evaluates no data module: a build does"}] = [] {
         const std::string plugin(plugins_acts), project(projects_file), person(persons_acts);
         Window plain("plain", {}), plugins_own("plugin", {.plugin = plugin}), projects("project", {.plugin = plugin, .project = project}),
             persons("person", {.plugin = plugin, .project = project, .person = person});
@@ -154,7 +154,7 @@ static UTest cases{"mstudio.shown", [] {
         expect(persons.headless.save_png(scratch() / "persons.png").has_value() && as_wash.headless.save_png(scratch() / "as-wash.png").has_value());
     };
 
-    test("laid as it changes: a project's file written, the person's table set and taken back, a plugin switched off") = [] {
+    test("laid as it changes: a project's file written, the person's table set and taken back, a plugin switched off")[skip_if{mcpplibs::os::is_emscripten, "a page evaluates no data module: a build does"}] = [] {
         Window window("changes", {.plugin = std::string(plugins_acts)});
         expect(window.drawn_as() == "underline");
         window.write(projects_file);
@@ -191,7 +191,7 @@ static UTest cases{"mstudio.shown", [] {
         expect(runtime.get(runtime.find(omui::agent_presence_slot), "pace").as_double() == 4) << "no setting changed";
     };
 
-    test("what is wrong is left out and said; the person's own table is refused where it is set") = [] {
+    test("what is wrong is left out and said; the person's own table is refused where it is set")[skip_if{mcpplibs::os::is_emscripten, "a page evaluates no data module: a build does"}] = [] {
         Window window("wrong", {.plugin = std::string(plugins_acts), .project = R"(import { defineActs } from "omui/define";
 export default defineActs({ "poster.set": { pieces: [{ draw: "ring", lasts: -1 }] } } as any);
 )"});

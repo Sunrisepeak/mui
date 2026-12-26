@@ -56,22 +56,21 @@ View swatch(Signal<std::string> colour) {
 
 // Steps the host for `seconds` with every window changing every turn, and says each window's pacing on a display of `hz` by
 // the times at which presenting returned: a diagnosis.
-std::vector<mlibs::stats::Pacing> pace(Desktop& d, std::vector<DesktopWindow*> windows, std::vector<Signal<std::string>> colours, double hz, double seconds, double warm = 0.5) {
+std::vector<mlibs::stats::Pacing> pace(Desktop& d, std::vector<DesktopWindow*> windows, std::vector<Signal<std::string>> colours, double hz, double seconds) {
     std::vector<std::size_t> shown(windows.size());
     std::vector<std::chrono::steady_clock::time_point> last(windows.size());
     std::vector<std::vector<double>> intervals(windows.size());
     std::vector<std::size_t> counted(windows.size());
     const auto begun = std::chrono::steady_clock::now();
     bool flip = false;
-    while (std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count() < seconds + warm) {
+    while (std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count() < seconds) {
         flip = !flip;
         for (auto& colour : colours) colour.set(flip ? "#2563eb" : "#e11d48");
         if (!d.step(true)) break;
         const auto now = std::chrono::steady_clock::now();
-        const bool measuring = std::chrono::duration<double>(now - begun).count() > warm;
         for (std::size_t i = 0; i < windows.size(); ++i) {
             if (windows[i]->frames_shown() == shown[i]) continue;
-            if (measuring && last[i].time_since_epoch().count() != 0 && shown[i] > 0)
+            if (last[i].time_since_epoch().count() != 0 && shown[i] > 0)
                 intervals[i].push_back(std::chrono::duration<double, std::milli>(now - last[i]).count());
             shown[i] = windows[i]->frames_shown();
             last[i] = now;
@@ -141,6 +140,7 @@ static UTest cases{"devtools.pacing.windows", [] {
             }
             for (DesktopWindow* window : windows)
                 if (!window->gpu()) std::println("  window {} is still drawn by the CPU after {:.1f} s", window->id(), std::chrono::duration<double>(std::chrono::steady_clock::now() - warming).count());
+            (void)pace(d, windows, colours, hz, 0.5);  // warm; both series begin after it
             auto watch = devtools::x11::Shown::start();
             const auto returned = pace(d, windows, colours, hz, seconds);
             const auto seen = watch ? watch->stop() : std::unexpected(watch.error());

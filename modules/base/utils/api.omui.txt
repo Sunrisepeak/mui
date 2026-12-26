@@ -270,6 +270,7 @@ namespace mlibs::stats {
     double seconds = 0;
     double average = 0;
     double p99_ms = 0, worst_ms = 0;
+    double worst_at = 0;
     double p1 = 0;
     std::optional<double> low1, low01;
     std::size_t missed = 0;

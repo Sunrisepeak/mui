@@ -109,7 +109,7 @@ static UTest cases{"devtools.pacing.viewport", [] {
             expect(d.main().gpu()) << "drawn by the GPU";
             out.gpu = d.main().gpu();
             std::expected<devtools::x11::Shown, std::string> watch = std::unexpected("not watched");
-            if (paced) watch = devtools::x11::Shown::start();
+            bool watched = false;
             std::size_t shown = d.main().frames_shown();
             std::chrono::steady_clock::time_point last{};
             const auto begun = std::chrono::steady_clock::now();
@@ -119,6 +119,11 @@ static UTest cases{"devtools.pacing.viewport", [] {
                 if (!d.step(paced)) break;
                 const auto now = std::chrono::steady_clock::now();
                 if (std::chrono::duration<double>(now - begun).count() < 0.5) continue;
+                if (paced && !watched) {  // both series begin here
+                    watched = true, watch = devtools::x11::Shown::start();
+                    shown = d.main().frames_shown();
+                    continue;
+                }
                 out.steps.push_back(std::chrono::duration<double, std::milli>(now - before).count());
                 if (d.main().frames_shown() != shown) {
                     if (last.time_since_epoch().count() != 0) out.intervals.push_back(std::chrono::duration<double, std::milli>(now - last).count());

@@ -28,6 +28,7 @@ struct Pacing {
     double      seconds = 0;
     double      average = 0;              // frames a second
     double      p99_ms = 0, worst_ms = 0;
+    double      worst_at = 0;             // the second the longest interval began at
     double      p1 = 0;                   // 1000 / p99: the 1st percentile's rate, as other tools give it
     // The rate of the slowest hundredth's (thousandth's) mean interval: what a percentile does not say, how long the
     // frames past it were. None where it would be the mean of fewer than ten frames.

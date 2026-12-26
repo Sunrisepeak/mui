@@ -32,6 +32,7 @@ Pacing pacing(std::span<const double> intervals_ms, double refresh) {
     if (intervals_ms.empty() || refresh <= 0) return out;
     std::size_t run = 0;
     for (const double interval : intervals_ms) {
+        if (interval > out.worst_ms) out.worst_ms = interval, out.worst_at = out.seconds;
         out.seconds += interval / 1000;
         const auto refreshes = std::llround(interval * refresh / 1000);
         const auto missed = static_cast<std::size_t>(std::max(refreshes - 1, 0ll));
@@ -43,7 +44,7 @@ Pacing pacing(std::span<const double> intervals_ms, double refresh) {
     out.average = static_cast<double>(out.intervals) / out.seconds;
     std::vector<double> sorted(intervals_ms.begin(), intervals_ms.end());
     std::ranges::sort(sorted);
-    out.p99_ms = quantile(sorted, 0.99), out.worst_ms = sorted.back(), out.p1 = 1000 / out.p99_ms;
+    out.p99_ms = quantile(sorted, 0.99), out.p1 = 1000 / out.p99_ms;
     const auto low = [&](std::size_t part, std::size_t needed) -> std::optional<double> {
         if (sorted.size() < needed) return std::nullopt;
         const std::size_t slowest = (sorted.size() + part - 1) / part;
@@ -74,8 +75,8 @@ std::vector<std::string> Pacing::wrong() const {
 
 std::string Pacing::text() const {
     const auto rate = [](const std::optional<double>& low) { return low ? std::format("{:.1f}", *low) : std::string("too few frames"); };
-    return std::format("{} frames in {:.1f} s: average {:.1f}, 1% low {}, 0.1% low {} (of {:.0f}); p99 {:.2f} ms, longest {:.2f}; {} refreshes missed ({:.3f}%), {} in a row at most",
-                       intervals, seconds, average, rate(low1), rate(low01), refresh, p99_ms, worst_ms, missed, 100 * missed_share, missed_in_a_row);
+    return std::format("{} frames in {:.1f} s: average {:.1f}, 1% low {}, 0.1% low {} (of {:.0f}); p99 {:.2f} ms, longest {:.2f} at {:.1f} s; {} refreshes missed ({:.3f}%), {} in a row at most",
+                       intervals, seconds, average, rate(low1), rate(low01), refresh, p99_ms, worst_ms, worst_at, missed, 100 * missed_share, missed_in_a_row);
 }
 
 double drift(std::span<const double> pictured_ms, std::span<const double> shown_ms) {

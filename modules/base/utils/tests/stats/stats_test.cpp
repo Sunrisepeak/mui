@@ -66,7 +66,7 @@ static UTest cases{"stats", [] {
         expect(eq(every.missed, std::size_t{0}) && eq(every.intervals, std::size_t{10000}) && near(*every.low1, 120) && near(*every.low01, 120) && every.wrong().empty()) << every.text();
         for (std::uint64_t& later : refreshes | std::views::drop(400)) later += 2;
         const stats::Pacing held = stats::pacing_by_refresh(refreshes, 120);
-        expect(eq(held.missed, std::size_t{2}) && eq(held.missed_in_a_row, std::size_t{2}) && near(held.worst_ms, 25)) << held.text();
+        expect(eq(held.missed, std::size_t{2}) && eq(held.missed_in_a_row, std::size_t{2}) && near(held.worst_ms, 25) && near(held.worst_at, 399.0 / 120)) << held.text();
         expect(eq(stats::pacing_by_refresh(std::vector<std::uint64_t>{5}, 120).intervals, std::size_t{0}));
     };
 

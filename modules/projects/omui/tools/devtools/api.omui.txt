@@ -287,11 +287,12 @@ namespace omui::devtools::x11 {
     std::int32_t x = 0, y = 0, width = 0, height = 0;
   };
   struct Event {
-    enum class Kind { created, mapped, unmapped, configured, destroyed, damaged, other };
+    enum class Kind { created, mapped, unmapped, configured, destroyed, damaged, refreshed, other };
     Kind kind = Kind::other;
     std::uint32_t window = 0;
     std::uint32_t parent = 0;
     Rect area;
+    std::uint64_t refresh = 0;
     Clock::time_point at;
   };
   struct Monitor {
@@ -313,6 +314,7 @@ namespace omui::devtools::x11 {
     [[nodiscard]] std::expected<void, std::string> watch(bool screen = true);
     [[nodiscard]] std::expected<void, std::string> follow(std::uint32_t window);
     [[nodiscard]] std::expected<void, std::string> damage(std::uint32_t window);
+    [[nodiscard]] std::expected<void, std::string> refreshes(std::uint32_t window);
     [[nodiscard]] std::expected<std::optional<Event>, std::string> next(std::chrono::milliseconds wait);
     struct Image {
       std::vector<std::uint32_t> pixels;
@@ -324,6 +326,7 @@ namespace omui::devtools::x11 {
     [[nodiscard]] std::expected<std::uint32_t, std::string> top_level(std::uint32_t window);
     [[nodiscard]] std::expected<std::vector<std::uint32_t>, std::string> children(std::uint32_t window);
     [[nodiscard]] std::expected<std::uint32_t, std::string> window_of(std::uint64_t process);
+    [[nodiscard]] std::expected<std::vector<std::uint32_t>, std::string> windows_of(std::uint64_t process);
     struct Pointer {
       std::int32_t x = 0, y = 0;
       std::uint32_t over = 0;
@@ -347,6 +350,13 @@ namespace omui::devtools::x11 {
     [[nodiscard]] std::expected<void, std::string> button(bool down);
     [[nodiscard]] std::expected<void, std::string> wheel(bool down);
     [[nodiscard]] std::expected<void, std::string> sync();
+  };
+  class Shown {
+    [[nodiscard]] static std::expected<Shown, std::string> start(std::optional<std::uint64_t> process = {…});
+    Shown(Shown&&) noexcept;
+    Shown& operator=(Shown&&) noexcept;
+    ~Shown();
+    [[nodiscard]] std::expected<std::vector<std::vector<std::uint64_t>>, std::string> stop();
   };
   [[nodiscard]] std::uint64_t hash(std::span<const std::uint32_t> pixels) noexcept;
   [[nodiscard]] bool uniform(std::span<const std::uint32_t> pixels) noexcept;

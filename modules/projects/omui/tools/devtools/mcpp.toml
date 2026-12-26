@@ -44,11 +44,17 @@ mcpplibs.os      = "0.4.24"
 mcpplibs.mpal    = { path = "../../../../base/mpal" }  # its D-Bus: atspi speaks AT-SPI with it
 
 [test]
-programs = "directory"  # tests/devtools/: one program, each file run and filtered as before
+programs = "directory"  # tests/devtools/ and tests/pacing/ (frames on a real display): a program each, a file run and filtered alone
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.http     = { path = "../../../../base/http", features = ["tls"] }  # cdp_test: a real Chromium on an https page and its wss
+# tests/pacing/: windows of the desktop host drawn by the GPU, judged by the display's refreshes (x11)
+omui.host.sdl3 = { path = "../../modules/host/sdl3" }
+"omui.host.sdl3.gpu" = { path = "../../modules/host/sdl3/gpu" }
+omui.ui.viewport = { path = "../../modules/components/viewport" }
+"mlibs.text.harfbuzz" = { path = "../../../../content/text/harfbuzz" }
+mlibs.text     = { path = "../../../../content/text" }
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major version.
 [package.metadata.openmui.xdef]

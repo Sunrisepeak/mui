@@ -2959,6 +2959,8 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             side.package_bytes = made.value("package_bytes", std::uintmax_t{0});
         }
     }
+    if (sides.empty())
+        return failed("nothing chosen by --only");
     if (!given.is_flag_set("no-build"))
         std::cout << std::format("building {} sides\n", sides.size()) << std::flush;
     for (auto& side : sides) {

@@ -156,18 +156,15 @@ std::string open_at(const Settings& settings) {
     const auto [x, y] = opening(settings);
     return std::format("{},{}", x, y);
 }
-// A place in the monitor, 60 px from one of its corners, where a window of this size does not open under the pointer
+// The place in the monitor, 60 px from one of its corners, where a window of this size opens farthest from the pointer
 // lying there: a sample with the pointer on its window is left out, and the pointer is its person's to move.
 std::array<int, 2> clear_of(const x11::Display::Pointer& pointer, const x11::Rect& monitor, int width, int height) {
     constexpr int edge = 60;
-    for (const int y : {edge, monitor.height - height - edge})
-        for (const int x : {edge, monitor.width - width - edge}) {
-            const int over = pointer.x - monitor.x - x, down = pointer.y - monitor.y - y;
-            const bool under = over >= -edge && over < width + edge && down >= -edge && down < height + edge;
-            if (x >= 0 && y >= 0 && !under)
-                return {x, y};
-        }
-    return {edge, edge};
+    const auto farthest = [&](int at, int extent, int size) {
+        const int last = std::max(edge, extent - size - edge);
+        return std::abs(at - (edge + size / 2)) >= std::abs(at - (last + size / 2)) ? edge : last;
+    };
+    return {farthest(pointer.x - monitor.x, monitor.width, width), farthest(pointer.y - monitor.y, monitor.height, height)};
 }
 
 // The environment both sides' programs run in, and the PATH their builds see.

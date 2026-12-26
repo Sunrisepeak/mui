@@ -38,7 +38,7 @@ struct Kept {
 
 }  // namespace
 
-E2E devhost{"devhost", resource{"serial:examples/01-hello-im"}, timeout{std::chrono::minutes{15}}, [] {
+E2E devhost{"devhost", resource{"serial:examples/01-hello-im"}, timeout{std::chrono::minutes{25}}, [] {
     "builds come and go in the host's window: shown, taken over, a failure shown with the one running kept, fixed"_test[artifact{"target:mstudio-devhost"}] = [] {
         const auto project = repository / "examples" / "01-hello-im";
         const Kept source(project / "src" / "hello.cppm");
@@ -77,14 +77,14 @@ E2E devhost{"devhost", resource{"serial:examples/01-hello-im"}, timeout{std::chr
             return std::pair{data, code};
         };
         const auto number = [](const omui::Value& value, std::string_view key) { return value.get(key) && value.get(key)->is_number() ? value.get(key)->as_int() : -1; };
-        const auto wait_for = [&](auto holds) {
-            for (int tries = 0; tries < 900; ++tries) {
+        const auto wait_for = [&](auto holds, std::chrono::seconds at_most = std::chrono::seconds(450)) {
+            for (const auto end = std::chrono::steady_clock::now() + at_most; std::chrono::steady_clock::now() < end; std::this_thread::sleep_for(std::chrono::milliseconds(500)))
                 if (holds(status())) return true;
-                std::this_thread::sleep_for(std::chrono::milliseconds(500));
-            }
             return false;
         };
-        expect(wait_for([&](const omui::Value& s) { return number(s, "shown") == 1 && number(s, "frames") > 0; })) << "the first build shown: " << last.json();
+        // The first build compiles the framework the application stands on (7.5 minutes and more on a runner of four cores);
+        // those after it, what changed.
+        expect(wait_for([&](const omui::Value& s) { return number(s, "shown") == 1 && number(s, "frames") > 0; }, std::chrono::minutes(15))) << "the first build shown: " << last.json();
         std::string changed = source.text;
         changed.replace(changed.find("\"Hello, openmui\", {.style"), 16, "\"Hello again, openmui\"");
         source.write(changed);

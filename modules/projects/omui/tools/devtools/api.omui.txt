@@ -356,6 +356,7 @@ namespace omui::devtools::x11 {
     Shown(Shown&&) noexcept;
     Shown& operator=(Shown&&) noexcept;
     ~Shown();
+    static constexpr std::uint64_t quiet_refreshes = 12;
     [[nodiscard]] std::expected<std::vector<std::vector<std::uint64_t>>, std::string> stop();
   };
   [[nodiscard]] std::uint64_t hash(std::span<const std::uint32_t> pixels) noexcept;

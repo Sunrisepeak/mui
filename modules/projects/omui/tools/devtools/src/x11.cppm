@@ -173,8 +173,10 @@ public:
     Shown(Shown&&) noexcept;
     Shown& operator=(Shown&&) noexcept;
     ~Shown();
-    // For each window, from the left of the screen to the right, the refreshes that showed a new picture of it (ascending, each once), or why
-    // the watching ended early.
+    // For each window, from the left of the screen to the right, the refreshes that showed a new picture of it
+    // (ascending, each once). Why not, where the watching ended early, or where a window was given no picture for more
+    // than `quiet_refreshes` at the beginning or the end (a stall there, or another window over it: no series shows it).
+    static constexpr std::uint64_t quiet_refreshes = 12;
     [[nodiscard]] std::expected<std::vector<std::vector<std::uint64_t>>, std::string> stop();
 private:
     Shown();

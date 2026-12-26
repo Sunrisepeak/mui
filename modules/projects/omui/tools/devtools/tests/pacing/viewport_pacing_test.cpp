@@ -50,7 +50,7 @@ Value forty() {
 
 }  // namespace
 
-static UTest cases{"devtools.pacing.viewport", [] {
+static UTest cases{"devtools.pacing.viewport", resource{"machine"}, [] {
     "on a real display (OMUI_REAL_WINDOW_AT): the viewport orbited every frame holds the display's rate, and a frame's own work is at most 8.3 ms at p99"_test = [] {
         namespace os = mcpplibs::os;
         const auto at = os::env::get("OMUI_REAL_WINDOW_AT");

@@ -1,7 +1,7 @@
 // Several windows on a real display (OMUI_REAL_WINDOW_AT=x,y, with OMUI_GPU_VIDEO_DRIVER the system's; skipped without
 // it): one, two and three windows that all animate, each holding the frames' gate whatever the others do (D-402: the
 // average, the 1% low, the 0.1% low), by the display's own refreshes and the drawings the X server had in each (closing
-// design §3.2). That each has a device of its own is omui.host.sdl3.gpu's windows_test.
+// design §3.2). The case holds the machine: another test's window over these would leave them undrawn. That each has a device of its own is omui.host.sdl3.gpu's windows_test.
 import std;
 import mlibs.stats;
 import mlibs.text.harfbuzz;
@@ -83,7 +83,7 @@ std::vector<mlibs::stats::Pacing> pace(Desktop& d, std::vector<DesktopWindow*> w
 
 }  // namespace
 
-static UTest cases{"devtools.pacing.windows", [] {
+static UTest cases{"devtools.pacing.windows", resource{"machine"}, [] {
     // On a person's display, when asked (OMUI_REAL_WINDOW_AT=x,y: where on the screen the first window opens, in X11's
     // pixels; screen 2, HDMI-0 at 120 Hz: 0,1185 here).
     "on a real display (OMUI_REAL_WINDOW_AT): one, two and three windows that all animate hold the display's rate"_test = [] {

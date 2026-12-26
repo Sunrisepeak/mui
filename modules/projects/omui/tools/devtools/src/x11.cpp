@@ -950,6 +950,8 @@ struct Shown::State {
     std::vector<std::uint32_t> windows;
     std::vector<std::vector<std::uint64_t>> refreshes;
     std::optional<std::string> wrong;
+    std::uint64_t first = 0, last = 0;       // the refreshes watched, from and to
+    std::atomic<Clock::rep> until{std::numeric_limits<Clock::rep>::max()};  // when stop() was called
     std::jthread reader;
 };
 
@@ -997,10 +999,12 @@ std::expected<Shown, std::string> Shown::start(std::optional<std::uint64_t> proc
                 state.wrong = event.error();
                 return;
             }
-            if (!*event)
+            if (!*event || (*event)->at.time_since_epoch().count() > state.until)
                 continue;
             if ((*event)->kind == Event::Kind::refreshed) {
-                refresh = (*event)->refresh;
+                refresh = state.last = (*event)->refresh;
+                if (state.first == 0)
+                    state.first = refresh;
             } else if ((*event)->kind == Event::Kind::damaged && refresh != 0) {
                 const auto which = std::ranges::find(state.windows, (*event)->window);
                 if (which == state.windows.end())
@@ -1017,11 +1021,21 @@ std::expected<Shown, std::string> Shown::start(std::optional<std::uint64_t> proc
 
 std::expected<std::vector<std::vector<std::uint64_t>>, std::string> Shown::stop() {
     State& state = *state_;
+    state.until = Clock::now().time_since_epoch().count();
     state.reader.request_stop();
     if (state.reader.joinable())
         state.reader.join();
     if (state.wrong)
         return std::unexpected(*state.wrong);
+    for (std::size_t window = 0; window < state.refreshes.size(); ++window) {
+        const auto& shown = state.refreshes[window];
+        if (shown.empty())
+            return std::unexpected(std::format("window {} was given no picture in refreshes {} to {}", window, state.first, state.last));
+        if (shown.front() > state.first + quiet_refreshes)
+            return std::unexpected(std::format("window {} was given no picture for the first {} refreshes", window, shown.front() - state.first));
+        if (shown.back() + quiet_refreshes < state.last)
+            return std::unexpected(std::format("window {} was given no picture for the last {} refreshes", window, state.last - shown.back()));
+    }
     return std::move(state.refreshes);
 }
 

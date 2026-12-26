@@ -1,0 +1,63 @@
+== mlibs.signal
+namespace mlibs::signal {
+  void rfft(std::span<const double> values, std::span<std::complex<double>> bins);
+  [[nodiscard]] std::vector<std::complex<double>> rfft(std::span<const double> values);
+  void irfft(std::span<const std::complex<double>> bins, std::span<double> values);
+  void fft(std::span<std::complex<double>> values, bool inverse = false);
+  struct Audio {
+    std::span<const float> samples;
+    double rate = 0;
+    int channels = 1;
+    [[nodiscard]] std::size_t frames() const noexcept;
+    [[nodiscard]] double seconds() const noexcept;
+  };
+  struct Pcm {
+    std::vector<float> samples;
+    std::int32_t rate = 0;
+    int channels = 1;
+    [[nodiscard]] Audio audio() const noexcept;
+  };
+  [[nodiscard]] std::expected<Pcm, std::string> read_wav(std::span<const std::byte> file);
+  [[nodiscard]] std::vector<std::byte> write_wav(std::span<const float> interleaved, std::int32_t rate, int channels, bool float32 = false);
+  struct Envelope {
+    double rate = 0;
+    double start = 0;
+    std::vector<double> values;
+    [[nodiscard]] double seconds_at(std::size_t index) const noexcept;
+  };
+  struct Event {
+    double seconds = 0;
+    double strength = 0;
+    friend bool operator==(const Event&, const Event&) = default;
+  };
+  struct Tempo {
+    double bpm = 0;
+    double confidence = 0;
+  };
+  struct Spectral {
+    double frames_per_second = 100;
+    double lowest_hz = 30, highest_hz = 16000;
+    int bands_per_octave = 12;
+  };
+  [[nodiscard]] Envelope onset_strength(const Audio& audio, const Spectral& spectral = {…});
+  inline constexpr double bass_hz = 200, bass_weight = 4;
+  [[nodiscard]] Envelope pulse_strength(const Audio& audio, const Spectral& spectral = {…});
+  [[nodiscard]] std::vector<Event> onsets(const Envelope& strength);
+  [[nodiscard]] Tempo tempo(const Envelope& strength);
+  [[nodiscard]] std::vector<Event> beats(const Envelope& strength);
+  [[nodiscard]] std::vector<Event> beats(const Envelope& strength, double bpm);
+  [[nodiscard]] Envelope loudness(const Audio& audio, double window_seconds = 0.4, double step_seconds = 0.1);
+  [[nodiscard]] double integrated_loudness(const Audio& audio);
+  [[nodiscard]] std::vector<float> peaks(const Audio& audio);
+  [[nodiscard]] float true_peak(const Audio& audio);
+  struct Analysis {
+    Envelope strength;
+    Envelope pulse;
+    std::vector<Event> onsets;
+    Tempo tempo;
+    std::vector<Event> beats;
+    Envelope loudness;
+    double integrated = 0;
+  };
+  [[nodiscard]] Analysis analyze(const Audio& audio, const Spectral& spectral = {…});
+}

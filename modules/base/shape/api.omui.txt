@@ -1,0 +1,108 @@
+== mlibs.shape
+export import mlibs.geom;
+export import :sketch;
+export import :steps;
+export import :exchange;
+== mlibs.shape:exchange
+namespace mlibs::shape {
+  [[nodiscard]] std::expected<std::vector<std::byte>, std::string> stl(const Evaluated& part, double within);
+  [[nodiscard]] std::string svg(const mlibs::geom::Region& region);
+  [[nodiscard]] std::string dxf(const mlibs::geom::Region& region, double within = 0.01);
+}
+== mlibs.shape:sketch
+namespace mlibs::shape {
+  using mlibs::math::Vec2d;
+  using Id = std::uint32_t;
+  enum class Kind : std::uint8_t { point, line, arc, circle };
+  struct Element {
+    Id id = 0;
+    Kind kind = Kind::point;
+    std::array<Id, 3> of{…};
+    Vec2d at;
+    double radius = 0;
+    bool clockwise = false;
+    std::string name;
+    friend bool operator==(const Element& one, const Element& other) noexcept;
+  };
+  enum class Relation : std::uint8_t { coincident, horizontal, vertical, parallel, equal, tangent, distance, radius, angle, fixed, };
+  [[nodiscard]] std::string_view name_of(Relation relation) noexcept;
+  struct Value {
+    double number = 0;
+    std::string parameter;
+    Value() = default;
+    Value(double number_given) : number(number_given);
+    template <std::size_t Length> Value(const char (&parameter_given)[Length]) : parameter(parameter_given);
+    Value(std::string parameter_given) : parameter(std::move(parameter_given));
+    friend bool operator==(const Value& one, const Value& other) noexcept;
+  };
+  struct Constraint {
+    Id id = 0;
+    Relation relation = Relation::coincident;
+    std::array<Id, 2> of{…};
+    Value value;
+    friend bool operator==(const Constraint& one, const Constraint& other) noexcept;
+  };
+  struct Parameter {
+    std::string name;
+    double value = 0;
+    friend bool operator==(const Parameter& one, const Parameter& other) noexcept;
+  };
+  struct Sketch {
+    std::vector<Element> elements;
+    std::vector<Constraint> constraints;
+    std::vector<Parameter> parameters;
+    Id point(Vec2d at, std::string name = {…});
+    Id line(Id from, Id to, std::string name = {…});
+    Id arc(Id middle, Id from, Id to, bool clockwise = false, std::string name = {…});
+    Id circle(Id middle, double radius, std::string name = {…});
+    Id constrain(Relation relation, Id first, Id second = 0);
+    Id dimension(Relation relation, Value value, Id first, Id second = 0);
+    void set(std::string_view parameter, double value);
+    [[nodiscard]] const Element* element(Id id) const noexcept;
+    [[nodiscard]] Element* element(Id id) noexcept;
+    [[nodiscard]] Id next() const noexcept;
+    friend bool operator==(const Sketch& one, const Sketch& other) noexcept;
+  };
+  struct Solved {
+    Sketch sketch;
+    std::size_t freedom = 0;
+    std::vector<Id> movable;
+  };
+  struct Unsolved {
+    std::string reason;
+    std::vector<Id> contradicting;
+  };
+  struct Effort {
+    std::size_t steps = 80;
+    std::size_t restarts = 12;
+  };
+  [[nodiscard]] std::expected<Solved, Unsolved> solve(const Sketch& sketch, const Sketch* from = nullptr, Effort effort = {…});
+  [[nodiscard]] std::expected<mlibs::geom::Region, std::string> region_of(const Sketch& sketch, std::string_view step = {…});
+}
+== mlibs.shape:steps
+namespace mlibs::shape {
+  struct Step {
+    std::variant<Sketch, mlibs::geom::Region> drawn;
+    mlibs::geom::Combine how = mlibs::geom::Combine::unite;
+    std::string name;
+  };
+  struct Steps {
+    std::vector<Step> steps;
+    std::vector<Parameter> parameters;
+    Value thickness;
+    void set(std::string_view parameter, double value);
+  };
+  struct Evaluated {
+    mlibs::geom::Region region;
+    double thickness = 0;
+    std::vector<Solved> sketches;
+    [[nodiscard]] std::shared_ptr<const mlibs::geom::Shape> shape() const;
+  };
+  [[nodiscard]] std::expected<Evaluated, Unsolved> evaluate(const Steps& steps, const Evaluated* from = nullptr);
+  [[nodiscard]] double area(const Evaluated& part);
+  [[nodiscard]] double volume(const Evaluated& part);
+  [[nodiscard]] mlibs::math::Vec3d centroid(const Evaluated& part);
+  [[nodiscard]] std::expected<double, std::string> radius(const Evaluated& part, std::string_view face);
+  [[nodiscard]] std::expected<Vec2d, std::string> middle(const Evaluated& part, std::string_view face);
+  [[nodiscard]] std::expected<mlibs::geom::Between, std::string> distance(const Evaluated& part, std::string_view one, std::string_view other);
+}

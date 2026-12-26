@@ -1,0 +1,41 @@
+# mrender.overlay.gpu — the viewport's grid on a device (OM4's frame floor): the ground's grid as one pass over the
+# scene's picture, by the arithmetic of mrender.overlay's `paint_grid`, hidden by the depth the mesh pass wrote. A
+# package of its own, as mrender.mesh.gpu is: its build program compiles a Slang shader.
+[package]
+namespace   = "mrender.overlay"
+name        = "gpu"
+version     = "0.1.0"
+description = "The viewport's ground grid on a device through mlibs.rhi: one Slang pass over the picture, held to mrender.overlay's reference"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "build-stage: its shader compiled to each device's language at build time"
+reexports = ["mlibs.rhi"]  # what its interface re-exports (lint module-closure)
+kind  = "module"
+agent = { part = "mrender.frame" }
+
+[targets.mrender-overlay-gpu]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp"]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[build-dependencies]
+mlibs.shader.rules = { path = "../../../../../gfx/shader/rules", host-module = true }
+
+[dependencies]
+mrender.overlay = { path = ".." }
+mlibs.rhi       = { path = "../../../../../gfx/rhi" }
+mlibs.math      = { path = "../../../../../base/math" }
+mlibs.geom      = { path = "../../../../../base/geom" }
+
+[dev-dependencies]
+mcpplibs.mtest  = "0.11.7"
+mcpplibs.os     = "0.4.24"
+mrender.rhi.sdl = { path = "../../rhi/sdl" }
+mrender.mesh    = { path = "../../mesh" }
+"mrender.mesh.gpu" = { path = "../../mesh/gpu" }

@@ -1,0 +1,85 @@
+== mrender.film
+export import :picture;
+namespace mrender::film {
+  class Film {
+    Film();
+    [[nodiscard]] static std::expected<Film, std::string> on(mlibs::rhi::Device& device, const Settings& settings = {…});
+    Film(Film&& other) noexcept;
+    Film& operator=(Film&& other) noexcept;
+    ~Film();
+    [[nodiscard]] static mlibs::rhi::ShaderFormats shader_formats() noexcept;
+    [[nodiscard]] Done begin(int width, int height);
+    [[nodiscard]] Done expose(const Instant& instant, float weight = 1);
+    [[nodiscard]] Done develop(const Develop& how = {…}, mlibs::rhi::Texture onto = {…});
+    [[nodiscard]] Done copy(raster::Surface& picture);
+    [[nodiscard]] mlibs::rhi::Texture texture() const noexcept;
+    [[nodiscard]] const mesh::Targets* targets() const noexcept;
+    [[nodiscard]] const Told& last() const noexcept;
+  };
+}
+== mrender.film.cts
+namespace mrender::film::cts {
+  [[nodiscard]] mlibs::rhi::ShaderFormats shader_formats();
+  [[nodiscard]] std::vector<std::string> cases();
+  void declare(mlibs::rhi::Device& device, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
+}
+== mrender.film:picture
+export import mlibs.rhi;
+export import mrender.mesh;
+export import mrender.particle;
+export import mrender.raster;
+export import mrender.vector;
+namespace mrender::film {
+  using mlibs::math::Vec2;
+  using mlibs::math::Vec3;
+  using Done = std::expected<void, std::string>;
+  struct World {
+    const scene::Scene* scene = nullptr;
+    scene::View view;
+    std::span<const mlibs::geom::ClusteredMesh* const> meshes;
+    std::span<const std::uint64_t> versions;
+    std::span<const mesh::Material> materials;
+    std::span<const mesh::Texture* const> textures;
+  };
+  struct Halo {
+    Vec2 at;
+    float reach = 0;
+    Vec3 colour;
+    float share = 1;
+  };
+  [[nodiscard]] std::optional<Halo> halo_of(const scene::View& view, Vec3 at, float reach, Vec3 colour, float share, int width, int height) noexcept;
+  struct Lamp {
+    Vec2 at;
+    float reach = 0;
+    Vec3 colour;
+  };
+  struct Plane {
+    const DisplayList* list = nullptr;
+    Resources resources;
+    float scale = 1;
+    float gives = 0;
+  };
+  struct Instant {
+    mesh::Options options;
+    World world;
+    std::span<const particle::Batch> points;
+    std::optional<particle::Moment> moment;
+    std::span<const Halo> halos;
+    std::span<const Plane> planes;
+    std::span<const Lamp> lamps;
+  };
+  using mesh::Develop;
+  struct Settings {
+    bool rays = true;
+    std::uint32_t sun_map = 2048;
+    float sun_distance = 40;
+    std::uint32_t lamp_map = 512;
+    std::uint32_t lamps = 4;
+  };
+  struct Told {
+    std::uint32_t instants = 0;
+    mesh::Stats world;
+    particle::Drawn points;
+    std::uint32_t bright = 0;
+  };
+}

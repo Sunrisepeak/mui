@@ -1,0 +1,31 @@
+# mstudio.player — Meng Studio's development player (D-294): omui's player with the designer linked, what `omui
+# dev` starts for a TypeScript application when Meng Studio is in the project (it finds this package's contribution
+# below at run time; omui never depends on it). `mstudio-player --manifest DIR --dev`: the application is its own
+# designer (D-149) — the design.* verbs, its history, previews and variants, the timeline, the show. Without it,
+# `omui dev` runs the application's own player in development mode (hot reload and the agent endpoint).
+[package]
+namespace   = "mstudio"
+name        = "player"
+version     = "0.1.0"
+description = "Meng Studio's development player: omui's player with the designer linked, started by omui dev"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the development player program"
+kind = "entry"
+agent = { part = "omui.agent" }  # the application it runs is the subject, at the agent endpoint omui.agent serves (D-174)
+
+# What it offers omui below it (D-313): `omui dev` in a TypeScript project starts it.
+[package.metadata.omui.contributes]
+dev-player = "mstudio-player"
+
+# omui's player program (`omui-player`'s main) with the designer linked: it says it is there as the program starts.
+[targets.mstudio-player]
+kind = "bin"
+main = { from = "omui.entry.player/player" }
+
+[dependencies]
+omui.entry.player = { path = "../../../omui/apps/omui-player" }
+mstudio.designer  = { path = "../../modules/designer" }

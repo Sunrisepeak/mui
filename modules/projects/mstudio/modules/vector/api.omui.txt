@@ -1,0 +1,48 @@
+== mstudio.vector
+export import meng.agent;
+export import :catalog;
+namespace mstudio::vector {
+  class Paths final : public meng::agent::Subject {
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+  };
+}
+== mstudio.vector:catalog
+namespace mstudio::vector {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_vector_anchors{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_vector_shape{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_vector_pen{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_vector_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_vector_handle{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_vector_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_vector_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_vector_kind{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_vector_transform{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_vector_combine{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_vector_offset{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_anchors{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_shape{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_pen{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_handle{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_insert{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_kind{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_transform{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_combine{…};
+  inline constexpr std::array<std::string_view, 1> examples_vector_offset{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_edit_a_path{…};
+  inline constexpr std::array<std::string_view, 2> steps_combine_two_shapes{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::vector {
+  inline constexpr std::string_view listing{…};
+}

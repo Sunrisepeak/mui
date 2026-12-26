@@ -1,0 +1,113 @@
+{
+  "doc": "One storyboard made by a fresh agent with each of four tools (EV9; `mstudio-devtools eval film reel`): ours with hanim, theirs with Manim, Remotion and Rive. Each film cut into the same moments (the sheets under target/compare-material/reel, by ffmpeg: type 0–4 s, motion 0.4–1.0 s, formula 4–9 s, space 9–15 s, ending 15–20 s). mstudio-devtools eval compare sheets reel && mstudio-devtools eval compare judge reel",
+  "subject": "reel",
+  "seed": 1,
+  "material": "mstudio-devtools eval film reel --keep, then ffmpeg",
+  "dimension": [
+    {
+      "id": "type",
+      "question": "Each picture shows the first four seconds of a short film in twelve moments, left to right, top to bottom. The brief: the word Hi in very thin letters; an orange dot falls, lands as the dot of the i and the letters swell heavy as it lands; Animation comes in a letter at a time; the dot leaps onto its first i; the letters ation are knocked loose and fall; the rest closes up into the word hanim in a gradient. Which side tells this better — the shapes of the letters at every moment, how one turns into the next, spacing, light, finish?",
+      "pair": [
+        {
+          "ours": "target/compare-material/reel/hanim/type.png",
+          "theirs": "target/compare-material/reel/manim/type.png",
+          "competitor": "Manim Community 0.22.1"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/type.png",
+          "theirs": "target/compare-material/reel/remotion/type.png",
+          "competitor": "Remotion 4.0.551"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/type.png",
+          "theirs": "target/compare-material/reel/rive/type.png",
+          "competitor": "Rive's command line 1.16.0"
+        }
+      ]
+    },
+    {
+      "id": "motion",
+      "question": "Each picture shows six tenths of a second of a film in twelve successive moments, left to right, top to bottom: an orange dot falls onto the i of Hi and the thin letters swell heavy as it lands. Which side's motion is better made — weight and timing of the landing, how the letters change, whether every moment in between is a well-formed picture?",
+      "pair": [
+        {
+          "ours": "target/compare-material/reel/hanim/motion.png",
+          "theirs": "target/compare-material/reel/manim/motion.png",
+          "competitor": "Manim Community 0.22.1"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/motion.png",
+          "theirs": "target/compare-material/reel/remotion/motion.png",
+          "competitor": "Remotion 4.0.551"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/motion.png",
+          "theirs": "target/compare-material/reel/rive/motion.png",
+          "competitor": "Rive's command line 1.16.0"
+        }
+      ]
+    },
+    {
+      "id": "formula",
+      "question": "Each picture shows five seconds of a film in twelve moments. The brief: a dot goes round a circle and a sine curve grows from its height, exactly in step; above, the formula e^(i pi) + 1 = 0 changes into e^(i theta) = cos theta + i sin theta, the parts that stay moving, the others coming and going. Which side is clearer and better made — typesetting, how the curve and the circle go together, the change of the formula, finish?",
+      "pair": [
+        {
+          "ours": "target/compare-material/reel/hanim/formula.png",
+          "theirs": "target/compare-material/reel/manim/formula.png",
+          "competitor": "Manim Community 0.22.1"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/formula.png",
+          "theirs": "target/compare-material/reel/remotion/formula.png",
+          "competitor": "Remotion 4.0.551"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/formula.png",
+          "theirs": "target/compare-material/reel/rive/formula.png",
+          "competitor": "Rive's command line 1.16.0"
+        }
+      ]
+    },
+    {
+      "id": "space",
+      "question": "Each picture shows six seconds of a film in twelve moments. The brief: the curve turns out to be the edge of a sea of thousands of points of light; the camera rises over it; the points gather into a ring, then into a walking human figure made of points. Which side is better made — depth, light, the forms and how one becomes the next, the figure, finish?",
+      "pair": [
+        {
+          "ours": "target/compare-material/reel/hanim/space.png",
+          "theirs": "target/compare-material/reel/manim/space.png",
+          "competitor": "Manim Community 0.22.1"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/space.png",
+          "theirs": "target/compare-material/reel/remotion/space.png",
+          "competitor": "Remotion 4.0.551"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/space.png",
+          "theirs": "target/compare-material/reel/rive/space.png",
+          "competitor": "Rive's command line 1.16.0"
+        }
+      ]
+    },
+    {
+      "id": "ending",
+      "question": "Each picture shows the last five seconds of a film in twelve moments. The brief: a figure of light reaches out, touches the dot and bursts into sparks; then time runs backwards, fast, through everything, to the beginning; the word hanim stands at the end. Which side is better made — the touch and the burst, the way back, the ending, finish?",
+      "pair": [
+        {
+          "ours": "target/compare-material/reel/hanim/ending.png",
+          "theirs": "target/compare-material/reel/manim/ending.png",
+          "competitor": "Manim Community 0.22.1"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/ending.png",
+          "theirs": "target/compare-material/reel/remotion/ending.png",
+          "competitor": "Remotion 4.0.551"
+        },
+        {
+          "ours": "target/compare-material/reel/hanim/ending.png",
+          "theirs": "target/compare-material/reel/rive/ending.png",
+          "competitor": "Rive's command line 1.16.0"
+        }
+      ]
+    }
+  ]
+}

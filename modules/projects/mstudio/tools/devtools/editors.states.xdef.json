@@ -1,0 +1,98 @@
+{
+  "$format": "states@1",
+  "scenes": [
+    {
+      "id": "curve", "title": "The curve editor", "widget": "curve",
+      "targets": [
+        {"name": "curve editor", "node": "w",
+         "hover": {"of": "fade.k1"}, "press": {"of": "fade.k1"}, "drag": {"of": "fade.k1"}, "by": [0, 70]}
+      ]
+    },
+    {
+      "id": "graph", "title": "The graph editor", "widget": "graph",
+      "targets": [
+        {"name": "graph editor", "node": "w",
+         "hover": {"of": "w/node.hover"}, "press": {"of": "w/node.hover"}, "drag": {"of": "w/node.hover"}, "by": [60, 50]}
+      ]
+    },
+    {
+      "id": "dope-sheet", "title": "The dope sheet", "widget": "dope_sheet",
+      "targets": [
+        {"name": "dope sheet", "node": "w",
+         "hover": {"of": "opacity.k1"}, "press": {"of": "opacity.k1"}, "drag": {"of": "opacity.k1"}, "by": [60, 0]}
+      ]
+    },
+    {
+      "id": "timeline-editor", "title": "The timeline editor", "widget": "timeline",
+      "targets": [
+        {"name": "timeline editor", "node": "w",
+         "hover": {"at": [0.36, 0.4]}, "press": {"at": [0.36, 0.4]}, "drag": {"at": [0.36, 0.4]}, "by": [70, 0]}
+      ]
+    },
+    {
+      "id": "manipulator", "title": "The manipulator", "widget": "manipulator",
+      "targets": [
+        {"name": "manipulator", "node": "w",
+         "hover": {"of": "w/b"}, "press": {"of": "w/b"}, "drag": {"of": "w/b"}, "by": [50, 40]}
+      ]
+    },
+    {
+      "id": "point-brush", "title": "The weight brush", "widget": "point_brush",
+      "targets": [
+        {"name": "point brush", "node": "w",
+         "hover": {"at": [0.3, 0.5]}, "press": {"at": [0.55, 0.5]}, "drag": {"at": [0.4, 0.5]}, "by": [120, 0]}
+      ]
+    },
+    {
+      "id": "viewport", "title": "The 3D viewport", "widget": "viewport",
+      "targets": [
+        {"name": "scene viewport", "node": "w",
+         "hover": {"at": [0.5, 0.52]}, "press": {"at": [0.5, 0.52]}, "drag": {"at": [0.25, 0.3]}, "by": [120, 30]}
+      ]
+    },
+    {
+      "id": "timeline-designer", "title": "The timeline designer", "sheet": "modules/projects/mstudio/modules/plugins/animation/media/states.webp",
+      "workbench": {"files": ["modules/projects/mstudio/tools/devtools/fixtures/promo.timeline.xdef.json"], "editor": "animation-timeline", "of": "promo", "state": {"time": 1}},
+      "targets": [
+        {"name": "dope sheet", "node": "keys", "hover": {"of": "keys/promo_picture_title_opacity.k1"}, "press": {"of": "keys/promo_picture_title_opacity.k1"},
+         "drag": {"of": "keys/promo_picture_title_opacity.k1"}, "by": [40, 0]}
+      ]
+    },
+    {
+      "id": "machine-designer", "title": "The state machine designer", "sheet": "modules/projects/mstudio/modules/plugins/machine/media/states.webp",
+      "workbench": {"files": ["modules/projects/mstudio/modules/plugins/machine/fixtures/button.machine.xdef.json"], "editor": "machine-designer", "of": "button", "state": {"time": 0}},
+      "targets": [
+        {"name": "graph", "node": "states", "hover": {"of": "states/node.hover"}, "press": {"of": "states/node.hover"}, "drag": {"of": "states/node.hover"}, "by": [40, 30]}
+      ]
+    },
+    {
+      "id": "formula-designer", "title": "The formula designer", "sheet": "modules/projects/mstudio/modules/plugins/formula/media/states.webp",
+      "workbench": {"files": ["modules/projects/mstudio/modules/plugins/formula/fixtures/equation.animation.xdef.json"], "editor": "formula-designer", "of": "equation/objects/eq", "state": {"time": 0}},
+      "targets": [
+        {"name": "source", "node": "source", "press": {"at": [0.3, 0.5]}, "drag": {"at": [0.05, 0.5]}, "by": [80, 0],
+         "none": {"hover": "a text field stays as it is under the pointer: the cursor changes"}}
+      ]
+    },
+    {
+      "id": "skeleton-designer", "title": "The skeleton designer", "sheet": "modules/projects/mstudio/modules/plugins/skeleton/media/states.webp",
+      "workbench": {"files": ["modules/projects/mstudio/modules/plugins/skeleton/fixtures/arm.rig.xdef.json"], "editor": "skeleton-designer", "of": "arm", "state": {"time": 0}},
+      "targets": [
+        {"name": "weights", "node": "mesh/weights", "hover": {"at": [0.4, 0.5]}, "press": {"at": [0.5, 0.5]}, "drag": {"at": [0.4, 0.5]}, "by": [60, 0]}
+      ]
+    },
+    {
+      "id": "scene-designer", "title": "The 3D designer", "sheet": "modules/projects/mstudio/modules/plugins/scene/media/states.webp",
+      "workbench": {"files": ["modules/projects/mstudio/modules/plugins/scene/fixtures/yard.animation.xdef.json"], "editor": "scene-designer", "of": "yard/world", "state": {"time": 0}},
+      "targets": [
+        {"name": "viewport", "node": "view", "hover": {"at": [0.5, 0.55]}, "press": {"at": [0.5, 0.55]}, "drag": {"at": [0.2, 0.25]}, "by": [100, 30]}
+      ]
+    },
+    {
+      "id": "vector-tools", "title": "The vector tools", "sheet": "modules/projects/mstudio/modules/plugins/vector/media/states.webp",
+      "workbench": {"files": ["modules/projects/mstudio/modules/plugins/vector/fixtures/shapes.animation.xdef.json"], "editor": "vector-tools", "of": "shapes/objects/square", "state": {"time": 0}},
+      "targets": [
+        {"name": "tool", "node": "header/grow", "hover": {}, "press": {}, "none": {"drag": "a button is pressed, not dragged"}}
+      ]
+    }
+  ]
+}

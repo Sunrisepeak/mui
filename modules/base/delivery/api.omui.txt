@@ -1,0 +1,109 @@
+== mlibs.delivery
+export import :assets;
+namespace mlibs::delivery {
+  [[nodiscard]] std::string gzip(std::string_view bytes, int level = 9);
+  [[nodiscard]] std::expected<std::string, std::string> gunzip(std::string_view bytes, std::size_t most = std::numeric_limits<std::size_t>::max());
+  [[nodiscard]] bool compressed_kind(std::string_view extension) noexcept;
+  [[nodiscard]] bool matches(std::string_view pattern, std::string_view path) noexcept;
+  struct File {
+    std::string path;
+    std::uintmax_t bytes = 0;
+    std::uintmax_t gzip = 0;
+    bool compressed = false;
+    [[nodiscard]] std::uintmax_t sent() const noexcept;
+  };
+  enum class Measure : std::uint8_t { bytes, gzip, sent };
+  enum class Over : std::uint8_t { each, sum };
+  struct Budget {
+    std::string name;
+    std::string pattern;
+    Measure measure = Measure::sent;
+    Over over = Over::each;
+    std::uintmax_t most = 0;
+    std::string except;
+  };
+  [[nodiscard]] File measured(std::string path, std::string_view bytes);
+  struct Verdict {
+    Budget budget;
+    std::uintmax_t found = 0;
+    std::string where;
+    std::size_t files = 0;
+    bool within = true;
+  };
+  struct Manifest {
+    std::vector<File> files;
+    std::uintmax_t bytes = 0, gzip = 0, sent = 0;
+    std::vector<Verdict> verdicts;
+    [[nodiscard]] bool within() const noexcept;
+  };
+  [[nodiscard]] std::expected<Manifest, std::string> measure(const std::filesystem::path& directory, std::span<const Budget> budgets = {…});
+  [[nodiscard]] Manifest held(std::vector<File> files, std::span<const Budget> budgets);
+  [[nodiscard]] std::string to_json(const Manifest& manifest);
+  [[nodiscard]] constexpr std::string_view name(Measure measure) noexcept;
+  [[nodiscard]] constexpr std::string_view name(Over over) noexcept;
+}
+== mlibs.delivery.bundle
+namespace mlibs::delivery {
+  struct BundledFile {
+    std::string path;
+    std::string bytes;
+    std::string hash;
+  };
+  struct Bundle {
+    std::string kind;
+    std::string name, version;
+    std::vector<BundledFile> files;
+    std::string publisher;
+  };
+  [[nodiscard]] std::expected<std::vector<BundledFile>, std::string> files_of(const std::filesystem::path& directory);
+  [[nodiscard]] std::string write_bundle(const Bundle& bundle, const mlibs::crypto::SigningKey& key);
+  [[nodiscard]] std::expected<Bundle, std::string> read_bundle(std::string_view file, std::optional<std::string_view> publisher = std::nullopt);
+  [[nodiscard]] std::expected<void, std::string> unpack(const Bundle& bundle, const std::filesystem::path& directory);
+}
+== mlibs.delivery.cts
+export import mlibs.delivery;
+namespace mlibs::delivery::cts {
+  inline constexpr std::string_view resolver_contract = "mlibs.delivery.resolver@1";
+  struct ResolverProbe {
+    std::function<std::unique_ptr<Resolver>()> make;
+    std::vector<std::pair<AssetRef, std::string>> held;
+    std::string platform = "linux";
+    std::optional<std::pair<AssetRef, std::string>> derived;
+  };
+  void declare_resolver(const ResolverProbe& probe, mlibs::cts::Against who, std::source_location at = std::source_location::current());
+}
+== mlibs.delivery:assets
+namespace mlibs::delivery {
+  struct AssetRef {
+    std::string kind;
+    std::string hash;
+    [[nodiscard]] bool operator==(const AssetRef&) const = default;
+  };
+  [[nodiscard]] std::optional<std::string> check(const AssetRef& reference);
+  [[nodiscard]] std::string hash_of(std::string_view bytes);
+  class Blocks {
+    explicit Blocks(std::filesystem::path directory);
+    [[nodiscard]] std::expected<std::string, std::string> put(std::string_view bytes);
+    [[nodiscard]] std::expected<std::string, std::string> get(std::string_view hash, bool verify = false) const;
+    [[nodiscard]] bool has(std::string_view hash) const;
+    [[nodiscard]] std::filesystem::path where(std::string_view hash) const;
+    [[nodiscard]] std::vector<std::pair<std::string, std::uint64_t>> blocks() const;
+    std::expected<void, std::string> drop(std::string_view hash);
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+  };
+  class Resolver {
+    virtual ~Resolver() = default;
+    [[nodiscard]] virtual std::expected<std::string, std::string> load(const AssetRef& reference, std::string_view platform) = 0;
+    [[nodiscard]] virtual bool has(const AssetRef& reference) const = 0;
+    virtual void release(const AssetRef& reference);
+  };
+  class PackResolver final : public Resolver {
+    explicit PackResolver(std::filesystem::path directory);
+    [[nodiscard]] std::expected<std::string, std::string> load(const AssetRef& reference, std::string_view platform) override;
+    [[nodiscard]] bool has(const AssetRef& reference) const override;
+    void release(const AssetRef& reference) override;
+    [[nodiscard]] std::size_t held() const noexcept;
+  };
+  using Derive = std::function<std::optional<std::string>(const AssetRef& reference, std::string_view block)>;
+  [[nodiscard]] std::expected<void, std::string> write_pack(const std::filesystem::path& directory, std::span<const AssetRef> references, const std::function<std::optional<std::string>(const AssetRef&)>& bytes_of, std::span<const std::pair<std::string, Derive>> platforms = {…});
+}

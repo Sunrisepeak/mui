@@ -1,0 +1,93 @@
+{
+  "set": "workbench-desktop",
+  "doc": "Meng Studio's workbench as a program (acceptance 24): a fresh agent session with no skill and no files, given only a way to send the open window a request, finds the project's animation, changes it and arranges the window, and leaves it saved: the page's task at the desktop's door. The window is an offscreen one. Checked afterwards by the same door.",
+  "package": "mstudio.cli",
+  "program": "mstudio",
+  "files": [
+    {
+      "from": "{root}/tools/eval/coldstart/welcome.animation.xdef.json",
+      "to": "{dir}/project/welcome.animation.xdef.json"
+    }
+  ],
+  "setup": [],
+  "env": {
+    "XDG_RUNTIME_DIR": "{dir}/run",
+    "SDL_VIDEO_DRIVER": "offscreen"
+  },
+  "serve": {
+    "args": [
+      "open",
+      "{dir}/project"
+    ],
+    "ready": "{dir}/run/openmui/project.endpoint.xdef.json"
+  },
+  "wrapper": {
+    "name": "editor",
+    "args": [
+      "agent",
+      "call",
+      "project"
+    ],
+    "words": true
+  },
+  "check_args": [
+    "agent",
+    "call",
+    "project",
+    "{request}"
+  ],
+  "intro": "An editor's window is open. ./editor sends it a request and prints its answer: ./editor '{\"op\":\"subjects\"}'. A request is one JSON object with its \"op\"; the answer is JSON records, a line each, the last its result.",
+  "max_turns": 40,
+  "timeout": 1200,
+  "tasks": [
+    {
+      "id": "blue-ball",
+      "goal": "The project open in the editor holds one animation, `welcome`. Make its ball blue (#2266ff) and have it end at x 300 instead of where it ends now; leave the rest of the animation as it is. Open the history editor to the right of the canvas. When everything you did is saved, end your last message with SAVED: yes.",
+      "answer": "SAVED: yes",
+      "checks": [
+        {
+          "request": {
+            "op": "props",
+            "subject": "document",
+            "at": "welcome/objects/ball",
+            "names": [
+              "fill"
+            ]
+          },
+          "at": "/data/properties/0/value",
+          "equals": "#2266ff"
+        },
+        {
+          "request": {
+            "op": "sources",
+            "subject": "document"
+          },
+          "at": "/data/texts/welcome.animation.xdef.json",
+          "contains": "\"to\": [300, 226]"
+        },
+        {
+          "request": {
+            "op": "sources",
+            "subject": "document"
+          },
+          "at": "/data/texts/welcome.animation.xdef.json",
+          "contains": "\"id\": \"ground\", \"shape\": { \"rect\": [400, 4] }, \"fill\": \"#3a4152\""
+        },
+        {
+          "request": {
+            "op": "workbench.layout.get"
+          },
+          "at": "/data/workbench/windows/0/root",
+          "contains": "history"
+        },
+        {
+          "request": {
+            "op": "workbench.saved"
+          },
+          "at": "/data/unsaved",
+          "equals": 0
+        }
+      ]
+    }
+  ]
+}

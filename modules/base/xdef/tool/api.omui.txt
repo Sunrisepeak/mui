@@ -1,0 +1,82 @@
+== mlibs.xdef.tool
+export import mlibs.xdef;
+export import mlibs.ts;
+namespace mlibs::xdef {
+  struct Kind {
+    std::string name;
+    int major = 1;
+    std::string owner;
+    std::string module;
+  };
+  struct Registry {
+    std::vector<Kind> kinds;
+    std::vector<mlibs::ts::NamedModule> offered;
+    std::vector<std::string> problems;
+    [[nodiscard]] static std::expected<Registry, std::string> read(const std::filesystem::path& workspace);
+    [[nodiscard]] const Kind* find(std::string_view kind) const;
+    [[nodiscard]] std::vector<mlibs::ts::NamedModule> modules() const;
+  };
+  [[nodiscard]] std::optional<std::filesystem::path> workspace_of(const std::filesystem::path& path);
+  [[nodiscard]] std::string beside_directory(std::string_view address);
+  [[nodiscard]] std::optional<std::filesystem::path> beside(const std::filesystem::path& workspace, std::string_view address, std::string_view package);
+  [[nodiscard]] std::expected<std::string, mlibs::ts::TsFailure> snapshot(const std::filesystem::path& file, const Registry& registry);
+  struct Content {
+    mlibs::ts::Data data;
+    std::filesystem::path base;
+    [[nodiscard]] std::string text() const;
+  };
+  [[nodiscard]] std::expected<Content, std::string> content(std::string_view address, std::span<const mlibs::ts::NamedModule> built_in = {…});
+  [[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
+  [[nodiscard]] std::filesystem::path base_of(const std::filesystem::path& file);
+  struct Made {
+    std::filesystem::path root;
+    std::vector<std::filesystem::path> entries;
+    std::vector<mlibs::ts::NamedModule> modules;
+    [[nodiscard]] static std::expected<Made, std::string> open(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…});
+    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::map<std::filesystem::path, std::string>& texts = {…}, bool calls = false) const;
+  };
+  [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…});
+  struct Change {
+    std::filesystem::path file;
+    std::string before, after;
+    std::string address, pointer;
+    std::string was;
+    std::string written;
+    std::vector<std::string> also;
+    mlibs::ts::Contents contents;
+  };
+  struct Asked {
+    enum class What : std::uint8_t { set, insert, remove, move };
+    std::string address, pointer, value, written;
+    What what = What::set;
+    std::size_t index = 0;
+  };
+  [[nodiscard]] std::expected<Change, std::string> change(const Made& project, const Asked& asked, const std::map<std::filesystem::path, std::string>& texts = {…}, const mlibs::ts::Contents* read = nullptr);
+  class Places {
+    Places(const Made& project, const mlibs::ts::Contents& read, std::map<std::filesystem::path, std::string> texts = {…});
+    ~Places();
+    Places(const Places&) = delete;
+    Places& operator=(const Places&) = delete;
+    [[nodiscard]] std::expected<mlibs::ts::source::Written, std::string> written(std::string_view address, std::string_view pointer);
+    [[nodiscard]] std::optional<std::string> computed(std::string_view address, std::string_view pointer);
+    struct Impl;
+  };
+  struct Problem {
+    std::string file;
+    std::string text;
+  };
+  [[nodiscard]] std::vector<Problem> check(const std::filesystem::path& root, const Registry& registry);
+  struct Migration {
+    std::vector<std::pair<std::string, std::string>> renamed;
+    std::vector<std::string> edited;
+    std::size_t replacements = 0;
+  };
+  [[nodiscard]] Migration migrate(const std::filesystem::path& root, const Registry& registry, bool write, std::span<const std::string> notes = {…});
+  struct Generator {
+    std::string_view program = "xdef";
+    std::string_view note;
+    std::string_view plugin = "mlibs.build.embed";
+  };
+  [[nodiscard]] std::string emit_embed(std::string_view text, std::string_view source, std::string_view module, std::string_view ns, std::string_view name, const Generator& by = {…});
+  [[nodiscard]] std::string emit_embed_index(std::span<const std::pair<std::string, std::string>> files, std::string_view module, std::string_view ns, std::string_view name, const Generator& by = {…});
+}

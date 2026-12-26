@@ -1,0 +1,52 @@
+# mstudio.assets — a project's assets (the design 2026-12-20 §15; the plan's R1–R2): the subject `asset`, the kind
+# `asset@1` (a description the history commits), the content-addressed store beside the history, and the importers
+# (images into PNG, fonts as OpenType; drawings, animations and scenes dispatched to their formats' owners), each
+# import recording its origin and licence.
+[package]
+namespace   = "mstudio"
+name        = "assets"
+version     = "0.1.0"
+description = "Meng Studio's assets: asset@1 descriptions, a content-addressed store, importers of images, fonts, drawings, animations and scenes"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
+separate = "dependency: the image codecs (mlibs.image) and the formats' owners (hanim.visual, mrender.asset), which the core (`mstudio`) does not take"
+kind = "tool"
+agent = { library = "the subject `asset`: its catalog (asset.ops.xdef.ts) and the design service's facets over the assets" }
+
+[package.metadata.openmui.xdef]
+kinds = { asset = 1 }
+
+[targets.mstudio-assets]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+
+[dependencies]
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas = "0.2.8"
+mlibs.json      = { path = "../../../../base/json" }
+mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: sha256 names a block
+mlibs.delivery  = { path = "../../../../base/delivery" }  # blocks by hash and the resolver a release's pack shares (D-389)
+mlibs.image     = { path = "../../../../base/image" }  # images read and written as PNG
+# The formats others own, dispatched (AS1): SVG drawings and Lottie animations mapped by hanim.visual (mlibs.svg's and
+# mlibs.lottie's models), glTF scenes read by mrender.asset; their pictures drawn by mrender's CPU renderer.
+sunrisepeak.hanim.visual = { path = "../../../hanim/modules/visual", features = ["svg", "lottie"] }
+mlibs.svg       = { path = "../../../../base/svg" }
+mlibs.lottie    = { path = "../../../../base/lottie" }
+"mrender.asset" = { path = "../../../mrender/modules/asset" }
+mrender         = { path = "../../../mrender", default-features = false }
+# Sound (AS4): a WAV file read, and what it says of time found, by mlibs.signal.
+mlibs.signal    = { path = "../../../../base/signal" }
+mcpplibs.os     = "0.4.24"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+meng.agent.cts = { path = "../../../magent/modules/cts" }
+# The resolver's contract a release's pack keeps too (mlibs.delivery.resolver@1, WO5): the project's store held to it.
+mlibs.delivery = { path = "../../../../base/delivery", features = ["cts"] }
+mlibs.text     = { path = "../../../../content/text" }  # Inter, installed beside the tests (a font imported)

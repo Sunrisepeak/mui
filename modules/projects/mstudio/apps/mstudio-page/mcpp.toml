@@ -1,0 +1,49 @@
+# Meng Studio in a page (the plan's WB2): the workbench `mstudio open` opens in a window, opened in a browser over a
+# project the page's store keeps. No workbench of its own: mstudio.project's, and the host omui has there.
+[package]
+namespace   = "mstudio"
+name        = "page"
+version     = "0.1.0"
+description = "Meng Studio in a page: the workbench over a project kept in the browser"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the workbench's page, a program of its own to a browser"
+kind = "app"
+profile = "app"
+id = "dev.meng.studio"
+title = "Meng Studio"
+
+[targets.mstudio-page]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cpp"]
+
+[dependencies]
+mstudio.project = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "vector", "designers"] }
+omui.sdk       = { path = "../../../omui/modules/sdk" }
+mcpplibs.os    = "0.4.24"
+meng.agent     = { path = "../../../magent", features = ["remote"] }  # the link of a project it follows
+openlifa.openas = "0.2.8"
+
+# tests/: the packed page in a headless Chromium, on the machine that has one.
+[target.'cfg(os = "emscripten")'.test]
+discover = ["!tests/**"]
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+
+[target.'cfg(not(os = "emscripten"))'.dev-dependencies]
+omui.devtools  = { path = "../../../omui/tools/devtools" }
+# join_test: the window whose project the page follows, over TLS.
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
+mlibs.http     = { path = "../../../../base/http", features = ["tls"] }
+mlibs.image    = { path = "../../../../base/image" }  # what the page shows, read back
+nlohmann.json  = "3.12.0"
+
+[build-dependencies]
+omui.build = { path = "../../../../../mcpp/build", host-module = true }

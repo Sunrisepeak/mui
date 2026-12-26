@@ -1,0 +1,412 @@
+{
+  "format": "showcase.bench.windows@0.1",
+  "about": "The game windows' frames on a real display (EN2; D-187: a frame's p99 within 8.3 ms on this class of machine, CPU and GPU both counted), run by `showcase-devtools bench windows --screen MONITOR`. Each window is built in the release profile (`dist`), opened on the monitor named (`--position`: the real pointer is not touched), given `setup` input once it has settled (keys, the button — the person's input, sent through its own agent endpoint, so the real keyboard and pointer are not used), then watched from outside its process for `span_ms` after `warm_ms`: DAMAGE gives each presented frame's time (the intervals between them), the process's processor time (mcpplibs.os) what it spends, nvidia-smi the share of the GPU's multiprocessors this process kept busy each second and the display's clocks. `repeat` input is sent every `every_ms` while it is measured. The window's own trace (`--profile`) says what its frame costs it, by the frame (the app's frame, the host's render and present): a diagnostic, named so in every report; SDL_GPU has no GPU timestamps (mlibs.rhi), so the GPU's per-frame time is the driver's mean, not a distribution. A scenario's `prepare` is an agent's requests sent once before the warm-up (an editor opened), each answered before the next and none failing. Its `agents` are agents working beside the person, each on a connection of its own: its requests in turn, the next once the last is answered and `every_ms` has passed; their answers' times are reported beside the frames. An argument `{copy:REPOSITORY/PATH}` is a directory of the tree copied afresh for the launch.",
+  "warm_ms": 4000,
+  "span_ms": 20000,
+  "quiet_ms": 600,
+  "timeout_ms": 30000,
+  "windows": [
+    {
+      "series": "quay",
+      "package": "showcase.quay.window",
+      "program": "quay",
+      "args": [
+        "--gpu"
+      ],
+      "scenarios": [
+        {
+          "name": "harbour",
+          "about": "the first night as it starts: the wardens on their rounds, the rain, nothing pressed"
+        },
+        {
+          "name": "harbour-run",
+          "about": "the watchkeeper runs (W, Shift) and fires every half second: the rifle's flashes, the marks of shots, the wardens that hear it",
+          "setup": [
+            {
+              "type": "key_down",
+              "key": "W"
+            },
+            {
+              "type": "key_down",
+              "key": "Shift"
+            }
+          ],
+          "repeat": [
+            {
+              "type": "click",
+              "x": 640,
+              "y": 360
+            }
+          ],
+          "every_ms": 500
+        },
+        {
+          "name": "second-night-run",
+          "about": "the second night (the lookouts' beams, the fuse boxes' panels, a fifth warden): the watchkeeper runs and fires every half second",
+          "args": [
+            "--stage",
+            "second-night"
+          ],
+          "setup": [
+            {
+              "type": "key_down",
+              "key": "W"
+            },
+            {
+              "type": "key_down",
+              "key": "Shift"
+            }
+          ],
+          "repeat": [
+            {
+              "type": "click",
+              "x": 640,
+              "y": 360
+            }
+          ],
+          "every_ms": 500
+        }
+      ]
+    },
+    {
+      "series": "kiln",
+      "package": "showcase.kiln.window",
+      "program": "kiln",
+      "args": [
+        "--gpu"
+      ],
+      "scenarios": [
+        {
+          "name": "cavern",
+          "about": "the first cavern as it starts: the matter at rest, Mui standing, nothing pressed"
+        },
+        {
+          "name": "cavern-cast",
+          "about": "Mui walks right (D) and casts toward the pointer's place every 400 ms: fire, water and bombs on the matter",
+          "setup": [
+            {
+              "type": "key_down",
+              "key": "D"
+            }
+          ],
+          "repeat": [
+            {
+              "type": "click",
+              "x": 800,
+              "y": 280
+            }
+          ],
+          "every_ms": 400
+        }
+      ]
+    },
+    {
+      "series": "studio",
+      "package": "mstudio.cli",
+      "program": "mstudio",
+      "args": [
+        "open",
+        "--dir",
+        "{copy:hanim/apps/hanim/examples}",
+        "--document",
+        "bounce",
+        "--gpu"
+      ],
+      "scenarios": [
+        {
+          "name": "editors",
+          "about": "Meng Studio's workbench over hanim's examples: the outline beside the preview of bounce, nothing asked"
+        },
+        {
+          "name": "three-agents",
+          "about": "the design 2026-12-20 §20 item 5: the same window with three agents on connections of their own — one scrubs the preview's moment every frame, one sets the ball's fill every 50 ms, one reads the tree, a node's properties and the changes every 50 ms",
+          "agents": [
+            {
+              "every_ms": 8,
+              "requests": [
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.0
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.1
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.2
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.3
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.4
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.5
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.6
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.7
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.8
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 0.9
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.0
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.1
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.2
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.3
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.4
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.5
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.6
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.7
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.8
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 1.9
+                  }
+                },
+                {
+                  "op": "workbench.area.state",
+                  "area": "preview",
+                  "state": {
+                    "time": 2.0
+                  }
+                }
+              ]
+            },
+            {
+              "every_ms": 50,
+              "requests": [
+                {
+                  "op": "document.set",
+                  "node": "bounce/objects/ball",
+                  "property": "fill",
+                  "value": "#3366ff"
+                },
+                {
+                  "op": "document.set",
+                  "node": "bounce/objects/ball",
+                  "property": "fill",
+                  "value": "#ff6a3d"
+                },
+                {
+                  "op": "document.set",
+                  "node": "bounce/objects/ball",
+                  "property": "fill",
+                  "value": "#22aa66"
+                },
+                {
+                  "op": "document.set",
+                  "node": "bounce/objects/ball",
+                  "property": "fill",
+                  "value": "#ffd23d"
+                }
+              ]
+            },
+            {
+              "every_ms": 50,
+              "requests": [
+                {
+                  "op": "tree",
+                  "subject": "document",
+                  "depth": 3
+                },
+                {
+                  "op": "props",
+                  "subject": "document",
+                  "at": "bounce/objects/ball"
+                },
+                {
+                  "op": "changes",
+                  "since": 0,
+                  "limit": 50
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "edit",
+          "about": "one agent sets the ball's colour ten times a second, nothing else moving: how long from an edit asked to the window presenting it, seen from outside (the plan 2026-12-21's EV5)",
+          "agents": [
+            {
+              "every_ms": 100,
+              "requests": [
+                { "op": "document.set", "node": "bounce/objects/ball", "property": "fill", "value": "#2266ff" },
+                { "op": "document.set", "node": "bounce/objects/ball", "property": "fill", "value": "#ff6600" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "save",
+          "about": "the document saved with the ball's colour changed, as a coding agent or an editor saves a file, and how long until the preview shows it (the plan 2026-12-21's EV5); Rive's preview is held to the same",
+          "saves": { "file": "bounce.animation.xdef.json", "replace": "#ff6a3d", "by": ["#2266ff", "#22aa55"] }
+        },
+        {
+          "name": "timeline-designer",
+          "about": "the design 2026-12-20 §20 items 6–7 in a real window: the timeline designer (modules/plugins/animation, the plugin an agent wrote) opened below the preview over the examples' reel, one agent moving the reel's last clip every 50 ms (each move a timeline.edit the designer's rows follow), one reading its clips",
+          "args": [
+            "--plugins",
+            "{copy:mstudio/modules/modules/plugins}"
+          ],
+          "prepare": [
+            {
+              "op": "workbench.area.open",
+              "editor": "animation-timeline",
+              "of": "reel",
+              "side": "bottom",
+              "id": "designer"
+            }
+          ],
+          "agents": [
+            {
+              "every_ms": 50,
+              "requests": [
+                {
+                  "op": "timeline.edit",
+                  "file": "reel.timeline.xdef.json",
+                  "edit": "move",
+                  "track": 0,
+                  "clip": 2,
+                  "at_seconds": 7.5
+                },
+                {
+                  "op": "timeline.edit",
+                  "file": "reel.timeline.xdef.json",
+                  "edit": "move",
+                  "track": 0,
+                  "clip": 2,
+                  "at_seconds": 7.0
+                }
+              ]
+            },
+            {
+              "every_ms": 50,
+              "requests": [
+                {
+                  "op": "animation.timeline.clips",
+                  "of": "reel",
+                  "time": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "series": "rive",
+      "home": "RIVE_CLI_HOME",
+      "program": "bin/rive",
+      "window_class": "Evi",
+      "args": ["{copy:showcase/bench/competitors/rive/bounce}"],
+      "scenarios": [
+        {
+          "name": "save",
+          "about": "the same stage in Rive's format (tests/bench/competitors/rive/bounce), its command line's preview window, which builds again on save: the scene saved with the ball's colour changed",
+          "saves": { "file": "scene.rml", "replace": "FFFF6A3D", "by": ["FF2266FF", "FF22AA55"], "part": [80, 30, 80, 80] }
+        }
+      ]
+    }
+  ]
+}

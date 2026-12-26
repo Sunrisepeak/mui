@@ -1,0 +1,49 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "work",
+  "doc": "The work done in this project, on record: each session (a record) and each list of requests written by hand, its participants and their acts in order, each act `#<number>` as a film numbers it. Read it with `tree` (record → participant → act), `props` (what, where, the value before and after, why, how it ended) and `time`; none of it runs anything. work.cut makes a first cut of a record at once, from the record alone, a timeline the timeline editor opens; work.act changes how one act of it is shown, or leaves it out; work.film makes its film, a job (work.job, work.cancel).",
+  "tools": [
+    {"name": "work.list", "description": "The records and lists of the project, the latest first: each one's name, when it began, how long it was, how many acts and whose", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"work.list"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "work.since", "description": "What others changed since a participant's last act in a session: how many changes, each one's second, who made it and what was asked (another program's write is one too)", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "see what happened meanwhile as a film: a cut of the stretch", "request": {"op":"work.cut","record":{"$last":"/record"},"name":"meanwhile","from":{"$last":"/since"}}}],
+     "examples": [{"op":"work.since","participant":"person:you"}],
+     "inputSchema": {"type": "object", "properties": {"participant": {"type": "string", "description": "who is catching up, as openas writes one short (`agent:ada`, `person:you`); one who did nothing there has missed all of it"}, "record": {"type": "string", "description": "the session (the latest record)"}, "from": {"type": "number", "description": "what changed after this second of it (when they left), instead of after their last act"}}, "required": ["participant"]}},
+    {"name": "work.cut", "description": "The first cut of a record, a timeline to go on from (`<name>.timeline.xdef.json` in the project), made at once from the record alone (its times, kinds and places' names): each act long enough to be seen and its intent read, the stretches where nothing happened pressed. Its camera track has nothing on it: the camera follows what is done, worked out as it is played", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: the cut taken away", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"work.cut","record":"2026-12-23T06-05-00Z"}],
+     "inputSchema": {"type": "object", "properties": {"record": {"type": "string", "description": "a record or a list, by its name (`work.list`): the session's own file without `.requests.jsonl`, a list's without `.requests.xdef.ts`"}, "name": {"type": "string", "description": "the cut's name (the record's): letters, digits, `-` and `_`. `.catch-up` is the stretch looked at and thrown away: no part of the history or of the record, made again over what is there, taken away when the project is opened"}, "rules": {"type": "string", "description": "how it is directed, a `<name>.direction.xdef.ts` of the project (direction@1)"}, "from": {"type": "number", "description": "only a stretch of the record: from this second of it"}, "to": {"type": "number", "description": "… and to this one"}, "within": {"type": "number", "description": "the film at most this long, in seconds: where it would be longer, all of it goes faster"}, "pace": {"type": "string", "description": "how fast it goes, the record itself unchanged: `real` (as made, the thinking with it), `shown` (as the window showed it; what nobody measured, as made) or `even` (every shot as long as the next, nothing between); none: as the director paces it"}}, "required": ["record"]}},
+    {"name": "work.act", "description": "How one act of a cut's record is shown, or that it is not: an entry `#<number>` in a table of acts beside the cut (`<cut>.acts.xdef.json`, acts@1) and, on its track `acts`, a clip that holds the table. With `hidden` it is not shown; else what is given (`hand`, `pieces`, `reversed`, `sound`) is how it moves; with nothing given, as it was before this entry. One change, one undo", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: the cut and its table as they were", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"work.act","cut":"2026-12-23T06-05-00Z","act":12,"hidden":true}],
+     "inputSchema": {"type": "object", "properties": {"cut": {"type": "string", "description": "a cut's name: `<name>.timeline.xdef.json` in the project, without the ending (`work.cut` answers it)"}, "act": {"type": "integer", "description": "the act's number, from 1 (`#41` in `tree` is 41)"}, "hidden": {"type": "boolean", "description": "not shown"}, "hand": {"type": "string", "description": "what the pointer does there: press, drag, carry, none, or a cue's name"}, "pieces": {"description": "what is drawn: up to 8 of {draw, play, amount, text, at, lasts, stays, color, width}"}, "reversed": {"type": "boolean", "description": "played backwards"}, "sound": {"type": "string", "description": "a cue's sound"}}, "required": ["cut", "act"]}},
+    {"name": "work.film", "description": "A cut made into a film by another process (a WebM with the cut's sound when `out` ends in `.webm`, else an animated WebP): a job, answered at once with its number; work.job says how it goes, work.cancel ends it and leaves no file", "effect": "irreversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: delete the film", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "see how it goes", "request": {"op":"work.job"}}],
+     "examples": [{"op":"work.film","cut":"2026-12-23T06-05-00Z"}],
+     "inputSchema": {"type": "object", "properties": {"cut": {"type": "string", "description": "a cut's name: `<name>.timeline.xdef.json` in the project, without the ending (`work.cut` answers it)"}, "out": {"type": "string", "description": "the film's file, in the project (out/<cut>.webp)"}, "fps": {"type": "integer", "description": "frames a second (10; a WebM 60)"}}, "required": ["cut"]}},
+    {"name": "work.job", "description": "The films being made, or one of them: its number, cut, file, state (running, done, failed, cancelled), how long it has run, and why it failed or what it wrote", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"work.job"}],
+     "inputSchema": {"type": "object", "properties": {"job": {"type": "integer", "description": "the job's number (all of them when absent)"}}, "required": []}},
+    {"name": "work.cancel", "description": "A film being made ended: its process ends, and it leaves no file", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "work.film again", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"work.cancel","job":1}],
+     "inputSchema": {"type": "object", "properties": {"job": {"type": "integer", "description": "the job's number (work.job)"}}, "required": ["job"]}},
+    {"name": "work.restore", "description": "Files of a cut as they were: what an `undo` of work.cut or work.act asks. Refused when a file is no longer what that change left", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: the change made again", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"work.restore","files":[]}],
+     "inputSchema": {"type": "object", "properties": {"files": {"description": "[{file, text (null: taken away), left (the hash the change left)}]"}}, "required": ["files"]}}
+  ],
+  "tiers": [],
+  "tasks": [
+    {"name": "catch-up", "summary": "What others did since you last acted: how many changes, whose and when; then that stretch alone as a cut to watch", "doc": "work.since answers the session, your last second of it (or the `from` given) and the changes after it. The cut of that stretch is a timeline like any other: the timeline editor draws its picture, work.act changes how an act of it is shown, work.film makes its film.", "steps": [
+      {"op":"work.list"},
+      {"op":"work.since","participant":"person:you"},
+      {"op":"work.cut","record":{"$last":"/record"},"name":"meanwhile","from":{"$last":"/since"},"within":20}
+    ]},
+    {"name": "film-a-session", "summary": "A session on record made into a film: a first cut, one act of it hidden, the film made while you go on", "doc": "A cut is made from the record alone, at once. The film is a job: work.job says how it goes, work.cancel ends it and leaves no file. `undo` takes the last change of the cut back.", "steps": [
+      {"op":"work.list"},
+      {"op":"work.cut","record":{"$last":"/records/0/name"},"name":"session"},
+      {"op":"work.act","cut":"session","act":1,"hidden":true},
+      {"op":"work.film","cut":"session"},
+      {"op":"work.job"}
+    ]}
+  ]
+}

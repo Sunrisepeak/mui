@@ -1,0 +1,74 @@
+== mstudio.cli
+export import :catalog;
+export import mstudio.project.works;
+export import meng.agent;
+namespace mstudio::cli {
+  int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
+  [[nodiscard]] std::vector<plugin::cts::Provided> project_plugins();
+  [[nodiscard]] meng::video::tool::Sources film_sources();
+  [[nodiscard]] std::span<const omui::cli::Verbs> designer_verbs() noexcept;
+  class Studio final : public meng::agent::Subject {
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    void operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    std::ostream* live_out = nullptr;
+    std::ostream* live_errors = nullptr;
+    std::filesystem::path program;
+  };
+}
+== mstudio.cli:catalog
+namespace mstudio::cli::ops {
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_new{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_mstudio_render{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 21> parameters_mstudio_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_work_list{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_work_cut{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 12> parameters_mstudio_work_still{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 15> parameters_mstudio_work_film{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_plugin_new{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_plugin_check{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_plugin_dev{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_design_sync{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_design_film{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_pack{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_install{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_mstudio_plugin_index{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_mstudio_plugin_list{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_connect{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_join{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_relay{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_mcp{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_new{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_render{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_open{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_work_list{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_work_cut{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_work_still{…};
+  inline constexpr std::array<std::string_view, 2> examples_mstudio_work_film{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_new{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_check{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_dev{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_design_sync{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_design_film{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_pack{…};
+  inline constexpr std::array<std::string_view, 2> examples_mstudio_install{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_index{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_list{…};
+  inline constexpr std::array<std::string_view, 2> examples_mstudio_connect{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 22> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_make_a_film{…};
+  inline constexpr std::array<std::string_view, 2> steps_keep_the_design{…};
+  inline constexpr std::array<std::string_view, 2> steps_make_a_plugin{…};
+  inline constexpr std::array<std::string_view, 1> steps_connect_a_client{…};
+  inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::cli::ops {
+  inline constexpr std::string_view listing{…};
+}

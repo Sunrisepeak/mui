@@ -1,0 +1,36 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "authority",
+  "doc": "A workspace's authority: the one server its participants' sessions reach over a Noise channel. It admits a participant by its Ed25519 identity — a key it knows, or an invitation it signed — and serves each signed request at its owner's safe point, recorded under the participant's actor with the signature. Invitations, revocations and the policy are its operations.",
+  "tools": [
+    {"name": "authority.who", "description": "The authority's identity and where it listens, the policy's owner, who is connected (actor, key, invitation), the asker itself, and what it decided about keys (`trust@1`)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"authority.who"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "authority.invite", "description": "An invitation: a grant the authority signs, for one key or for whoever holds the one-time code it answers once. A participant's invitation grants no more than its own grant does", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "authority.revoke of the answer's invitation number", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "who is here and what was decided", "request": {"op":"authority.who"}}],
+     "examples": [{"op":"authority.invite","grant":"agent:ada=reversible@design.*"}],
+     "inputSchema": {"type": "object", "properties": {"grant": {"type": "string", "description": "openas's grant: `agent:ada=reversible@design.*#poster/sky|until=2026-12-31T00:00:00Z|runs=50`"}, "to": {"type": "string", "description": "the key it is for (64 hex digits); none: for whoever holds the code"}}, "required": ["grant"]}},
+    {"name": "authority.revoke", "description": "Revoke a key or an invitation at once: the sessions it admitted are closed, its grant taken back, and it is refused from then on", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "a new invitation for the key (authority.invite with `to`)", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "who is still here", "request": {"op":"authority.who"}}],
+     "examples": [{"op":"authority.revoke","invitation":"6f1c…"}],
+     "inputSchema": {"type": "object", "properties": {"key": {"type": "string", "description": "a participant's identity (64 hex digits)"}, "invitation": {"type": "string", "description": "an invitation's number"}}, "required": []}},
+    {"name": "authority.policy", "description": "The workspace's policy: its levels (`policy@1`) and its owner", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"authority.policy"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "authority.policy.set", "description": "Set the workspace's policy (`policy@1`): the level for every agent, one per agent, the merges asked first", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`: authority.policy.set with the policy before", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "the policy as it is now", "request": {"op":"authority.policy"}}],
+     "examples": [{"op":"authority.policy.set","policy":{"$format":"policy@1","policy":{"level":"propose"}}}],
+     "inputSchema": {"type": "object", "properties": {"policy": {"description": "{\"$format\":\"policy@1\",\"policy\":{\"level\":\"edit\",…}}, as authority.policy answers it"}}, "required": ["policy"]}},
+    {"name": "authority.handoff", "description": "Hand the workspace to another authority: the owner's signature of the move, this authority's with the book's head; every participant's session closed saying where it went, every later join sent there", "effect": "irreversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: the new authority hands it back the same way", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"authority.handoff","to":"9d1e…","at":"192.0.2.7:7300","signature":"4be0…"}],
+     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "the new authority's identity (64 hex digits)"}, "at": {"type": "string", "description": "where it listens, `host:port`"}, "signature": {"type": "string", "description": "the owner's signature of Handoff::owner_text (128 hex digits); none: the owner is this authority's own identity"}}, "required": ["to", "at"]}}
+  ],
+  "tiers": [],
+  "tasks": [
+    {"name": "invite-a-participant", "summary": "Invite an agent to the workspace with what it may do, see who joined, and revoke it", "doc": "authority.invite answers the invitation (`invitation@1`) and, when it names no key, its code once: hand both to the participant, who joins with them (RemoteSession::join). Revoking closes its sessions at once.", "steps": [
+      {"op":"authority.invite","grant":"agent:ada=reversible@design.*"},
+      {"op":"authority.who"}
+    ]}
+  ]
+}

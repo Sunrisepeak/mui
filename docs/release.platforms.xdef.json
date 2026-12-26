@@ -1,0 +1,420 @@
+{
+  "doc": "Verification status of each capability on each platform (release plan §2.5, D-201). status: real (run on real hardware or a real system service), software (run on a software implementation or a virtual device: correctness, not performance), unverified (implemented to the contract, its own tests and the CPU reference pass, but no environment to run this path here: neither a pass nor a red, not evidence), unsupported (the capability query says no). real and software name their evidence (a case, a script, a run); unverified says what is missing; a tier-1 stable cell that is unverified says what graduates it. meng-system platforms writes docs/{en,zh}/platforms.md from this file.",
+  "platforms": [
+    {"id": "linux-x64", "name": "Linux x64", "tier": 1},
+    {"id": "web", "name": "Web (wasm32)", "tier": 1},
+    {"id": "macos-arm64", "name": "macOS arm64", "tier": 1},
+    {"id": "windows-x64", "name": "Windows x64", "tier": 1},
+    {"id": "linux-arm64", "name": "Linux arm64", "tier": 2},
+    {"id": "android", "name": "Android", "tier": 2}
+  ],
+  "capability": [
+    {
+      "id": "cpu-reference",
+      "name": "CPU reference rendering, simulation and the semantic tree",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "CI row ubuntu-24.04 (mcpp test --workspace --profile ci)"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node (omui-devtools check web)"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm"},
+        "android": {"status": "software", "evidence": "CI row android x86_64 (emulator; omui-devtools check android)"}
+      }
+    },
+    {
+      "id": "device-2d",
+      "name": "2D on a GPU device (mrender, mlibs.rhi)",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "RTX 4080 headless (mlibs-devtools gpu --real); lavapipe on CI (mlibs-devtools gpu)"},
+        "web": {"status": "unverified", "needs": "which WebGPU adapter omui-devtools check browser's headless Chromium runs on is not recorded; a real browser on a real GPU"},
+        "macos-arm64": {"status": "software", "evidence": "CI row macos-15: the runner's Apple Paravirtual Metal device (mlibs-devtools gpu, cocoa)"},
+        "windows-x64": {"status": "software", "evidence": "CI row windows-2022: lavapipe through SDL_GPU's Vulkan backend"},
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm: lavapipe"},
+        "android": {"status": "unverified", "needs": "a device run; CI builds and runs the emulator without a GPU device case"}
+      }
+    },
+    {
+      "id": "device-3d",
+      "name": "3D mesh pass on a device (mrender.mesh.gpu)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "RTX 4080 headless (mlibs-devtools gpu --real): quay.picture.device; lavapipe on CI"},
+        "web": {"status": "real", "evidence": "Quay's frame (showcase/quay web_frame_test) in headed Chromium (Playwright 1248) on this machine's display: WebGPU on the RTX 4080 through the system's NVIDIA Vulkan ICD (VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json; xlings' `gpu --real` ICD gave no adapter), 43 draws, 8 lights, 300 frames drawn, 2026-11-27; CI's headless SwiftShader row stays as the software check"},
+        "macos-arm64": {"status": "software", "evidence": "quay.picture.device on CI's Apple Paravirtual device (offscreen)"},
+        "windows-x64": {"status": "software", "evidence": "CI row windows-2022: lavapipe"},
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm: lavapipe"},
+        "android": {"status": "unverified", "needs": "a device run"}
+      }
+    },
+    {
+      "id": "device-blocks",
+      "name": "Pictures as a device's blocks (KTX2 to BC7, ASTC or ETC2; mrender.mesh.gpu)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mesh.blocks on an RTX 4080 (mlibs-devtools gpu --real): BC7, 45 of 129,600 pixels past 6 levels, as the same picture as light"},
+        "web": {"status": "software", "evidence": "rhi.blocks on headless Chromium's WebGPU and WebGL2, all three kinds (omui-devtools check browser)", "needs": "mesh.blocks in the page's suite at the node; a real browser on a real GPU"},
+        "macos-arm64": {"status": "software", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mesh.blocks on the runner's Apple Paravirtual device"},
+        "windows-x64": {"status": "software", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): mesh.blocks on lavapipe (BC7)"},
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mesh.blocks on lavapipe (BC7)"},
+        "android": {"status": "unverified", "needs": "a device run (ASTC or ETC2)"}
+      }
+    },
+    {
+      "id": "window-device-3d",
+      "name": "A window drawn by a device (quay.desktop)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "quay in a real window on HDMI-0 (120 Hz), the RTX 4080 through SDL_GPU, the release build, drawn and played by its agent endpoint: omui-devtools bench windows --screen HDMI-0, 2026-11-27 (frames and their cost: STATUS EN2, reds 177–178); quay.desktop with lavapipe (SDL offscreen) stays the CI check"},
+        "web": {"status": "unverified", "needs": "a real browser's WebGPU canvas"},
+        "macos-arm64": {"status": "software", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): quay.desktop, 30 frames shown in a window on the runner's Apple Paravirtual device"},
+        "windows-x64": {"status": "software", "evidence": "quay.desktop on CI with lavapipe (windows video driver)"},
+        "linux-arm64": {"status": "software", "evidence": "quay.desktop on CI with lavapipe"},
+        "android": {"status": "unverified", "needs": "a device run"}
+      }
+    },
+    {
+      "id": "direct3d12",
+      "name": "The Direct3D 12 device backend",
+      "label": "preview",
+      "cells": {
+        "windows-x64": {"status": "unverified", "needs": "a Direct3D 12 run of the device suites (CI runs Vulkan). Red 11 (the cellular kernel off the CPU on WARP) has a likely root cause fixed: the wrap edge took a remainder of a negative number, undefined on Vulkan and emulated on DXBC; the same fault failed every wrap case on an RTX 4080 (Vulkan), which now passes"}
+      }
+    },
+    {
+      "id": "accessibility-bridge",
+      "name": "The accessibility bridge to the system's screen reader",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "the desktop's own AT-SPI bus and registry, examples 03 and 07 in real windows on HDMI-0 of this machine's X server (omui-devtools check atspi --screen HDMI-0, 2026-11-27: 42 of 42 checks; each node's place on the screen is the window's corner plus its place in it, the window's own pixels drawn there, a press through Action drawn in the window); on CI the same walk on a private bus with SDL's offscreen windows (omui-devtools check atspi: 33 of 33 here too)"},
+        "macos-arm64": {"status": "unverified", "needs": "NSAccessibility read by VoiceOver on a runner that runs it"},
+        "windows-x64": {"status": "unverified", "needs": "UI Automation read by a screen reader on a runner that runs it"},
+        "web": {"status": "unverified", "needs": "the page's accessibility tree read by a screen reader"}
+      }
+    },
+    {
+      "id": "input-method",
+      "name": "Input methods (composition, candidates)",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "the desktop's ibus (engine libpinyin, its XIM server) composing in example 07's field in a real window on HDMI-0 of this machine's X server (omui-devtools check atspi --screen HDMI-0 --ime, 2026-11-27, three runs: 59 of 59 checks each): n and i typed (XTEST, only while the window has the keyboard), the composition drawn in the field (the window's own picture, target/atspi/composing.png), the candidates opened over the window just under the caret inside the field's box (368x93 at 52,123 in the window: what is drawn over it on the screen against its own pixels), the space taking the first candidate (the field reads 你 through AT-SPI, no space typed in), the candidates gone. The engine begins a new window's input in direct mode here; the case turns composition on with the engine's own switch (Shift) and off after. Synthetic preedit events besides (omui.core input, omui.ui.base, omui.host.sdl3 tests)"},
+        "macos-arm64": {"status": "software", "evidence": "synthetic preedit events (the same tests on CI row macos-15)"},
+        "windows-x64": {"status": "software", "evidence": "synthetic preedit events (the same tests on CI row windows-2022)"},
+        "web": {"status": "software", "evidence": "page_test: an input method composing in the hidden textarea, headless Chromium (omui-devtools check browser)", "needs": "a real IME in a browser"}
+      }
+    },
+    {
+      "id": "gamepad",
+      "name": "Gamepads (Quay, widget breakout)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "software", "evidence": "synthetic gamepad events (meng.ui ui_test, omui.core input_test, widget-breakout gamepad_test, quay.window's second night with a gamepad)"},
+        "macos-arm64": {"status": "software", "evidence": "the same tests on CI row macos-15"},
+        "windows-x64": {"status": "software", "evidence": "the same tests on CI row windows-2022"},
+        "web": {"status": "unverified", "needs": "the Gamepad API in a real browser with a pad"}
+      }
+    },
+    {
+      "id": "frame-budget-weak",
+      "name": "D-187 on weaker machines (integrated GPUs, mobile): p99 ≤ 16.7 ms",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "unverified", "needs": "an integrated-GPU machine; only the RTX 4080 is measured"},
+        "web": {"status": "real", "evidence": "Quay's frame (showcase/quay web_frame_test) in headed Chromium (Playwright 1248) on this machine's display, WebGPU on the RTX 4080 through the system's NVIDIA Vulkan ICD, 1920×1080, 300 frames, 2026-11-27, load 1.5–2.5, one run: p50 12.70 ms, p99 83.20, worst 112.9 — over the 16.7 ms bar (red 178's lead; not a pass). Firefox not run"},
+        "android": {"status": "unverified", "needs": "a mobile device"}
+      }
+    },
+    {
+      "id": "app-first-frame",
+      "name": "An application's first frame: process start to the window's first pixels (RC3.6)",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "example 01, release, `--frames 1` (the window asked for to its first frame shown), RTX 4080 under SDL's offscreen driver, 2026-11-17: the CPU renderer 41–53 ms warm (185 ms cold; the whole process 150–270 ms); the GPU renderer 207–334 ms warm (784 ms cold), its device and pipelines made before the first frame. Since then the device is made on a thread of its own from the host's start, beside its fonts, runtime and window: the same dev build interleaved A/B under the same load, 209–328 ms against 403–596 ms before. In a real window on this machine's display (HDMI-0, 120 Hz, the desktop's window manager and compositor), measured from outside the process: `omui-devtools bench apps --screen HDMI-0`, 2026-11-26, the `app` world's hello on the RTX 4080, launch to its first presented frame equal to the settled picture, 410 ms cold and 355 warm (medians of 10 rounds; Slint 243 and 251 the same way; the ledger's `ui.start.hello.*` with `display`). Not yet held by a CI row"},
+        "web": {"status": "unverified", "needs": "the page's first frame timed in a real browser (RC2.9 splits what loads before it)"},
+        "macos-arm64": {"status": "unverified", "needs": "the same timing on a Mac"},
+        "windows-x64": {"status": "unverified", "needs": "the same timing on Windows"}
+      }
+    },
+    {
+      "id": "keyboard-reach",
+      "name": "Keyboard reach and visible focus: every component on the wall by Tab, its ring drawn (RC3.6)",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "unverified", "needs": "a Tab walk over every base component in omui.ui.base's tests (the C++ site's wall walk, site.wall, retired with that site on 2026-11-21); the library's own Tab cases run here"},
+        "web": {"status": "unverified", "needs": "the same walk in a real browser"},
+        "macos-arm64": {"status": "unverified", "needs": "the walk on a macOS row; the library's own Tab cases (omui.ui.base) run there"},
+        "windows-x64": {"status": "unverified", "needs": "the walk on a Windows row; the library's own Tab cases (omui.ui.base) run there"}
+      }
+    },
+    {
+      "id": "display-scale",
+      "name": "High DPI and several displays: moved to a display of another scale, drawn again at it (RC3.6)",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "software", "evidence": "omui.host.headless: a ResizeEvent of scale 2 gives the pixels of a window opened at 2x, layout unchanged; the SDL host turns a display-scale change into that event", "needs": "two real displays of different scales"},
+        "web": {"status": "unverified", "needs": "a devicePixelRatio change in a real browser"},
+        "macos-arm64": {"status": "software", "evidence": "the same test on CI row macos-15", "needs": "a Retina and a non-Retina display"},
+        "windows-x64": {"status": "software", "evidence": "the same test on CI row windows-2022", "needs": "two displays of different scales"}
+      }
+    },
+    {
+      "id": "lifecycle",
+      "name": "Closed, slept and resumed: no crash, nothing left blank (RC3.6)",
+      "label": "stable",
+      "cells": {
+        "linux-x64": {"status": "unverified", "needs": "a machine slept and resumed under test (a device lost is made again: host.sdl3.gpu.device, the loss a renderer's that says so)"},
+        "web": {"status": "unverified", "needs": "a page hidden and shown, its WebGPU device lost, in a real browser"},
+        "macos-arm64": {"status": "unverified", "needs": "a Mac slept and resumed under test"},
+        "windows-x64": {"status": "unverified", "needs": "a Windows machine slept and resumed under test"}
+      }
+    },
+    {
+      "id": "rigid3",
+      "name": "3D rigid bodies (meng.dynamics.rigid3, Jolt): stepping, contacts, the agent subject",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "CI row ubuntu-24.04, run 44168311060: meng.dynamics rigid3_test, rigid3_parts_test, rigid3_agent_test"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 44168311060: meng.dynamics rigid3_test, rigid3_parts_test, rigid3_agent_test"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 44168311060: meng.dynamics rigid3_test, rigid3_parts_test, rigid3_agent_test"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 44168311060: meng.dynamics rigid3_test, rigid3_parts_test, rigid3_agent_test"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 44168311060: meng.dynamics rigid3_test, rigid3_parts_test, rigid3_agent_test"},
+        "android": {"status": "unverified", "needs": "the member's tests on the emulator row (it runs example 01 only)"}
+      }
+    },
+    {
+      "id": "nav",
+      "name": "Navigation and crowds (meng.nav)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "CI row ubuntu-24.04, run 44168311060: meng.nav.cts nav_test, nav_agent_test"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 44168311060: meng.nav.cts nav_test, nav_agent_test"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 44168311060: meng.nav.cts nav_test, nav_agent_test"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 44168311060: meng.nav.cts nav_test, nav_agent_test"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 44168311060: meng.nav.cts nav_test, nav_agent_test"},
+        "android": {"status": "unverified", "needs": "the member's tests on the emulator row (it runs example 01 only)"}
+      }
+    },
+    {
+      "id": "audio-space",
+      "name": "Sound in a place (meng.audio.space), rendered on the CPU",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "CI row ubuntu-24.04, run 44168311060: meng.audio space_test"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 44168311060: meng.audio space_test"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 44168311060: meng.audio space_test"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 44168311060: meng.audio space_test"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 44168311060: meng.audio space_test"},
+        "android": {"status": "unverified", "needs": "the member's tests on the emulator row (it runs example 01 only)"}
+      }
+    },
+    {
+      "id": "multi-window",
+      "name": "Several windows in one process (omui.host.sdl3: a runtime, tree, device and agent endpoint each; children, modal windows, detach and dock; OM1)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "omui.host.sdl3 windows_test (8 cases: two trees and frames, input per window, per-window window() state, refused names/parents, a child closes with its parent, detach and dock with unchanged addresses, one endpoint per window, a mirror and an adapter each) on SDL's offscreen driver; and on this machine's X11 session (screen 2, HDMI-0) with the RTX 4080: host.sdl3.gpu windows_test (OMUI_REAL_WINDOW_AT=0,1185 with the NVIDIA device as mlibs-devtools gpu --real gives it): one, two and three windows that all animate, each on a device of its own, each 120.0 fps over 4 s (119.9 for three) on the 120 Hz panel, frame interval p50 8.32-8.34 ms, p99 8.6-10.3 ms, in six of seven runs (the seventh: a one-window p99 of 17 ms and a 3-window run at 117 fps, machine load 61-71 shared with other builds); every window's device is begun on a thread of its own and made one at a time (SDL's Vulkan loader count has no lock: mrender.rhi.sdl serialises it)", "needs": "Wayland (the compositor places the windows and takes the parent's stacking: xdg_toplevel parent; SDL's offscreen driver here refuses window parents: 'That operation is not supported')"},
+        "web": {"status": "unsupported", "evidence": "one page, one surface: omui.host.web shows regions, not windows"},
+        "android": {"status": "unsupported", "evidence": "one activity, one surface: regions"},
+        "macos-arm64": {"status": "unverified", "needs": "windows shown by the system: windows_test passes on the macos-15 row on SDL's offscreen driver (run 51802852948), which has no child windows or modal sheets of cocoa's"},
+        "windows-x64": {"status": "unverified", "needs": "windows shown by the system: windows_test passes on the windows-2022 row on SDL's offscreen driver (run 51802852948), which has no owned or modal windows of the system's"},
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): host.sdl3's and host.sdl3.gpu's windows_test on SDL's offscreen driver with lavapipe"}
+      }
+    },
+    {
+      "id": "process-limits",
+      "name": "What a started program may use: a memory ceiling and a processor time (mcpplibs.os 0.4.20 spawn_options::limit over openkal's job limit; how_limited says how each is held)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "CI row ubuntu-24.04 (gcc 16.1 and llvm 23.1), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); memory and processor both supervised (openkal-linux's supervisor; an os thread every 20 ms)"},
+        "web": {"status": "unsupported", "evidence": "how_limited answers none for both: a page starts no program (errc::not_supported)"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15 (llvm 23.1), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); memory and processor both supervised"},
+        "windows-x64": {"status": "real", "evidence": "CI rows windows-2022 (llvm 23.1 and MSVC), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); memory held by the job object's ceiling, processor supervised"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm (gcc 16.1), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); both supervised"},
+        "android": {"status": "unverified", "needs": "a run of os's process tests on the Android row (openkal-linux's supervisor, as on Linux)"}
+      }
+    },
+    {
+      "id": "workbench",
+      "name": "Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mstudio's suites on the development machine, 2026-12-22 (core 63, project 10, editors 25, command 64, plugin suite 97) and its window on the RTX 4080 (three agents at 119.9 fps)"},
+        "web": {"status": "real", "evidence": "mstudio.page's page_test in headless Chromium, 2026-12-22 (found, edited, saved and loaded again through its endpoint); the core's, project's, editors' and plugin suites as WebAssembly under node; by hand in headless Firefox 159 and WebKit 27.2 (its private browsing keeps no files)."},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, runs 51802852948, 51849001678 and 51857771708 (2026-12-26): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio's 11 programs, project 8, editors 5, the command 22, the plugin suite"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
+    },
+    {
+      "id": "workbench.shared",
+      "name": "A project shared by one window and followed by others (`mstudio open --share [--tls]`, `--join`; a page by its link)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "shared_test (mstudio.project), 2026-12-22: two windows over a relay and a link of 20 ms each way, cut and put back; the command's join over TLS (remote_test)"},
+        "web": {"status": "real", "evidence": "join_test (mstudio.page) in headless Chromium, 2026-12-22: joined by the link over wss, edits of both sides, loaded again, merged after the window was gone. It follows a project; it shares none (a page takes no connections)"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): shared_test of mstudio.project's suite"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51849001678 (2026-12-26): shared_test of mstudio.project's suite"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): shared_test of mstudio.project's suite"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
+    },
+    {
+      "id": "animation.machines",
+      "name": "State machines and bindings: one kernel for a figure, a canvas and a document (mlibs.statechart, hanim.core, `machines` of an animation document)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "statechart_test, hanim's machine_test and machine_allocation_test, the hanim command's machine_tool_test and mstudio's machine_designer_test on the development machine, 2026-12-23"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): mlibs.statechart's 3 programs and hanim's 49 (machine_test among them)"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mlibs.statechart's 3 programs and hanim's 49 (machine_test among them)"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): mlibs.statechart's 3 programs and hanim's 49 (machine_test among them)"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mlibs.statechart's 3 programs and hanim's 49 (machine_test among them)"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.formulas",
+      "name": "Formulas typeset and animated: LaTeX and MathML read, matched by content from one to the next (mlibs.text.math, hanim.math)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mlibs.text's math_test, hanim.math's math_test and formula_test, the hanim command's math_document_test and mstudio's formula_designer_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "hanim.math and mlibs.text declare no Web platform: a page draws a formula already made into shapes"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mlibs.text's and hanim.math's suites"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): mlibs.text's and hanim.math's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mlibs.text's and hanim.math's suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.figures",
+      "name": "Figures: 2D rigs and weighted meshes, 3D skeletons, blend spaces, inverse kinematics, motion matching, morph targets (hanim.core, hanim.skeleton, mrender.mesh)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "hanim's body_test, deform_test and constraint_test, hanim.skeleton.cts (skeleton_test, matching_test), mrender.mesh's suite, the hanim command's rig_tool_test and character_test on the development machine, 2026-12-23; morph targets on the RTX 4080 against the CPU reference by mrender.mesh.gpu.cts"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): hanim's 49 programs, hanim.skeleton.cts 11, mrender.mesh 3"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): hanim's 49 programs, hanim.skeleton.cts 11, mrender.mesh 3"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): hanim's 49 programs, hanim.skeleton.cts 11, mrender.mesh 3"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): hanim's 49 programs, hanim.skeleton.cts 11, mrender.mesh 3"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.light",
+      "name": "A film's light and time: lamps, air, clouds, a shutter's blur (hanim.studio)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "the hanim command's light_test, world_test, shutter_blur_test and studio_test on the development machine, 2026-12-23; world_device_test on the RTX 4080"},
+        "web": {"status": "unsupported", "evidence": "no program: a page plays a document through hanim.player, which draws no 3D scene"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the hanim command's 18 programs"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51849001678 (2026-12-26): the hanim command's 18 programs"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the hanim command's 18 programs"},
+        "android": {"status": "unsupported", "evidence": "no program: the studio is a desktop's command"}
+      }
+    },
+    {
+      "id": "animation.interchange",
+      "name": "Lottie and SVG read and written, pictures that move (APNG, WebP, GIF) written (mlibs.lottie, mlibs.svg, mlibs.image, hanim.visual)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "corpus_test and lottie_test, svg_test and resvg_test, gif_test and image_test, hanim.visual's lottie_test and svg_test on the development machine, 2026-12-23; the corpus beside ThorVG and Skottie by hanim's bench"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): the suites of mlibs.lottie, mlibs.svg, mlibs.image and hanim.visual"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the suites of mlibs.lottie, mlibs.svg, mlibs.image and hanim.visual"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): the suites of mlibs.lottie, mlibs.svg, mlibs.image and hanim.visual"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the suites of mlibs.lottie, mlibs.svg, mlibs.image and hanim.visual"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.player",
+      "name": "hanim's player for a page: an npm package that plays a document (hanim.player)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "hanim.player's player_test and package_test on the development machine, 2026-12-23"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): packed for npm, installed and played (package_test), its size within its budget"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): hanim.player's suites"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): hanim.player's suites"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): hanim.player's suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "widgets.editing",
+      "name": "Widgets an editor is made of: curve, graph, timeline, handles and guides, 3D viewport (omui.components.curve, .graph, .timeline, .manipulate, .viewport)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "curve_test, graph_test, timeline_test and dope_test, manipulate_test, viewport_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "each widget operated in a page: mstudio.page's page_test finds the designers made of them there and opens one (run 51824828467, 2026-12-25)"},
+        "macos-arm64": {"status": "software", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the suites of omui.components.curve, .graph, .timeline, .manipulate and .viewport; the pictures by the CPU and the runner's Apple Paravirtual device"},
+        "windows-x64": {"status": "software", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): the suites of omui.components.curve, .graph, .timeline, .manipulate and .viewport; the pictures by the CPU and lavapipe"},
+        "linux-arm64": {"status": "software", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the suites of omui.components.curve, .graph, .timeline, .manipulate and .viewport; the pictures by the CPU and lavapipe"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "network.trusted",
+      "name": "A connection between two machines: sockets, WebSocket, TLS, signed grants, an encrypted relay (mlibs.http, mlibs.crypto)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "server_test, websocket_test, link_test, tls_test and the Autobahn cases, sign_test, aead_test, noise_test and keyring_test on the development machine, 2026-12-23"},
+        "web": {"status": "real", "evidence": "CI row wasm32-emscripten under node, run 51802852948 (2026-12-25): the suites of mlibs.http and mlibs.crypto"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): the suites of mlibs.http and mlibs.crypto"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51802852948 (2026-12-25): the suites of mlibs.http and mlibs.crypto"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): the suites of mlibs.http and mlibs.crypto"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "agent.connector",
+      "name": "`mstudio connect`: a client configured to work in an open project",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mstudio.cli's cli_test and acceptance_test on the development machine, 2026-12-23"},
+        "web": {"status": "unsupported", "evidence": "no program: a page is reached by its own endpoint"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51857771708 (2026-12-26): mstudio.cli's cli_test and acceptance_test"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's cli_test and acceptance_test"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
+    },
+    {
+      "id": "plugins.packaged",
+      "name": "A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mstudio.cli's bundle_test, plugin_test and plugins_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "a page installs no plugin of its own; it runs those its project holds (mstudio.page's page_test covers a script plugin)"},
+        "macos-arm64": {"status": "real", "evidence": "CI row macos-15, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test"},
+        "windows-x64": {"status": "real", "evidence": "CI row windows-2022, run 51857771708 (2026-12-26): mstudio.cli's bundle_test, plugin_test and plugins_test"},
+        "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm, run 51802852948 (2026-12-25): mstudio.cli's bundle_test, plugin_test and plugins_test"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
+    },
+    {
+      "id": "own-frame",
+      "name": "A window without the system's frame, the application's bar as its title bar: moved, resized, maximized and tiled by the system (omui.ui.base, omui.host.sdl3)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "software", "evidence": "framed_window_test under a nested X server (Xephyr) with mutter 46.2: move, resize at each edge and corner, maximize, tiling, the menu asked, focus, minimize, close, 200 %; ui.window and sdk.window_bar, 2026-12-24; not run on the real display, Wayland not run"},
+        "web": {"status": "unsupported", "evidence": "a page is its own window: the bar is the first row of the content, without window buttons"},
+        "macos-arm64": {"status": "unverified", "needs": "a run on macOS: the title bar clear over the content, the three buttons hidden, full screen and tiling by the system"},
+        "windows-x64": {"status": "unverified", "needs": "a run on Windows: resize, snap layouts at the maximize button, the system's shadow and corners"},
+        "linux-arm64": {"status": "unverified", "needs": "an X server on the row: ui.window and sdk.window_bar pass there (run 51802852948), framed_window_test leaves out what needs a window system"},
+        "android": {"status": "unsupported", "evidence": "no window frame: an application fills the screen"}
+      }
+    },
+    {
+      "id": "resize-drawn",
+      "name": "A window made larger never shows an area nothing has drawn: the system shows a new size once its frame is there, the theme's ground where none is (omui.host.sdl3)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "framed_window_test on X11, 2026-12-24: on an RTX 4080 under GNOME Shell 30, 60 and 120 steps a second, the device and the CPU; under Xephyr with mutter 46.2 edges of the interface's and the system's frame swept (software device); Wayland not run"},
+        "web": {"status": "unverified", "needs": "a browser run resizing the page's canvas while it is read"},
+        "macos-arm64": {"status": "unverified", "needs": "presentsWithTransaction while live-resizing is not written; a run on macOS"},
+        "windows-x64": {"status": "unverified", "needs": "drawing inside the modal size loop and the background brush are not written; a run on Windows"},
+        "linux-arm64": {"status": "unverified", "needs": "an X server on the row: framed_window_test leaves out what needs a window system (run 51802852948)"},
+        "android": {"status": "unverified", "needs": "a run on Android across a surface change"}
+      }
+    }
+  ]
+}

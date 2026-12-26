@@ -1,0 +1,13 @@
+// The page: the program and its fonts under hashed names, in a small document of their own (omui.build.toy).
+import std;
+import mcpp;
+import omui.build.toy;
+
+int main() {
+    return omui::build::dist_toy({.target = "mstudio-page", .title = "Meng Studio", .fonts = {"Inter", "JetBrainsMono", "NotoSansSC"},
+                                  .background = "#f8fafc", .sdk = false,
+                                  // The editors' words are in Chinese too: its face before the program where the page
+                                  // opens in it, else when text asks for it.
+                                  .font_languages = {{"NotoSansSC", {"zh"}}},
+                                  .description = "Animation, drawings and worlds designed by a person and an agent on one workbench, in a page"}) ? 0 : 1;
+}

@@ -1,0 +1,87 @@
+// skeleton.designer: the skeleton designer (the plan's DS5) — of a rig in the plane, its bones as a tree, added, turned
+// and taken out, its weights painted, its constraints and clips; of a character in a document's world, its joints turned
+// and put elsewhere by hand, what they look at and reach for, its clips one after another. Every change is the
+// subject's own request (hanim's `rig` and `document`), so the subject records it and takes it back.
+// `mstudio plugin check` runs it through Meng Studio's suite, hanim's rigs beside it over `fixtures/`.
+import { definePlugin } from "mstudio/define";
+
+export default definePlugin({
+  name: "skeleton.designer",
+  summary: "The skeleton designer: bones, weights, constraints and clips",
+  version: "0.1.0",
+  role: "view",
+  tier: "script",
+  base: "workbench@1",
+  catalogs: ["skeleton.designer.ops.xdef.ts"],
+  entry: "main.ts",
+  contributes: {
+    editors: [
+      {
+        id: "skeleton-designer",
+        opens: ["rig", "joints"],
+        view: "ui/skeleton-designer.view.xdef.ts",
+        layout: { area: "skeleton", editor: "skeleton-designer", of: "@" },
+      },
+    ],
+    messages: {
+      en: {
+        editor: { "skeleton-designer": "Skeleton designer" },
+        bones: "The bones of {$of}",
+        joints: "The joints of {$of}",
+        child: "Add child",
+        reach: "Reach",
+        look: "Look",
+        remove: "Remove",
+        key: "Key",
+        key_left: "Key −15°",
+        key_right: "Key +15°",
+        unkey: "Unkey",
+        handles: "What the handles do",
+        tool: { rotate: "Turn", translate: "Move" },
+        weights: "What {$mesh} has of {$bone}, at the bind pose",
+        adds: "Adds weight",
+        takes: "Takes weight",
+        constraints: "Constraints",
+        says: { looks: "{$name}: {$held} looks at {$toward} · mix {$mix}", looks_left: "{$name}: {$held} looks at {$toward} · mix {$mix} · {$left}° left", reaches: "{$name}: {$held} reaches for {$toward} · mix {$mix}", reaches_left: "{$name}: {$held} reaches for {$toward} · mix {$mix} · {$left} mm from it", ik: "{$name}: {$held} reaches {$toward} · mix {$mix}", transforms: "{$name}: {$held} follows {$toward} · mix {$mix}", paths: "{$name}: {$held} lies along a path on {$toward} · mix {$mix}" },
+        mix: "mix",
+        bend: "Other elbow",
+        clips: "Clips",
+        clip_add: "Add clip",
+        play: "Play from here",
+        track: ".input {$count :number}\n.match $count\none {{{$name} · {$count} key: {$times} s}}\n* {{{$name} · {$count} keys: {$times} s}}",
+      },
+      "zh-Hans": {
+        editor: { "skeleton-designer": "骨骼设计器" },
+        bones: "{$of} 的骨骼",
+        joints: "{$of} 的关节",
+        child: "加子骨骼",
+        reach: "够到目标",
+        look: "看向",
+        remove: "删除",
+        key: "打关键帧",
+        key_left: "关键帧 −15°",
+        key_right: "关键帧 +15°",
+        unkey: "删关键帧",
+        handles: "手柄的作用",
+        tool: { rotate: "旋转", translate: "移动" },
+        weights: "绑定姿态下 {$bone} 对 {$mesh} 的权重",
+        adds: "增加权重",
+        takes: "减少权重",
+        constraints: "约束",
+        says: { looks: "{$name}：{$held} 看向 {$toward} · 混合 {$mix}", looks_left: "{$name}：{$held} 看向 {$toward} · 混合 {$mix} · 还差 {$left}°", reaches: "{$name}：{$held} 伸向 {$toward} · 混合 {$mix}", reaches_left: "{$name}：{$held} 伸向 {$toward} · 混合 {$mix} · 还差 {$left} mm", ik: "{$name}：{$held} 够到 {$toward} · 混合 {$mix}", transforms: "{$name}：{$held} 跟随 {$toward} · 混合 {$mix}", paths: "{$name}：{$held} 沿着 {$toward} 上的路径 · 混合 {$mix}" },
+        mix: "混合",
+        bend: "换个方向弯",
+        clips: "片段",
+        clip_add: "加片段",
+        play: "从这里播放",
+        track: "{$name} · {$count} 个关键帧：{$times} 秒",
+      },
+    },
+  },
+  activation: { kinds: ["rig", "joints"], operations: ["skeleton.designer.*"] },
+  // hanim's documents: their subjects `rig` and `document`, which every edit is a request of.
+  requires: ["hanim.documents@^0.1"],
+  effects: ["read", "reversible"],
+  budget: { time: "50ms", memory: "8MB" },
+  author: "agent:claude",
+});

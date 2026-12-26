@@ -1,0 +1,376 @@
+== mrender.mesh
+export import mrender.scene;
+export import :shapes;
+namespace mrender::mesh {
+  using mlibs::math::Mat4;
+  using mlibs::math::Vec2;
+  using mlibs::math::Vec3;
+  using mrender::scene::Id;
+  struct Placing {
+    Vec3 across{…}, down{…};
+    std::uint8_t set = 0;
+    [[nodiscard]] constexpr Vec2 of(Vec2 uv) const noexcept;
+    [[nodiscard]] constexpr Vec2 moved(Vec2 difference) const noexcept;
+    [[nodiscard]] constexpr bool plain() const noexcept;
+    [[nodiscard]] static Placing made(Vec2 offset, float turn, Vec2 scale, std::uint8_t set = 0) noexcept;
+  };
+  struct Placings {
+    Placing base, surface, normal, glow, shade, clearness, thick, coat, coat_rough, coat_normal, sheen, anisotropy, film, film_thick;
+    [[nodiscard]] static constexpr Placings all(Placing placing) noexcept;
+  };
+  struct Material {
+    Vec3 base{…};
+    Vec3 emissive;
+    float roughness = 1;
+    float metallic = 0;
+    std::uint32_t texture = 0xffffffffu;
+    std::uint32_t surface = 0xffffffffu;
+    std::uint32_t normal = 0xffffffffu;
+    std::uint32_t glow = 0xffffffffu;
+    std::uint32_t shade = 0xffffffffu;
+    float normal_scale = 1;
+    float shade_strength = 1;
+    float opacity = 1;
+    float cutout = 0;
+    bool two_sided = false;
+    bool see_through = false;
+    bool unlit = false;
+    float transmission = 0;
+    float thickness = 0;
+    Vec3 attenuation{…};
+    float attenuation_distance = std::numeric_limits<float>::infinity();
+    float ior = 1.5f;
+    std::uint32_t clearness = 0xffffffffu;
+    std::uint32_t thick = 0xffffffffu;
+    float specular = 1;
+    Vec3 specular_colour{…};
+    float clearcoat = 0, clearcoat_roughness = 0;
+    std::uint32_t coat = 0xffffffffu;
+    std::uint32_t coat_rough = 0xffffffffu;
+    std::uint32_t coat_normal = 0xffffffffu;
+    float coat_normal_scale = 1;
+    Vec3 sheen{…};
+    float sheen_roughness = 0;
+    std::uint32_t sheen_picture = 0xffffffffu;
+    float anisotropy = 0, anisotropy_rotation = 0;
+    std::uint32_t anisotropy_picture = 0xffffffffu;
+    float iridescence = 0, film_ior = 1.3f, film_thinnest = 100, film_thickness = 400;
+    std::uint32_t film = 0xffffffffu;
+    std::uint32_t film_thick = 0xffffffffu;
+    Placings placing;
+    [[nodiscard]] constexpr bool matt() const noexcept;
+  };
+  struct Mirrors {
+    Vec3 head_on;
+    float edge = 1;
+  };
+  [[nodiscard]] Mirrors mirrors_of(const Material& material) noexcept;
+  [[nodiscard]] Vec3 film_mirrors(float film_ior, float thickness, float seen, Vec3 head_on) noexcept;
+  [[nodiscard]] Vec3 mirrors_at(const Material& material, float glance5, float seen) noexcept;
+  struct LampShape {
+    Vec3 colour;
+    bool physical = false;
+    float cone_cosine = 0, inner_cosine = 2;
+  };
+  [[nodiscard]] LampShape lamp_shape(const scene::Light& light) noexcept;
+  [[nodiscard]] float physical_reach(float range, float apart) noexcept;
+  [[nodiscard]] float soft_edge(float cone_cosine, float inner_cosine, float cosine) noexcept;
+  [[nodiscard]] Vec3 reflected(const Material& material, Vec3 normal, Vec3 toward_eye, Vec3 toward_light, float facing) noexcept;
+  [[nodiscard]] Vec3 reflected_ambient(const Material& material) noexcept;
+  [[nodiscard]] Vec3 reflected_drawn_out(const Material& material, Vec3 normal, Vec3 along, Vec3 toward_eye, Vec3 toward_light, float facing) noexcept;
+  [[nodiscard]] Vec3 drawn_out_normal(const Material& material, Vec3 normal, Vec3 along, Vec3 toward_eye) noexcept;
+  enum class Coding : std::uint8_t { colour, plain };
+  enum class Edge : std::uint8_t { repeats, mirrors, stops };
+  enum class Blocks : std::uint8_t { none, bc7, etc2, astc };
+  struct Texture {
+    int width = 0, height = 0;
+    Edge across = Edge::repeats, down = Edge::repeats;
+    struct Packed {
+      Blocks kind = Blocks::none;
+      Coding coding = Coding::colour;
+      std::vector<std::vector<std::uint8_t>> sizes;
+    };
+    Packed packed;
+    std::vector<Vec3> light;
+    std::vector<std::uint32_t> sizes;
+    std::vector<float> cover;
+    [[nodiscard]] static std::optional<Texture> made(std::span<const std::uint8_t> rgba, int width, int height, Coding coding = Coding::colour);
+    [[nodiscard]] static std::optional<Texture> made_of_sizes(std::span<const std::span<const std::uint8_t>> sizes, int width, int height, Coding coding = Coding::colour);
+    [[nodiscard]] static std::optional<Texture> of_light(std::span<const Vec3> light, int width, int height);
+    [[nodiscard]] static std::optional<Texture> of_light(std::span<const Vec3> light, std::span<const float> there, int width, int height);
+    [[nodiscard]] Vec3 at(Vec2 uv, float footprint) const noexcept;
+    [[nodiscard]] Vec3 over(Vec2 uv, Vec2 right, Vec2 down) const noexcept;
+    struct Seen {
+      Vec3 light;
+      float cover = 1;
+    };
+    [[nodiscard]] Seen seen(Vec2 uv, Vec2 right, Vec2 down) const noexcept;
+    [[nodiscard]] Seen seen_at(Vec2 uv, float footprint) const noexcept;
+    [[nodiscard]] float cover_at(Vec2 uv) const noexcept;
+    [[nodiscard]] std::size_t size_count() const noexcept;
+  };
+  void bend(const mlibs::geom::Mesh& rest, std::span<const Mat4> skin, mlibs::geom::Mesh& out);
+  void bend(const mlibs::geom::ClusteredMesh& rest, std::span<const Mat4> skin, mlibs::geom::ClusteredMesh& out, std::vector<Vec3>& room);
+  void morph(const mlibs::geom::Mesh& rest, std::span<const float> weights, mlibs::geom::Mesh& out);
+  void morph(const mlibs::geom::ClusteredMesh& rest, std::span<const float> weights, mlibs::geom::ClusteredMesh& out, std::vector<Vec3>& room);
+  struct Assets {
+    std::span<const mlibs::geom::ClusteredMesh* const> meshes;
+    std::span<const Material> materials;
+    std::span<const mlibs::geom::Bvh* const> trees;
+    std::span<const Texture* const> textures;
+    std::span<const mlibs::geom::ClusteredMesh* const> before;
+  };
+  struct Fog {
+    Vec3 colour{…};
+    float density = 0;
+    float base = 0, falloff = 0;
+    float clear = 0;
+    bool into_background = false;
+  };
+  [[nodiscard]] float through(const Fog& fog, Vec3 eye, Vec3 toward, float length) noexcept;
+  struct Wrapping {
+    int side = 0;
+    int sizes = 11;
+    int samples = 64;
+    float turn = 0;
+    float strength = 1;
+    float most = 65504.0f;
+  };
+  struct Surroundings {
+    struct Square {
+      int side = 0;
+      std::vector<Vec3> light;
+    };
+    std::vector<Square> sizes;
+    Square falls;
+    int shares_side = 0;
+    std::vector<Vec2> shares;
+    std::uint64_t clamped = 0;
+    int chosen_side = 0;
+    std::vector<double> chosen_up_to;
+    [[nodiscard]] static std::optional<Surroundings> made(std::span<const float> rgb, int width, int height, const Wrapping& how = {…});
+    [[nodiscard]] Vec3 toward(Vec3 way) const noexcept;
+    [[nodiscard]] Vec3 blurred(Vec3 way, float roughness) const noexcept;
+    [[nodiscard]] Vec3 falling(Vec3 normal) const noexcept;
+    [[nodiscard]] Vec2 share(float seen, float roughness) const noexcept;
+    struct Chosen {
+      Vec3 way;
+      float likelihood = 0;
+    };
+    [[nodiscard]] Chosen chosen(float first, float second) const noexcept;
+    [[nodiscard]] float likelihood(Vec3 way) const noexcept;
+  };
+  struct Environment {
+    bool on = false;
+    Vec3 above{…}, level{…}, below{…};
+    const Surroundings* picture = nullptr;
+    bool behind = false;
+    [[nodiscard]] constexpr Vec3 toward(Vec3 way) const noexcept;
+    [[nodiscard]] constexpr Vec3 falling(Vec3 normal) const noexcept;
+  };
+  [[nodiscard]] Vec3 mirrored(const Material& material, const Environment& environment, Vec3 normal, Vec3 toward_eye) noexcept;
+  [[nodiscard]] Vec3 mirrored_drawn_out(const Material& material, const Environment& environment, Vec3 normal, Vec3 along, Vec3 toward_eye) noexcept;
+  [[nodiscard]] Vec2 share(float seen, float roughness) noexcept;
+  [[nodiscard]] std::span<const Vec2> share_table() noexcept;
+  inline constexpr int share_table_side = 32;
+  [[nodiscard]] float sheen_reflected(float roughness, Vec3 normal, Vec3 toward_eye, Vec3 toward_light, float facing) noexcept;
+  [[nodiscard]] float sheen_share(float seen, float roughness) noexcept;
+  [[nodiscard]] Vec3 sheen_about(const Surroundings& picture, float roughness, Vec3 normal, Vec3 toward_eye) noexcept;
+  [[nodiscard]] std::span<const float> sheen_table() noexcept;
+  [[nodiscard]] Vec3 kept(const Material& material, float seen) noexcept;
+  void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
+  class AtMost {
+    explicit AtMost(unsigned most) noexcept;
+    ~AtMost();
+    AtMost(const AtMost&) = delete;
+    AtMost& operator=(const AtMost&) = delete;
+  };
+  template <class Work> void in_parallel(std::size_t count, unsigned workers, const Work& work);
+  struct BallRays {
+    float small = 32;
+    float near = 0.025f, far = 0.975f, span = 0.95f;
+    std::array<std::array<std::uint8_t, 2>, 16> places{…};
+  };
+  inline constexpr BallRays ball_rays{…};
+  inline constexpr float ray_lift = 2e-3f;
+  inline constexpr std::uint64_t reflection_stream = 0x6d6972726f72u;
+  struct Options {
+    Vec3 background{…};
+    std::optional<Vec3> edges;
+    Vec3 ambient{…};
+    bool reversed_depth = false;
+    bool cull_clusters = true;
+    bool shadows = true;
+    Vec2 jitter{…};
+    std::uint32_t samples = 1;
+    std::uint32_t subpixel_bits = 8;
+    bool looks_mirrored = false;
+    Fog fog;
+    std::uint32_t occlusion_rays = 0;
+    float occlusion_reach = 4;
+    std::uint64_t occlusion_seed = 1;
+    std::uint64_t lamp_seed = 1;
+    std::uint32_t instant = 0, instants = 1;
+    std::uint32_t reflection_rays = 0;
+    float reflection_rough = 0.5f;
+    Environment environment;
+    std::uint32_t workers = 0;
+  };
+  [[nodiscard]] inline bool mirrors(const Mat4& world) noexcept;
+  inline constexpr std::array<Vec2, 4> looks_of_four{…};
+  inline constexpr std::uint32_t none = 0xffffffffu;
+  struct Pixel {
+    std::uint32_t draw = none, cluster = none, triangle = none;
+  };
+  struct Through {
+    std::uint32_t pixel = 0;
+    Pixel id;
+    float depth = 0;
+    float share = 0;
+  };
+  struct Targets {
+    int width = 0, height = 0;
+    std::vector<std::uint8_t> colour;
+    std::vector<Vec3> light;
+    std::vector<float> depth;
+    std::vector<Vec3> normal;
+    std::vector<Vec2> velocity;
+    std::vector<Pixel> ids;
+    std::vector<scene::Draw> draws;
+    std::vector<Through> through;
+    std::vector<float> clear;
+    void resize(int new_width, int new_height);
+  };
+  struct Stats {
+    std::uint32_t draws = 0, missing = 0;
+    std::uint32_t clusters = 0, clusters_outside = 0, clusters_away = 0;
+    std::uint64_t triangles = 0, facing_away = 0, outside = 0, clipped = 0, filled = 0;
+    std::uint64_t written = 0, hidden = 0;
+    std::uint64_t cut = 0;
+    std::uint64_t through = 0;
+    std::uint64_t reflection_rays = 0, reflected = 0;
+    std::uint64_t rays = 0, shadowed = 0;
+    std::uint64_t occlusion_rays = 0, occluded = 0;
+    std::uint64_t textured = 0;
+    std::uint64_t fogged = 0;
+  };
+  struct Caster {
+    Mat4 back;
+    mlibs::geom::Box3 bounds;
+    const mlibs::geom::Mesh* mesh = nullptr;
+    const mlibs::geom::Bvh* tree = nullptr;
+    const Material* material = nullptr;
+    const Texture* picture = nullptr;
+    Mat4 world;
+  };
+  [[nodiscard]] std::optional<mlibs::geom::RayHit> meet(const mlibs::geom::Ray& ray, const mlibs::geom::Mesh& mesh, const mlibs::geom::Bvh& tree, const Material* material, const Texture* picture, float farthest = std::numeric_limits<float>::max());
+  struct Looks {
+    struct Apart {
+      std::array<Vec3, 4> light;
+      std::array<float, 4> clear;
+    };
+    std::vector<std::array<float, 4>> depth;
+    std::vector<std::uint32_t> met;
+    std::vector<std::vector<Apart>> apart;
+  };
+  struct Laid {
+    Through what;
+    Vec3 light;
+    std::uint32_t order = 0;
+  };
+  class Pass {
+    void draw(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options = {…});
+    [[nodiscard]] const Stats& last() const noexcept;
+    void forget() noexcept;
+  };
+  [[nodiscard]] Vec2 jitter_of(std::uint32_t number) noexcept;
+  class Temporal {
+    struct Told {
+      std::uint32_t carried = 0, another = 0, outside = 0;
+    };
+    Told resolve(const Targets& frame, std::vector<std::uint8_t>& colour);
+    [[nodiscard]] std::span<const Vec3> light() const noexcept;
+    void forget() noexcept;
+    float least = 0.06f;
+  };
+  struct Source {
+    Id instance = 0;
+    std::uint32_t mesh = 0, material = 0, cluster = 0, triangle = 0;
+    float depth = 0;
+    Vec3 normal;
+  };
+  [[nodiscard]] std::optional<Source> at(const Targets& targets, int x, int y) noexcept;
+  [[nodiscard]] std::span<const Through> through_at(const Targets& targets, int x, int y) noexcept;
+  void objects(const Targets& targets, std::vector<std::uint32_t>& out);
+  void describe(const Targets& targets, int x, int y, std::string& members);
+  [[nodiscard]] std::optional<Source> pick(const scene::Scene& scene, const scene::View& view, const Assets& assets, float x, float y, int width, int height);
+  struct Bloom {
+    float threshold = 1;
+    float radius = 0;
+    float strength = 0.5f;
+    bool wide = false;
+    std::uint32_t workers = 0;
+  };
+  inline constexpr std::array<Vec2, 3> lens_spreads{…};
+  struct Grade {
+    float contrast = 1, saturation = 1;
+    Vec3 shadows{…}, lights{…};
+    friend constexpr bool operator==(const Grade& one, const Grade& other) noexcept;
+  };
+  struct Tone {
+    float exposure = 1;
+    bool filmic = false;
+    bool neutral = false;
+    bool dithered = false;
+    [[nodiscard]] constexpr Vec3 of(Vec3 light) const noexcept;
+  };
+  struct Develop {
+    Bloom bloom;
+    float vignette = 0;
+    Grade grade;
+    float grain = 0;
+    std::uint64_t frame = 0;
+    Tone tone;
+  };
+  class Glow {
+    struct Told {
+      std::uint32_t bright = 0;
+    };
+    Told show(std::span<const Vec3> light, int width, int height, const Develop& how, std::vector<std::uint8_t>& colour);
+  };
+  struct Trace {
+    std::uint32_t samples = 16;
+    std::uint32_t bounces = 2;
+    std::uint64_t seed = 1;
+    unsigned workers = 1;
+  };
+  struct Traced {
+    std::uint64_t rays = 0;
+    std::uint64_t into_open = 0;
+  };
+  Traced traced(const scene::Scene& scene, const scene::View& view, const Assets& assets, Targets& out, const Options& options = {…}, const Trace& how = {…});
+  struct Shown {
+    Id instance = 0;
+    std::uint32_t pixels = 0;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  };
+  void shown(const Targets& targets, std::vector<Shown>& out);
+}
+== mrender.mesh:shapes
+namespace mrender::mesh {
+  struct Standing {
+    mrender::scene::Id id = 0;
+    std::shared_ptr<const mlibs::geom::Shape> shape;
+    mlibs::math::Vec3d at;
+    mlibs::math::Quat turn;
+    mlibs::math::Vec3d size{…};
+  };
+  class Shapes {
+    void cut(std::span<const Standing> standing, mrender::scene::Scene& scene, const mrender::scene::View& view, int height, std::uint32_t first = 0);
+    [[nodiscard]] std::span<const mlibs::geom::ClusteredMesh* const> meshes() const noexcept;
+    [[nodiscard]] std::span<const std::shared_ptr<const mlibs::geom::Drawn>> places() const noexcept;
+    [[nodiscard]] std::span<const std::uint64_t> versions() const noexcept;
+    [[nodiscard]] std::shared_ptr<const mlibs::geom::Drawn> drawn(mrender::scene::Id id) const noexcept;
+    [[nodiscard]] std::optional<std::uint32_t> part(const mrender::scene::Scene& scene, mrender::scene::Id id, const mlibs::geom::Ray& ray) const;
+  };
+}

@@ -1,0 +1,50 @@
+{
+  "$format": "part@1",
+  "thickness": 6,
+  "parameters": {"width": 120, "height": 80, "hole-radius": 4},
+  "steps": [
+    {"sketch": {
+      "elements": [
+        {"id": 1, "kind": "point", "at": [0, 0]},
+        {"id": 2, "kind": "point", "at": [120, 0]},
+        {"id": 3, "kind": "point", "at": [120, 80]},
+        {"id": 4, "kind": "point", "at": [0, 80]},
+        {"id": 5, "kind": "line", "of": [1, 2], "name": "lower"},
+        {"id": 6, "kind": "line", "of": [2, 3], "name": "right"},
+        {"id": 7, "kind": "line", "of": [3, 4], "name": "upper"},
+        {"id": 8, "kind": "line", "of": [4, 1], "name": "left"}
+      ],
+      "constraints": [
+        {"id": 9, "relation": "horizontal", "of": [5]},
+        {"id": 10, "relation": "horizontal", "of": [7]},
+        {"id": 11, "relation": "vertical", "of": [6]},
+        {"id": 12, "relation": "vertical", "of": [8]},
+        {"id": 13, "relation": "distance", "of": [1, 2], "value": "width"},
+        {"id": 14, "relation": "distance", "of": [1, 4], "value": "height"},
+        {"id": 15, "relation": "fixed", "of": [1]}
+      ]
+    }},
+    {"how": "subtract", "sketch": {
+      "elements": [
+        {"id": 1, "kind": "point", "at": [10, 10]},
+        {"id": 2, "kind": "circle", "of": [1], "radius": 4, "name": "hole-1"},
+        {"id": 5, "kind": "point", "at": [110, 10]},
+        {"id": 6, "kind": "circle", "of": [5], "radius": 4, "name": "hole-2"},
+        {"id": 9, "kind": "point", "at": [110, 70]},
+        {"id": 10, "kind": "circle", "of": [9], "radius": 4, "name": "hole-3"},
+        {"id": 13, "kind": "point", "at": [10, 70]},
+        {"id": 14, "kind": "circle", "of": [13], "radius": 4, "name": "hole-4"}
+      ],
+      "constraints": [
+        {"id": 3, "relation": "radius", "of": [2], "value": "hole-radius"},
+        {"id": 4, "relation": "fixed", "of": [1]},
+        {"id": 7, "relation": "radius", "of": [6], "value": "hole-radius"},
+        {"id": 8, "relation": "fixed", "of": [5]},
+        {"id": 11, "relation": "radius", "of": [10], "value": "hole-radius"},
+        {"id": 12, "relation": "fixed", "of": [9]},
+        {"id": 15, "relation": "radius", "of": [14], "value": "hole-radius"},
+        {"id": 16, "relation": "fixed", "of": [13]}
+      ]
+    }}
+  ]
+}

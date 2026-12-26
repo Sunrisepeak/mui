@@ -1,0 +1,80 @@
+# mstudio.designer — Live Design's designer (D-149, D-151; Meng Studio's, D-294): the design.* verbs and their
+# catalog, the design's history, previews and variants in stand-ins, the timeline and the show, for a player in
+# development mode.
+#
+# A package of its own rather than part of the player: a release is built without it (D-149), and a program has it
+# by linking it — Meng Studio's development player (mstudio.player, what `omui dev` starts), or an application that
+# ships its designer — never by a switch at run time. It fills omui's designer slot (omui::player::provide_designer)
+# and keeps the slot's contract (omui.player.cts, run by its tests).
+[package]
+namespace   = "mstudio"
+name        = "designer"
+version     = "0.1.0"
+description = "Live Design's designer: the design verbs, history, previews, variants and timeline of an application in development mode"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: Live Design for the development player and host, applications that ship it, and tests"
+kind = "runtime"
+agent = { part = "omui.agent" }  # its design.* verbs (design.ops.xdef.ts) are the application's, served at its endpoint
+
+# What it offers omui below it (D-313): a program that links it has a designer (omui build, omui-gen closure).
+[package.metadata.omui.contributes]
+designer = "mstudio.designer"
+
+[targets.mstudio-designer]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+
+[dependencies]
+omui.core     = { path = "../../../omui", features = ["film"] }  # its film drawn by a cut (omui.film)
+omui.abi      = { path = "../../../omui/modules/abi" }
+omui.player   = { path = "../../../omui/modules/player" }
+# A source by its places (omui.lang.ts:places): what two changed apart, and their merge (D-488).
+omui.lang.ts  = { path = "../../../omui/modules/lang/ts" }
+# The changes of a design as data and as elements (omui.ui.base:changes): the mark, the card, the window.
+omui.ui.base  = { path = "../../../omui/modules/components/base" }
+# A catalog's operation as the application's verb (omui::agent::verb_of).
+omui.agent    = { path = "../../../omui/modules/agent" }
+# The catalog's table (src/catalog): meng.agent.control's entries, openas's effects.
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas = "0.2.8"
+# The design's history — the store and its operations — is the agent kernel's (D-173: one for every domain);
+# the verbs' arguments go to it as JSON.
+meng.agent   = { path = "../../../magent", features = ["documents"] }
+# View documents as a design's sources (:view_sources): read and put in canonical form by their owner.
+omui.viewdoc  = { path = "../../../omui/modules/viewdoc" }
+mcpplibs.os   = "0.4.24"
+mlibs.json    = { path = "../../../../base/json" }
+mlibs.image   = { path = "../../../../base/image" }  # a film's frames written as PNG
+# The show (design.show, FE4): a step's changed regions read from two pictures, the timeline directed from them.
+mrender        = { path = "../../../mrender", default-features = false }
+sunrisepeak.hanim = { path = "../../../hanim", default-features = false, features = ["timeline"] }
+mlibs.utils   = { path = "../../../../base/utils" }
+
+[test]
+programs = "directory"  # tests/designer/: one program, each file run and filtered as before
+
+[dev-dependencies]
+# A replay filmed as the page plays it: the player's main gives the designer slot omui's Replayer (omui::film_replay),
+# which the test provides as a program's root does; the page's own Replayer is omui.generate's.
+omui.entry.player = { path = "../../../omui/apps/omui-player" }
+omui.sdk          = { path = "../../../omui/modules/sdk" }
+# Tests are mtest's (D-147).
+mcpplibs.mtest     = "0.11.7"
+# view_sources_test: the design adapter's contract on the view documents' sources.
+meng.agent.cts    = { path = "../../../magent/modules/cts" }
+# Twins of the application, as the entry makes them, for the tests.
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
+# slot_test: omui's designer slot suite on TypeScript, and the structured edits of a running TypeScript application.
+omui.player.cts    = { path = "../../../omui/modules/player/cts" }
+omui.lang.js       = { path = "../../../omui/modules/lang/js" }
+
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
+# version, and the define module a data module imports each from (none: only tools write it).
+[package.metadata.openmui.xdef]
+kinds = { film = 1 }

@@ -1,0 +1,15 @@
+{
+  "about": "What a page downloads of Meng Studio's program, as it is packed (the web profile, -Oz and LTO) and split by what its first screen runs (omui-devtools page split --budget): what the workbench opens with, and what comes after its first frame. Bytes.",
+  "budgets": [
+    {
+      "metric": "page.first",
+      "max": 8473000,
+      "why": "7,702,529 B, 2.35 MiB compressed (2026-12-24), held with a tenth over: the workbench, its canvas, the animation in it; before the split the whole 20,914,199 B were waited for"
+    },
+    {
+      "metric": "page.later",
+      "max": 15494000,
+      "why": "14,085,578 B, 4.57 MiB compressed (2026-12-24), held with a tenth over: every domain, the designers, the plugins' engine, what serves an agent"
+    }
+  ]
+}

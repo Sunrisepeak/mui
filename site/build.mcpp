@@ -1,0 +1,57 @@
+// The site on the Web, a static page (`omui build --web`, D-236): the
+// player, its fonts, the page's own files (its manifest, its config, app/ and
+// its design's replay and show) in the player's file system before it starts, and its
+// first screen as a document a reader and a search engine read before it runs
+// — the file below, which `omui build --web` writes first by running it natively.
+import std;
+import mcpp;
+import omui.build.toy;
+import omui.build.closure;
+
+int main() {
+    // Its fonts cut down to what it draws before their full faces are asked for: the page's own text (app/), ASCII
+    // (an agent's name, a platform) and the shared symbols; a character neither has (a name in another script)
+    // fetches the full face then, as the site's does (RC2.9).
+    const std::string here = mcpp::manifest_dir();
+    std::string ascii;
+    for (int c = 32; c < 127; ++c) ascii += static_cast<char>(c);
+    const std::string latin = ascii + " áéíóúàèìòùäëïöüÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÑñçÇß°·×−–—‘’“”…→←✓";
+    // The components it carries are the ones its scripts and its design's steps create by name (B7b).
+    const bool components = omui::build::closure({.files = {"src/main.ts", "data/design/main.replay.xdef.json"}});
+    // The show's sound (AG8): what its timeline states — the score under it, a chime at each seen beat — rendered by
+    // the engine's video command when the page is packed, Opus alone in a WebM; served beside the page and fetched
+    // only when the person turns the sound on (omui.config.ts's `generation.replay.sound`).
+    const std::string sound = std::string(mcpp::out_dir()) + "/sound/show.webm";
+    bool sounding = true;
+    if (std::string_view(mcpp::pack_format()) == "dist-toy" && mlibs::build::is_packed()) {
+        const std::string video = mlibs::build::tool("meng.video.tool", "video");
+        if (video.empty()) {
+            std::println(std::cerr, "site: the show's sound needs the video command built for the build (meng.video.tool's tools)");
+            sounding = false;
+        } else {
+            mcpp::action a;
+            a.id = "show-sound";
+            a.role = mcpp::roles::artifact;
+            a.description = "the show's sound";
+            for (const std::string& arg : {video, std::string("render"), here + "/data/design/main.show.video.xdef.json", std::string("--out"), sound,
+                                           std::string("--format"), std::string("weba")})
+                a.arg(arg.c_str());
+            for (const char* file : {"data/design/main.show.video.xdef.json", "data/design/main.show.timeline.xdef.json", "src/design/score.ts", "src/design/sounds.ts"})
+                a.input((here + "/" + file).c_str());
+            a.input(video.c_str());
+            a.output(sound.c_str());
+            a.submit();
+        }
+    }
+    const bool page = omui::build::dist_toy({.target = "site", .title = "omui", .fonts = {"Inter", "JetBrainsMono"}, .background = "#faf9f6",
+                                             .sdk = false,
+                                             .font_initial = {{"Inter", latin}, {"JetBrainsMono", ascii + "·…"}},
+                                             .font_initial_text = {{.font = "Inter", .text = {here + "/src/main.ts"}}, {.font = "JetBrainsMono", .text = {here + "/src/main.ts"}}},
+                                             .fonts_on_demand = {"Inter", "JetBrainsMono"},
+                                             .static_html = "target/web/site.static.html", .lang = "en",
+                                             .description = "A UI framework where one semantic tree drives the pixels, the motion, accessibility, agents and tests. "
+                                                            "An agent made this page in Live Design; press the key to watch it.",
+                                             .files = {"mcpp.toml", "omui.config.ts", "src/main.ts", "data/design/main.replay.xdef.json", "data/design/main.show.timeline.xdef.json"},
+                                             .assets = {{"sound/show.webm", sound}}});
+    return components && page && sounding ? 0 : 1;
+}

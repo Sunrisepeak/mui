@@ -1,0 +1,180 @@
+== omui.host.sdl3
+export import omui.core;
+export import omui.view;
+export import omui.semantic;
+export import omui.agent;
+export import omui.accessibility;
+export import mrender.raster;
+export import mrender.effect;
+export import :gpu;
+namespace omui {
+  struct DesktopOptions {
+    std::string title = "openmui";
+    Size size{…};
+    std::optional<std::array<int, 2>> position;
+    bool resizable = true;
+    std::string app = "openmui-app";
+    bool agent = true;
+    bool agent_input = true;
+    bool devices = true;
+    bool accessibility = true;
+    std::filesystem::path agent_directory;
+    std::string agent_name;
+    Theme theme = Theme::light();
+    mlibs::text::FontCollection* fonts = nullptr;
+    bool reduce_motion = false;
+    bool reduce_transparency = false;
+    bool follow_system = true;
+    Color background = Color::white();
+    bool vsync = true;
+    std::string video_driver;
+    std::string render_driver;
+    bool parallel_raster = true;
+    enum class Renderer : std::uint8_t { automatic, cpu, gpu };
+    Renderer renderer = Renderer::automatic;
+    enum class DeviceWhen : std::uint8_t { needed, first_frame };
+    DeviceWhen device_when = DeviceWhen::needed;
+    double device_rest = 4.0;
+    bool time_device = false;
+    std::string vulkan_library;
+    std::filesystem::path effects;
+    std::function<std::expected<std::string, std::string>(const std::filesystem::path&)> effect_data;
+    Runtime* runtime = nullptr;
+    enum class Frame : std::uint8_t { native, framework };
+    Frame frame = Frame::native;
+    bool transparent_frame = false;
+    double close_dissolve = 0.24;
+    std::filesystem::path launch_picture;
+  };
+  using WindowId = std::uint32_t;
+  struct WindowOptions {
+    std::string name;
+    std::string title = "openmui";
+    Size size{…};
+    std::optional<std::array<int, 2>> position;
+    bool resizable = true;
+    std::optional<WindowId> parent;
+    bool modal = false;
+    std::optional<DesktopOptions::Frame> frame;
+    std::optional<Theme> theme;
+    std::optional<DesktopOptions::Renderer> renderer;
+    std::optional<Color> background;
+    Runtime* runtime = nullptr;
+  };
+  class Desktop;
+  class DesktopWindow {
+    DesktopWindow(const DesktopWindow&) = delete;
+    DesktopWindow& operator=(const DesktopWindow&) = delete;
+    ~DesktopWindow();
+    [[nodiscard]] WindowId id() const noexcept;
+    [[nodiscard]] const std::string& name() const noexcept;
+    [[nodiscard]] std::optional<WindowId> parent() const noexcept;
+    [[nodiscard]] bool modal() const noexcept;
+    [[nodiscard]] bool focused() const noexcept;
+    std::expected<void, ViewFailure> open();
+    [[nodiscard]] bool is_open() const noexcept;
+    [[nodiscard]] Runtime& runtime() noexcept;
+    [[nodiscard]] semantic::Tree& tree() noexcept;
+    NodeId mount(std::string_view slot, View view);
+    [[nodiscard]] omui::Window& interface_window() noexcept;
+    void close();
+    [[nodiscard]] bool closing() const noexcept;
+    void synthesize(std::span<const InputEvent> events);
+    [[nodiscard]] std::expected<mrender::raster::Surface, ViewFailure> window_pixels();
+    [[nodiscard]] float scale() const noexcept;
+    [[nodiscard]] agent::Endpoint* endpoint() noexcept;
+    [[nodiscard]] accessibility::Mirror* accessibility_mirror() noexcept;
+    [[nodiscard]] accessibility::Adapter* accessibility_adapter() noexcept;
+    [[nodiscard]] std::size_t frames_shown() const noexcept;
+    [[nodiscard]] bool gpu() const noexcept;
+    [[nodiscard]] bool gpu_pending() const noexcept;
+    [[nodiscard]] mrender::effect::Library* effects() noexcept;
+    struct Impl;
+  };
+  class Desktop {
+    explicit Desktop(DesktopOptions options = {…});
+    ~Desktop();
+    Desktop(const Desktop&) = delete;
+    Desktop& operator=(const Desktop&) = delete;
+    [[nodiscard]] DesktopWindow& main() noexcept;
+    std::expected<DesktopWindow*, ViewFailure> open_window(WindowOptions options);
+    [[nodiscard]] std::vector<DesktopWindow*> windows();
+    [[nodiscard]] DesktopWindow* window(WindowId id) noexcept;
+    [[nodiscard]] DesktopWindow* window(std::string_view name) noexcept;
+    [[nodiscard]] DesktopWindow* focused() noexcept;
+    [[nodiscard]] DesktopWindow* window_of(std::string_view slot) noexcept;
+    std::expected<DesktopWindow*, ViewFailure> detach(DesktopWindow& from, std::string_view slot, WindowOptions options);
+    std::expected<void, ViewFailure> attach(DesktopWindow& from, std::string_view slot, DesktopWindow& to, bool close_emptied = true);
+    void on_window_closed(std::function<void(DesktopWindow&)> told);
+    std::expected<void, ViewFailure> open();
+    [[nodiscard]] bool is_open() const noexcept;
+    [[nodiscard]] Runtime& runtime() noexcept;
+    [[nodiscard]] semantic::Tree& tree() noexcept;
+    NodeId mount(std::string_view slot, View view);
+    void close();
+    [[nodiscard]] bool closing() const noexcept;
+    void synthesize(std::span<const InputEvent> events);
+    [[nodiscard]] std::expected<mrender::raster::Surface, ViewFailure> window_pixels();
+    [[nodiscard]] float scale() const noexcept;
+    [[nodiscard]] agent::Endpoint* endpoint() noexcept;
+    [[nodiscard]] accessibility::Mirror* accessibility_mirror() noexcept;
+    [[nodiscard]] accessibility::Adapter* accessibility_adapter() noexcept;
+    [[nodiscard]] std::size_t frames_shown() const noexcept;
+    [[nodiscard]] bool gpu() const noexcept;
+    [[nodiscard]] bool gpu_pending() const noexcept;
+    [[nodiscard]] mrender::effect::Library* effects() noexcept;
+    int run();
+    bool step(bool wait = false);
+    void quit(int code = 0);
+    void wake();
+    struct Impl;
+  };
+  [[nodiscard]] std::vector<std::string> preferred_locales();
+}
+== omui.host.sdl3:gpu
+namespace omui {
+  struct GpuDeviceOptions {
+    std::string vulkan_library;
+    std::string video_driver;
+    std::uint32_t window = 0;
+    bool vsync = true;
+    bool hardware_only = false;
+    std::function<void()> made;
+  };
+  class GpuRenderer;
+  class GpuMaking {
+    virtual ~GpuMaking() = default;
+    [[nodiscard]] virtual bool ready() const = 0;
+    [[nodiscard]] virtual mlibs::rhi::Result<std::unique_ptr<mlibs::rhi::Device>> get() = 0;
+    [[nodiscard]] virtual std::unique_ptr<GpuRenderer> renderer() = 0;
+  };
+  class GpuRenderer {
+    virtual ~GpuRenderer() = default;
+    [[nodiscard]] virtual mlibs::rhi::Result<void> render(std::span<const mrender::FrameLayer> layers, mlibs::rhi::Texture target, std::uint32_t width, std::uint32_t height, const mrender::GpuFrameOptions& options) = 0;
+  };
+  class GpuEnding {
+    virtual ~GpuEnding() = default;
+    [[nodiscard]] virtual bool done() const = 0;
+    virtual std::size_t finish() = 0;
+  };
+  class GpuEffects {
+    virtual ~GpuEffects() = default;
+    [[nodiscard]] virtual mrender::effect::Library& library() noexcept = 0;
+    [[nodiscard]] virtual std::vector<std::string> load(const std::filesystem::path& directory) = 0;
+    struct Reloaded {
+      std::vector<std::string> reloaded;
+      std::vector<std::string> problems;
+    };
+    [[nodiscard]] virtual Reloaded reload() = 0;
+  };
+  struct GpuService {
+    std::string_view name;
+    std::unique_ptr<GpuMaking> (*begin)(const GpuDeviceOptions& options) = nullptr;
+    mlibs::rhi::Result<std::unique_ptr<mlibs::rhi::Device>> (*create)(const GpuDeviceOptions& options) = nullptr;
+    mlibs::rhi::Result<void> (*claim)(mlibs::rhi::Device& device, std::uint32_t window, bool vsync) = nullptr;
+    std::unique_ptr<GpuEnding> (*end)(std::unique_ptr<mlibs::rhi::Device> device, std::unique_ptr<GpuRenderer> renderer) = nullptr;
+    mlibs::rhi::Result<std::unique_ptr<GpuRenderer>> (*renderer)(mlibs::rhi::Device& device) = nullptr;
+    std::unique_ptr<GpuEffects> (*effects)(const mlibs::rhi::Device* device, std::function<std::expected<std::string, std::string>(const std::filesystem::path&)> data) = nullptr;
+  };
+  inline constexpr mlibs::compose::Slot<GpuService> gpu_slot{…};
+}

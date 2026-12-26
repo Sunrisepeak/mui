@@ -1,0 +1,115 @@
+== mlibs.json
+namespace mlibs::json {
+  struct Place {
+    std::size_t line = 0;
+    std::size_t column = 0;
+    std::size_t offset = 0;
+  };
+  [[nodiscard]] std::optional<Place> locate(std::string_view text, std::string_view pointer);
+  [[nodiscard]] std::string escape(std::string_view key);
+  [[nodiscard]] std::optional<std::vector<std::string>> pointer_tokens(std::string_view pointer);
+  struct Problem {
+    std::string file;
+    std::size_t line = 0;
+    std::size_t column = 0;
+    std::string at;
+    std::string message;
+    std::string hint;
+    [[nodiscard]] std::string text() const;
+  };
+  inline constexpr int max_depth = 512;
+  class Scan {
+    [[nodiscard]] static std::expected<Scan, Problem> read(std::string_view text, std::string file);
+    [[nodiscard]] std::optional<std::string> text(std::string_view pointer) const;
+    [[nodiscard]] std::optional<std::vector<std::string>> texts(std::string_view pointer) const;
+    [[nodiscard]] Problem problem(std::string_view pointer, std::string message, std::string hint = {…}) const;
+    [[nodiscard]] const std::string& file() const noexcept;
+  };
+  class Document;
+  class Node {
+    Node() = default;
+    explicit operator bool() const noexcept;
+    [[nodiscard]] Node operator[](std::string_view key) const;
+    [[nodiscard]] Node operator[](std::size_t index) const;
+    [[nodiscard]] Node at(std::string_view pointer) const;
+    [[nodiscard]] bool is_object() const noexcept;
+    [[nodiscard]] bool is_array() const noexcept;
+    [[nodiscard]] bool is_string() const noexcept;
+    [[nodiscard]] bool is_number() const noexcept;
+    [[nodiscard]] bool is_integer() const noexcept;
+    [[nodiscard]] bool is_boolean() const noexcept;
+    [[nodiscard]] bool is_null() const noexcept;
+    [[nodiscard]] std::optional<std::string> text() const;
+    [[nodiscard]] std::optional<double> number() const;
+    [[nodiscard]] std::optional<std::int64_t> integer() const;
+    [[nodiscard]] std::optional<bool> boolean() const;
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] std::vector<std::pair<std::string, Node>> members() const;
+    [[nodiscard]] std::vector<std::pair<std::string, Node>> members_by_key() const;
+    [[nodiscard]] std::vector<Node> items() const;
+    [[nodiscard]] const std::string& pointer() const noexcept;
+    [[nodiscard]] std::string dump() const;
+  };
+  class Document {
+    ~Document();
+    Document(Document&& other) noexcept;
+    Document& operator=(Document&& other) noexcept;
+    Document(const Document&) = delete;
+    Document& operator=(const Document&) = delete;
+    [[nodiscard]] static std::expected<Document, Problem> parse(std::string_view text, std::string file);
+    [[nodiscard]] Node root() const;
+    [[nodiscard]] const std::string& file() const noexcept;
+    [[nodiscard]] std::string_view text() const noexcept;
+    [[nodiscard]] Problem problem(const Node& at, std::string message, std::string hint = {…}) const;
+  };
+  struct Edit {
+    enum class Kind : std::uint8_t { set, insert, remove };
+    Kind kind = Kind::set;
+    std::string pointer;
+    std::size_t index = 0;
+    std::string value;
+  };
+  struct Conflict {
+    std::string pointer;
+    std::string base, ours, theirs;
+    bool in_theirs = false;
+  };
+  struct ThreeWay {
+    std::vector<Edit> edits;
+    std::vector<Conflict> conflicts;
+  };
+  [[nodiscard]] ThreeWay merge(const Node& base, const Node& ours, const Node& theirs, std::string_view key = "id");
+  [[nodiscard]] std::expected<std::string, std::string> apply(std::string_view text, std::span<const Edit> edits);
+  [[nodiscard]] std::vector<Problem> validate(const Document& schema, const Document& instance);
+}
+== mlibs.json.reader
+export import mlibs.json;
+namespace mlibs::json {
+  struct Range {
+    double least = -std::numeric_limits<double>::infinity();
+    double most = std::numeric_limits<double>::infinity();
+  };
+  class Reader {
+    explicit Reader(const Document& document) : document_(&document);
+    Reader() = default;
+    std::vector<Problem> problems;
+    void say(const Node& at, std::string message, std::string hint = {…});
+    bool object(const Node& at, std::span<const std::string_view> keys, std::string_view what, std::string_view example = {…});
+    bool object(const Node& at, std::initializer_list<std::string_view> keys, std::string_view what, std::string_view example = {…});
+    [[nodiscard]] std::optional<std::string> text(const Node& at, std::string_view what, std::string_view example = {…});
+    [[nodiscard]] std::optional<double> number(const Node& at, std::string_view what, Range range = {…});
+    [[nodiscard]] std::optional<std::int64_t> whole(const Node& at, std::string_view what, Range range = {…});
+    [[nodiscard]] std::optional<bool> boolean(const Node& at, std::string_view what);
+    [[nodiscard]] std::optional<std::size_t> choice(const Node& at, std::span<const std::string_view> names, std::string_view what);
+    [[nodiscard]] std::optional<std::size_t> choice(const Node& at, std::initializer_list<std::string_view> names, std::string_view what);
+    [[nodiscard]] std::vector<std::string> texts(const Node& at, std::string_view what, std::string_view example = {…});
+    [[nodiscard]] std::vector<Node> list(const Node& at, std::string_view what, std::string_view example = {…});
+    [[nodiscard]] std::vector<std::pair<std::string, Node>> members(const Node& at, std::string_view what, std::string_view example = {…});
+  };
+  template <class E> struct FirstProblem : Reader {
+    using Reader::Reader;
+    [[nodiscard]] E first() const;
+    [[nodiscard]] E problem(const Node& at, std::string message, std::string hint = {…});
+    [[nodiscard]] std::optional<E> only(const Node& at, std::initializer_list<std::string_view> keys, std::string_view what, std::span<const std::string_view> beside = {…});
+  };
+}

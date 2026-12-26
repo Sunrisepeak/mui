@@ -1,0 +1,15 @@
+== mstudio.workspace
+export import meng.agent;
+namespace mstudio::workspace {
+  class Design final : public meng::agent::Sources {
+    explicit Design(const std::filesystem::path& root);
+    ~Design() override;
+    Design(const Design&) = delete;
+    Design& operator=(const Design&) = delete;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+    [[nodiscard]] const std::filesystem::path& ui_directory() const noexcept;
+    [[nodiscard]] const std::filesystem::path& animation_directory() const noexcept;
+  };
+}

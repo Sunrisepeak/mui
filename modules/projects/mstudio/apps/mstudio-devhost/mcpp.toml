@@ -1,0 +1,46 @@
+# mstudio.devhost — `omui dev` for an application written in C++ (W16, D-154; Meng Studio's, D-294): the
+# development host owns the window; the application is built by mcpp in the background as its sources change and
+# runs in a process of its own, drawn in the host's window; a new build takes over with what the person set, faded
+# in; a build that fails shows its problems over the one running. The design's history is the host's.
+# A package of its own: a program (mstudio-devhost), with no feature another member would pull in. omui finds it at
+# run time (its contribution below): `omui dev` in a C++ project with Meng Studio in it starts it.
+[package]
+namespace   = "mstudio"
+name        = "devhost"
+version     = "0.1.0"
+description = "omui dev for C++ applications: the host owns the window, builds come and go inside it"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+lower = ["mstudio.designer"]  # lower-labelled parts it uses, each marked in its README
+separate = "product: the development host program"
+kind = "entry"
+agent = { part = "omui.agent" }  # the application it runs is the subject, at the agent endpoint omui.agent serves (D-174)
+
+# What it offers omui below it (D-313): `omui dev` in a C++ project starts it.
+[package.metadata.omui.contributes]
+dev-host = "mstudio-devhost"
+
+[targets.mstudio-devhost]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+omui.sdk = { path = "../../../omui/modules/sdk" }
+# The design's history is the host's (W16): it goes on while builds come and go.
+mstudio.designer = { path = "../../modules/designer" }
+# The design's history store, held here as builds come and go: the agent kernel's.
+meng.agent   = { path = "../../../magent" }
+omui.agent = { path = "../../../omui/modules/agent" }
+mcpplibs.os = "0.4.24"
+mcpplibs.cmdline = "0.7.0"
+
+[dev-dependencies]
+# Tests are mtest's (D-147); the end-to-end case reads the host as an agent does.
+mcpplibs.mtest = "0.11.7"
+
+# The end-to-end case runs `mcpp build` in this workspace several times (`mcpp test` lets go of the build
+# directory before its tests run, mcpp#915): `mcpp test -p mstudio.devhost`; CI's workspace run leaves it
+# out for its time, and runs it alone on Linux x64.

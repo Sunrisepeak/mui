@@ -1,0 +1,867 @@
+module omui.devtools.cdp;
+
+import std;
+import mcpplibs.os;
+import nlohmann.json;
+import mlibs.base64;
+import mlibs.delivery;
+import mlibs.http;
+
+namespace omui::devtools::cdp {
+
+namespace fs = std::filesystem;
+namespace os = mcpplibs::os;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+std::uint32_t random_word() {
+    static std::mutex lock;
+    static std::mt19937 generator{std::random_device{}()};
+    const std::scoped_lock hold(lock);
+    return generator();
+}
+
+}  // namespace
+
+// --- what Pages serves ---
+
+bool accepts_gzip(std::string_view accept_encoding) {
+    static const std::regex word(R"(\bgzip\b)");
+    return std::regex_search(accept_encoding.begin(), accept_encoding.end(), word);
+}
+
+std::string_view pages_type(std::string_view extension) {
+    constexpr std::array<std::pair<std::string_view, std::string_view>, 8> types{
+        {{".html", "text/html"},
+         {".js", "text/javascript"},
+         {".wasm", "application/wasm"},
+         {".ttf", "font/ttf"},
+         {".json", "application/json"},
+         {".md", "text/markdown"},
+         {".webp", "image/webp"},
+         {".png", "image/png"}}};
+    for (const auto& [known, type] : types)
+        if (known == extension)
+            return type;
+    return "application/octet-stream";
+}
+
+std::string resolved_path(std::string_view target) {
+    const std::size_t cut = target.find_first_of("?#");
+    const std::string decoded = mlibs::http::decoded(target.substr(0, cut));
+    std::vector<std::string> parts;
+    for (auto part : std::views::split(std::string_view(decoded), '/')) {
+        const std::string_view piece(part.begin(), part.end());
+        if (piece.empty() || piece == ".")
+            continue;
+        if (piece == "..") {
+            if (!parts.empty())
+                parts.pop_back();
+            continue;
+        }
+        parts.emplace_back(piece);
+    }
+    std::string out;
+    for (const auto& part : parts)
+        out += (out.empty() ? "" : "/") + part;
+    return out;
+}
+
+// --- WebSocket ---
+
+
+// --- HTTP over the loopback ---
+
+std::expected<std::string, std::string> get(std::uint16_t port, std::string_view target,
+                                            std::chrono::milliseconds timeout) {
+    auto connection = os::net::connect_loopback(port);
+    if (!connection)
+        return std::unexpected(std::format("127.0.0.1:{}: {}", port, connection.error().message()));
+    if (const auto sent =
+            connection->write(mlibs::http::request("GET", target, std::format("127.0.0.1:{}", port),
+                                                   {{"Connection", "close"}}));
+        !sent)
+        return std::unexpected(std::format("127.0.0.1:{}: {}", port, sent.error().message()));
+    mlibs::http::ResponseReader reader;
+    auto answer = mlibs::http::receive(*connection, reader, timeout);
+    if (!answer)
+        return std::unexpected(std::format("GET {}: {}", target, answer.error()));
+    if (!*answer)
+        return std::unexpected(
+            std::format("GET {}: no whole answer in {} ms", target, timeout.count()));
+    if ((*answer)->status < 200 || (*answer)->status >= 300)
+        return std::unexpected(std::format("GET {}: {}", target, (*answer)->status));
+    return std::move((*answer)->body);
+}
+
+std::expected<std::string, std::string> get(std::string_view url,
+                                            std::chrono::milliseconds timeout) {
+    static const std::regex form(R"(^https?://(127\.0\.0\.1|localhost):(\d+)(/[^#]*)?)");
+    std::match_results<std::string_view::const_iterator> found;
+    if (!std::regex_search(url.begin(), url.end(), found, form))
+        return std::unexpected(std::format("not a loopback URL: {}", url));
+    int port = 0;
+    const std::string digits = found[2].str();
+    std::from_chars(digits.data(), digits.data() + digits.size(), port);
+    const std::string target = found[3].matched ? found[3].str() : "/";
+    return get(static_cast<std::uint16_t>(port), target, timeout);
+}
+
+// --- the server ---
+
+std::string_view Arrived::header(std::string_view name) const {
+    return mlibs::http::header(headers, name);
+}
+
+// mlibs.http's server on the loopback: requests kept alive, malformed and oversized ones refused,
+// idle connections closed.
+struct Server::State {
+    std::unique_ptr<mlibs::http::Server> served;
+};
+
+Server::Server(std::unique_ptr<State> state) : state_(std::move(state)) {}
+
+std::expected<std::unique_ptr<Server>, std::string> Server::start(Handler handler, std::uint16_t port) {
+    auto served = mlibs::http::Server::start(
+        {.at = {mcpplibs::os::net::address::loopback_v4(), port}}, [handler = std::move(handler)](const mlibs::http::Request& request) {
+            const Reply reply = handler(Arrived{request.method, request.path, request.query,
+                                                request.headers, request.body});
+            return mlibs::http::Reply{reply.status, reply.body, reply.type, reply.headers};
+        });
+    if (!served)
+        return std::unexpected(std::format("no server on the loopback: {}", served.error()));
+    auto state = std::make_unique<State>();
+    state->served = std::move(*served);
+    return std::make_unique<Server>(std::move(state));
+}
+
+std::string Server::url() const {
+    return std::format("http://127.0.0.1:{}/", port());
+}
+std::uint16_t Server::port() const {
+    return state_->served->local().port;
+}
+
+void Server::close() {
+    if (state_ && state_->served)
+        state_->served->close();
+}
+
+Server::~Server() {
+    close();
+}
+
+Reply current_file(const std::filesystem::path& directory, const Arrived& request) {
+    std::string name =
+        mlibs::http::decoded(request.path).substr(request.path.starts_with("/") ? 1 : 0);
+    if (name.empty() || name.ends_with('/'))
+        name += "index.html";
+    if (name.contains(".."))
+        return {.status = 400, .body = "", .type = ""};
+    const auto bytes = os::fs::read(directory / os::fs::from_utf8(name));
+    if (!bytes)
+        return {.status = 404, .body = "", .type = ""};
+    // A picture said to be what it is: one served as bytes of no kind is one the browser does not
+    // draw.
+    const std::size_t dot = name.rfind('.');
+    const std::string_view type = mlibs::http::media_type(
+        dot == std::string::npos ? std::string_view{} : std::string_view(name).substr(dot));
+    return {.status = 200,
+            .body = mlibs::delivery::gzip(*bytes, 6),
+            .type = std::string(type),
+            .headers = {{"Content-Encoding", "gzip"}, {"Cache-Control", "no-store"}}};
+}
+
+Handler pages(fs::path directory) {
+    struct Zipped {
+        std::mutex lock;
+        std::map<fs::path, std::shared_ptr<const std::string>> files;
+    };
+    auto zipped = std::make_shared<Zipped>();
+    // Every file Pages compresses, compressed before the first request (several at once): a page's
+    // timings then measure the page, not this server's deflate.
+    {
+        std::vector<fs::path> files;
+        std::error_code error;
+        for (const auto& entry : fs::recursive_directory_iterator(directory, error))
+            if (entry.is_regular_file(error) &&
+                mlibs::delivery::compressed_kind(os::fs::utf8(entry.path().extension())))
+                files.push_back(entry.path());
+        std::atomic<std::size_t> next{0};
+        std::vector<std::jthread> workers;
+        const std::size_t count =
+            std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, 8);
+        for (std::size_t worker = 0; worker < count; ++worker)
+            workers.emplace_back([&] {
+                for (std::size_t index = next++; index < files.size(); index = next++) {
+                    auto packed = std::make_shared<const std::string>(
+                        mlibs::delivery::gzip(mcpplibs::os::fs::read(files[index]).value_or(""), 6));
+                    const std::scoped_lock hold(zipped->lock);
+                    zipped->files.emplace(files[index], std::move(packed));
+                }
+            });
+    }
+    return [directory = std::move(directory), zipped](const Arrived& request) -> Reply {
+        const std::string relative = resolved_path(request.path);
+        fs::path file = directory / os::fs::from_utf8(relative);
+        std::error_code error;
+        if (fs::is_directory(file, error))
+            file /= "index.html";
+        if (!fs::is_regular_file(file, error))
+            return {.status = 404, .body = "", .type = ""};
+        const std::string extension = os::fs::utf8(file.extension());
+        Reply reply{.status = 200,
+                    .body = "",
+                    .type = std::string(pages_type(extension)),
+                    .headers = {{"cache-control", "max-age=600"}}};
+        if (mlibs::delivery::compressed_kind(extension) && accepts_gzip(request.header("accept-encoding"))) {
+            std::shared_ptr<const std::string> packed;
+            {
+                const std::scoped_lock hold(zipped->lock);
+                if (const auto found = zipped->files.find(file); found != zipped->files.end())
+                    packed = found->second;
+            }
+            if (!packed) {
+                packed = std::make_shared<const std::string>(mlibs::delivery::gzip(mcpplibs::os::fs::read(file).value_or(""), 6));
+                const std::scoped_lock hold(zipped->lock);
+                zipped->files.emplace(file, packed);
+            }
+            reply.body = *packed;
+            reply.headers.emplace_back("content-encoding", "gzip");
+        } else {
+            reply.body = mcpplibs::os::fs::read(file).value_or("");
+        }
+        return reply;
+    };
+}
+
+// --- the browser ---
+
+std::chrono::milliseconds deadline() {
+    if (const auto given = os::env::get("OMUI_CDP_TIMEOUT_S"); given && !given->empty()) {
+        double seconds = 0;
+        const auto [end, failed] =
+            std::from_chars(given->data(), given->data() + given->size(), seconds);
+        if (failed == std::errc{} && seconds > 0)
+            return std::chrono::milliseconds(static_cast<long long>(seconds * 1000));
+    }
+    return std::chrono::seconds(120);
+}
+
+struct Browser::State {
+    os::process::process process;
+    fs::path profile;
+    bool own_profile = false;
+    std::optional<mlibs::http::Socket> socket;  // the page's WebSocket, after the handshake
+    std::jthread reader;
+    std::mutex lock;
+    std::condition_variable arrived;
+    std::deque<json> inbox;
+    bool ended = false;
+    std::string end_reason;
+    int next_id = 0;
+    std::set<int> awaited;
+    std::map<int, json> answers;  // for a call further out than the one waiting
+    std::optional<std::string> stalled;
+    std::vector<Listener> listeners;
+    std::string version;
+    bool closed = false;
+
+    void send(std::string_view text) {
+        if (socket)
+            static_cast<void>(socket->send(text));
+    }
+
+    void read_all() {
+        const auto finish = [&](std::string reason) {
+            const std::scoped_lock hold(lock);
+            ended = true;
+            end_reason = std::move(reason);
+            arrived.notify_all();
+        };
+        for (;;) {
+            auto message = socket->receive(std::chrono::hours(24));
+            if (!message)
+                return finish(std::format("the connection to the browser: {}", message.error()));
+            if (!*message) {
+                if (socket->closed())
+                    return finish("the browser closed the connection");
+                continue;
+            }
+            if ((*message)->binary)
+                continue;
+            auto value = json::parse((*message)->data, nullptr, false);
+            if (value.is_discarded())
+                continue;
+            const std::scoped_lock hold(lock);
+            inbox.push_back(std::move(value));
+            arrived.notify_all();
+        }
+    }
+
+    // One message delivered: an event to the listeners, an answer kept for its call. False when
+    // none came by `until`.
+    bool deliver_one(Clock::time_point until, int waiting_for, std::optional<json>& mine) {
+        std::unique_lock hold(lock);
+        if (!arrived.wait_until(hold, until, [&] { return !inbox.empty() || ended; }))
+            return false;
+        if (inbox.empty())
+            return false;  // ended
+        json message = std::move(inbox.front());
+        inbox.pop_front();
+        if (message.contains("id") && message["id"].is_number_integer()) {
+            const int id = message["id"].get<int>();
+            if (id == waiting_for)
+                mine = std::move(message);
+            else if (awaited.contains(id))
+                answers[id] = std::move(message);
+            return true;
+        }
+        if (message.contains("method") && message["method"].is_string()) {
+            const auto listening = listeners;
+            hold.unlock();
+            const std::string method = message["method"].get<std::string>();
+            const json& params = message.contains("params") ? message["params"] : json::object();
+            for (const auto& listener : listening)
+                listener(method, params);
+        }
+        return true;
+    }
+};
+
+Browser::Browser(std::unique_ptr<State> state) : state_(std::move(state)) {}
+
+std::expected<json, std::string> Browser::call(std::string_view method, json params) {
+    auto& state = *state_;
+    if (state.stalled)
+        return std::unexpected(std::format("the page stopped answering earlier ({}); {} not sent",
+                                           *state.stalled, method));
+    std::string what(method);
+    if (params.is_object() && params.contains("expression") && params["expression"].is_string()) {
+        const std::string expression = params["expression"].get<std::string>();
+        what += " " + expression.substr(0, 160);
+    }
+    int id = 0;
+    {
+        const std::scoped_lock hold(state.lock);
+        if (state.ended)
+            return std::unexpected(std::format("{}: {}", what, state.end_reason));
+        id = ++state.next_id;
+        state.awaited.insert(id);
+    }
+    state.send(json{{"id", id}, {"method", std::string(method)}, {"params", std::move(params)}}
+                   .dump(-1, ' ', false, json::error_handler_t::replace));
+    const auto limit = deadline();
+    const auto until = Clock::now() + limit;
+    std::optional<json> mine;
+    for (;;) {
+        {
+            const std::scoped_lock hold(state.lock);
+            if (const auto found = state.answers.find(id); found != state.answers.end()) {
+                mine = std::move(found->second);
+                state.answers.erase(found);
+            }
+        }
+        if (mine)
+            break;
+        if (!state.deliver_one(until, id, mine)) {
+            const std::scoped_lock hold(state.lock);
+            state.awaited.erase(id);
+            if (state.ended && !mine)
+                return std::unexpected(std::format("{}: {}", what, state.end_reason));
+            if (!mine) {
+                state.stalled = what;
+                return std::unexpected(
+                    std::format("{}: no answer in {} s", what, limit.count() / 1000.0));
+            }
+        }
+        if (mine)
+            break;
+    }
+    const std::scoped_lock hold(state.lock);
+    state.awaited.erase(id);
+    return std::move(*mine);
+}
+
+void Browser::post(std::string_view method, json params) {
+    auto& state = *state_;
+    int id = 0;
+    {
+        const std::scoped_lock hold(state.lock);
+        if (state.ended)
+            return;
+        id = ++state.next_id;
+    }
+    state.send(json{{"id", id}, {"method", std::string(method)}, {"params", std::move(params)}}
+                   .dump(-1, ' ', false, json::error_handler_t::replace));
+}
+
+std::expected<json, std::string> Browser::value(std::string_view expression) {
+    auto answer = call("Runtime.evaluate", {{"expression", std::string(expression)},
+                                            {"awaitPromise", true},
+                                            {"returnByValue", true}});
+    if (!answer)
+        return std::unexpected(answer.error());
+    return dig(*answer, "result", "result", "value");
+}
+
+void Browser::on(Listener listener) {
+    const std::scoped_lock hold(state_->lock);
+    state_->listeners.push_back(std::move(listener));
+}
+
+std::optional<std::string> Browser::wait_for(std::string_view expression, int tenths,
+                                             std::string_view what) {
+    for (int attempt = 0; attempt < tenths; ++attempt) {
+        const auto held = value(expression);
+        if (!held)
+            return held.error();
+        if (truthy(*held))
+            return std::nullopt;
+        pump(std::chrono::milliseconds(100));
+    }
+    return std::format("{} did not come", what);
+}
+
+void Browser::pump(std::chrono::milliseconds duration) {
+    const auto until = Clock::now() + duration;
+    std::optional<json> none;
+    while (Clock::now() < until) {
+        if (!state_->deliver_one(until, -1, none)) {
+            const std::scoped_lock hold(state_->lock);
+            if (!state_->ended)
+                continue;
+            break;
+        }
+    }
+    const auto left = until - Clock::now();
+    if (left.count() > 0)
+        std::this_thread::sleep_for(left);
+}
+
+const std::string& Browser::version() const {
+    return state_->version;
+}
+
+void Browser::close() {
+    if (!state_ || state_->closed)
+        return;
+    auto& state = *state_;
+    state.closed = true;
+    if (state.socket)
+        static_cast<void>(state.socket->close(1000));
+    state.process.terminate();
+    const auto ended = state.process.wait_for(std::chrono::seconds(5));
+    if (!ended || !*ended) {
+        state.process.kill();
+        static_cast<void>(state.process.wait());
+    }
+    if (state.socket)
+        state.socket->shutdown();
+    if (state.reader.joinable())
+        state.reader.join();
+    if (state.own_profile) {
+        // Its helpers may still be writing as it goes: retry, and leave a profile that will not go
+        // rather than fail.
+        std::error_code error;
+        for (int attempt = 0; attempt < 10 && fs::exists(state.profile, error); ++attempt) {
+            fs::remove_all(state.profile, error);
+            if (fs::exists(state.profile, error))
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+}
+
+Browser::~Browser() {
+    close();
+}
+
+std::expected<std::unique_ptr<Browser>, std::string> Browser::launch(const fs::path& chrome,
+                                                                     const Launch& launch) {
+    auto state = std::make_unique<State>();
+    std::optional<std::string> given;
+    for (const auto& flag : launch.flags)
+        if (flag.starts_with("--user-data-dir="))
+            given = flag.substr(std::string_view("--user-data-dir=").size());
+    std::error_code error;
+    if (given) {
+        state->profile = os::fs::from_utf8(*given);
+        fs::remove(state->profile / "DevToolsActivePort", error);
+    } else {
+        state->profile = fs::temp_directory_path() /
+                         std::format("omui-chrome-{:08x}{:08x}", random_word(), random_word());
+        fs::create_directories(state->profile, error);
+        state->own_profile = true;
+    }
+    os::process::spawn_options options;
+    options.program = chrome;
+    options.args = {"--no-sandbox", "--remote-debugging-port=0"};
+    if (!launch.headed)
+        options.args.insert(options.args.begin(), {"--headless=new", "--enable-unsafe-swiftshader"});
+    if (!given)
+        options.args.push_back(std::format("--user-data-dir={}", os::fs::utf8(state->profile)));
+    options.args.insert(options.args.end(),
+                        {"--no-first-run", "--no-default-browser-check",
+                         std::format("--window-size={},{}", launch.width, launch.height)});
+    options.args.insert(options.args.end(), launch.flags.begin(), launch.flags.end());
+    options.args.push_back("about:blank");
+    options.in = options.out = options.err = os::process::stdio::null;
+    auto started = os::process::process::spawn(options);
+    if (!started)
+        return std::unexpected(
+            std::format("{} did not start: {}", os::fs::utf8(chrome), started.error().message()));
+    state->process = std::move(*started);
+    const auto remove_profile = [&] {
+        if (state->own_profile)
+            fs::remove_all(state->profile, error);
+    };
+
+    // Chromium picks its own free port and writes it to DevToolsActivePort in its profile: no
+    // guessed port to collide with, and a cold start may take as long as it takes (up to a minute)
+    // while the process lives.
+    std::uint16_t port = 0;
+    json targets;
+    std::optional<std::string> exited;
+    for (int attempt = 0; attempt < 300 && targets.is_null(); ++attempt) {
+        if (const auto status = state->process.try_wait(); status && *status) {
+            exited = std::to_string((*status)->shell_code());
+            break;
+        }
+        port = 0;
+        if (const auto active = mcpplibs::os::fs::read(state->profile / "DevToolsActivePort")) {
+            int number = 0;
+            std::from_chars(active->data(), active->data() + active->size(), number);
+            port = static_cast<std::uint16_t>(number);
+        }
+        if (port)
+            if (const auto listed = get(port, "/json", std::chrono::seconds(5))) {
+                auto parsed = json::parse(*listed, nullptr, false);
+                if (!parsed.is_discarded() && parsed.is_array())
+                    targets = std::move(parsed);
+            }
+        if (targets.is_null())
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    if (targets.is_null()) {
+        state->process.kill();
+        static_cast<void>(state->process.wait());
+        remove_profile();
+        return std::unexpected(std::format("{} did not open its DevTools port{}",
+                                           os::fs::utf8(chrome),
+                                           exited ? " (it exited: " + *exited + ")" : " in 60 s"));
+    }
+    std::string socket_url;
+    for (const auto& target : targets)
+        if (text(at(target, "type")) == "page") {
+            socket_url = text(at(target, "webSocketDebuggerUrl"));
+            break;
+        }
+    const std::size_t path_at = socket_url.find('/', std::string_view("ws://").size());
+    if (socket_url.empty() || path_at == std::string::npos) {
+        state->process.kill();
+        static_cast<void>(state->process.wait());
+        remove_profile();
+        return std::unexpected("the browser lists no page to drive");
+    }
+    auto connection = os::net::connect_loopback(port);
+    if (!connection)
+        return std::unexpected(
+            std::format("the page's WebSocket: {}", connection.error().message()));
+    // CDP's answers carry screenshots and traces: messages up to 512 MiB.
+    auto socket = mlibs::http::Socket::connect(
+        std::move(*connection), socket_url.substr(path_at), std::format("127.0.0.1:{}", port),
+        std::chrono::seconds(30), {.message = std::size_t{512} << 20});
+    if (!socket)
+        return std::unexpected(std::format("the page's WebSocket: {}", socket.error()));
+    state->socket = std::move(*socket);
+    State* shared = state.get();
+    state->reader = std::jthread([shared] { shared->read_all(); });
+
+    auto browser = std::make_unique<Browser>(std::move(state));
+    if (const auto version = get(port, "/json/version")) {
+        const auto parsed = json::parse(*version, nullptr, false);
+        browser->state_->version = text(at(parsed, "Browser"));
+    }
+    std::vector<std::pair<std::string, json>> setup{{"Page.enable", json::object()},
+                                                    {"Runtime.enable", json::object()}};
+    if (!launch.headed)
+        setup.emplace_back("Emulation.setDeviceMetricsOverride",
+                           json{{"width", launch.width},
+                                {"height", launch.height},
+                                {"deviceScaleFactor", 1},
+                                {"mobile", false}});
+    for (const auto& [method, params] : setup)
+        if (const auto answer = browser->call(method, params); !answer)
+            return std::unexpected(answer.error());
+    return browser;
+}
+
+// --- the JavaScript value helpers ---
+
+namespace {
+const json& null_value() {
+    static const json none;
+    return none;
+}
+}  // namespace
+
+const json& at(const json& value, std::string_view key) {
+    if (!value.is_object())
+        return null_value();
+    const auto found = value.find(key);
+    return found == value.end() ? null_value() : *found;
+}
+
+const json& at(const json& value, std::size_t index) {
+    if (!value.is_array() || index >= value.size())
+        return null_value();
+    return value[index];
+}
+
+bool truthy(const json& value) {
+    if (value.is_null() || value.is_discarded())
+        return false;
+    if (value.is_boolean())
+        return value.get<bool>();
+    if (value.is_number()) {
+        const double number = value.get<double>();
+        return number != 0 && !std::isnan(number);
+    }
+    if (value.is_string())
+        return !value.get_ref<const std::string&>().empty();
+    return true;
+}
+
+double number(const json& value) {
+    return value.is_number() ? value.get<double>() : std::numeric_limits<double>::quiet_NaN();
+}
+
+std::string text(const json& value) {
+    return value.is_string() ? value.get<std::string>() : std::string{};
+}
+
+bool includes(const json& value, std::string_view item) {
+    if (value.is_string())
+        return value.get_ref<const std::string&>().contains(item);
+    if (value.is_array())
+        for (const auto& element : value)
+            if (element.is_string() && element.get_ref<const std::string&>() == item)
+                return true;
+    return false;
+}
+
+std::string q(std::string_view text) {
+    return json(std::string(text)).dump(-1, ' ', false, json::error_handler_t::replace);
+}
+std::string stringify(const json& value) {
+    return value.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+std::string pretty(const json& value, int indent) {
+    return value.dump(indent, ' ', false, json::error_handler_t::replace);
+}
+
+const json& find_id(const json& nodes, std::string_view id) {
+    if (nodes.is_array())
+        for (const auto& node : nodes)
+            if (text(at(node, "id")) == id)
+                return node;
+    return null_value();
+}
+
+std::optional<std::array<double, 4>> box(const json& value) {
+    if (!value.is_array() || value.size() != 4)
+        return std::nullopt;
+    std::array<double, 4> out{};
+    for (std::size_t index = 0; index < 4; ++index) {
+        if (!value[index].is_number())
+            return std::nullopt;
+        out[index] = value[index].get<double>();
+        if (!std::isfinite(out[index]))
+            return std::nullopt;
+    }
+    return out;
+}
+
+std::string js_number(double value) {
+    if (std::isnan(value))
+        return "NaN";
+    if (value == std::floor(value) && std::abs(value) < 1e15)
+        return std::format("{}", static_cast<long long>(value));
+    return std::format("{}", value);
+}
+
+std::string from_base64(std::string_view base64) {
+    const auto bytes = mlibs::base64::decode(base64);
+    if (!bytes)
+        return {};
+    return std::string(bytes->begin(), bytes->end());
+}
+
+bool write_base64(const fs::path& path, std::string_view base64) {
+    const auto bytes = mlibs::base64::decode(base64);
+    if (!bytes)
+        return false;
+    std::error_code error;
+    if (path.has_parent_path())
+        fs::create_directories(path.parent_path(), error);
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(bytes->data()),
+              static_cast<std::streamsize>(bytes->size()));
+    return static_cast<bool>(out);
+}
+
+std::string error_text(std::string_view message) {
+    return "Error: " + std::string(message);
+}
+
+// --- a check's run ---
+
+Script::Script(bool detail_when_falsy) : detail_when_falsy_(detail_when_falsy) {}
+
+bool Script::check(bool ok, std::string_view what, std::optional<json> detail) {
+    if (thrown_)
+        return ok;
+    json row = {{"ok", ok}, {"what", std::string(what)}};
+    if (detail && (detail_when_falsy_ ? !detail->is_discarded() : truthy(*detail)))
+        row["detail"] = std::move(*detail);
+    report["checks"].push_back(std::move(row));
+    return ok;
+}
+
+void Script::record(json row) {
+    if (!thrown_)
+        report["checks"].push_back(std::move(row));
+}
+
+void Script::raise(std::string message) {
+    if (!thrown_)
+        thrown_ = std::move(message);
+}
+
+std::optional<std::string> Script::take() {
+    auto out = std::move(thrown_);
+    thrown_.reset();
+    return out;
+}
+
+bool Script::guard(std::string_view failed, const std::function<void()>& body) {
+    return attempt(body,
+                   [&](const std::string& message) { check(false, failed, error_text(message)); });
+}
+
+bool Script::attempt(const std::function<void()>& body,
+                     const std::function<void(const std::string&)>& handler) {
+    if (thrown_)
+        return false;  // an error already on its way out: this block is not entered
+    body();
+    const auto error = take();
+    if (!error)
+        return true;
+    handler(*error);
+    return false;
+}
+
+void Script::finally(const std::function<void()>& body) {
+    auto held = take();
+    body();
+    if (!thrown_)
+        thrown_ = std::move(held);
+}
+
+json Script::call(std::string_view method, json params) {
+    if (thrown_ || !page) {
+        if (!page)
+            raise("no browser");
+        return nullptr;
+    }
+    auto answer = page->call(method, std::move(params));
+    if (!answer) {
+        raise(answer.error());
+        return nullptr;
+    }
+    return std::move(*answer);
+}
+
+json Script::dispatch(std::string_view method, json params) {
+    json answer = call(method, std::move(params));
+    if (answer.is_object() && answer.contains("error"))
+        raise(text(dig(answer, "error", "message")));
+    return answer;
+}
+
+json Script::value(std::string_view expression) {
+    if (thrown_ || !page) {
+        if (!page)
+            raise("no browser");
+        return nullptr;
+    }
+    auto answer = page->value(expression);
+    if (!answer) {
+        raise(answer.error());
+        return nullptr;
+    }
+    return std::move(*answer);
+}
+
+void Script::post(std::string_view method, json params) {
+    if (page)
+        page->post(method, std::move(params));
+}
+
+void Script::sleep(int milliseconds) {
+    if (thrown_)
+        return;
+    if (page)
+        page->pump(std::chrono::milliseconds(milliseconds));
+    else
+        std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+}
+
+bool Script::until_count(std::string_view expression, int count, int step_ms) {
+    return until_count([&] { return truthy(value(expression)); }, count, step_ms);
+}
+
+bool Script::until_count(const std::function<bool()>& predicate, int count, int step_ms) {
+    for (int index = 0; index < count && !thrown_; ++index) {
+        if (predicate())
+            return !thrown_;
+        sleep(step_ms);
+    }
+    return false;
+}
+
+bool Script::until_time(const std::function<bool()>& predicate, int timeout_ms, int step_ms) {
+    const auto end = Clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (Clock::now() < end && !thrown_) {
+        if (predicate())
+            return !thrown_;
+        sleep(step_ms);
+    }
+    return false;
+}
+
+bool Script::until_time(std::string_view expression, int timeout_ms, int step_ms) {
+    return until_time([&] { return truthy(value(expression)); }, timeout_ms, step_ms);
+}
+
+std::string Script::screenshot(const fs::path& path, json params, bool required) {
+    const json answer = call("Page.captureScreenshot", std::move(params));
+    const std::string data = text(dig(answer, "result", "data"));
+    if (data.empty()) {
+        if (required)
+            raise(std::format("Screenshot failed: {}", os::fs::utf8(path.stem())));
+        return {};
+    }
+    write_base64(path, data);
+    return data;
+}
+
+bool Script::all_ok(bool at_least_one) const {
+    const auto& checks = report.at("checks");
+    if (at_least_one && checks.empty())
+        return false;
+    return std::ranges::all_of(checks, [](const json& row) { return truthy(at(row, "ok")); });
+}
+
+}  // namespace omui::devtools::cdp

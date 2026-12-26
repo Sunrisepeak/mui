@@ -1,0 +1,100 @@
+== omui.ui.curve
+export import :curve_editor_contract;
+export import :model;
+export import :view;
+== omui.ui.curve:model
+namespace omui::curve {
+  struct Key {
+    double at = 0, value = 0;
+    hanim::Ease ease = hanim::ease::linear;
+    friend bool operator==(const Key& a, const Key& b) noexcept;
+  };
+  struct Curve {
+    std::string id;
+    std::string name;
+    std::string color;
+    bool locked = false;
+    std::vector<Key> keys;
+    friend bool operator==(const Curve& a, const Curve& b) noexcept;
+  };
+  struct Vec {
+    double x = 0, y = 0;
+  };
+  [[nodiscard]] std::expected<std::vector<Curve>, std::string> read(const Value& curves);
+  [[nodiscard]] Value write(std::span<const Curve> curves);
+  struct Address {
+    enum class Kind : std::uint8_t { curve, key, handle };
+    Kind kind = Kind::curve;
+    std::string curve;
+    std::size_t key = 0;
+    int handle = 0;
+    friend bool operator==(const Address& a, const Address& b) noexcept;
+  };
+  [[nodiscard]] std::optional<Address> parse_address(std::string_view text);
+  [[nodiscard]] std::string address_of(const Address& address);
+  [[nodiscard]] std::string key_address(std::string_view curve, std::size_t key);
+  [[nodiscard]] std::string handle_address(std::string_view curve, std::size_t key, int handle);
+  [[nodiscard]] std::optional<std::array<double, 4>> bezier_of(const hanim::Ease& ease) noexcept;
+  [[nodiscard]] hanim::Ease fit_bezier(const hanim::Ease& ease) noexcept;
+  [[nodiscard]] hanim::Ease with_handle(const hanim::Ease& ease, int handle, double x, double y) noexcept;
+  [[nodiscard]] std::optional<Vec> handle_position(const Key& from, const Key& to, int handle) noexcept;
+  [[nodiscard]] std::optional<Vec> handle_square(const Key& from, const Key& to, Vec position) noexcept;
+  struct Split {
+    hanim::Ease before, after;
+    double progress = 0;
+  };
+  [[nodiscard]] std::optional<Split> split_bezier(const hanim::Ease& ease, double along) noexcept;
+  [[nodiscard]] double value_at(const Curve& curve, double time) noexcept;
+  struct Extent {
+    Vec low{…};
+    Vec high{…};
+    void include(Vec point) noexcept;
+    [[nodiscard]] bool empty() const noexcept;
+  };
+  [[nodiscard]] Extent extent_of(const Curve& curve) noexcept;
+  [[nodiscard]] double snap(double value, double step) noexcept;
+  [[nodiscard]] double grid_step(double span, int count = 6) noexcept;
+}
+== omui.ui.curve:view
+namespace omui {
+  class CurveEditor : public CurveEditorContract<CurveEditor> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(CurveEditorProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
+    ActResult select(ActContext& ctx, const Value& item);
+    ActResult move_key(ActContext& ctx, const MoveKeyArgs& args);
+    ActResult set_handle(ActContext& ctx, const SetHandleArgs& args);
+    ActResult set_ease(ActContext& ctx, const SetEaseArgs& args);
+    ActResult to_bezier(ActContext& ctx, const ToBezierArgs& args);
+    ActResult add_key(ActContext& ctx, const AddKeyArgs& args);
+    ActResult insert_key(ActContext& ctx);
+    ActResult remove_key(ActContext& ctx, const RemoveKeyArgs& args);
+    ActResult delete_key(ActContext& ctx);
+    ActResult deselect(ActContext& ctx);
+    ActResult set_keys(ActContext& ctx, const SetKeysArgs& args);
+    ActResult next_item(ActContext& ctx);
+    ActResult previous_item(ActContext& ctx);
+    ActResult next_curve(ActContext& ctx);
+    ActResult previous_curve(ActContext& ctx);
+    ActResult nudge(ActContext& ctx, const NudgeArgs& args);
+    ActResult zoom(ActContext& ctx, const ZoomArgs& args);
+    ActResult pan(ActContext& ctx, const PanArgs& args);
+    ActResult fit(ActContext& ctx);
+    [[nodiscard]] const std::vector<curve::Curve>& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
+    [[nodiscard]] Rect plot(Size size) const noexcept;
+    [[nodiscard]] curve::Vec units_at(Point point, Size size) const noexcept;
+    [[nodiscard]] Point point_of(curve::Vec units, Size size) const noexcept;
+    static constexpr float margin_left = 46, margin_right = 12, margin_top = 12, margin_bottom = 24;
+  };
+  void register_curve_editor();
+}

@@ -1,0 +1,130 @@
+== omui.ui.viewport
+export import :scene_viewport_contract;
+export import :model;
+export import :view;
+== omui.ui.viewport:model
+namespace omui::viewport {
+  using mlibs::math::Mat4;
+  using mlibs::math::Quat;
+  using mlibs::math::Vec3;
+  using mlibs::math::Vec3d;
+  enum class Builtin : std::uint8_t { box, sphere, cylinder, plane };
+  inline constexpr std::size_t builtin_meshes = 4;
+  struct Given {
+    std::string path;
+    std::vector<std::string> parts;
+    double thickness = 0;
+    bool turned = false;
+    std::shared_ptr<const mlibs::geom::Shape> shape;
+  };
+  struct Object {
+    std::string id, name;
+    std::optional<Builtin> builtin = Builtin::box;
+    std::optional<Given> given;
+    std::string named;
+    std::uint32_t mesh = 0;
+    std::optional<std::uint32_t> material;
+    Vec3 colour{…};
+    Vec3d position;
+    Quat rotation;
+    Vec3 scale{…};
+    bool locked = false, hidden = false;
+  };
+  struct Light {
+    std::string kind = "sun";
+    Vec3 toward{…}, colour{…};
+    Vec3d at;
+    float intensity = 0.9f, range = 20;
+  };
+  struct Scene {
+    std::vector<Object> objects;
+    std::vector<Light> lights;
+    [[nodiscard]] const Object* find(std::string_view id) const noexcept;
+    [[nodiscard]] Object* find(std::string_view id) noexcept;
+    [[nodiscard]] std::string free_id(std::string_view base) const;
+  };
+  [[nodiscard]] std::expected<Scene, std::string> read(const Value& value, const Scene* before = nullptr);
+  [[nodiscard]] Value write(const Scene& scene);
+  [[nodiscard]] Mat4 matrix_of(const Object& object, Vec3d from = {…}) noexcept;
+  [[nodiscard]] std::uint64_t instance_number(std::string_view id) noexcept;
+  [[nodiscard]] std::optional<std::string> parse_address(std::string_view text);
+  [[nodiscard]] std::string address_of(std::string_view id);
+  [[nodiscard]] std::optional<std::pair<std::string, std::string>> parse_part(std::string_view text);
+  [[nodiscard]] std::optional<std::string> object_of(std::string_view text);
+  [[nodiscard]] std::string address_of(std::string_view id, std::string_view part);
+  [[nodiscard]] Value vec_value(Vec3 vector);
+  [[nodiscard]] Value vec_value(Vec3d vector);
+  [[nodiscard]] Value quat_value(Quat turn);
+  [[nodiscard]] std::optional<Vec3> vec_of(const Value& value) noexcept;
+  [[nodiscard]] std::optional<Vec3d> place_of(const Value& value) noexcept;
+  [[nodiscard]] std::optional<Quat> quat_of(const Value& value) noexcept;
+  [[nodiscard]] double snapped(double value, double step) noexcept;
+}
+== omui.ui.viewport:view
+namespace omui {
+  struct SceneViewportSource {
+    std::vector<std::shared_ptr<const mlibs::geom::Shape>> shapes;
+    std::span<const mrender::mesh::Material> materials;
+    std::span<const mrender::mesh::Texture* const> textures;
+    mrender::mesh::Options options;
+  };
+  using ShapeGiver = std::function<std::shared_ptr<const mlibs::geom::Shape>(std::string_view name)>;
+  void give_shapes(const Services& services, ShapeGiver giver);
+  class SceneViewport : public SceneViewportContract<SceneViewport> {
+    static constexpr bool focusable = true;
+    SceneViewport();
+    SceneViewport(const SceneViewport&) = delete;
+    SceneViewport& operator=(const SceneViewport&) = delete;
+    ~SceneViewport();
+    void mounted();
+    void prop_changed(SceneViewportProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
+    [[nodiscard]] Value shown_at(Point local, Size size) const;
+    ActResult select(ActContext& ctx, const Value& item);
+    ActResult deselect(ActContext& ctx);
+    [[nodiscard]] bool takes_key(std::string_view action) const;
+    ActResult set_transform(ActContext& ctx, const SetTransformArgs& args);
+    ActResult move_object(ActContext& ctx, const MoveObjectArgs& args);
+    ActResult rotate_object(ActContext& ctx, const RotateObjectArgs& args);
+    ActResult scale_object(ActContext& ctx, const ScaleObjectArgs& args);
+    ActResult add_object(ActContext& ctx, const Value& object);
+    ActResult remove_object(ActContext& ctx, const Value& object);
+    ActResult drag_handle(ActContext& ctx, const DragHandleArgs& args);
+    ActResult set_scene(ActContext& ctx, const Value& scene);
+    ActResult next_item(ActContext& ctx);
+    ActResult previous_item(ActContext& ctx);
+    ActResult nudge(ActContext& ctx, const NudgeArgs& args);
+    ActResult set_camera(ActContext& ctx, const SetCameraArgs& args);
+    ActResult orbit(ActContext& ctx, const OrbitArgs& args);
+    ActResult zoom_by(ActContext& ctx, const Value& factor);
+    ActResult pan(ActContext& ctx, const PanArgs& args);
+    ActResult frame_selected(ActContext& ctx);
+    void use(const SceneViewportSource* source);
+    [[nodiscard]] const viewport::Scene& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] mrender::scene::View camera_view(Size size) const;
+    [[nodiscard]] std::optional<Point> screen_of(mlibs::math::Vec3d world) const;
+    [[nodiscard]] mlibs::math::Vec3d target() const noexcept;
+    [[nodiscard]] std::optional<std::string> object_at(Point local) const;
+    [[nodiscard]] std::optional<std::uint32_t> part_at(Point local) const;
+    [[nodiscard]] std::vector<std::string> parts_of(const viewport::Object& object) const;
+    [[nodiscard]] mrender::overlay::Handle handle_at(Point local) const;
+    [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
+    [[nodiscard]] std::uint64_t pictures_drawn() const noexcept;
+    [[nodiscard]] std::size_t world_changes() const noexcept;
+    [[nodiscard]] bool drawn_on_device() const noexcept;
+    void device_leaves();
+    [[nodiscard]] std::vector<std::uint8_t> picture_pixels() const;
+    [[nodiscard]] mrender::mesh::Targets reference() const;
+    [[nodiscard]] std::span<const float> depth_values() const noexcept;
+    [[nodiscard]] Size picture_size() const noexcept;
+  };
+  void register_scene_viewport();
+}

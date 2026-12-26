@@ -1,0 +1,234 @@
+== meng.net
+namespace meng::net {
+  template <class G> concept Game = requires(G& g, const G& cg, const typename G::Input& in, const typename G::State& s) {…};
+  struct Options {
+    std::int32_t delay = 2;
+    std::int32_t max_rollback = 8;
+    std::int32_t checksum_every = 30;
+    [[nodiscard]] constexpr Options valid() const noexcept;
+  };
+  struct Message {
+    std::int32_t first = 0;
+    std::int32_t count = 0;
+    std::vector<std::byte> inputs;
+    std::int32_t ack = -1;
+    std::int32_t frame = 0;
+    std::int32_t checksum_frame = -1;
+    std::uint64_t checksum = 0;
+  };
+  [[nodiscard]] std::vector<std::byte> encode(const Message& m);
+  [[nodiscard]] std::optional<Message> decode(std::span<const std::byte> bytes);
+  enum class Step : std::uint8_t { advanced, waiting };
+  template <Game G> class Session {
+    using Input = typename G::Input;
+    using State = typename G::State;
+    Session(G& game, std::int32_t local, Options options = {…}) : game_(&game), local_(local == 1 ? 1 : 0), options_(options.valid()), ring_(static_cast<std::size_t>(options_.max_rollback + 2 * options_.delay + 64));
+    [[nodiscard]] Message local(const Input& in);
+    [[nodiscard]] Message message() const;
+    void receive(const Message& m);
+    void correct();
+    Step advance();
+    [[nodiscard]] std::int32_t frame() const noexcept;
+    [[nodiscard]] std::int32_t confirmed() const noexcept;
+    [[nodiscard]] std::int32_t rollbacks() const noexcept;
+    [[nodiscard]] std::int64_t rolled_frames() const noexcept;
+    [[nodiscard]] std::int32_t ahead() const noexcept;
+    [[nodiscard]] std::optional<std::int32_t> desync() const noexcept;
+  };
+}
+== meng.runtime
+export import :catalog;
+namespace meng::runtime {
+  template <class G> concept Playable = mlibs::simulation::Model<G> && requires(const typename G::State& state, typename G::Input& input, const meng::Actions& actions, bool full) {…};
+  struct Control {
+    std::string_view name;
+    std::string_view summary;
+    int button = -1;
+    int axis = -1;
+    int toward = 0;
+    bool pointer = false;
+  };
+  struct Move {
+    std::array<std::string_view, 4> hold{…};
+    std::int32_t steps = 1;
+    std::array<double, 2> pointer{…};
+  };
+  struct Task {
+    std::string_view name;
+    std::string_view summary;
+    std::span<const Move> moves;
+  };
+  template <class G> concept SaysAbout = requires {…};
+  template <class G> concept SaysControls = requires {…};
+  template <class G> concept SaysTasks = SaysControls<G> && requires {…};
+  [[nodiscard]] constexpr bool told_well(std::span<const Control> controls, std::span<const Task> tasks) noexcept;
+  [[nodiscard]] inline std::string held_as_written(std::span<const Control> controls, std::span<const std::string_view> hold, std::array<double, 2> pointer);
+  struct SeatSpec {
+    std::string_view at;
+    std::string_view view = "player";
+    meng::PlayTier tier{…};
+    std::array<std::string_view, 4> who{…};
+  };
+  template <class G> concept PlaysSeats = requires(typename G::Input& input, const meng::Actions& actions) {…};
+  template <class G> concept SaysSeats = PlaysSeats<G> && requires {…};
+  template <class G> concept Senses = requires(const typename G::State& state) {…};
+  enum class Stepping : std::uint8_t { owner, agent };
+  enum class Seat : std::uint8_t { agent, owner };
+  struct Options {
+    meng::PlayTier tier{…};
+    Stepping stepping = Stepping::agent;
+    Seat seat = Seat::agent;
+    std::int64_t keep = 3600;
+    std::int64_t most_steps = 3600;
+    meng::agent::Pace pace = meng::agent::Pace::live;
+    std::vector<SeatSpec> seats;
+    bool record = false;
+  };
+  template <Playable G> class Runtime final : public meng::agent::Subject {
+    using State = typename G::State;
+    using Input = typename G::Input;
+    explicit Runtime(const State& initial, Options options = {…}) : options_(std::move(options)), timeline_(initial, options_.keep), gate_(options_.pace);
+    void step(Input input = {…});
+    [[nodiscard]] bool ready() const;
+    [[nodiscard]] meng::agent::Pace pace() const noexcept;
+    void set_pace(meng::agent::Pace pace) noexcept;
+    [[nodiscard]] const meng::agent::Inputs& inputs() const noexcept;
+    void tell(std::function<void(const State&)> stepped, std::function<void(const State&)> rewound);
+    [[nodiscard]] const State& state() const noexcept;
+    [[nodiscard]] std::int64_t frame() const noexcept;
+    [[nodiscard]] bool over() const;
+    [[nodiscard]] const meng::PlayTier& tier() const noexcept;
+    [[nodiscard]] const mlibs::simulation::Timeline<G>& timeline() const noexcept;
+    bool seek(std::int64_t frame);
+    void branch() noexcept;
+    [[nodiscard]] meng::AgentLane& lane() noexcept;
+    [[nodiscard]] std::span<const Input> recorded() const noexcept;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    [[nodiscard]] std::vector<meng::agent::SeatInfo> seats() const override;
+    void seated(std::string_view at, std::string_view actor, bool sitting) override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+  };
+  template <class G> concept BeginsFrom = Playable<G> && requires(std::string_view heading, typename G::Input& input) {…};
+  template <BeginsFrom G> [[nodiscard]] std::string recorded(const Runtime<G>& game, std::string_view heading);
+  template <BeginsFrom G> [[nodiscard]] std::expected<typename G::State, std::string> replayed(std::string_view lines);
+}
+== meng.runtime.lines
+export import meng.runtime;
+namespace meng::runtime {
+  struct Program {
+    std::string_view name;
+    std::string_view about;
+    std::string_view seed;
+  };
+  struct Asked {
+    Options options;
+    meng::agent::SessionOptions asked_by;
+    std::filesystem::path session;
+    std::optional<std::uint64_t> seed;
+  };
+  int over_lines(int argc, char** argv, const Program& program, const std::function<std::expected<meng::agent::Conversed, std::string>(Asked&)>& play);
+  template <Playable G> struct Lines {
+    Program program;
+    std::function<std::expected<typename G::State, std::string>(std::optional<std::uint64_t> seed)> begin;
+    std::function<std::vector<meng::agent::Subject*>(Runtime<G>& game, std::shared_ptr<void>& kept)> subjects;
+  };
+  template <Playable G> int play_over_lines(int argc, char** argv, const Lines<G>& lines);
+}
+== meng.runtime.world
+export import mlibs.delivery;
+export import :catalog;
+namespace meng::runtime {
+  class World final : public meng::agent::Subject {
+    explicit World(std::filesystem::path directory);
+    ~World() override;
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    void poll() override;
+    [[nodiscard]] meng::agent::Design* design() noexcept override;
+    [[nodiscard]] std::vector<meng::agent::SeatInfo> seats() const override;
+    void seated(std::string_view at, std::string_view actor, bool sitting) override;
+    [[nodiscard]] std::optional<std::string> played() const;
+    struct Placed {
+      std::string id;
+      std::array<double, 3> at{…};
+      std::array<double, 4> turn{…};
+    };
+    [[nodiscard]] std::vector<Placed> placed(double between = 1) const;
+    void resolve_with(mlibs::delivery::Resolver* resolver, std::string platform = "linux");
+    [[nodiscard]] std::optional<std::string_view> asset(std::string_view hash) const;
+    struct Particle {
+      std::array<double, 3> at{…};
+      double size = 0;
+      std::string material;
+    };
+    [[nodiscard]] std::vector<Particle> particles() const;
+    struct Impl;
+  };
+}
+== meng.runtime.world:catalog
+namespace meng::runtime::play {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_play{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_world_playtest{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_play{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_playtest{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_stop{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{…};
+  inline constexpr std::array<std::string_view, 1> steps_playtest_a_seat{…};
+  inline constexpr std::array<std::string_view, 2> steps_play_what_you_made{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::runtime::play {
+  inline constexpr std::string_view listing{…};
+}
+== meng.runtime:catalog
+namespace meng::runtime {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_observe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_world_act{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_step{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_seek{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_world_branch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_inputs{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_replay{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_observe{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_state{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_act{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_step{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_seek{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_inputs{…};
+  inline constexpr std::array<std::string_view, 1> examples_world_replay{…};
+  inline constexpr std::array<meng::agent::control::Way, 2> next_world_act{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_world_step{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_world_seek{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_world_inputs{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_take_a_seat{…};
+  inline constexpr std::array<std::string_view, 6> steps_evaluate_in_lockstep{…};
+  inline constexpr std::array<std::string_view, 2> steps_look_at_the_game{…};
+  inline constexpr std::array<std::string_view, 3> steps_play_a_moment{…};
+  inline constexpr std::array<std::string_view, 2> steps_watch_it_change{…};
+  inline constexpr std::array<std::string_view, 2> steps_ask_before_acting{…};
+  inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise{…};
+  inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace meng::runtime {
+  inline constexpr std::string_view listing{…};
+}

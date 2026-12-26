@@ -1,0 +1,106 @@
+== mrender.mesh.gpu
+export import mrender.mesh;
+export import mrender.scene;
+export import mlibs.rhi;
+export import :mesh_shaders;
+export import :ids_shaders;
+export import :sky_shaders;
+export import :shadow_shaders;
+export import :glow_shaders;
+export import :velocity_shaders;
+export import :resolve_shaders;
+export import :open_shaders;
+export import :laid_shaders;
+export import :behind_shaders;
+export import :moved_shaders;
+export import :rays_shaders;
+namespace mrender::mesh::gpu {
+  inline constexpr std::size_t most_lamps = 8;
+  struct Stats {
+    std::uint32_t draws = 0, missing = 0;
+    std::uint64_t triangles = 0;
+    std::uint32_t lamps = 0, lamps_left_out = 0;
+    std::uint32_t lamps_sized = 0;
+    std::uint32_t casters = 0;
+    std::uint32_t traced = 0;
+    bool untraced = false;
+    std::uint32_t textured = 0;
+    std::uint32_t lamps_shadowed = 0, lamp_views = 0;
+    std::uint32_t clusters = 0, clusters_outside = 0, clusters_away = 0, runs = 0;
+    std::uint32_t shadow_clusters = 0, shadow_clusters_outside = 0, shadow_runs = 0;
+    std::uint64_t shadow_triangles = 0;
+    std::uint32_t through = 0, layers = 0, through_whole = 0;
+    std::uint32_t about = 0;
+    std::uint32_t glass = 0, behind_sizes = 0;
+  };
+  struct Shadows {
+    mlibs::rhi::Texture map, depth;
+    std::uint32_t size = 2048;
+    float distance = 40;
+    float behind = 200;
+    mlibs::rhi::Texture lamps_map, lamps_depth;
+    std::uint32_t lamp_size = 512, lamps = 4;
+    mlibs::rhi::Texture open;
+  };
+  struct Layers {
+    mlibs::rhi::Texture behind;
+    mlibs::rhi::Texture deep[2];
+    mlibs::rhi::Texture depth;
+    mlibs::rhi::Texture layer;
+    mlibs::rhi::Texture gathered;
+    std::uint32_t count = 4;
+  };
+  class Pass {
+    struct Corner;
+    [[nodiscard]] static mlibs::rhi::Result<Pass> make(mlibs::rhi::Device& device, bool reversed_depth = false, bool light = false, std::uint32_t samples = 1);
+    [[nodiscard]] std::uint32_t samples() const noexcept;
+    Pass(Pass&& other) noexcept;
+    Pass& operator=(Pass&& other) noexcept;
+    ~Pass();
+    [[nodiscard]] mlibs::rhi::Result<void> load(std::span<const mlibs::geom::ClusteredMesh* const> meshes);
+    [[nodiscard]] mlibs::rhi::Result<void> load(mlibs::rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh);
+    void unload(std::uint32_t which) noexcept;
+    [[nodiscard]] mlibs::rhi::Result<void> bend(mlibs::rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh);
+    [[nodiscard]] mlibs::rhi::Result<void> pose(mlibs::rhi::CommandList& list, std::uint32_t which, std::span<const float> weights, std::span<const mlibs::math::Mat4> skin = {…});
+    [[nodiscard]] mlibs::rhi::Result<void> cast(std::uint32_t which, const mlibs::geom::Bvh& tree, const mlibs::geom::ClusteredMesh& mesh);
+    [[nodiscard]] mlibs::rhi::Result<void> load_textures(std::span<const Texture* const> textures);
+    [[nodiscard]] mlibs::rhi::Result<void> load_surroundings(const Surroundings* surroundings);
+    void record(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, std::span<const Material> materials, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {…}, const Shadows* shadows = nullptr, const Layers* layers = nullptr);
+    void use(std::span<const Material> materials);
+    void record_ids(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture ids, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height);
+    void record_depth(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture deep, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height);
+    void record_who(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture who, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {…});
+    void record_velocity(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture velocity, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {…});
+    void record_velocity_and_who(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture velocity, mlibs::rhi::Texture who, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {…});
+    void record_surface(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture surface, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {…});
+    void forget() noexcept;
+    [[nodiscard]] const Stats& last() const noexcept;
+    [[nodiscard]] static mlibs::rhi::ShaderFormats shader_formats() noexcept;
+  };
+  class Glow {
+    [[nodiscard]] static mlibs::rhi::Result<Glow> make(mlibs::rhi::Device& device);
+    Glow(Glow&& other) noexcept;
+    Glow& operator=(Glow&& other) noexcept;
+    ~Glow();
+    void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture light, mlibs::rhi::Texture one, mlibs::rhi::Texture other, mlibs::rhi::Texture colour, std::uint32_t width, std::uint32_t height, const Develop& how);
+  };
+  class Temporal {
+    [[nodiscard]] static mlibs::rhi::Result<Temporal> make(mlibs::rhi::Device& device);
+    Temporal(Temporal&& other) noexcept;
+    Temporal& operator=(Temporal&& other) noexcept;
+    ~Temporal();
+    void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture light, mlibs::rhi::Texture velocity, mlibs::rhi::Texture who, mlibs::rhi::Texture who_before, mlibs::rhi::Texture gathered_before, mlibs::rhi::Texture gathered, std::uint32_t width, std::uint32_t height, bool begun, float least = 0.06f);
+  };
+  class Open {
+    [[nodiscard]] static mlibs::rhi::Result<Open> make(mlibs::rhi::Device& device);
+    Open(Open&& other) noexcept;
+    Open& operator=(Open&& other) noexcept;
+    ~Open();
+    void record(mlibs::rhi::CommandList& list, const scene::View& view, mlibs::rhi::Texture surface, mlibs::rhi::Texture open, std::uint32_t width, std::uint32_t height, const Options& options, std::uint32_t steps = 12);
+  };
+  [[nodiscard]] std::uint32_t who(std::span<const std::byte> pixels, std::uint32_t width, std::uint32_t x, std::uint32_t y) noexcept;
+  [[nodiscard]] mlibs::rhi::Result<mlibs::rhi::Texture> picture_on(mlibs::rhi::Device& device, mlibs::rhi::CommandList& list, const Texture& picture, std::string_view label = "mrender.mesh.picture", mlibs::rhi::Texture into = {…});
+  [[nodiscard]] Blocks blocks_of(const mlibs::rhi::Caps& caps) noexcept;
+  [[nodiscard]] mlibs::rhi::Format format_of(const mlibs::rhi::Caps& caps, const Texture& picture) noexcept;
+  [[nodiscard]] mlibs::rhi::SamplerDesc sampler_of(const Texture& picture) noexcept;
+}

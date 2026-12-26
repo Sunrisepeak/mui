@@ -1,0 +1,32 @@
+# Shared authorization and call authority for UI and independent engines.
+[package]
+namespace = "meng.agent"
+name = "control"
+version = "0.1.0"
+description = "Independent openas policy, trusted sessions and invocation authority"
+license = "Apache-2.0"
+platforms = ["linux", "macos", "windows", "emscripten"]
+repo = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: operations, catalogues and envelopes every toolkit and engine shares"
+kind = "module"
+
+[targets.meng-agent-control]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+openlifa.openas = "0.2.8"
+mlibs.utils = { path = "../../../../base/utils" }
+mlibs.json = { path = "../../../../base/json" }  # policy@1's snapshot
+
+# The declared data this package owns (mlibs.xdef registry, D-209): the levels of what agents may do.
+[package.metadata.openmui.xdef]
+kinds = { policy = 1 }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

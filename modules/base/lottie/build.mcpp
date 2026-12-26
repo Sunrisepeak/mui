@@ -1,0 +1,11 @@
+// The specification's JSON Schema (schema/lottie.schema.json, Lottie 1.0.1 as published) carried in
+// the program: the partition mlibs.lottie:lottie_schema.
+import std;
+import mcpp;
+import mlibs.build.embed;
+
+int main() {
+    return mlibs::build::embed({.module = "mlibs.lottie", .ns = "mlibs::lottie", .dir = "schema", .suffix = ".schema.json", .tag = "schema"})
+               ? 0
+               : 1;
+}

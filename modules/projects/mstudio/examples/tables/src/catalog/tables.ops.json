@@ -1,0 +1,26 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "tables",
+  "doc": "A project's tables, the CSV files in its directory: the first line names the columns, each line after it is a row. A row is addressed by its table and its first cell (`items/sword`) where that is a word no row before it has, else by its place (`items/row-3`). An edit changes the lines it names; the others keep their bytes.",
+  "tools": [
+    {"name": "tables.read", "description": "A table whole or a stretch of it: its columns, then each row's address and cells", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"tables.read","table":"items"}],
+     "inputSchema": {"type": "object", "properties": {"table": {"type": "string", "description": "the table: its file's name without .csv"}, "from": {"type": "integer", "description": "the first row, from 0"}, "limit": {"type": "integer", "description": "at most so many rows (100)"}}, "required": ["table"]}},
+    {"name": "tables.set", "description": "Set one cell of a row", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"tables.set","at":"items/sword","column":"price","value":120}],
+     "inputSchema": {"type": "object", "properties": {"at": {"type": "string", "description": "the row, as `tree` gives it: `items/sword`"}, "column": {"type": "string", "description": "the column's name"}, "value": {"description": "text, a number, true or false"}}, "required": ["at", "column", "value"]}},
+    {"name": "tables.insert", "description": "Put a row into a table", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"tables.insert","table":"items","values":{"id":"axe","price":80}}],
+     "inputSchema": {"type": "object", "properties": {"table": {"type": "string", "description": "the table: its file's name without .csv"}, "index": {"type": "integer", "description": "where, from 0 (none: last)"}, "values": {"description": "its cells by column; one not given is empty"}, "from": {"type": "string", "description": "a row of this table: a copy of it is put in, its first cell numbered"}}, "required": ["table"]}},
+    {"name": "tables.remove", "description": "Take a row out", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"tables.remove","at":"items/sword"}],
+     "inputSchema": {"type": "object", "properties": {"at": {"type": "string", "description": "the row"}}, "required": ["at"]}}
+  ],
+  "tiers": [],
+  "tasks": [
+    {"name": "change-a-value", "summary": "Find a row and change one of its cells", "doc": "`tree` lists the tables, then a table's rows; `props` a row's cells with the request that writes each. The answer's `undo` takes a change back, sent as it is.", "steps": [
+      {"op":"tables.set","at":"items/sword","column":"price","value":150}
+    ]}
+  ]
+}

@@ -1,0 +1,29 @@
+// The film's data carried in the program (openmui.build.embed): its cuts,
+// lines, look, score, sounds, script pages and the two versions of the
+// counter its code shot shows — partitions openmui.showcase.promo_video:<name>_<tag>,
+// each tag with a table of them all. `promo-video --dir` reads edited copies instead.
+import std;
+import mcpp;
+import omui.build.embed;
+import mlibs.build.embed;
+
+int main() {
+    constexpr std::string_view module = "showcase.promo_video";
+    struct Set {
+        std::string_view dir, suffix, tag;
+    };
+    constexpr std::array<Set, 6> sets{{{".", ".timeline.xdef.ts", "timeline"},
+                                        {".", ".subtitles.xdef.ts", "subtitles"},
+                                        {".", ".style.xdef.ts", "style"},
+                                        {"script", ".md", "page"},
+                                        {"code", ".ts", "ts"},
+                                        {"code", ".cpp", "cpp"}}};
+    bool ok = true;
+    for (const Set& s : sets)
+        ok = omui::build::embed({.module = std::string(module), .ns = "omui::promo::files", .dir = std::string(s.dir), .suffix = std::string(s.suffix),
+                                    .tag = std::string(s.tag), .index = true}) && ok;
+    // Its score and its picture's sounds: modules, carried as what they give.
+    for (const auto& [dir, tag] : {std::pair{"music", "music"}, std::pair{"sounds", "sound"}})
+        ok = mlibs::build::embed({.module = std::string(module), .ns = "omui::promo::files", .dir = dir, .suffix = ".ts", .tag = tag, .evaluated = true, .index = true}) && ok;
+    return ok ? 0 : 1;
+}

@@ -1,0 +1,222 @@
+== omui.ui.timeline
+export import :timeline_editor_contract;
+export import :view;
+export import :tracks_contract;
+export import :lanes;
+export import :clips;
+export import :dope_sheet_contract;
+export import :dope;
+export import :sheet;
+== omui.ui.timeline:clips
+namespace omui {
+  class Tracks : public TracksContract<Tracks> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(TracksProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
+    ActResult select(ActContext& ctx, const Value& items);
+    ActResult move_spans(ActContext& ctx, const MoveSpansArgs& args);
+    ActResult nudge(ActContext& ctx, const Value& frames);
+    ActResult begin_span(ActContext& ctx, const BeginSpanArgs& args);
+    ActResult end_span(ActContext& ctx, const EndSpanArgs& args);
+    ActResult stretch_span(ActContext& ctx, const StretchSpanArgs& args);
+    ActResult split_spans(ActContext& ctx, const Value& time);
+    ActResult remove_spans(ActContext& ctx, const Value& close);
+    ActResult seek_to(ActContext& ctx, const Value& time);
+    ActResult scale_view(ActContext& ctx, const ScaleViewArgs& args);
+    ActResult fit_view(ActContext& ctx);
+    [[nodiscard]] const lanes::Model& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] std::optional<Rect> box_of(std::string_view id) const;
+    [[nodiscard]] float x_of(double seconds) const noexcept;
+  };
+  void register_tracks();
+}
+== omui.ui.timeline:dope
+namespace omui::dope {
+  struct Key {
+    double at = 0;
+    Value rest;
+  };
+  struct Row {
+    std::string id, name;
+    bool locked = false;
+    std::vector<Key> keys;
+  };
+  using Rows = std::vector<Row>;
+  [[nodiscard]] std::expected<Rows, std::string> read(const Value& rows);
+  [[nodiscard]] Value write(const Rows& rows);
+  struct Address {
+    std::string row;
+    std::size_t key = 0;
+    bool operator==(const Address&) const = default;
+  };
+  [[nodiscard]] std::optional<Address> parse_address(std::string_view text);
+  [[nodiscard]] std::string address_of(const Address& address);
+  [[nodiscard]] std::vector<Address> valid(const Rows& rows, std::span<const Address> chosen);
+  struct Moved {
+    Rows rows;
+    std::vector<Address> chosen;
+  };
+  [[nodiscard]] Moved moved(const Rows& rows, std::span<const Address> chosen, double by);
+  [[nodiscard]] Moved moved_alone(const Rows& rows, const Address& key, double by, std::span<const Address> followed);
+  [[nodiscard]] Moved scaled(const Rows& rows, std::span<const Address> chosen, double factor, double about);
+  [[nodiscard]] std::vector<Address> within(const Rows& rows, double from, double to, std::size_t first, std::size_t last);
+  [[nodiscard]] double snap(double seconds, double rate) noexcept;
+  [[nodiscard]] std::optional<std::pair<double, double>> span_of(const Rows& rows, std::span<const Address> chosen);
+}
+== omui.ui.timeline:lanes
+namespace omui::lanes {
+  struct Row {
+    std::string id, label, kind;
+    bool muted = false;
+    std::string icon;
+  };
+  struct Span {
+    std::string id, label, kind;
+    std::size_t row = 0;
+    double start = 0, length = 0;
+    bool moves = false, begins = false, ends = false, stretches = false, changes_row = false;
+    bool muted = false;
+    double fade_in = 0, fade_out = 0;
+    std::vector<double> keys;
+  };
+  struct Marker {
+    double at = 0;
+    std::optional<std::size_t> row;
+    std::string name;
+  };
+  struct Other {
+    std::string who;
+    std::size_t hue = 0;
+    std::optional<std::size_t> span, row;
+    double from = 0, to = 0;
+    bool holds = false;
+  };
+  struct Model {
+    std::vector<Row> rows;
+    std::vector<Span> spans;
+    std::vector<Marker> markers;
+    std::vector<Other> others;
+    double rate = 30;
+    float row_height = 46;
+  };
+  struct View {
+    double start = 0;
+    double zoom = 120;
+    double time = 0;
+  };
+  inline constexpr float ruler = 26, row_height = 46, header = 112, edge = 6, snap_reach = 6;
+  inline constexpr double zoom_least = 0.01, zoom_most = 4000;
+  inline constexpr double time_most = 1e9, rate_most = 1000;
+  [[nodiscard]] View in_range(View view) noexcept;
+  [[nodiscard]] float x_of(const View& view, double seconds) noexcept;
+  [[nodiscard]] double time_at(const View& view, float x) noexcept;
+  [[nodiscard]] double to_frame(const Model& model, double seconds) noexcept;
+  [[nodiscard]] std::optional<std::size_t> row_at(const Model& model, float y) noexcept;
+  [[nodiscard]] std::optional<std::size_t> span_at(const Model& model, const View& view, Point at) noexcept;
+  struct Snapped {
+    double time = 0;
+    std::optional<double> line;
+  };
+  [[nodiscard]] Snapped snapped(const Model& model, const View& view, double seconds, std::span<const std::size_t> dragged) noexcept;
+  enum class Grip : std::uint8_t { none, whole, begin, end, playhead, box };
+  struct Gesture {
+    Grip grip = Grip::none;
+    std::size_t span = 0;
+    std::vector<std::size_t> spans;
+    Point from{…}, at{…};
+    double shift = 0;
+    std::size_t to_row = 0;
+    bool stretch = false, moved = false;
+    std::optional<double> line;
+    double from_time = 0;
+  };
+  struct Placed {
+    double start = 0, length = 0;
+    std::size_t row = 0;
+  };
+  [[nodiscard]] Placed placed(const Model& model, const Gesture& gesture, std::size_t span) noexcept;
+  [[nodiscard]] Rect box_in(const Model& model, const View& view, const Placed& where) noexcept;
+  struct Done {
+    bool consumed = false;
+    bool repaint = false;
+    bool capture = false, release = false;
+    std::optional<double> sought;
+    std::optional<std::vector<std::size_t>> selected;
+    std::optional<Gesture> committed;
+  };
+  [[nodiscard]] Done pointer(const Model& model, const View& view, Gesture& gesture, std::span<const std::size_t> chosen, const PointerEvent& event, Point local, bool several);
+  bool wheel(View& view, const WheelEvent& event, Point local) noexcept;
+  struct Labels {
+    std::vector<parts::Label> spans, rows, seconds;
+    parts::Label moment;
+    std::vector<parts::Icon> icons;
+  };
+  void paint(PaintContext& ctx, const Model& model, const View& view, const Gesture& gesture, std::span<const std::size_t> chosen, std::optional<std::size_t> hovered, Labels& labels);
+}
+== omui.ui.timeline:sheet
+namespace omui {
+  class DopeSheet : public DopeSheetContract<DopeSheet> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(DopeSheetProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    ActResult select(ActContext& ctx, const Value& items);
+    ActResult select_box(ActContext& ctx, const SelectBoxArgs& args);
+    ActResult select_all(ActContext& ctx);
+    ActResult deselect(ActContext& ctx);
+    [[nodiscard]] bool takes_key(std::string_view action) const;
+    ActResult move_keys(ActContext& ctx, const Value& by);
+    ActResult scale_keys(ActContext& ctx, const ScaleKeysArgs& args);
+    ActResult nudge(ActContext& ctx, const Value& frames);
+    ActResult set_rows(ActContext& ctx, const Value& rows);
+    ActResult zoom(ActContext& ctx, const ZoomArgs& args);
+    ActResult fit(ActContext& ctx);
+    [[nodiscard]] const dope::Rows& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] const std::vector<dope::Address>& chosen() const noexcept;
+    [[nodiscard]] std::vector<std::string> held_items() const;
+    [[nodiscard]] float x_of(double seconds) const noexcept;
+    [[nodiscard]] double time_at(float x) const noexcept;
+    [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
+    static constexpr float ruler = 24, row_height = 24, header = 132;
+  };
+  void register_dope_sheet();
+}
+== omui.ui.timeline:view
+namespace omui {
+  class TimelineEditor : public TimelineEditorContract<TimelineEditor> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(TimelineEditorProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    ActResult seek(ActContext& ctx, const Value& frame);
+    ActResult select(ActContext& ctx, const SelectArgs& args);
+    ActResult move(ActContext& ctx, const MoveArgs& args);
+    ActResult trim(ActContext& ctx, const TrimArgs& args);
+    ActResult split(ActContext& ctx);
+    ActResult remove(ActContext& ctx, const Value& ripple);
+    ActResult revert(ActContext& ctx, const Value& change);
+    [[nodiscard]] const hanim::timeline::Timeline& model() const noexcept;
+    [[nodiscard]] const std::vector<std::string>& problems() const noexcept;
+    [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> selection() const noexcept;
+    static constexpr float ruler = lanes::ruler, track_height = lanes::row_height, header = lanes::header;
+  };
+}

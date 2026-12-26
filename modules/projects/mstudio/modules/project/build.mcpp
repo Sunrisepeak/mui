@@ -1,0 +1,44 @@
+// The workbench's own designers carried in the program that asks for them (the feature `designers`): modules/plugins'
+// files by path, without what only their reader or their suite needs. Their manifests are carried as what they give
+// (`<name>.plugin.xdef.json`), evaluated now: opening a project runs none of them.
+import std;
+import mcpp;
+import mlibs.build.embed;
+
+int main() {
+    if (!mcpp::has_feature("designers")) return 0;
+    std::vector<std::string> left_out{"README.md", "media", "fixtures", "*.cases.xdef.ts", "*.plugin.xdef.ts"};
+    // The part designer needs the parts it designs: a program that does not open them (the page) does not carry it.
+    if (!mcpp::has_feature("parts")) left_out.push_back("part");
+    if (!mlibs::build::embed_tree({.module = "mstudio.project.designers:files", .ns = "mstudio", .dir = "../plugins", .name = "designer_files", .left_out = left_out})) return 1;
+    // A partition a manifest, and one table of them by the path each is laid at.
+    std::vector<std::filesystem::path> directories;
+    for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(mcpp::manifest_dir()) / "../plugins"))
+        if (entry.is_directory() && (mcpp::has_feature("parts") || entry.path().filename() != "part")) directories.push_back(entry.path());
+    std::ranges::sort(directories);
+    const std::string xdef = mlibs::build::tool("mlibs.xdef.tool", "xdef");
+    const std::string out = mlibs::build::utf8(std::filesystem::path(std::string(mcpp::out_dir())) / "manifests");
+    std::vector<mlibs::build::edge> edges;
+    mlibs::build::edge index;
+    index.id = "embed:manifest:index";
+    index.description = "the designers' manifests (mstudio.project.designers)";
+    index.command = {xdef, "embed-index", "--module", "mstudio.project.designers", "--namespace", "mstudio", "--name", "designer_manifests", "--out", out};
+    index.inputs = {xdef};
+    index.imports = {"std"};
+    index.outputs = {out + "/designer_manifests.cppm"};
+    index.provides = {"mstudio.project.designers:designer_manifests"};
+    for (const std::filesystem::path& directory : directories) {
+        const std::string named = mlibs::build::utf8(directory.filename());
+        for (mlibs::build::edge& one : mlibs::build::plan_embed({.module = "mstudio.project.designers", .ns = "mstudio", .dir = "../plugins/" + named,
+                                                                .suffix = ".plugin.xdef.ts", .tag = "manifest", .evaluated = true, .subdir = "manifests"})) {
+            const std::string part = one.provides.front().substr(std::string_view("mstudio.project.designers:").size());
+            const std::string file = mlibs::build::utf8(std::filesystem::path(one.inputs.front()).filename());
+            index.command.push_back(named + "/" + file.substr(0, file.size() - 3) + ".json=" + part);
+            index.inputs.push_back(one.inputs.front());
+            index.imports.push_back(one.provides.front());
+            edges.push_back(std::move(one));
+        }
+    }
+    edges.push_back(std::move(index));
+    return mlibs::build::submit(edges) ? 0 : 1;
+}

@@ -1,0 +1,71 @@
+# omui.viewdoc — view documents (`*.view.xdef.json`, view-data-files §3):
+# an interface as data, checked against the registered components with
+# located diagnostics, turned into the same Elements a builder makes, bound
+# to signals and models by omui.expr expressions, reloaded in place with
+# its state kept; a document with an interface is a component every language
+# can use. Also the documents' JSON Schema and canonical format.
+[package]
+namespace   = "omui"
+name        = "viewdoc"
+version     = "0.1.0"
+description = "openmui view documents: checking, loading, reloading, component documents, JSON Schema, canonical format"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: view documents read and written for tools and hosts"
+reexports = ["omui.expr", "omui.core"]  # what its interface re-exports (lint module-closure)
+kind = "runtime"
+agent = { part = "omui.agent" }
+
+# A view's states (VD2): `fixtures/<document>.<state>.fixture.xdef.ts` beside the document.
+[package.metadata.openmui.xdef]
+kinds   = { fixture = 1 }
+modules = { "omui/viewdoc" = ["fixture"] }
+
+[targets.openmui-viewdoc]
+kind = "lib"
+
+[features]
+# The view documents as a designed subject, `view` (meng.agent.design@1) — behind a feature, so that a player that only
+# loads documents carries no design.
+design = { sources = ["src/design/*.cppm", "src/design/*.cpp"] }
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[feature-deps.design]
+meng.agent          = { path = "../../../magent", features = ["documents"] }  # the subject, its files and their changes
+"meng.agent.control" = { path = "../../../magent/modules/control" }           # the generated catalog's types
+openlifa.openas     = "0.2.8"
+mlibs.ts            = { path = "../../../../base/ts" }                        # a document written as a module, and where its values are
+mlibs.json          = { path = "../../../../base/json" }
+omui.lang.ts        = { path = "../lang/ts" }                              # what a view module's imports are
+"mrender.frame"     = { path = "../../../mrender/modules/frame" }                     # a document drawn in a state (VD2)
+omui.theme          = { path = "../theme" }
+mrender             = { path = "../../../mrender" }  # … and as a list a window draws
+"mrender.text"      = { path = "../../../mrender/modules/text" }
+mlibs.i18n          = { path = "../../../../content/i18n" }                   # a state's language
+mlibs.text          = { path = "../../../../content/text" }
+
+[dependencies]
+mcpplibs.os = "0.4.24"  # files and path text (mcpplibs.os.fs)
+omui.core  = { path = "../..", default-features = false, features = ["view"] }
+omui.expr  = { path = "../expr" }
+mlibs.utils = { path = "../../../../base/utils" }
+
+[test]
+features = ["design"]
+
+[dev-dependencies]
+mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
+mcpplibs.mtest = "0.11.7"
+meng.agent.cts = { path = "../../../magent/modules/cts" }
+mlibs.math = { path = "../../../../base/math" }
+omui.ui.base       = { path = "../components/base" }
+# component_motion_sweep_test: every component from a view document, swept through its motions in the headless host.
+omui.host.headless = { path = "../host/headless" }
+omui.core     = { path = "../.." }
+mrender        = { path = "../../../mrender" }
+"mrender.text" = { path = "../../../mrender/modules/text" }

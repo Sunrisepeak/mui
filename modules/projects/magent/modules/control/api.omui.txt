@@ -1,0 +1,202 @@
+== meng.agent.control
+export import openas;
+namespace meng::agent::control {
+  [[nodiscard]] bool covers(std::string_view pattern, std::string_view name) noexcept;
+  [[nodiscard]] bool lets_in(const std::vector<std::string>& patterns, std::string_view operation);
+  [[nodiscard]] std::optional<openas::Cap> parse_cap(std::string_view text) noexcept;
+  [[nodiscard]] std::string cap_name(const openas::Cap& cap);
+  enum class Mode : std::uint8_t { automatic, development, dual_user };
+  [[nodiscard]] std::optional<Mode> parse_mode(std::string_view text) noexcept;
+  [[nodiscard]] std::string_view mode_name(Mode mode) noexcept;
+  [[nodiscard]] Mode mode_for_profile(std::string_view profile) noexcept;
+  [[nodiscard]] bool holds(std::span<const std::string> places, std::string_view place) noexcept;
+  struct Budget {
+    std::vector<std::string> operations{…};
+    std::uint32_t runs = 0;
+    bool operator==(const Budget&) const = default;
+  };
+  struct Restrictions {
+    std::optional<openas::Cap> cap;
+    std::optional<bool> enabled, input;
+    std::optional<Mode> mode;
+    std::optional<std::vector<std::string>> operations;
+    std::optional<std::vector<std::string>> asks;
+    std::optional<std::vector<std::string>> places;
+    std::optional<std::chrono::sys_seconds> until;
+    std::vector<Budget> budgets;
+  };
+  [[nodiscard]] Restrictions restrictions_of(const openas::Grant& grant);
+  struct Policy {
+    Mode mode = Mode::dual_user;
+    openas::Cap cap;
+    bool enabled = true, input = true;
+    std::string source = "explicit";
+    Restrictions developer, user;
+  };
+  [[nodiscard]] Policy policy_for_profile(std::string_view profile, Mode requested = Mode::automatic);
+  enum class Level : std::uint8_t { observe, propose, edit, open };
+  [[nodiscard]] std::optional<Level> parse_level(std::string_view text) noexcept;
+  [[nodiscard]] std::string_view level_name(Level level) noexcept;
+  inline constexpr std::string_view default_merges = "*.history.merge";
+  [[nodiscard]] Restrictions restrictions_of(Level level, std::span<const std::string> merges);
+  [[nodiscard]] Policy policy_of(Level level, std::span<const std::string> merges);
+  struct Trust {
+    bool on = false;
+    Level floor = Level::propose;
+    std::uint32_t promote = 20;
+    std::uint32_t undone = 3;
+  };
+  struct Record {
+    std::uint64_t kept = 0, undone = 0, refused = 0;
+  };
+  [[nodiscard]] Level earned(const Trust& trust, Level ceiling, const Record& record) noexcept;
+  struct Levels {
+    Level level = Level::edit;
+    std::map<std::string, Level, std::less<>> agents;
+    std::vector<std::string> merges{…};
+    Trust trust;
+    [[nodiscard]] Level of(const openas::Actor& actor) const;
+  };
+  [[nodiscard]] std::expected<Levels, std::string> read_levels(std::string_view snapshot);
+  [[nodiscard]] std::string write_levels(const Levels& levels);
+  struct OperationPolicy {
+    bool enabled = true, input = true, session_valid = true;
+    std::span<const Restrictions> layers;
+    [[nodiscard]] bool allows(std::string_view operation) const;
+  };
+  struct PolicyState {
+    Mode mode = Mode::dual_user;
+    openas::Cap cap;
+    bool enabled = true, input = true;
+    bool development_grant = false;
+    bool session_valid = true;
+    std::string source;
+    std::array<Restrictions, 3> layers;
+    [[nodiscard]] bool allows(std::string_view operation) const;
+    [[nodiscard]] std::string_view asks(std::string_view operation) const;
+    [[nodiscard]] bool bounded() const noexcept;
+    [[nodiscard]] bool reaches(std::optional<std::string_view> place) const;
+    [[nodiscard]] std::vector<std::string> places() const;
+  };
+  class Session {
+    [[nodiscard]] openas::Actor attribute(const openas::Actor& requested) const;
+    [[nodiscard]] std::string owner() const;
+    [[nodiscard]] bool created_for_development() const noexcept;
+  };
+  struct Given {
+    openas::Grant grant;
+    std::uint64_t number = 0;
+    std::uint32_t ran = 0;
+  };
+  class Access {
+    explicit Access(Policy policy = {…});
+    void set_cap(openas::Cap cap);
+    [[nodiscard]] openas::Cap cap() const;
+    void set_policy(Policy policy);
+    [[nodiscard]] Policy policy() const;
+    [[nodiscard]] PolicyState effective(const Session* session = nullptr) const;
+    [[nodiscard]] std::shared_ptr<const Session> open_session(Restrictions restrictions = {…});
+    [[nodiscard]] bool owns(const Session& session) const;
+    bool revoke_session(const Session& session);
+    std::uint64_t give(openas::Grant grant);
+    std::size_t revoke(const openas::Actor& actor);
+    bool revoke(std::uint64_t number);
+    void revoke_all();
+    [[nodiscard]] std::vector<openas::Grant> grants() const;
+    [[nodiscard]] std::vector<Given> given() const;
+    void set_clock(std::function<std::chrono::sys_seconds()> clock);
+    [[nodiscard]] std::chrono::sys_seconds now() const;
+    [[nodiscard]] openas::Decision decide(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}, std::optional<std::string_view> place = std::nullopt) const;
+    struct Decided {
+      openas::Decision decision = openas::Decision::refuse;
+      std::string basis;
+      std::uint64_t grant = 0;
+    };
+    [[nodiscard]] Decided decide_with_basis(std::string_view name, openas::Effect effect, bool person, const openas::Actor& actor, const Session* session = nullptr, std::string_view operation = {…}, std::optional<std::string_view> place = std::nullopt) const;
+    [[nodiscard]] std::optional<Decided> approval_for(std::string_view name, openas::Effect effect, const openas::Actor& asking, const openas::Actor& answering, std::optional<std::string_view> place = std::nullopt) const;
+    void spend(std::string_view operation, const Decided& decided, const Session* session = nullptr) const;
+    void spend(const Decided& answered) const;
+  };
+  struct Invocation {
+    std::string answer;
+    openas::Actor actor{…};
+    bool remote = false;
+    bool dry_run = false;
+    std::shared_ptr<const Access> access;
+    std::shared_ptr<const Session> session;
+    std::string operation;
+  };
+  template<class Call> [[nodiscard]] const Call& bind_invocation(const Call& given, Call& copy, const decltype(Call::access)& access, std::type_identity_t<const Call*> parent = nullptr, std::string_view operation = {…});
+  template<class Call> class Scope;
+  template<class Call> class Context {
+    [[nodiscard]] const Call* current() const noexcept;
+  };
+  template<class Call> class Scope {
+    Scope(Context<Call>& context, const Call& call) : context_(context);
+    ~Scope();
+    Scope(const Scope&) = delete;
+    Scope& operator=(const Scope&) = delete;
+  };
+  using InvocationContext = Context<Invocation>;
+  using InvocationScope = Scope<Invocation>;
+  struct Operation {
+    std::string_view name;
+    openas::Effect effect = openas::Effect::read;
+    bool person = false;
+  };
+  struct Parameter {
+    std::string_view name, type, doc;
+    bool optional = false;
+    std::string_view values;
+  };
+  enum class Cost : std::uint8_t { instant, frame, bounded, heavy };
+  struct Way {
+    std::string_view why;
+    std::string_view request;
+  };
+  struct CatalogEntry {
+    Operation operation;
+    std::string_view summary;
+    std::span<const Parameter> parameters;
+    std::string_view result;
+    Cost cost = Cost::instant;
+    std::string_view undo;
+    bool cancellable = false;
+    bool undoable = false;
+    bool delegated = false;
+    std::span<const std::string_view> examples;
+    std::string_view keywords;
+    std::span<const Way> next;
+    bool terminal = false;
+    bool places = false;
+  };
+  struct Task {
+    std::string_view name;
+    std::string_view summary;
+    std::span<const std::string_view> steps;
+    std::string_view doc;
+  };
+  struct Rule {
+    std::string_view name;
+    std::string_view summary;
+    std::string_view why;
+    std::span<const std::string_view> applies;
+    std::string_view check;
+    std::string_view bad, good;
+  };
+  struct Guide {
+    std::string_view about;
+    std::span<const Task> tasks;
+    std::span<const Rule> rules;
+  };
+  class OperationScope {
+    OperationScope(InvocationContext&, std::shared_ptr<const Access>, const Invocation&, Operation);
+    OperationScope(const OperationScope&) = delete;
+    OperationScope& operator=(const OperationScope&) = delete;
+    [[nodiscard]] openas::Decision decision() const noexcept;
+    [[nodiscard]] bool dry_run() const noexcept;
+    [[nodiscard]] bool execute() const noexcept;
+    [[nodiscard]] const Invocation& invocation() const & noexcept;
+    const Invocation& invocation() const && = delete;
+  };
+}

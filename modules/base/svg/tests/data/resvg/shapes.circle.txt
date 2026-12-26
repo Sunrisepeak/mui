@@ -1,0 +1,107 @@
+%%% missing-cx-and-cy-attributes.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Missing `cx` and `cy` attributes</title>
+    <desc>`cx` and `cy` should be 0</desc>
+
+    <!-- should be covered -->
+    <circle id="circle1" cx="0" cy="0" r="80" fill="red"/>
+
+    <circle id="circle2" r="80" fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% missing-cx-and-cy-attributes.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="#ff0000" stroke="none" d="M 80 0 C 80 44.182777 44.182777 80 0 80 C -44.182777 80 -80 44.182777 -80 0 C -80 -44.182777 -44.182777 -80 -0 -80 C 44.182777 -80 80 -44.182777 80 -0 Z"/>
+    <path id="circle2" fill="#008000" stroke="none" d="M 80 0 C 80 44.182777 44.182777 80 0 80 C -44.182777 80 -80 44.182777 -80 0 C -80 -44.182777 -44.182777 -80 -0 -80 C 44.182777 -80 80 -44.182777 80 -0 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% missing-cx-attribute.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Missing `cx` attribute</title>
+    <desc>`cx` should be 0</desc>
+
+    <!-- should be covered -->
+    <circle id="circle1" cx="0" cy="100" r="80" fill="red"/>
+
+    <circle id="circle2" cy="100" r="80" fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% missing-cx-attribute.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="#ff0000" stroke="none" d="M 80 100 C 80 144.18279 44.182777 180 0 180 C -44.182777 180 -80 144.18279 -80 100 C -80 55.817223 -44.182777 20 -0 20 C 44.182777 20 80 55.817223 80 100 Z"/>
+    <path id="circle2" fill="#008000" stroke="none" d="M 80 100 C 80 144.18279 44.182777 180 0 180 C -44.182777 180 -80 144.18279 -80 100 C -80 55.817223 -44.182777 20 -0 20 C 44.182777 20 80 55.817223 80 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% missing-cy-attribute.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Missing `cy` attribute</title>
+    <desc>`cy` should be 0</desc>
+
+    <!-- should be covered -->
+    <circle id="circle1" cx="100" cy="0" r="80" fill="red"/>
+
+    <circle id="circle2" cx="100" r="80" fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% missing-cy-attribute.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="#ff0000" stroke="none" d="M 180 0 C 180 44.182777 144.18279 80 100 80 C 55.817223 80 20 44.182777 20 0 C 20 -44.182777 55.817223 -80 100 -80 C 144.18279 -80 180 -44.182777 180 0 Z"/>
+    <path id="circle2" fill="#008000" stroke="none" d="M 180 0 C 180 44.182777 144.18279 80 100 80 C 55.817223 80 20 44.182777 20 0 C 20 -44.182777 55.817223 -80 100 -80 C 144.18279 -80 180 -44.182777 180 0 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% missing-r-attribute.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Missing `r` attribute</title>
+
+    <circle id="circle1" cx="100" cy="100" r="80" fill="green"/>
+    <circle id="circle2" cx="100" cy="100" fill="red"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% missing-r-attribute.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="#008000" stroke="none" d="M 180 100 C 180 144.18279 144.18279 180 100 180 C 55.817223 180 20 144.18279 20 100 C 20 55.817223 55.817223 20 100 20 C 144.18279 20 180 55.817223 180 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% negative-r-attribute.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Negative `r` attribute</title>
+
+    <circle id="circle1" cx="100" cy="100" r="80" fill="green"/>
+    <circle id="circle2" cx="100" cy="100" r="-80" fill="red"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% negative-r-attribute.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="circle1" fill="#008000" stroke="none" d="M 180 100 C 180 144.18279 144.18279 180 100 180 C 55.817223 180 20 144.18279 20 100 C 20 55.817223 55.817223 20 100 20 C 144.18279 20 180 55.817223 180 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>
+%%% simple-case.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Simple case</title>
+
+    <!-- should be covered -->
+    <path id="path1" fill="red"
+          d="M180 100C180 55.82 144.18 20 100 20 55.82 20 20 55.82 20 100
+             20 144.18 55.82 180 100 180 144.18 180 180 144.18 180 100Z"/>
+
+    <circle id="circle1" cx="100" cy="100" r="80" fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% simple-case.usvg.svg
+<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <path id="path1" fill="#ff0000" stroke="none" d="M 180 100 C 180 55.82 144.18 20 100 20 C 55.82 20 20 55.82 20 100 C 20 144.18 55.82 180 100 180 C 144.18 180 180 144.18 180 100 Z"/>
+    <path id="circle1" fill="#008000" stroke="none" d="M 180 100 C 180 144.18279 144.18279 180 100 180 C 55.817223 180 20 144.18279 20 100 C 20 55.817223 55.817223 20 100 20 C 144.18279 20 180 55.817223 180 100 Z"/>
+    <path id="frame" fill="none" stroke="#000000" d="M 1 1 L 199 1 L 199 199 L 1 199 Z"/>
+</svg>

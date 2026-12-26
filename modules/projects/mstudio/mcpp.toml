@@ -1,0 +1,54 @@
+# mstudio — Meng Studio's core (the design 2026-12-20, D-329–D-351): the foundation every editor is a plugin of, and
+# the generic editor itself. Its duties are partitions of src/ (D-99): plugins' manifests (`plugin@1`), the
+# workbench's layout (`workbench@1`), and — as the design's slices arrive — the plugin host, the workbench and its
+# catalog, the participants and the policy. The editors are modules/editors; the plugin framework modules/sdk.
+[package]
+name        = "mstudio"
+version     = "0.1.0"
+description = "Meng Studio's core: plugins' manifests, the workbench's layout, the plugin host and the workbench every editor is a plugin of"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity); the design's §19
+separate = "dependency: Meng Studio's core without omui: its editors and its command, which draw with omui, stand on it, and an agent or a test holds a workbench headless"
+kind = "tool"
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure)
+agent = { library = "the workbench's catalog `workbench` (with the host), each plugin's catalog; the design service's facets of the domains it holds" }
+
+# Declared data this package owns (xdef, D-209): a plugin's manifest and cases, a workbench's layout, requests at their
+# seconds.
+[package.metadata.openmui.xdef]
+kinds   = { plugin = 1, workbench = 1, cases = 1, requests = 1 }  # a workbench's layout: `workbench`, since `layout` is a showcase's; a plugin's cases
+modules = { "mstudio/define" = ["plugin", "workbench", "cases", "requests"] }
+
+[targets.mstudio]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/native/quickjs/*.cpp"]  # native/quickjs: a plugin's context, on mlibs.ts's script host
+
+# A service plugin's program (mstudio:program): a process of a system's; a page runs none.
+[target.'cfg(not(os = "emscripten"))'.build]
+sources = ["src/native/system/*.cpp"]
+
+[target.'cfg(os = "emscripten")'.build]
+sources = ["src/native/web/*.cpp"]
+
+[dependencies]
+meng.agent     = { path = "../magent", features = ["host", "documents"] }
+"meng.agent.control" = { path = "../magent/modules/control" }
+openlifa.openas = "0.2.8"
+mlibs.json     = { path = "../../base/json", features = ["reader"] }
+mlibs.ts       = { path = "../../base/ts" }    # declarations evaluated to their snapshots
+mlibs.xdef     = { path = "../../base/xdef" }  # a snapshot's format checked before it is read
+mlibs.statechart = { path = "../../base/statechart" }  # a service plugin's life: started, ready, ended, given up
+mlibs.utils    = { path = "../../base/utils" } # mlibs.names: the nearest field for a mistyped one
+mlibs.ops      = { path = "../../base/ops" }   # a script plugin's catalog, read when it is activated
+mlibs.project  = { path = "../../base/project" }  # a project's declared domains, which activate the plugins that serve them
+mcpplibs.os    = "0.4.24"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+# host_test: a built-in plugin serving the suite's sample design (meng.agent.cts's Poster).
+meng.agent.cts = { path = "../magent/modules/cts" }

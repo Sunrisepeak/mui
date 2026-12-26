@@ -1,0 +1,55 @@
+# mstudio.devtools — Meng Studio's tool (design 2026-12-17 §5.1, D-312): the evaluations that use what they judge
+# (eval: compare, tasks, animate, duel, cold-start, hot-reload; moved from omui.devtools) with the repositories' common
+# commands (mlibs.devtools: the lint, ci and its lanes, govern, api, docs …), as this repository's own program
+# `mstudio-devtools` (`mcpp run` runs no program of a dependency); the system's tool composes its commands.
+[package]
+namespace   = "mstudio"
+name        = "devtools"
+version     = "0.1.0"
+description = "Meng Studio's tool: the evaluations, with the repositories' common commands"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+primary-module = "*"  # its modules, each a part of the tool (<name>.program, …); none is the package's name
+maturity = "preview"  # its project's label (release plan §2.1)
+separate = "product: Meng Studio's tool"
+kind = "tool"
+agent = { library = "a contributors' tool: its commands are CI's and a person's, its records JSON reports; no subject of its own" }
+
+[targets.mstudio-devtools-core]
+kind = "lib"
+
+[targets.mstudio-devtools]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mlibs.devtools   = { path = "../../../../../tools/devtools" }  # the common commands; run, repos (a path of this repository in the tree)
+mlibs.image      = { path = "../../../../base/image" }  # eval compare's sheets
+mlibs.math       = { path = "../../../../base/math" }  # the display's curve
+nlohmann.json    = "3.12.0"
+mcpplibs.cmdline = "0.7.0"
+mcpplibs.os      = "0.4.24"
+# check states: the windows' endpoints spoken (omui.agent), the widgets' own windows (omui.sdk and the editors' widgets),
+# the captures' PNG out of base64, the states' list.
+omui.core          = { path = "../../../omui", default-features = false }
+omui.agent         = { path = "../../../omui/modules/agent" }
+omui.sdk           = { path = "../../../omui/modules/sdk" }
+omui.ui.curve      = { path = "../../../omui/modules/components/curve" }
+omui.ui.graph      = { path = "../../../omui/modules/components/graph" }
+omui.ui.manipulate = { path = "../../../omui/modules/components/manipulate" }
+omui.ui.timeline   = { path = "../../../omui/modules/components/timeline" }
+omui.ui.viewport   = { path = "../../../omui/modules/components/viewport" }
+mlibs.json         = { path = "../../../../base/json" }
+mlibs.utils        = { path = "../../../../base/utils" }  # mlibs.base64
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major version.
+[package.metadata.openmui.xdef]
+kinds = { eval = 1, tasks = 1, compare = 1, coldstart = 1, filmtask = 1, log = 1, briefs = 1, states = 1 }

@@ -1,0 +1,91 @@
+module mlibs.unicode.api;
+
+import std;
+
+namespace mlibs::unicode {
+
+Decoded decode(std::string_view text, std::size_t offset) noexcept {
+    auto b = [&](std::size_t i) { return static_cast<std::uint8_t>(text[i]); };
+    std::uint8_t c0 = b(offset);
+    if (c0 < 0x80) return {c0, 1};
+    std::size_t left = text.size() - offset;
+    // Lengths and the valid range of the second byte (Unicode Table 3-7).
+    auto cont = [&](std::size_t i) { return i < text.size() && (b(i) & 0xC0) == 0x80; };
+    if (c0 >= 0xC2 && c0 <= 0xDF) {
+        if (left >= 2 && cont(offset + 1)) return {static_cast<char32_t>(((c0 & 0x1F) << 6) | (b(offset + 1) & 0x3F)), 2};
+        return {0xFFFD, 1};
+    }
+    if (c0 >= 0xE0 && c0 <= 0xEF) {
+        std::uint8_t lo = c0 == 0xE0 ? 0xA0 : 0x80, hi = c0 == 0xED ? 0x9F : 0xBF;
+        if (left < 2 || b(offset + 1) < lo || b(offset + 1) > hi) return {0xFFFD, 1};
+        if (left < 3 || !cont(offset + 2)) return {0xFFFD, 2};
+        return {static_cast<char32_t>(((c0 & 0x0F) << 12) | ((b(offset + 1) & 0x3F) << 6) | (b(offset + 2) & 0x3F)), 3};
+    }
+    if (c0 >= 0xF0 && c0 <= 0xF4) {
+        std::uint8_t lo = c0 == 0xF0 ? 0x90 : 0x80, hi = c0 == 0xF4 ? 0x8F : 0xBF;
+        if (left < 2 || b(offset + 1) < lo || b(offset + 1) > hi) return {0xFFFD, 1};
+        if (left < 3 || !cont(offset + 2)) return {0xFFFD, 2};
+        if (left < 4 || !cont(offset + 3)) return {0xFFFD, 3};
+        return {static_cast<char32_t>(((c0 & 0x07) << 18) | ((b(offset + 1) & 0x3F) << 12) | ((b(offset + 2) & 0x3F) << 6) |
+                                      (b(offset + 3) & 0x3F)),
+                4};
+    }
+    return {0xFFFD, 1};
+}
+
+std::size_t previous(std::string_view text, std::size_t offset) noexcept {
+    // Step back over continuation bytes, at most three, then check the
+    // sequence really ends at `offset`.
+    std::size_t start = offset;
+    for (int i = 0; i < 4 && start > 0; ++i) {
+        --start;
+        if ((static_cast<std::uint8_t>(text[start]) & 0xC0) != 0x80) break;
+    }
+    if (start + decode(text, start).length == offset) return start;
+    return offset - 1;
+}
+
+std::u32string to_utf32(std::string_view text) {
+    std::u32string out;
+    for (std::size_t i = 0; i < text.size();) {
+        auto d = decode(text, i);
+        out += d.cp;
+        i += d.length;
+    }
+    return out;
+}
+
+Lb line_class(char32_t cp) noexcept {
+    return static_cast<Lb>(tables::record(cp).line & 0x3F);
+}
+Gcb grapheme_class(char32_t cp) noexcept {
+    return static_cast<Gcb>(tables::record(cp).grapheme & 0x0F);
+}
+Wb word_class(char32_t cp) noexcept {
+    return static_cast<Wb>(tables::record(cp).word & 0x1F);
+}
+Ea east_asian_width(char32_t cp) noexcept {
+    return static_cast<Ea>(tables::record(cp).word >> 5);
+}
+bool extended_pictographic(char32_t cp) noexcept {
+    return (tables::record(cp).grapheme & 0x10) != 0;
+}
+bool unassigned(char32_t cp) noexcept {
+    return (tables::record(cp).grapheme & 0x80) != 0;
+}
+
+int columns(std::u32string_view grapheme) noexcept {
+    if (grapheme.empty()) return 0;
+    const char32_t first = grapheme.front();
+    const Gcb kind = grapheme_class(first);
+    if (kind == Gcb::Control || kind == Gcb::CR || kind == Gcb::LF) return 0;
+    const Ea width = east_asian_width(first);
+    if (width == Ea::W || width == Ea::F) return 2;
+    if (kind == Gcb::Regional_Indicator && grapheme.size() > 1) return 2;  // a flag: two indicators
+    if (extended_pictographic(first))
+        for (const char32_t next : grapheme.substr(1))
+            if (next == 0xFE0F || next == 0x200D) return 2;  // emoji presentation, or a joined sequence
+    return 1;
+}
+
+}  // namespace mlibs::unicode

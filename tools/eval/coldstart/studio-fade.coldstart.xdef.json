@@ -1,0 +1,66 @@
+{
+  "set": "studio-fade",
+  "doc": "The editor foundation's first acceptance, item 14 (the design 2026-12-20 §20): a fresh agent session with no skill and no files, given hanim's command line and one animation document, adds a fade-in to an object and checks it by the program's pixels. Checked afterwards through the same program: the document still checks clean, the ball is transparent at 0 s and fully visible at 0.6 s.",
+  "package": "sunrisepeak.hanim.studio",
+  "program": "hanim",
+  "files": [
+    {
+      "from": "{root}/modules/projects/hanim/apps/hanim/examples/bounce.animation.xdef.json",
+      "to": "{dir}/bounce.animation.xdef.json"
+    }
+  ],
+  "setup": [],
+  "wrapper": {
+    "name": "hanim",
+    "args": [],
+    "words": true
+  },
+  "check_args": [
+    "--request",
+    "{request}"
+  ],
+  "intro": "./hanim is an animation program's command line: `./hanim subjects`, `./hanim describe <subject or operation>`, `./hanim <operation> --name value …`; it answers in JSON records, a line each. An animation document is at {dir}/bounce.animation.xdef.json.",
+  "max_turns": 40,
+  "timeout": 1200,
+  "tasks": [
+    {
+      "id": "fade-in-ball",
+      "goal": "In the animation document, make the ball fade in over the first half second — fully transparent at 0 s, fully visible from 0.5 s — and leave the rest of the animation as it is. Check with the program's pictures (their pixels) that the ball is not seen at the start and is seen at 0.6 s. End your last message with FADED: yes.",
+      "answer": "FADED: yes",
+      "checks": [
+        {
+          "request": {
+            "op": "document.check",
+            "file": "state/bounce.animation.xdef.json"
+          },
+          "at": "/data/ok",
+          "equals": true
+        },
+        {
+          "request": {
+            "op": "document.sample",
+            "file": "state/bounce.animation.xdef.json",
+            "at": [
+              0,
+              0.6
+            ]
+          },
+          "at": "/data/samples/0/objects/1/opacity",
+          "below": 0.05
+        },
+        {
+          "request": {
+            "op": "document.sample",
+            "file": "state/bounce.animation.xdef.json",
+            "at": [
+              0,
+              0.6
+            ]
+          },
+          "at": "/data/samples/1/objects/1/opacity",
+          "above": 0.95
+        }
+      ]
+    }
+  ]
+}

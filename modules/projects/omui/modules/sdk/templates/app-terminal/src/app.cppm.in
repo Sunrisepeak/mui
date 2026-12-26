@@ -1,0 +1,26 @@
+// {{project.name}}: the interface, a count and the two buttons that change it, in the terminal's cells. Change it and
+// `mcpp run`. It neither throws nor catches (README.md).
+export module app;
+
+import std;
+import omui.host.terminal;
+import omui.ui.base;
+
+export namespace app {
+
+// By name, only the primitives the view builds: the others are not carried. A new kind of node is named here.
+inline void register_primitives() { omui::register_primitives_named<"column", "row", "text">(); }
+
+inline omui::Element view() {
+    using namespace omui;
+    const Signal<int> count = signal(0);
+    return column({.padding = 16, .gap = 16}, {
+        text({.id = "count", .text = derive([=] { return std::format("Count {}", count()); })}),
+        row({.id = "controls", .gap = 8}, {
+            button({.id = "minus", .text = "-1", .on_activated = [=] { count.set(std::max(count.peek() - 1, 0)); }}),
+            button({.id = "plus", .text = "+1", .variant = ButtonVariant::primary, .on_activated = [=] { count.set(count.peek() + 1); }}),
+        }),
+    });
+}
+
+}  // namespace app

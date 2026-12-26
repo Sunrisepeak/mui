@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "size": [320, 200],
+  "objects": [
+    { "id": "one", "shape": { "rect": [40, 40] }, "fill": "#1d4ed8", "at": [30, 60] },
+    { "id": "two", "shape": { "circle": 15 }, "fill": "#ff7a3d", "at": [90, 100] },
+    { "id": "three", "shape": { "rect": [60, 20] }, "fill": "#0f172a", "at": [250, 140] }
+  ],
+  "program": { "do": "wait", "duration": 1 }
+}

@@ -1,0 +1,37 @@
+# mstudio.workspace — Live Design across domains (D-160, D-204; RC3.10): one design whose sources are an interface's
+# view documents (mstudio.designer) and an animation's documents (hanim.studio), mounted side by side in the agent
+# kernel's Workspace under one history. Formerly meng.cli's composition test; Meng Studio's since the designer is
+# (D-294), so that nothing below Meng Studio depends on the designer.
+[package]
+namespace   = "mstudio"
+name        = "workspace"
+version     = "0.1.0"
+description = "Live Design across domains: an interface's and an animation's sources in one workspace under one history"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: the composition of two domains' adapters (the designer's and hanim.studio's), kept out of the designer's consumers"
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure): Design is an meng.agent Sources
+kind = "tool"  # a composition of two toolkits' adapters (hanim.studio's documents among them), for Meng Studio's tools
+agent = { library = "a design's sources across domains: reached through the history's verbs of the program that holds it" }
+
+[targets.mstudio-workspace]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+meng.agent              = { path = "../../../magent" }
+mstudio.designer         = { path = "../designer" }
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
+
+[dev-dependencies]
+mcpplibs.mtest  = "0.11.7"
+mcpplibs.os     = "0.4.24"
+# workspace_test: the adapters' contract (meng.agent.sources@1) on the composition.
+meng.agent.cts = { path = "../../../magent/modules/cts" }
+mlibs.json      = { path = "../../../../base/json" }
+omui.ui.base    = { path = "../../../omui/modules/components/base" }

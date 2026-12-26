@@ -1,0 +1,58 @@
+# Live Design (Meng Studio's example; formerly omui's example 13; D-149, D-151, W14's signature scene): a
+# subscription settings page designed by an agent while it runs. The agent
+# writes the page and adds to it through the design verbs — every step a
+# commit, its TypeScript written where each node was built; it says what the
+# person expects, including how the renewal details spring open; the person
+# tries it; the agent reports the facts (the spring springs too far), fixes
+# it, keeps the person's demonstration as a test, goes back through the
+# history, and films the whole design. The application starts as `omui new`
+# leaves one.
+#
+#   omui dev                       design it (Meng Studio's development player, found in this workspace)
+#   mcpp run                       the application, as a release runs it
+#   mcpp test                      the whole design, played and checked
+[package]
+namespace   = "mstudio.example"
+name        = "live_design"
+version     = "0.1.0"
+description = "Meng Studio's example: a subscription settings page designed live by an agent, checked against the person's expectations"
+license     = "Apache-2.0"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: Meng Studio's example live-design"
+kind  = "app"
+agent = { part = "omui.agent" }  # the application is the subject, at the agent endpoint omui.agent serves (D-174)
+id    = "org.openmui.subscription"
+title = "Subscription"
+size  = "480x420"
+
+[package.metadata.openmui.scripts]
+main = "app/main.ts"
+
+# The runtime it runs on, shipped as data (omui-launch): the specification its
+# scripts are written against, and the capability it uses: its design replayed in place (generate.replay).
+[package.metadata.openmui.runtime]
+openmui = "0.5"
+needs   = ["generate"]
+
+[targets.subscription]
+kind = "bin"
+main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
+
+[dependencies]
+omui.entry.player = { path = "../../../omui/apps/omui-player" }
+
+# Its build program (build.mcpp): the page on the Web (omui build --web).
+[build-dependencies]
+omui.build = { path = "../../../../../mcpp/build", host-module = true }
+
+[dev-dependencies]
+mlibs.utils = { path = "../../../../base/utils" }  # mlibs.stats: an edit's p95
+mcpplibs.mtest     = "0.11.7"
+mcpplibs.os        = "0.4.24"
+meng.agent        = { path = "../../../magent" }
+omui.player        = { path = "../../../omui/modules/player" }
+mstudio.designer   = { path = "../../modules/designer" }
+omui.lang.js       = { path = "../../../omui/modules/lang/js" }
+omui.lang.ts     = { path = "../../../omui/modules/lang/ts" }

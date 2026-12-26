@@ -1,0 +1,95 @@
+# hanim's core, the repository's root package (D-327): the core (src/core, module hanim.core: time, values, curves,
+# springs, paths) always, and the engine's parts by feature; the bridge to mrender is modules/visual, the hanim
+# command apps/hanim.
+[package]
+namespace = "sunrisepeak"  # the maintainer's namespace for the product (2026-11-20); its modules are hanim.*
+name = "hanim"
+version = "0.1.0"
+description = "A composable, agent-native animation engine: a deterministic core, the engine and its timeline"
+license = "Apache-2.0"
+platforms = ["linux", "macos", "windows", "emscripten"]
+repo = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+primary-module = "hanim"  # `import hanim;`: the package is sunrisepeak.hanim, the product's module its own name
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: the animation engine every host and tool plays"
+lower = ["mlibs.dynamics", "mlibs.statechart"]  # lower-labelled parts it uses, each marked in its README
+kind = "runtime"
+agent = "subject"
+reexports = ["mlibs.math", "mlibs.utils"]  # what its interface re-exports (lint module-closure): the core's
+
+[targets.hanim]
+kind = "lib"
+
+[build]
+# The umbrella and the core: what every consumer gets, `default-features = false` included.
+sources = ["src/*.cppm", "src/core/*.cppm", "src/core/*.cpp"]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+mlibs.math   = { path = "../../base/math" }
+mlibs.utils  = { path = "../../base/utils" }
+mlibs.memory = { path = "../../base/memory" }
+mlibs.geom   = { path = "../../base/geom" }
+
+[test]
+# The timeline's and the machines' tests are the package's (tests/timeline, tests/machine).
+features = ["timeline", "machine"]
+
+[features]
+default = ["engine"]
+object = { sources = ["src/object/*.cppm", "src/object/*.cpp"] }
+effect = { sources = ["src/effect/*.cppm", "src/effect/*.cpp"] }
+library = { implies = ["object"], sources = ["src/library/*.cppm", "src/library/*.cpp"] }
+program = { implies = ["library", "effect"], sources = ["src/program/*.cppm", "src/program/*.cpp"] }
+engine = { implies = ["program"], sources = ["src/engine/*.cppm", "src/engine/*.cpp"] }
+# The timeline every editor shares (module hanim.timeline): tracks of clips in exact time, edits that undo exactly,
+# its file. Not a default: its reader (mlibs.json, mlibs.xdef) stays out of the engine's closure.
+timeline = { sources = ["src/timeline/*.cppm", "src/timeline/*.cpp"] }
+# Animation state machines (module hanim.machine, D-358): mlibs.statechart's charts whose states play what hanim plays,
+# handed over by eased crossfades; seekable. Not a default: what a consumer of the engine alone links stays what it was.
+# `machine-kernel` is the machines alone (a skeleton's states run on it: nothing of documents in its closure); `machine`
+# adds the documents (machine@1), read through mlibs.json and checked by mlibs.xdef.
+machine-kernel = { sources = ["src/machine/machine.cppm", "src/machine/machine.cpp"] }
+machine = { implies = ["machine-kernel"], sources = ["src/machine/file.cpp"] }
+# The engine as an agent's subject (D-174, D-327): the operations' catalog (module hanim.control, generated from
+# hanim.ops.xdef.ts) and the stage among a process's subjects (module hanim.agent). What a consumer of the engine
+# alone links stays what it was.
+agent = { implies = ["engine"], sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
+
+# The engine steps simulated bodies with mlibs.dynamics' xpbd solver on mlibs.simulation's timeline (D-131, D-133, D-231).
+[feature-deps.engine]
+mlibs.dynamics   = { path = "../../base/dynamics" }
+mlibs.simulation = { path = "../../base/simulation" }
+
+[feature-deps.machine-kernel]
+mlibs.statechart = { path = "../../base/statechart" }
+
+[feature-deps.machine]
+mlibs.statechart = { path = "../../base/statechart", features = ["json"] }  # a machine document's chart, its section read
+mlibs.json = { path = "../../base/json", features = ["reader"] }
+mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
+
+[feature-deps.timeline]
+mlibs.json = { path = "../../base/json", features = ["reader"] }
+mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
+
+# The kernel's requests read, its records written; the catalog's operations decided by openas.
+[feature-deps.agent]
+meng.agent         = { path = "../magent" }
+"meng.agent.control" = { path = "../magent/modules/control" }
+mlibs.json          = { path = "../../base/json" }
+openlifa.openas     = "0.2.8"
+
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): a timeline and a machine (hanim.machine's
+# documents) and the rules a first cut is directed by, from "hanim/define" (hanim.timeline:define).
+[package.metadata.openmui.xdef]
+kinds = { timeline = 1, direction = 1, machine = 1 }
+modules = { "hanim/define" = ["timeline", "machine", "direction"] }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+mlibs.utils = { path = "../../base/utils" }
+mlibs.cts   = { path = "../../base/cts" }
+mcpplibs.os = "0.4.24"

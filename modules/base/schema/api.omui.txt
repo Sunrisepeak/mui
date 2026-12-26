@@ -1,0 +1,65 @@
+== mlibs.schema
+namespace mlibs::schema {
+  enum class Type : std::uint8_t { boolean, u8, i8, u16, i16, u32, i32, u64, i64, f32, f64, vec2, vec3, vec4, quat, id, choice };
+  [[nodiscard]] std::string_view name_of(Type type) noexcept;
+  [[nodiscard]] std::optional<Type> type_named(std::string_view name) noexcept;
+  [[nodiscard]] std::uint32_t size_of(Type type, std::size_t choices = 0) noexcept;
+  [[nodiscard]] std::uint32_t align_of(Type type, std::size_t choices = 0) noexcept;
+  [[nodiscard]] std::uint32_t lanes_of(Type type) noexcept;
+  inline constexpr double unbounded = std::numeric_limits<double>::infinity();
+  struct FieldInfo {
+    std::string_view name;
+    Type type = Type::f32;
+    std::uint32_t offset = 0;
+    std::string_view unit, doc;
+    double minimum = -unbounded, maximum = unbounded;
+    std::array<double, 4> fallback{…};
+    std::span<const std::string_view> choices;
+  };
+  struct ComponentInfo {
+    std::string_view name, doc;
+    std::uint32_t size = 0, align = 1;
+    std::span<const FieldInfo> fields;
+  };
+  template <class T> requires std::is_trivially_copyable_v<T> [[nodiscard]] std::span<std::byte> bytes_of(T& value) noexcept;
+  template <class T> requires std::is_trivially_copyable_v<T> [[nodiscard]] std::span<const std::byte> bytes_of(const T& value) noexcept;
+  struct Problem {
+    std::string pointer, text;
+  };
+  void fill_defaults(const ComponentInfo& component, std::span<std::byte> bytes) noexcept;
+  [[nodiscard]] std::string to_json(const ComponentInfo& component, std::span<const std::byte> bytes);
+  [[nodiscard]] std::optional<Problem> from_json(const ComponentInfo& component, const mlibs::json::Node& object, std::span<std::byte> bytes, std::string_view at = "");
+  [[nodiscard]] std::optional<std::string> check(const FieldInfo& field, const mlibs::json::Node& value);
+  [[nodiscard]] std::vector<std::string_view> changed(const ComponentInfo& component, std::span<const std::byte> before, std::span<const std::byte> after);
+  struct Declared {
+    std::string name, unit, doc;
+    Type type = Type::f32;
+    double minimum = -unbounded, maximum = unbounded;
+    std::array<double, 4> fallback{…};
+    std::vector<std::string> choices;
+  };
+  class Schema {
+    struct Component {
+      std::string name, doc;
+      std::vector<Declared> fields;
+    };
+    [[nodiscard]] static std::expected<Schema, std::vector<std::string>> read(std::string_view snapshot, std::string_view file);
+    Schema(Schema&&) noexcept = default;
+    Schema& operator=(Schema&&) noexcept = default;
+    Schema(const Schema&) = delete;
+    Schema& operator=(const Schema&) = delete;
+    [[nodiscard]] std::string_view module() const noexcept;
+    [[nodiscard]] std::string_view name_space() const noexcept;
+    [[nodiscard]] std::string_view generated() const noexcept;
+    [[nodiscard]] std::span<const ComponentInfo> components() const noexcept;
+    [[nodiscard]] const ComponentInfo* find(std::string_view name) const noexcept;
+    [[nodiscard]] std::string emit_cpp(std::string_view source_name) const;
+    [[nodiscard]] std::string emit_declarations() const;
+  };
+}
+== mlibs.schema.cts
+export import mlibs.schema;
+namespace mlibs::schema::cts {
+  inline constexpr std::string_view roundtrip_contract = "mlibs.schema.roundtrip@1";
+  void declare_roundtrip(std::span<const ComponentInfo> components, mlibs::cts::Against who, std::source_location at = std::source_location::current());
+}

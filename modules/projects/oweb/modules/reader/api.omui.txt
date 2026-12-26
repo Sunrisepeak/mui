@@ -1,0 +1,31 @@
+== oweb.reader
+export import oweb.shell;
+export import meng.agent;
+namespace oweb::reader {
+  struct Site {
+    std::function<std::string(std::string_view relation)> link;
+    std::function<void(std::string_view address, std::function<void(std::expected<std::string, std::string>)> done)> file;
+  };
+  [[nodiscard]] Site keeping_tables(Site site);
+  [[nodiscard]] shell::Finder finder(Site site);
+  [[nodiscard]] std::unique_ptr<meng::agent::Subject> subject(Site site, std::function<void(std::string_view query)> shown = {…});
+  bool show_search(omui::Runtime& runtime, std::string_view query);
+  [[nodiscard]] omui::Element view(std::string_view projection, const std::function<std::string(std::string_view id)>& markup, shell::Layout layout);
+  [[nodiscard]] std::unique_ptr<omui::agent::AgentPort> site_port(omui::Runtime& runtime, omui::agent::PageOptions options);
+  [[nodiscard]] int program(int argc, char** argv, void (*examples)(), omui::agent::PortFactory agents);
+}
+== oweb.reader:catalog
+namespace oweb::reader {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_site_page{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_site_search{…};
+  inline constexpr std::array<std::string_view, 1> examples_site_describe{…};
+  inline constexpr std::array<std::string_view, 1> examples_site_page{…};
+  inline constexpr std::array<std::string_view, 1> examples_site_search{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 4> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_read_the_site{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace oweb::reader {
+  inline constexpr std::string_view listing{…};
+}

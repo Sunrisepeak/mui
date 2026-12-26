@@ -1,0 +1,69 @@
+# showcase.bench.competitors — our side of the comparisons with the best of each
+# field, beside theirs (js/: pinned in package.json). Programs of their own,
+# apart from showcase.bench, because showcase.bench's dependencies do not all run on
+# the Web and these must: the Web's comparison runs in the same JavaScript
+# engine as the competitor.
+#
+#   showcase-devtools bench competitors      everything, three runs each
+[package]
+namespace   = "showcase.bench"
+name        = "competitors"
+version     = "0.1.0"
+description = "omui's side of the competitor benchmarks: hanim's motion and its Lottie-like playback, mrender's vector raster and mlibs.markdown, native and on the Web"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the competitors' benchmarks, their libraries kept from ours"
+kind = "tool"
+
+[targets.omui-bench-motion]
+kind = "bin"
+main = "src/motion.cpp"
+
+[targets.omui-bench-vector]
+kind = "bin"
+main = "src/vector.cpp"
+
+[targets.omui-bench-lottie]
+kind = "bin"
+main = "src/lottie.cpp"
+
+[targets.omui-bench-beats]
+kind = "bin"
+main = "src/beats.cpp"
+
+[targets.omui-bench-machine]
+kind = "bin"
+main = "src/machine.cpp"
+
+[targets.omui-bench-seek]
+kind = "bin"
+main = "src/seek.cpp"
+
+[targets.omui-bench-markdown]
+kind = "bin"
+main = "src/markdown.cpp"
+
+[dependencies]
+mcpplibs.cmdline = "0.7.0"
+sunrisepeak.hanim = { path = "../../../modules/projects/hanim", features = ["machine"] }  # the machine: Rive's light switch
+# hanim.render.vector, the bridge to mrender (modules/visual); `lottie`: a Lottie corpus beside ThorVG (--corpus)
+"sunrisepeak.hanim.visual" = { path = "../../../modules/projects/hanim/modules/visual", features = ["lottie"] }
+"sunrisepeak.hanim.skeleton" = { path = "../../../modules/projects/hanim/modules/skeleton" }  # the seeks beside three.js and Blender
+mlibs.lottie = { path = "../../../modules/base/lottie" }
+mlibs.json = { path = "../../../modules/base/json" }
+mrender        = { path = "../../../modules/projects/mrender" }
+mlibs.geom = { path = "../../../modules/base/geom" }
+mlibs.utils = { path = "../../../modules/base/utils" }
+mlibs.math = { path = "../../../modules/base/math" }
+mlibs.image = { path = "../../../modules/base/image" }
+mlibs.markdown = { path = "../../../modules/content/markdown" }
+mlibs.signal = { path = "../../../modules/base/signal" }
+meng.audio = { path = "../../../modules/projects/meng/modules/kernel/audio", default-features = false }  # read_wav
+mcpplibs.os = "0.4.24"  # omui-bench-beats: curl and gzip run, the corpus's files
+
+# The Web's programs read their input (the markdown corpus) from node's file system.
+[target.'cfg(os = "emscripten")'.build]
+ldflags = ["-sNODERAWFS=1"]

@@ -1,0 +1,128 @@
+== omui.ui.graph
+export import :graph_editor_contract;
+export import :model;
+export import :view;
+== omui.ui.graph:model
+namespace omui::graph {
+  struct Vec {
+    double x = 0, y = 0;
+    friend constexpr bool operator==(const Vec& a, const Vec& b) noexcept;
+  };
+  struct Port {
+    std::string id, label;
+    friend bool operator==(const Port&, const Port&) noexcept;
+  };
+  struct Node {
+    std::string id, label;
+    std::string kind;
+    Vec at;
+    Vec size{…};
+    std::vector<Port> inputs, outputs;
+    bool locked = false;
+    bool placed = true;
+    friend bool operator==(const Node&, const Node&) noexcept;
+  };
+  struct End {
+    std::string node, port;
+    friend bool operator==(const End&, const End&) noexcept;
+  };
+  struct Edge {
+    std::string id;
+    End from, to;
+    std::string label;
+    friend bool operator==(const Edge&, const Edge&) noexcept;
+  };
+  struct Graph {
+    std::vector<Node> nodes;
+    std::vector<Edge> edges;
+    friend bool operator==(const Graph&, const Graph&) noexcept;
+    [[nodiscard]] const Node* node(std::string_view id) const noexcept;
+    [[nodiscard]] Node* node(std::string_view id) noexcept;
+    [[nodiscard]] const Edge* edge(std::string_view id) const noexcept;
+    [[nodiscard]] std::string free_node_id(std::string_view base) const;
+    [[nodiscard]] std::string free_edge_id() const;
+  };
+  [[nodiscard]] std::expected<Graph, std::string> read(const Value& graph);
+  [[nodiscard]] Value write(const Graph& graph);
+  [[nodiscard]] std::optional<End> parse_end(std::string_view text);
+  [[nodiscard]] std::string end_text(const End& end);
+  struct Address {
+    enum class Kind : std::uint8_t { node, edge };
+    Kind kind = Kind::node;
+    std::string id;
+    friend bool operator==(const Address&, const Address&) = default;
+  };
+  [[nodiscard]] std::optional<Address> parse_address(std::string_view text);
+  [[nodiscard]] std::string address_of(const Address& address);
+  enum class Direction : std::uint8_t { down, right };
+  struct LayoutOptions {
+    Direction direction = Direction::down;
+    double layer_gap = 64;
+    double node_gap = 32;
+  };
+  [[nodiscard]] std::vector<Vec> layered(const Graph& graph, const LayoutOptions& options = {…});
+  [[nodiscard]] std::size_t crossings(const Graph& graph, Direction direction);
+  [[nodiscard]] Vec port_position(const Node& node, std::string_view port, bool output, Direction direction) noexcept;
+  [[nodiscard]] Vec cubic_point(const std::array<Vec, 4>& curve, double t) noexcept;
+  struct Route {
+    std::array<std::array<Vec, 4>, 3> pieces{…};
+    std::size_t count = 0;
+    Vec label{…};
+    Vec side{…};
+    [[nodiscard]] std::span<const std::array<Vec, 4>> cubics() const noexcept;
+    [[nodiscard]] Vec middle() const noexcept;
+  };
+  [[nodiscard]] Route route_of(const Graph& graph, const Edge& edge, Direction direction) noexcept;
+  [[nodiscard]] double distance_to(const Route& route, Vec point) noexcept;
+  struct Bounds {
+    Vec low{…};
+    Vec high{…};
+    [[nodiscard]] bool empty() const noexcept;
+  };
+  [[nodiscard]] Bounds bounds_of(const Graph& graph) noexcept;
+  [[nodiscard]] Bounds extent_of(const Graph& graph, Direction direction) noexcept;
+  [[nodiscard]] double snap(double value, double step) noexcept;
+}
+== omui.ui.graph:view
+namespace omui {
+  class GraphEditor : public GraphEditorContract<GraphEditor> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(GraphEditorProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
+    ActResult select(ActContext& ctx, const Value& item);
+    ActResult deselect(ActContext& ctx);
+    [[nodiscard]] bool takes_key(std::string_view action) const;
+    ActResult move_node(ActContext& ctx, const MoveNodeArgs& args);
+    ActResult add_node(ActContext& ctx, const Value& node);
+    ActResult remove_node(ActContext& ctx, const Value& node);
+    ActResult connect(ActContext& ctx, const ConnectArgs& args);
+    ActResult disconnect(ActContext& ctx, const Value& edge);
+    ActResult relabel(ActContext& ctx, const RelabelArgs& args);
+    ActResult set_graph(ActContext& ctx, const Value& graph);
+    ActResult layout(ActContext& ctx);
+    ActResult delete_selected(ActContext& ctx);
+    ActResult next_item(ActContext& ctx);
+    ActResult previous_item(ActContext& ctx);
+    ActResult nudge(ActContext& ctx, const NudgeArgs& args);
+    ActResult zoom_by(ActContext& ctx, const ZoomByArgs& args);
+    ActResult pan(ActContext& ctx, const PanArgs& args);
+    ActResult fit(ActContext& ctx);
+    [[nodiscard]] const graph::Graph& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] graph::Direction direction() const noexcept;
+    [[nodiscard]] world::Camera camera() const noexcept;
+    [[nodiscard]] Point screen_of(graph::Vec at) const noexcept;
+    [[nodiscard]] graph::Vec graph_at(Point screen) const noexcept;
+    [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
+    [[nodiscard]] std::optional<Point> port_on_screen(std::string_view node, std::string_view port, bool output) const;
+  };
+  void register_graph_editor();
+}

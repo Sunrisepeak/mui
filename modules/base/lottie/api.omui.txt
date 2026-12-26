@@ -1,0 +1,440 @@
+== mlibs.lottie
+export import mlibs.json;
+export import :lottie_schema;
+namespace mlibs::lottie {
+  inline constexpr std::string_view specification = "1.0.1";
+  struct Extra {
+    std::vector<std::pair<std::string, std::string>> members;
+    [[nodiscard]] bool empty() const noexcept;
+    [[nodiscard]] const std::string* find(std::string_view key) const noexcept;
+    friend bool operator==(const Extra&, const Extra&);
+  };
+  using Vector = std::vector<double>;
+  using Point = std::array<double, 2>;
+  struct Color {
+    double red = 0, green = 0, blue = 0;
+    std::optional<double> alpha;
+    friend bool operator==(const Color&, const Color&);
+  };
+  struct Bezier {
+    bool closed = false;
+    std::vector<Point> vertices;
+    std::vector<Point> in_tangents;
+    std::vector<Point> out_tangents;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Bezier&, const Bezier&);
+  };
+  using Gradient = std::vector<double>;
+  enum class FillRule : int { non_zero = 1, even_odd = 2 };
+  enum class LineCap : int { butt = 1, round = 2, square = 3 };
+  enum class LineJoin : int { miter = 1, round = 2, bevel = 3 };
+  enum class GradientType : int { linear = 1, radial = 2 };
+  enum class ShapeDirection : int { normal = 1, reversed = 3 };
+  enum class StarType : int { star = 1, polygon = 2 };
+  enum class TrimMultiple : int { simultaneously = 1, individually = 2 };
+  enum class MatteMode : int { normal = 0, alpha = 1, inverted_alpha = 2, luma = 3, inverted_luma = 4 };
+  enum class MaskMode : char { none = 'n', add = 'a', subtract = 's', intersect = 'i', lighten = 'l', darken = 'd', difference = 'f' };
+  enum class DashType : char { dash = 'd', gap = 'g', offset = 'o' };
+  enum class LayerType : int { precomposition = 0, solid = 1, image = 2, null = 3, shape = 4 };
+  struct Easing {
+    std::vector<double> x;
+    std::vector<double> y;
+    Extra extra;
+    friend bool operator==(const Easing&, const Easing&);
+  };
+  template <class T> struct Keyframe {
+    double time = 0;
+    std::optional<T> value;
+    bool hold = false;
+    std::optional<Easing> in;
+    std::optional<Easing> out;
+    std::optional<Vector> tangent_in;
+    std::optional<Vector> tangent_out;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Keyframe&, const Keyframe&) = default;
+  };
+  template <class T> struct Property {
+    bool animated = false;
+    std::optional<T> value;
+    std::vector<Keyframe<T>> keyframes;
+    std::optional<std::string> slot;
+    std::optional<std::string> expression;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Property&, const Property&) = default;
+  };
+  using ScalarProperty = Property<double>;
+  using VectorProperty = Property<Vector>;
+  using PositionProperty = Property<Vector>;
+  using ColorProperty = Property<Color>;
+  using BezierProperty = Property<Bezier>;
+  struct GradientProperty {
+    int count = 0;
+    Property<Gradient> stops;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const GradientProperty&, const GradientProperty&);
+  };
+  struct SplitPosition {
+    ScalarProperty x;
+    ScalarProperty y;
+    std::optional<ScalarProperty> z;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const SplitPosition&, const SplitPosition&);
+  };
+  struct Transform {
+    std::optional<PositionProperty> anchor;
+    std::optional<std::variant<PositionProperty, SplitPosition>> position;
+    std::optional<VectorProperty> scale;
+    std::optional<ScalarProperty> rotation;
+    std::optional<ScalarProperty> opacity;
+    std::optional<ScalarProperty> skew;
+    std::optional<ScalarProperty> skew_axis;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Transform&, const Transform&);
+  };
+  struct Mask {
+    std::optional<MaskMode> mode;
+    std::optional<ScalarProperty> opacity;
+    BezierProperty shape;
+    std::string name;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Mask&, const Mask&);
+  };
+  struct Marker {
+    std::string comment;
+    double time = 0;
+    double duration = 0;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Marker&, const Marker&);
+  };
+  struct Slot {
+    std::string id;
+    std::string property;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Slot&, const Slot&);
+  };
+  struct Shape;
+  struct Group {
+    std::optional<double> property_count;
+    std::vector<Shape> items;
+    friend bool operator==(const Group&, const Group&);
+  };
+  struct Path {
+    BezierProperty shape;
+    friend bool operator==(const Path&, const Path&);
+  };
+  struct Rectangle {
+    PositionProperty position;
+    VectorProperty size;
+    std::optional<ScalarProperty> roundness;
+    friend bool operator==(const Rectangle&, const Rectangle&);
+  };
+  struct Ellipse {
+    PositionProperty position;
+    VectorProperty size;
+    friend bool operator==(const Ellipse&, const Ellipse&);
+  };
+  struct PolyStar {
+    PositionProperty position;
+    ScalarProperty outer_radius;
+    ScalarProperty outer_roundness;
+    ScalarProperty rotation;
+    ScalarProperty points;
+    std::optional<StarType> star_type;
+    std::optional<ScalarProperty> inner_radius;
+    std::optional<ScalarProperty> inner_roundness;
+    friend bool operator==(const PolyStar&, const PolyStar&);
+  };
+  struct Dash {
+    std::optional<DashType> type;
+    std::optional<ScalarProperty> length;
+    std::string name;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Dash&, const Dash&);
+  };
+  struct StrokeStyle {
+    ScalarProperty width;
+    std::optional<LineCap> cap;
+    std::optional<LineJoin> join;
+    std::optional<double> miter_limit;
+    std::optional<ScalarProperty> animated_miter_limit;
+    std::vector<Dash> dashes;
+    friend bool operator==(const StrokeStyle&, const StrokeStyle&);
+  };
+  struct GradientStyle {
+    GradientProperty gradient;
+    PositionProperty start;
+    PositionProperty end;
+    GradientType type = GradientType::linear;
+    std::optional<ScalarProperty> highlight_length;
+    std::optional<ScalarProperty> highlight_angle;
+    friend bool operator==(const GradientStyle&, const GradientStyle&);
+  };
+  struct Fill {
+    ScalarProperty opacity;
+    ColorProperty color;
+    std::optional<FillRule> rule;
+    friend bool operator==(const Fill&, const Fill&);
+  };
+  struct Stroke {
+    ScalarProperty opacity;
+    ColorProperty color;
+    StrokeStyle style;
+    friend bool operator==(const Stroke&, const Stroke&);
+  };
+  struct GradientFill {
+    ScalarProperty opacity;
+    GradientStyle gradient;
+    std::optional<FillRule> rule;
+    friend bool operator==(const GradientFill&, const GradientFill&);
+  };
+  struct GradientStroke {
+    ScalarProperty opacity;
+    GradientStyle gradient;
+    StrokeStyle style;
+    friend bool operator==(const GradientStroke&, const GradientStroke&);
+  };
+  struct ShapeTransform {
+    Transform transform;
+    friend bool operator==(const ShapeTransform&, const ShapeTransform&);
+  };
+  struct TrimPath {
+    ScalarProperty start;
+    ScalarProperty end;
+    ScalarProperty offset;
+    std::optional<TrimMultiple> multiple;
+    friend bool operator==(const TrimPath&, const TrimPath&);
+  };
+  struct Repeater {
+    ScalarProperty copies;
+    ScalarProperty offset;
+    std::optional<int> composite;
+    Transform transform;
+    std::optional<ScalarProperty> start_opacity;
+    std::optional<ScalarProperty> end_opacity;
+    friend bool operator==(const Repeater&, const Repeater&);
+  };
+  struct MergePaths {
+    std::optional<int> mode;
+    friend bool operator==(const MergePaths&, const MergePaths&);
+  };
+  struct OffsetPath {
+    ScalarProperty amount;
+    std::optional<LineJoin> join;
+    std::optional<ScalarProperty> miter_limit;
+    friend bool operator==(const OffsetPath&, const OffsetPath&);
+  };
+  struct PuckerBloat {
+    ScalarProperty amount;
+    friend bool operator==(const PuckerBloat&, const PuckerBloat&);
+  };
+  struct RoundedCorners {
+    ScalarProperty radius;
+    friend bool operator==(const RoundedCorners&, const RoundedCorners&);
+  };
+  struct ZigZag {
+    ScalarProperty frequency;
+    ScalarProperty amplitude;
+    std::optional<ScalarProperty> point_type;
+    friend bool operator==(const ZigZag&, const ZigZag&);
+  };
+  struct Twist {
+    ScalarProperty angle;
+    std::optional<VectorProperty> center;
+    friend bool operator==(const Twist&, const Twist&);
+  };
+  struct UnknownShape {
+    friend bool operator==(const UnknownShape&, const UnknownShape&);
+  };
+  using ShapeKind = std::variant<Group, Path, Rectangle, Ellipse, PolyStar, Fill, Stroke, GradientFill, GradientStroke, ShapeTransform, TrimPath, Repeater, MergePaths, OffsetPath, PuckerBloat, RoundedCorners, ZigZag, Twist, UnknownShape>;
+  struct Shape {
+    std::string type;
+    std::string name;
+    bool hidden = false;
+    std::optional<ShapeDirection> direction;
+    ShapeKind kind;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Shape&, const Shape&);
+  };
+  struct Layer;
+  struct PrecompositionLayer {
+    std::string reference;
+    std::optional<int> width;
+    std::optional<int> height;
+    std::optional<double> stretch;
+    std::optional<double> start_time;
+    std::optional<ScalarProperty> time_remap;
+    friend bool operator==(const PrecompositionLayer&, const PrecompositionLayer&);
+  };
+  struct SolidLayer {
+    int width = 0;
+    int height = 0;
+    std::string color;
+    friend bool operator==(const SolidLayer&, const SolidLayer&);
+  };
+  struct ImageLayer {
+    std::string reference;
+    friend bool operator==(const ImageLayer&, const ImageLayer&);
+  };
+  struct NullLayer {
+    friend bool operator==(const NullLayer&, const NullLayer&);
+  };
+  struct ShapeLayer {
+    std::vector<Shape> shapes;
+    friend bool operator==(const ShapeLayer&, const ShapeLayer&);
+  };
+  struct TextDocument {
+    std::string text;
+    std::string font;
+    double size = 0;
+    std::optional<Color> fill;
+    std::optional<Color> stroke;
+    std::optional<double> stroke_width;
+    std::optional<bool> stroke_over_fill;
+    std::optional<int> justify;
+    std::optional<double> tracking;
+    std::optional<double> line_height;
+    std::optional<double> baseline_shift;
+    std::optional<Vector> box_size;
+    std::optional<Vector> box_position;
+    std::optional<int> caps;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const TextDocument&, const TextDocument&);
+  };
+  struct TextKeyframe {
+    double time = 0;
+    TextDocument document;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const TextKeyframe&, const TextKeyframe&);
+  };
+  struct TextLayer {
+    std::vector<TextKeyframe> documents;
+    Extra document_extra;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const TextLayer&, const TextLayer&);
+  };
+  struct UnknownLayer {
+    friend bool operator==(const UnknownLayer&, const UnknownLayer&);
+  };
+  struct EffectValue {
+    int type = 0;
+    std::string name;
+    std::optional<ScalarProperty> scalar;
+    std::optional<VectorProperty> point;
+    std::optional<ColorProperty> color;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const EffectValue&, const EffectValue&);
+  };
+  struct Effect {
+    int type = 0;
+    std::string name;
+    std::optional<bool> enabled;
+    std::vector<EffectValue> values;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Effect&, const Effect&);
+  };
+  using LayerKind = std::variant<PrecompositionLayer, SolidLayer, ImageLayer, NullLayer, ShapeLayer, TextLayer, UnknownLayer>;
+  struct Layer {
+    int type = 0;
+    std::string name;
+    bool hidden = false;
+    std::optional<int> index;
+    std::optional<int> parent;
+    double in_point = 0;
+    double out_point = 0;
+    std::optional<Transform> transform;
+    bool auto_orient = false;
+    std::optional<MatteMode> matte_mode;
+    std::optional<int> matte_parent;
+    std::vector<Mask> masks;
+    std::optional<int> blend_mode;
+    std::optional<bool> three_d;
+    std::optional<bool> matte_target;
+    std::vector<Effect> effects;
+    LayerKind kind;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Layer&, const Layer&);
+  };
+  struct Precomposition {
+    std::vector<Layer> layers;
+    friend bool operator==(const Precomposition&, const Precomposition&);
+  };
+  struct Image {
+    std::optional<double> width;
+    std::optional<double> height;
+    std::string path;
+    std::optional<std::string> directory;
+    std::optional<bool> embedded;
+    friend bool operator==(const Image&, const Image&);
+  };
+  struct UnknownAsset {
+    friend bool operator==(const UnknownAsset&, const UnknownAsset&);
+  };
+  struct Asset {
+    std::string id;
+    std::string name;
+    std::variant<Precomposition, Image, UnknownAsset> kind;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Asset&, const Asset&);
+  };
+  struct Font {
+    std::string name;
+    std::string family;
+    std::string style;
+    std::optional<double> ascent;
+    std::optional<std::string> path;
+    std::optional<int> origin;
+    std::string at;
+    Extra extra;
+    friend bool operator==(const Font&, const Font&);
+  };
+  struct Animation {
+    std::optional<int> version;
+    std::string name;
+    double frame_rate = 60;
+    double in_point = 0;
+    double out_point = 60;
+    int width = 512;
+    int height = 512;
+    std::vector<Asset> assets;
+    std::vector<Marker> markers;
+    std::vector<Slot> slots;
+    std::vector<Layer> layers;
+    std::optional<bool> three_d;
+    std::vector<Font> fonts;
+    Extra fonts_extra;
+    Extra extra;
+    friend bool operator==(const Animation&, const Animation&);
+    [[nodiscard]] const Precomposition* precomposition(std::string_view id) const noexcept;
+  };
+  struct Beyond {
+    std::string at;
+    std::string feature;
+    friend bool operator==(const Beyond&, const Beyond&);
+  };
+  [[nodiscard]] std::vector<Beyond> beyond_specification(const Animation& animation);
+  [[nodiscard]] std::vector<json::Problem> validate(std::string_view text, std::string file = "animation.json");
+  [[nodiscard]] std::expected<Animation, std::vector<json::Problem>> read(std::string_view text, std::string file = "animation.json");
+  template <class T> [[nodiscard]] std::expected<Property<T>, std::vector<json::Problem>> read_slot(const Slot& slot);
+  struct WriteOptions {
+    bool pretty = false;
+  };
+  [[nodiscard]] std::string write(const Animation& animation, const WriteOptions& options = {…});
+}

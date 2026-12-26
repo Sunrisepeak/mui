@@ -1,0 +1,121 @@
+module meng.dynamics.agent;
+
+import std;
+import openas;
+import meng.agent;
+import mlibs.hash;
+import mlibs.json;
+import mlibs.dynamics.inspect;
+
+using namespace mlibs::dynamics;
+
+namespace meng::dynamics::agent {
+
+Body::Body(const SoftBody& initial, Options options)
+    : Carded<>({.name = "body", .interface_name = "meng.dynamics.body@0.1", .capabilities = meng::agent::stepped_world(), .operations = catalog, .listing = meng::dynamics::agent::listing,
+                .guide = meng::dynamics::agent::guide}),
+      options_(std::move(options)), timeline_(initial, options_.keep) {}
+
+BodyInput Body::input_of(const Push& push) const noexcept {
+    BodyInput input = options_.input;
+    input.push_x += push.force_x;
+    input.push_y += push.force_y;
+    input.walk += push.walk;
+    input.kick_x += push.kick_x;
+    input.kick_y += push.kick_y;
+    return input;
+}
+
+void Body::step() {
+    timeline_.step(input_of(held_));
+    held_.kick_x = held_.kick_y = 0;  // a kick is once
+}
+
+std::uint64_t Body::hash_of(const SoftBody& body) noexcept {
+    mlibs::hash::Fnv1a hash;
+    hash.u64(body.size());
+    for (std::size_t index = 0; index < body.size(); ++index) hash.f64(body.x[index]).f64(body.y[index]).f64(body.velocity_x[index]).f64(body.velocity_y[index]);
+    return hash.value();
+}
+
+std::expected<Body::Push, std::string> Body::push_of(const meng::agent::Request& request, Push held) {
+    const auto pair = [&](std::string_view name, double& x, double& y) -> std::expected<void, std::string> {
+        const auto node = request[name];
+        if (!node) return {};
+        const auto parts = node.items();
+        const auto first = parts.size() == 2 ? parts[0].number() : std::nullopt;
+        const auto second = parts.size() == 2 ? parts[1].number() : std::nullopt;
+        if (!first || !second || !std::isfinite(*first) || !std::isfinite(*second)) return std::unexpected(std::format("`{}` is [x, y], two numbers", name));
+        x = *first;
+        y = *second;
+        return {};
+    };
+    if (auto force = pair("force", held.force_x, held.force_y); !force) return std::unexpected(force.error());
+    if (auto kick = pair("kick", held.kick_x, held.kick_y); !kick) return std::unexpected(kick.error());
+    if (const auto walk = request["walk"]) {
+        const auto value = walk.number();
+        if (!value || !std::isfinite(*value)) return std::unexpected(std::string("`walk` is a number"));
+        held.walk = *value;
+    }
+    return held;
+}
+
+std::string Body::status() const {
+    return meng::agent::frames_status(timeline_.frame(), timeline_.earliest(), timeline_.latest(), std::format("\"hash\":\"{:016x}\"", hash_of(timeline_.state())));
+}
+
+std::string Body::observed(const SoftBody& body, std::int64_t frame, std::optional<std::int64_t> budget) const {
+    const BodyReport report = mlibs::dynamics::report(body);
+    std::string out = std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"centre\":[{},{}],\"bounds\":[{},{},{},{}],\"area\":{},\"rest_area\":{},\"fastest\":{},\"contacts\":[",
+                                  frame, hash_of(body), report.centre_x, report.centre_y, report.left, report.top, report.right, report.bottom, report.area,
+                                  report.rest_area, report.fastest);
+    return meng::agent::listed_within(std::move(out), report.contacts.size(), budget, [&](std::size_t index) {
+        const Contact& contact = report.contacts[index];
+        return std::format("{{\"particle\":{},\"on\":\"{}\",\"at\":[{},{}]}}", contact.particle, contact.kind == ContactKind::plane ? "plane" : "ledge", contact.x, contact.y);
+    });
+}
+
+void Body::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
+    const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
+    const SoftBody& body = timeline_.state();
+
+    if (operation == "body.observe") {
+        const auto budget = request["budget"].integer();
+        return meng::agent::answer_within(answer, budget, observed(body, timeline_.frame(), budget), "every contact");
+    }
+    if (operation == "body.particles") {
+        std::string out = "{\"particles\":[";
+        for (std::size_t index = 0; index < body.size(); ++index)
+            out += std::format("{}{{\"at\":[{},{}],\"velocity\":[{},{}]}}", index ? "," : "", body.x[index], body.y[index], body.velocity_x[index], body.velocity_y[index]);
+        return answer.data(out + "]}");
+    }
+    if (operation == "body.contacts") return answer.data(meng::agent::json_text(mlibs::dynamics::explain(body)));
+    if (operation == "body.push") {
+        const auto push = push_of(request, {held_.force_x, held_.force_y, held_.walk, 0, 0});
+        if (!push) return invalid(push.error());
+        held_ = *push;
+        // The step it is first held in makes the frame after this one.
+        return answer.data(std::format("{{\"effective\":{},\"frame\":{},\"held\":{{\"force\":[{},{}],\"walk\":{}}}}}", timeline_.frame() + 1, timeline_.frame(),
+                                       held_.force_x, held_.force_y, held_.walk));
+    }
+    const auto where = [&] { return status(); };
+    if (operation == "body.step") return meng::agent::answer_steps(request, answer, options_.most_steps, [this] { step(); }, where);
+    if (operation == "body.seek") {
+        if (meng::agent::answer_seek(request, answer, timeline_, where)) held_ = {};  // what was held belonged to the steps left behind
+        return;
+    }
+    if (operation == "body.branch") {
+        const auto steps = meng::agent::steps_asked(request, options_.most_steps);
+        if (!steps) return invalid(steps.error());
+        auto push = push_of(request, {held_.force_x, held_.force_y, held_.walk, 0, 0});
+        if (!push) return invalid(push.error());
+        SoftBody future = body;  // a copy: the body is not touched
+        for (std::int64_t played = 0; played < *steps; ++played) {
+            SoftBodyModel::step(future, input_of(*push));
+            push->kick_x = push->kick_y = 0;
+        }
+        return answer.data(observed(future, timeline_.frame() + *steps, std::nullopt));
+    }
+}
+
+}  // namespace meng::dynamics::agent

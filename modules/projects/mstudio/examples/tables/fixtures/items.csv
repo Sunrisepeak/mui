@@ -1,0 +1,4 @@
+id,name,price,sold
+sword,Iron sword,120,true
+bow,"Bow, yew",80,true
+potion,"A ""small"" potion",5,false

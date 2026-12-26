@@ -1,0 +1,127 @@
+== showcase.kiln
+export import meng.runtime;
+export import showcase.kiln.sim;
+namespace kiln {
+  struct Play {
+    using State = kiln::State;
+    using Input = kiln::Input;
+    static constexpr std::int32_t steps_per_second = kiln::steps_per_second;
+    static void step(State& state, const Input& input);
+    [[nodiscard]] static std::uint64_t checksum(const State& state) noexcept;
+    [[nodiscard]] static std::expected<State, std::string> begin(std::string_view heading);
+    static void play(Input& input, const meng::Actions& actions);
+    [[nodiscard]] static bool over(const State& state) noexcept;
+    [[nodiscard]] static std::string observe(const State& state, bool full);
+    static constexpr std::string_view about = "Kiln: Mui, a cat with a wand, crosses a cavern to its exit. Everything is matter and nothing is scripted — wood burns, water puts fire out and " "boils, stone breaks under a bomb's pressure, lava kills — and her three spells (fire, water, a bomb; bombs are few) open the way by what they do " "to it. Fire, heat and lava cost health; water over her head costs breath; mana pays for spells and comes back. Reaching the exit wins; no " "health loses";
+    static constexpr std::array<meng::runtime::Control, 6> controls{…};
+    static constexpr std::array<meng::runtime::Move, 3> walk_and_jump{…};
+    static constexpr std::array<meng::runtime::Move, 2> cast_once{…};
+    static constexpr std::array<meng::runtime::Task, 2> tasks{…};
+  };
+  using Standalone = meng::runtime::Runtime<Play>;
+  class Causes {
+    explicit Causes(Standalone& game, openas::Actor player = {…});
+    ~Causes();
+    Causes(const Causes&) = delete;
+    Causes& operator=(const Causes&) = delete;
+    [[nodiscard]] meng::cellular::matter_agent::Matter& matter() noexcept;
+  };
+  [[nodiscard]] std::vector<meng::agent::Subject*> subjects(Standalone& game, Causes* causes);
+}
+== showcase.kiln.picture
+export import showcase.kiln.sim;
+export import meng.cellular.present.world;
+namespace kiln {
+  namespace ca = meng::cellular;
+  struct Poses {
+    float x = 0, y = 0;
+    std::vector<std::pair<float, float>> bolts;
+  };
+  void keep(const State& state, Poses& into);
+  struct Between {
+    const Poses* before = nullptr;
+    float alpha = 1;
+  };
+  class Picture {
+    [[nodiscard]] static std::expected<Picture, std::string> make(mrender::ImageStore& store, const Level& level, ca::Light best_light = ca::Light::glow, bool scenery_alive = true);
+    [[nodiscard]] ca::WorldPicture& world() noexcept;
+    [[nodiscard]] const ca::WorldPicture& world() const noexcept;
+    void show(const State& state, Between between = {…});
+    void draw(mrender::DisplayList& list, mlibs::geom::Rect dest) const;
+  };
+}
+== showcase.kiln.sim
+export import meng.input;
+export import meng.cellular.rigid;
+export import :first_world;
+export import :flawed_world;
+namespace kiln {
+  namespace rigid = meng::cellular::rigid;
+  inline constexpr std::int32_t steps_per_second = 60;
+  inline constexpr float step_seconds = 1.0f / steps_per_second;
+  inline constexpr int jump_button = 0, cast_button = 1, next_spell_button = 2;
+  inline constexpr std::uint32_t cat_width = 3, cat_height = 5;
+  enum class Spell : std::uint8_t { fire, water, bomb };
+  inline constexpr std::array<std::string_view, 3> spell_names{…};
+  inline constexpr std::array<std::int32_t, 3> spell_cost{…};
+  struct Cat {
+    float x = 0, y = 0;
+    float vx = 0, vy = 0;
+    std::int32_t health = 100, mana = 100, breath = 180;
+    std::uint32_t bombs = 0;
+    Spell spell = Spell::fire;
+    bool facing_right = true, on_ground = false, swimming = false;
+    std::uint32_t hurt = 600;
+  };
+  struct Bolt {
+    float x = 0, y = 0, vx = 0, vy = 0;
+    Spell spell = Spell::fire;
+  };
+  enum class Outcome : std::uint8_t { playing, won, lost };
+  struct State {
+    mlibs::simulation::Branching<rigid::MatterWorld> world;
+    Cat cat;
+    std::vector<Bolt> bolts;
+    meng::cellular::Tile exit;
+    std::uint64_t frame = 0;
+    Outcome outcome = Outcome::playing;
+    std::uint32_t casts = 0;
+  };
+  struct Input {
+    meng::Actions player;
+  };
+  struct Scenery {
+    meng::cellular::Tile region;
+    std::string material;
+  };
+  struct Level {
+    std::string name;
+    std::vector<std::pair<char, std::string>> legend;
+    std::vector<std::string> rows;
+    std::uint32_t bombs = 2;
+    std::vector<Scenery> scenery;
+  };
+  namespace level {
+    [[nodiscard]] std::expected<Level, std::string> read(std::string_view json, std::string_view name);
+    [[nodiscard]] Level first();
+    [[nodiscard]] Level flawed();
+    [[nodiscard]] std::optional<Level> named(std::string_view stem);
+  }
+  [[nodiscard]] std::expected<State, std::string> start(const Level& level);
+  void step(State& state, const Input& input);
+  [[nodiscard]] std::uint64_t checksum(const State& state) noexcept;
+  [[nodiscard]] std::string observe(const State& state, bool full);
+  [[nodiscard]] const meng::matter::Program& matter();
+}
+== showcase.kiln.sound
+export import showcase.kiln.sim;
+export import meng.audio.matter;
+namespace kiln {
+  class Sound {
+    [[nodiscard]] static std::expected<Sound, std::string> make();
+    std::uint32_t hear(const State& state);
+    [[nodiscard]] meng::audio::Mixer& mixer() noexcept;
+    [[nodiscard]] std::span<const meng::matter::Event> last() const noexcept;
+    float reach = 40;
+  };
+}

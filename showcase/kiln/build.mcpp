@@ -1,0 +1,9 @@
+// Kiln's levels are carried in the program (omui.build.embed): levels/*.world.xdef.json, each the snapshot its
+// .ts evaluates to (`xdef snapshot --write`; `xdef check` holds it current), read by `level::read`.
+import std;
+import mcpp;
+import omui.build.embed;
+
+int main() {
+    return omui::build::embed({.module = "showcase.kiln.sim", .ns = "kiln::level", .dir = "levels", .suffix = ".world.xdef.json", .tag = "world"}) ? 0 : 1;
+}

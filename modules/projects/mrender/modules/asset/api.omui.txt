@@ -1,0 +1,141 @@
+== mrender.asset
+export import mrender.mesh;
+namespace mrender::asset {
+  using mlibs::math::Mat4;
+  using mrender::scene::Id;
+  struct Note {
+    std::string where;
+    std::string what;
+    std::string instead;
+  };
+  struct Placed {
+    std::uint32_t node = 0, mesh = 0, primitive = 0;
+    std::string name;
+  };
+  struct Node {
+    std::string name;
+    std::int32_t parent = -1;
+    mlibs::math::Vec3 translation{…};
+    mlibs::math::Quat rotation{…};
+    mlibs::math::Vec3 scale{…};
+    Mat4 local;
+    bool matrix = false;
+  };
+  struct Skin {
+    std::string name;
+    std::vector<std::uint32_t> joints;
+    std::vector<Mat4> inverse_binds;
+    std::optional<std::uint32_t> skeleton;
+  };
+  enum class Path : std::uint8_t { translation, rotation, scale, weights };
+  enum class Interpolation : std::uint8_t { linear, step, cubic };
+  struct Channel {
+    std::uint32_t node = 0;
+    Path path = Path::translation;
+    Interpolation interpolation = Interpolation::linear;
+    std::vector<float> times;
+    std::vector<float> values;
+  };
+  struct Animation {
+    std::string name;
+    std::vector<Channel> channels;
+  };
+  struct Skinning {
+    std::uint32_t instance = 0;
+    std::uint32_t skin = 0;
+    std::uint32_t rest = 0;
+  };
+  struct Morphing {
+    std::uint32_t instance = 0;
+    std::uint32_t rest = 0;
+    std::vector<float> weights;
+  };
+  struct Imported {
+    std::vector<mlibs::geom::ClusteredMesh> meshes;
+    std::vector<mesh::Material> materials;
+    std::vector<mesh::Texture> textures;
+    std::vector<scene::Instance> instances;
+    std::vector<Placed> placed;
+    std::vector<scene::Light> lights;
+    std::vector<std::string> material_names;
+    std::vector<Node> nodes;
+    std::vector<Skin> skins;
+    std::vector<Skinning> skinned;
+    std::vector<Morphing> morphed;
+    std::vector<Animation> animations;
+    std::vector<Note> notes;
+    [[nodiscard]] std::size_t triangles() const noexcept;
+    [[nodiscard]] mlibs::geom::Box3 bounds() const noexcept;
+  };
+  inline constexpr std::uint64_t ids_a_node = 65536;
+  struct Options {
+    std::function<std::expected<std::vector<std::uint8_t>, std::string>(std::string_view name)> read;
+    bool optimise = true;
+    Id base = 0;
+    std::optional<std::uint32_t> scene;
+    mesh::Blocks blocks = mesh::Blocks::none;
+  };
+  [[nodiscard]] std::expected<Imported, std::string> gltf(std::span<const std::uint8_t> bytes, const Options& options = {…});
+  [[nodiscard]] std::expected<Imported, std::string> gltf_file(const std::filesystem::path& file, Options options = {…});
+  [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> read_beside(const std::filesystem::path& directory, std::string_view name);
+  struct Shared {
+    bool optimise = true;
+    std::optional<std::uint32_t> scene;
+    mesh::Blocks blocks = mesh::Blocks::none;
+  };
+  class Readings {
+    explicit Readings(std::size_t most = std::size_t{…} << 20);
+    ~Readings();
+    Readings(const Readings&) = delete;
+    Readings& operator=(const Readings&) = delete;
+    [[nodiscard]] std::expected<std::shared_ptr<const Imported>, std::string> gltf(const std::filesystem::path& file, const Shared& how = {…});
+    [[nodiscard]] std::uint64_t reads() const;
+    [[nodiscard]] std::size_t held() const;
+  };
+  [[nodiscard]] Readings& readings();
+  [[nodiscard]] mesh::Texture::Packed packed_ktx2(std::span<const std::uint8_t> bytes, mesh::Blocks kind, mesh::Coding coding = mesh::Coding::colour);
+  struct Taken {
+    std::filesystem::path file;
+    std::vector<std::string> clips;
+    std::string author, licence;
+  };
+  struct Packing {
+    Taken body;
+    std::vector<Taken> more;
+    bool textures = false;
+  };
+  struct Packed {
+    std::vector<std::uint8_t> glb;
+    struct Source {
+      std::string file, sha256, author, licence;
+      std::vector<std::string> clips;
+    };
+    std::vector<Source> sources;
+    std::vector<std::string> unmatched;
+  };
+  [[nodiscard]] std::expected<Packed, std::string> packed(const Packing& packing);
+  struct Base {
+    std::uint32_t mesh = 0, material = 0;
+  };
+  [[nodiscard]] std::expected<void, std::string> place(const Imported& imported, scene::Scene& scene, Base base = {…});
+  [[nodiscard]] std::expected<mlibs::geom::ClusteredMesh, std::string> optimised(mlibs::geom::Mesh mesh);
+  struct Orbit {
+    float theta = 0, phi = 1.5707964f, radius = 1;
+    mlibs::math::Vec3 target{…};
+    float upright = 0.7853982f;
+  };
+  [[nodiscard]] scene::View view_of(const Orbit& orbit, const mlibs::geom::Box3& bounds, float aspect) noexcept;
+  struct Look {
+    int width = 768, height = 768;
+    int samples = 2;
+    const mesh::Surroundings* surroundings = nullptr;
+    mesh::Tone tone{…};
+    bool behind = false;
+  };
+  struct Looked {
+    int width = 0, height = 0;
+    std::vector<std::uint8_t> rgba;
+    mesh::Stats stats;
+  };
+  [[nodiscard]] std::expected<Looked, std::string> looked(const Imported& imported, const scene::View& view, const Look& how = {…});
+}

@@ -1,0 +1,48 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "breakout",
+  "doc": "Play the component breakout as an agent: at the human tier as a person plays, or assisted with the field's direct actions. The application must allow agent players: the field's `agent_player` is `human` or `assist` (`off` refuses `field.observe` and `field.play`), the person can turn it off, and every call is admitted by the host's access (meng.agent.control). The field's `hash` (its semantic value) is the simulation's checksum: the same actions at the same steps give the same bytes, so a game replays. The headless tests are `tests/agent_player_test.cpp`: an external agent through the protocol finishes a game at the human tier, twice to the same checksum; the tiers' differences; off refuses.",
+  "tools": [
+    {"name": "field.observe", "description": "What an agent player is shown at its tier: the step, the paddle, the balls, score, lives and bricks; assist also the rules and the hidden bricks", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"field.observe"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "field.play", "description": "A person's actions: the arrows held, Space, Z — taking effect the tier's reaction after the step it saw", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "play again: actions hold only until the next", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"field.play","seen":{"$last":"/step"},"axis":1,"launch":false,"look":false}],
+     "inputSchema": {"type": "object", "properties": {"seen": {"type": "integer", "description": "the step it decided on (observe's step)"}, "axis": {"type": "number", "description": "−1 … 1: the arrows held (0 neither)"}, "launch": {"type": "boolean", "description": "Space held"}, "look": {"type": "boolean", "description": "Z held: the whole of a tall room"}}, "required": ["seen", "axis", "launch", "look"]}},
+    {"name": "field.intend", "description": "The intent the next play carries, never played: where it means the paddle to be and why — kept in the record, drawn with agent_overlay", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "another field.intend", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"field.intend","target":0.5,"note":"centre under the ball"}],
+     "inputSchema": {"type": "object", "properties": {"target": {"type": "number", "description": "0 … 1 (below 0: nowhere in particular)"}, "note": {"type": "string", "description": "why, 80 characters"}}, "required": ["target", "note"]}},
+    {"name": "field.move_to", "description": "Moves the paddle toward x (0 … 1) at once, as a pointer does", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "field.release gives the paddle back", "undoable": false, "cancellable": false, "result": "",
+     "inputSchema": {"type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]}},
+    {"name": "field.aim", "description": "Holds the launch's aim until the launch", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the aim sweeps again after the launch", "undoable": false, "cancellable": false, "result": "",
+     "inputSchema": {"type": "object", "properties": {"across": {"type": "number", "description": "−1.2 … 1.2 per up"}}, "required": ["across"]}},
+    {"name": "field.launch", "description": "Sends the ball on the paddle up, along the aim", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "field.rewind (100 sparks) takes it back", "undoable": false, "cancellable": false, "result": "",
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "field.rewind", "description": "Back that many frames for 100 sparks; playing on from there is a new branch", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: the sparks are spent (the branch it left is gone)", "undoable": false, "cancellable": false, "result": "",
+     "inputSchema": {"type": "object", "properties": {"frames": {"type": "integer", "description": "at most 240 (2 s)"}}, "required": ["frames"]}},
+    {"name": "field.next", "description": "On from a room over", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "field.restart plays the room again", "undoable": false, "cancellable": false, "result": "",
+     "examples": [{"op":"field.next"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}}
+  ],
+  "tiers": [
+    {"name": "human", "view": "drawn", "reaction_ms": 100, "actions_per_second": 10, "doc": "As a person plays: what is drawn, a tenth of a second to react, ten actions a second", "operations": ["field.observe", "field.intend", "field.play", "field.next"]},
+    {"name": "assist", "view": "full", "reaction_ms": 0, "actions_per_second": 0, "doc": "Privileged: everything shown, no delay, no limit, the field's direct actions", "operations": ["field.observe", "field.intend", "field.play", "field.move_to", "field.aim", "field.launch", "field.rewind", "field.next"]}
+  ],
+  "tasks": [
+    {"name": "look-at-the-room", "summary": "Read what a player is shown: the step, the paddle, the balls, score, lives and bricks", "doc": "Know the tier first. `human` is a person's: the player is shown what is drawn, its actions take effect a tenth of a second after the step it saw, ten a second at most. `assist` is privileged and says so in the record. `field.observe` (a read) gives the step, the paddle, the balls (where, how fast, whether one waits on the paddle), score, lives, bricks left, and whether the room is over. Look often, as it is a read.", "steps": [
+      {"op":"field.observe"}
+    ]},
+    {"name": "play-a-moment", "summary": "Hold the arrows from the step just seen, and read the room again", "doc": "`field.play` takes `seen`, the step observed, and what is held: `axis` (−1 … 1, the arrows), `launch` (Space), `look` (Z). The answer says the step it takes effect, and it holds until the next `field.play`. Act at most at the tier's rate: a refusal says why (off, too often, or a step not yet played). What the tier showed is what was decided on, so keep `field.observe`'s step with each play.", "steps": [
+      {"op":"field.observe"},
+      {"op":"field.play","seen":{"$last":"/step"},"axis":1,"launch":false,"look":false},
+      {"op":"field.observe"}
+    ]},
+    {"name": "say-why-before-acting", "summary": "Tell the review where the paddle is meant to be and why", "doc": "Say why before acting: `field.intend` is never played; it goes into the record and is drawn over the play when `agent_overlay` is on, so a reviewer sees what the player saw, what it meant and what it did. For review, `record` exports the plays with their intent and `replay` plays a record alone from the room's start; with `agent_overlay` its frames show the intent exactly as the live play did (the same pixels at the same step).", "steps": [
+      {"op":"field.intend","target":0.5,"note":"centre under the ball"}
+    ]},
+    {"name": "go-on-to-the-next-room", "summary": "Move on when the room is over", "doc": "When the room is over, `field.next` goes on to the next. Every room is tried at once by `widget-breakout-playtest [--rooms 1,2,3,4,5] [--players 4] [--minutes 2] [--out DIR]`: it plays every room headless at a person's tier (the field's `human` tier, through the protocol), once per player of four skills (how often it looks, how far its aim is off: seeded), and writes `playtest.xdef.json`: per room how often it was cleared, the median time, lives lost, the longest stretch with nothing scored, where the paddle missed (fifths of the width); each problem (out of lives, out of time, quiet over 30 s) with its record, replayed to the same bytes before it is reported. It runs far faster than real time, so a whole run of the five rooms takes seconds. Read it as a designer: a room nobody clears, or misses piling up in one fifth, is a place to look, and the record (`replay`) shows it happen.", "steps": [
+      {"op":"field.next"}
+    ]}
+  ]
+}

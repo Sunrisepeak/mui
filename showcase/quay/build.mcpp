@@ -1,0 +1,8 @@
+// What the harbour sounds like is carried in the program (mlibs.build.embed): sounds/quay.ts.
+import std;
+import mcpp;
+import mlibs.build.embed;
+
+int main() {
+    return mlibs::build::embed({.module = "showcase.quay.sound", .ns = "quay::files", .dir = "sounds", .suffix = ".ts", .tag = "sound", .evaluated = true}) ? 0 : 1;
+}

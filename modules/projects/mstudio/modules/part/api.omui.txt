@@ -1,0 +1,78 @@
+== mstudio.part
+export import mlibs.shape;
+export import :catalog;
+export import :document;
+export import :service;
+== mstudio.part:catalog
+namespace mstudio::part {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_part_read{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_part_make{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 14> parameters_part_draw{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_part_constrain{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_part_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_part_thickness{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_part_step{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_part_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_part_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_part_measure{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_part_export{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_part_put{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_list{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_read{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_make{…};
+  inline constexpr std::array<std::string_view, 2> examples_part_draw{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_constrain{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_thickness{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_step{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_edit{…};
+  inline constexpr std::array<std::string_view, 1> examples_part_remove{…};
+  inline constexpr std::array<std::string_view, 2> examples_part_measure{…};
+  inline constexpr std::array<std::string_view, 2> examples_part_export{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_part_make{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 13> catalog{…};
+  inline constexpr std::array<std::string_view, 6> steps_four_hole_plate{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::part {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio.part:document
+namespace mstudio::part {
+  inline constexpr std::string_view file_suffix = ".part.xdef.json";
+  [[nodiscard]] std::expected<mlibs::shape::Steps, std::vector<mlibs::json::Problem>> read_part(std::string_view text, std::string file);
+  [[nodiscard]] std::string write_part(const mlibs::shape::Steps& steps);
+}
+== mstudio.part:service
+export import meng.agent;
+namespace mstudio::part {
+  class Parts final : public meng::agent::DesignSubject, public meng::agent::Sources {
+    explicit Parts(std::filesystem::path project);
+    ~Parts() override;
+    Parts(const Parts&) = delete;
+    Parts& operator=(const Parts&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}

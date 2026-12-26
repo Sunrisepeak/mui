@@ -1,0 +1,378 @@
+== omui.agent
+export import omui.core;
+export import omui.view;
+export import omui.semantic;
+export import :catalog;
+export import :generate;
+export import :broker;
+export import :jobs;
+export import :protocol;
+export import :subject;
+export import :endpoint;
+export import :service;
+export import :api;
+== omui.agent:api
+namespace omui::agent {
+  [[nodiscard]] Value api_of(Runtime& runtime);
+  [[nodiscard]] VerbDesc verb_of(const meng::agent::control::CatalogEntry& entry);
+}
+== omui.agent:broker
+namespace omui::agent {
+  class Progress {
+    void set(double fraction, std::string doing = {…});
+    [[nodiscard]] std::pair<double, std::string> get() const;
+  };
+  using JobCommit = std::function<VerbResult()>;
+  using JobWork = std::expected<JobCommit, Failure>;
+  struct JobSpec {
+    std::string name;
+    std::function<JobWork(std::stop_token, Progress&)> work;
+  };
+  class JobBroker {
+    explicit JobBroker(Runtime& runtime);
+    ~JobBroker();
+    JobBroker(const JobBroker&) = delete;
+    JobBroker& operator=(const JobBroker&) = delete;
+    std::string submit(JobSpec spec);
+    bool cancel(std::string_view id);
+    [[nodiscard]] Value status(std::string_view id) const;
+    [[nodiscard]] Value list(bool all) const;
+    [[nodiscard]] std::size_t running() const;
+    struct Impl;
+  };
+}
+== omui.agent:catalog
+namespace omui::agent {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_describe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_reload{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_snapshot{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_find{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_ui_act{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_invoke{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_undo{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_redo{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_transaction{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_preview{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_history{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_restore{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_wait{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_capture{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_input{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_intend{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_claim{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_release{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_timeline{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_explain{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_drew{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_inspect{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_frames{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_profile{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_logs{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_debug{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_pipeline{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_clock{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_describe{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_snapshot{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_changes{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_find{…};
+  inline constexpr std::array<std::string_view, 2> examples_ui_act{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_invoke{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_undo{…};
+  inline constexpr std::array<std::string_view, 2> examples_ui_transaction{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_preview{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_history{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_restore{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_wait{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_capture{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_input{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_intend{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_claim{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_release{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_timeline{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_explain{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_drew{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_frames{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_profile{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_logs{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_clock{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_act{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_invoke{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_undo{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_redo{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_transaction{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_ui_input{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 32> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_see_what_is_here{…};
+  inline constexpr std::array<std::string_view, 1> steps_find_a_node{…};
+  inline constexpr std::array<std::string_view, 6> steps_act_on_a_node{…};
+  inline constexpr std::array<std::string_view, 6> steps_do_steps_together{…};
+  inline constexpr std::array<std::string_view, 2> steps_say_what_you_are_doing{…};
+  inline constexpr std::array<std::string_view, 2> steps_ask_what_happened{…};
+  inline constexpr std::array<std::string_view, 2> steps_explain_a_press{…};
+  inline constexpr std::array<std::string_view, 2> steps_hear_what_the_person_does{…};
+  inline constexpr std::array<std::string_view, 2> steps_read_what_changed{…};
+  inline constexpr std::array<std::string_view, 2> steps_see_what_it_looks_like{…};
+  inline constexpr std::array<std::string_view, 6> steps_see_motion{…};
+  inline constexpr std::array<std::string_view, 4> steps_check_health{…};
+  inline constexpr std::array<meng::agent::control::Task, 12> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace omui::agent {
+  inline constexpr std::string_view listing{…};
+}
+== omui.agent:endpoint
+namespace omui::agent {
+  struct EndpointOptions {
+    std::string name;
+    std::filesystem::path directory;
+    ProtocolOptions protocol;
+    std::function<void()> wake;
+    std::optional<std::uint16_t> loopback;
+  };
+  [[nodiscard]] std::filesystem::path default_directory();
+  std::expected<void, std::string> own_directory(const std::filesystem::path& directory);
+  [[nodiscard]] bool anothers(const std::filesystem::path& directory);
+  struct EndpointInfo {
+    std::string name;
+    std::string app;
+    std::string interface_name;
+    std::filesystem::path directory;
+  };
+  [[nodiscard]] std::vector<EndpointInfo> list(const std::filesystem::path& directory = default_directory());
+  class Endpoint {
+    Endpoint(Runtime& runtime, EndpointOptions options = {…});
+    ~Endpoint();
+    Endpoint(const Endpoint&) = delete;
+    Endpoint& operator=(const Endpoint&) = delete;
+    std::expected<void, AgentFailure> start();
+    void stop();
+    [[nodiscard]] bool listening() const noexcept;
+    [[nodiscard]] const std::string& name() const noexcept;
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    [[nodiscard]] std::optional<std::uint16_t> loopback_port() const noexcept;
+    [[nodiscard]] const std::string& secret() const noexcept;
+    std::size_t pump();
+    [[nodiscard]] std::optional<AgentInput> take_input();
+    [[nodiscard]] std::size_t queued() const;
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
+    void answer();
+    [[nodiscard]] std::size_t connections() const;
+    struct Impl;
+  };
+  class Client {
+    [[nodiscard]] static std::expected<Client, AgentFailure> connect(std::string_view name, const std::filesystem::path& directory = default_directory());
+    [[nodiscard]] static std::expected<Client, AgentFailure> connect_loopback(std::uint16_t port, std::string_view secret);
+    Client(Client&&) noexcept;
+    Client& operator=(Client&&) noexcept;
+    ~Client();
+    [[nodiscard]] std::vector<Value> call(const Value& request, std::chrono::milliseconds timeout = std::chrono::seconds(30));
+    struct Impl;
+  };
+}
+== omui.agent:generate
+namespace omui::agent::generate {
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_draft{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_preview{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_commit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_restore{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_versions{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_generate_a2ui{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_actions{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_generate_keep{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_forget{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_import{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_replay{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_discard{…};
+  inline constexpr std::array<std::string_view, 1> examples_generate_surfaces{…};
+  inline constexpr std::array<std::string_view, 1> examples_generate_draft{…};
+  inline constexpr std::array<std::string_view, 1> examples_generate_preview{…};
+  inline constexpr std::array<std::string_view, 1> examples_generate_commit{…};
+  inline constexpr std::array<std::string_view, 1> examples_generate_restore{…};
+  inline constexpr std::array<std::string_view, 1> examples_generate_versions{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 16> catalog{…};
+  inline constexpr std::array<std::string_view, 1> steps_see_where_generation_may_go{…};
+  inline constexpr std::array<std::string_view, 4> steps_draft_preview_and_commit{…};
+  inline constexpr std::array<std::string_view, 2> steps_go_back_to_a_version{…};
+  inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{…};
+  inline constexpr std::array<std::string_view, 2> applies_explicit_ids{…};
+  inline constexpr std::array<std::string_view, 2> applies_closed_set_words{…};
+  inline constexpr std::array<meng::agent::control::Rule, 2> guide_rules{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace omui::agent::generate {
+  inline constexpr std::string_view listing{…};
+}
+== omui.agent:jobs
+namespace omui::agent::jobs {
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_list{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_status{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_cancel{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 3> catalog{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace omui::agent::jobs {
+  inline constexpr std::string_view listing{…};
+}
+== omui.agent:protocol
+namespace omui::agent {
+  inline constexpr std::string_view interface_name = "openmui.tree@0.1";
+  enum class AgentError : std::uint8_t { cannot_listen, cannot_connect, bad_picture };
+  [[nodiscard]] constexpr mlibs::error::Description describe(AgentError error) noexcept;
+  using AgentFailure = mlibs::error::Error<AgentError>;
+  using CaptureFn = std::function<std::expected<std::vector<std::uint8_t>, ViewFailure>(Rect window)>;
+  struct VectorIsland {
+    std::string why;
+    Rect bounds;
+  };
+  struct VectorCapture {
+    std::string svg;
+    std::vector<VectorIsland> islands;
+  };
+  using CaptureSvgFn = std::function<std::expected<VectorCapture, ViewFailure>(Rect window)>;
+  [[nodiscard]] std::expected<VectorCapture, ViewFailure> vector_capture(const Runtime& runtime, const mrender::Resources& resources, Rect region, float scale, std::optional<Color> background);
+  [[nodiscard]] std::string tree_hash(semantic::Tree& tree);
+  [[nodiscard]] std::expected<std::string, AgentFailure> pixels_hash(std::span<const std::uint8_t> png);
+  struct WindowInfo {
+    std::string name;
+    std::string endpoint;
+    std::string title;
+    std::string parent;
+    bool focused = false;
+  };
+  struct ProtocolOptions {
+    std::string app;
+    std::string window;
+    std::function<std::vector<WindowInfo>()> windows;
+    std::string default_actor = "agent:anonymous";
+    double default_timeout = 5.0;
+    CaptureFn capture;
+    CaptureSvgFn capture_svg;
+    std::function<NodeId(Point)> pixel_owner;
+    bool remote = true;
+    bool input = false;
+    std::shared_ptr<const AgentSession> session;
+    AgentRestrictions session_limits;
+  };
+  struct AgentInput {
+    std::vector<InputEvent> events;
+    Actor actor;
+    std::shared_ptr<const AgentSession> session;
+    InputFrom from = InputFrom::virtual_devices;
+  };
+  class Protocol {
+    using Reply = std::function<void(std::string_view line)>;
+    Protocol(Runtime& runtime, ProtocolOptions options = {…});
+    ~Protocol();
+    void request(std::string_view line, const Reply& reply);
+    void poll();
+    [[nodiscard]] std::size_t pending() const noexcept;
+    [[nodiscard]] std::size_t queued() const noexcept;
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const noexcept;
+    [[nodiscard]] std::shared_ptr<const AgentSession> session();
+    [[nodiscard]] Value told(std::string_view actor);
+    [[nodiscard]] std::optional<AgentInput> take_input();
+    [[nodiscard]] static std::optional<AgentInput> take_input(std::span<Protocol* const> protocols, std::string& turn);
+  };
+  [[nodiscard]] std::vector<std::string> lines(const Envelope& envelope, const Value& re = {…}, const Value& beside = {…});
+}
+== omui.agent:service
+namespace omui::agent {
+  struct EndpointService {
+    std::string_view name;
+    Endpoint* (*make)(Runtime& runtime, EndpointOptions options) = nullptr;
+    void (*destroy)(Endpoint* endpoint) noexcept = nullptr;
+    std::expected<void, AgentFailure> (*start)(Endpoint& endpoint) = nullptr;
+    void (*stop)(Endpoint& endpoint) = nullptr;
+    std::size_t (*pump)(Endpoint& endpoint) = nullptr;
+    std::optional<AgentInput> (*take_input)(Endpoint& endpoint) = nullptr;
+    std::size_t (*queued)(const Endpoint& endpoint) = nullptr;
+    std::optional<std::chrono::steady_clock::time_point> (*next_deadline)(const Endpoint& endpoint) = nullptr;
+    void (*answer)(Endpoint& endpoint) = nullptr;
+    JobBroker* (*jobs)(Runtime& runtime) = nullptr;
+    void (*end_jobs)(JobBroker* jobs) noexcept = nullptr;
+    std::string (*tree_hash)(semantic::Tree& tree) = nullptr;
+  };
+  inline constexpr mlibs::compose::Slot<EndpointService> endpoint_slot{…};
+  struct CaptureService {
+    std::string_view name;
+    std::expected<VectorCapture, ViewFailure> (*vector_capture)(const Runtime& runtime, const mrender::Resources& resources, Rect region, float scale, std::optional<Color> background) = nullptr;
+    std::expected<std::vector<std::uint8_t>, std::string> (*png)(const mlibs::image::View& pixels) = nullptr;
+    std::expected<mlibs::image::Image, std::string> (*decode)(std::span<const std::uint8_t> png) = nullptr;
+    std::expected<std::string, AgentFailure> (*pixels_hash)(std::span<const std::uint8_t> png) = nullptr;
+  };
+  inline constexpr mlibs::compose::Slot<CaptureService> captures_slot{…};
+  struct PageService {
+    std::string_view name;
+    JobBroker* (*jobs)(Runtime& runtime) = nullptr;
+    void (*end_jobs)(JobBroker* jobs) noexcept = nullptr;
+  };
+  inline constexpr mlibs::compose::Slot<PageService> page_slot{…};
+  void install();
+  void install_endpoint();
+  void install_captures();
+  [[nodiscard]] const CaptureService* captures() noexcept;
+  class Served {
+    Served() = default;
+    Served(const EndpointService& service, Runtime& runtime, EndpointOptions options) : service_(&service), endpoint_(service.make(runtime, std::move(options)));
+    ~Served();
+    Served(const Served&) = delete;
+    Served& operator=(const Served&) = delete;
+    Served(Served&& other) noexcept : service_(other.service_), endpoint_(std::exchange(other.endpoint_, nullptr));
+    Served& operator=(Served&& other) noexcept;
+    explicit operator bool() const noexcept;
+    [[nodiscard]] Endpoint* get() const noexcept;
+    void reset() noexcept;
+    std::expected<void, AgentFailure> start();
+    void stop();
+    std::size_t pump();
+    [[nodiscard]] std::optional<AgentInput> take_input();
+    [[nodiscard]] std::size_t queued() const;
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
+    void answer();
+  };
+}
+== omui.agent:subject
+namespace omui::agent {
+  struct InterfaceOptions {
+    bool traces_pixels = false;
+  };
+  class InterfaceSubject : public meng::agent::DesignSubject {
+    InterfaceSubject(Runtime& runtime, Protocol& protocol, InterfaceOptions options = {…});
+    ~InterfaceSubject() override;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    [[nodiscard]] std::vector<meng::agent::Term> terms() const override;
+    [[nodiscard]] std::string recorded_at() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+  };
+  class ProcessSession final : public meng::agent::Session {
+    ProcessSession(Runtime& runtime, ProtocolOptions options);
+    ~ProcessSession() override;
+    void request(std::string_view line, const meng::agent::Reply& reply) override;
+    void poll() override;
+    [[nodiscard]] Protocol& protocol() noexcept;
+  };
+  class AgentPort {
+    virtual ~AgentPort() = default;
+    virtual void request(std::string_view line, const meng::agent::Reply& reply) = 0;
+    [[nodiscard]] virtual std::optional<AgentInput> take_input() = 0;
+    [[nodiscard]] virtual std::size_t poll() = 0;
+  };
+  struct PageOptions {
+    std::string app;
+    bool input = false;
+    std::function<std::expected<mlibs::image::View, ViewFailure>(Rect region)> pixels;
+    CaptureSvgFn svg;
+  };
+  using PortFactory = std::unique_ptr<AgentPort> (*)(Runtime& runtime, PageOptions options);
+  [[nodiscard]] std::unique_ptr<AgentPort> make_page_port(Runtime& runtime, PageOptions options);
+  template <bool page = mcpplibs::os::is_emscripten> [[nodiscard]] constexpr PortFactory port_of_a_page() noexcept {…} inline constexpr PortFactory page_port = port_of_a_page();
+}

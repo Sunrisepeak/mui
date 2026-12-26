@@ -1,0 +1,47 @@
+# mlibs.schema — a structure declared once (`<name>.schema.xdef.ts`, D-388) and read by everything that keeps,
+# sends, compares or checks its values: the table of a component's fields (generated as C++, or read from the
+# snapshot), a value to and from JSON with each problem at its pointer, a field's check, the fields two values
+# differ in. Its generator, `schema-gen`, is mlibs.schema.tool's (tool/): a reader carries no evaluator.
+[package]
+namespace   = "mlibs"
+name        = "schema"
+version     = "0.1.0"
+description = "A structure declared once: its fields' table, values to and from JSON, checks and differences"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: a reader takes the table and its values without the generator's evaluator (mlibs.ts, QuickJS); schema-gen is mlibs.schema.tool"
+kind = "module"
+agent = { library = "a component's fields read, written as JSON and checked: functions of a table" }
+
+# The declared data kind this package owns (mlibs.xdef registry, D-209): a schema, read here.
+[package.metadata.openmui.xdef]
+kinds = { schema = 1 }
+modules = { "mlibs/define" = ["schema"] }
+
+[targets.mlibs-schema]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mlibs.json = { path = "../json" }
+
+# The round trip a table promises (src/cts/, module mlibs.schema.cts; WO2): a conformance suite over any table — the
+# contract's owner carries it (D-65). A feature: a reader links no suite.
+mlibs.utils = { path = "../utils" }
+
+[features]
+cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
+
+[feature-deps.cts]
+mlibs.cts = { path = "../cts" }
+
+[test]
+features = ["cts"]  # tests/schema_test.cpp runs the suite over its sample
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

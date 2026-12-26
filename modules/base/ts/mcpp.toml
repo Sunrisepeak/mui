@@ -1,0 +1,53 @@
+# mlibs.ts — TypeScript with no tool, below every project (the tool kernel's
+# stage 0, D-205, D-209): its types blanked to the JavaScript under them
+# (strip_types, here and on the Web), the one host a script runs on (:host,
+# QuickJS), and a declared data module evaluated on one, deterministic and
+# bounded, to the JSON it stands for.
+# What a data module may import by name (a kind's define module) is its
+# owner's, given with the options: this package knows no kind.
+[package]
+namespace   = "mlibs"
+name        = "ts"
+version     = "0.1.0"
+description = "TypeScript with no tool: types blanked to JavaScript, declared data modules evaluated to JSON"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "library: TypeScript stripped and evaluated as data (QuickJS) for every declared-data reader"
+kind = "module"
+agent = { library = "TypeScript erased to JavaScript and data evaluated to JSON: functions of the source" }
+
+# `import { knob } from "mlibs/knob"` (D-425): a number of a module turned in the workbench; its types beside it.
+[package.metadata.typescript.contributes]
+module = { name = "mlibs/knob", file = "typescript/knob.js" }
+
+[targets.mlibs-ts]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/quickjs/*.cpp"]  # native/: the host, the one unit that speaks QuickJS
+
+[dependencies]
+mcpplibs.os = "0.4.24"
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["quickjs_ng"] }
+mlibs.utils = { path = "../utils" }  # mlibs.error: why a source cannot be read or run
+
+# strip_test holds the stripper to esbuild, a process: not in a page.
+mlibs.json = { path = "../json" }
+
+[target.'cfg(os = "emscripten")'.test]
+discover = ["!tests/strip_test.cpp"]
+
+[dev-dependencies]
+# Tests are mtest's (D-147).
+mcpplibs.mtest = "0.11.7"
+mlibs.cts = { path = "../cts" }
+
+# esbuild is the oracle of the stripper's tests (strip_test), nothing else:
+# installed from xlings while this package is developed on its own (`dev`
+# reaches no consumer); in the workspace the root declares it for test runs.
+[xlings.workspace]
+"xim:esbuild" = { version = "0.25.12", when = "dev" }

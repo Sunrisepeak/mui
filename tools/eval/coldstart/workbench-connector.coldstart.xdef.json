@@ -1,0 +1,92 @@
+{
+  "set": "workbench-connector",
+  "doc": "Meng Studio's workbench through a client's own tools (acceptance 24): `mstudio connect claude-code` writes the server into the agent's project, as a person does once; a fresh agent session with no skill, no command and no files has the server's tools alone, and does the page's task. The window is an offscreen one. Checked afterwards by its endpoint.",
+  "package": "mstudio.cli",
+  "program": "mstudio",
+  "files": [
+    {
+      "from": "{root}/tools/eval/coldstart/welcome.animation.xdef.json",
+      "to": "{dir}/project/welcome.animation.xdef.json"
+    }
+  ],
+  "setup": [],
+  "env": {
+    "XDG_RUNTIME_DIR": "{dir}/run",
+    "SDL_VIDEO_DRIVER": "offscreen"
+  },
+  "serve": {
+    "args": [
+      "open",
+      "{dir}/project"
+    ],
+    "ready": "{dir}/run/openmui/project.endpoint.xdef.json"
+  },
+  "client": {
+    "args": [
+      "connect",
+      "claude-code",
+      "--dir",
+      "{agent}"
+    ]
+  },
+  "check_args": [
+    "agent",
+    "call",
+    "project",
+    "{request}"
+  ],
+  "intro": "You are connected to an editor whose window is open; its tools are the ones whose names begin with mcp__mstudio.",
+  "max_turns": 40,
+  "timeout": 1200,
+  "tasks": [
+    {
+      "id": "blue-ball",
+      "goal": "The project open in the editor holds one animation, `welcome`. Make its ball blue (#2266ff) and have it end at x 300 instead of where it ends now; leave the rest of the animation as it is. Open the history editor to the right of the canvas. When everything you did is saved, end your last message with SAVED: yes.",
+      "answer": "SAVED: yes",
+      "checks": [
+        {
+          "request": {
+            "op": "props",
+            "subject": "document",
+            "at": "welcome/objects/ball",
+            "names": [
+              "fill"
+            ]
+          },
+          "at": "/data/properties/0/value",
+          "equals": "#2266ff"
+        },
+        {
+          "request": {
+            "op": "sources",
+            "subject": "document"
+          },
+          "at": "/data/texts/welcome.animation.xdef.json",
+          "contains": "\"to\": [300, 226]"
+        },
+        {
+          "request": {
+            "op": "sources",
+            "subject": "document"
+          },
+          "at": "/data/texts/welcome.animation.xdef.json",
+          "contains": "\"id\": \"ground\", \"shape\": { \"rect\": [400, 4] }, \"fill\": \"#3a4152\""
+        },
+        {
+          "request": {
+            "op": "workbench.layout.get"
+          },
+          "at": "/data/workbench/windows/0/root",
+          "contains": "history"
+        },
+        {
+          "request": {
+            "op": "workbench.saved"
+          },
+          "at": "/data/unsaved",
+          "equals": 0
+        }
+      ]
+    }
+  ]
+}

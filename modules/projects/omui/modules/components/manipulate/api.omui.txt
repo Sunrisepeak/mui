@@ -1,0 +1,194 @@
+== omui.ui.manipulate
+export import :geometry;
+export import :items;
+export import :brush;
+export import :manipulator_contract;
+export import :point_brush_contract;
+export import :dock_area_contract;
+export import :dock_area;
+export import :view;
+export import :point_brush;
+== omui.ui.manipulate:brush
+namespace omui::manipulate {
+  struct ValuePoint {
+    Vec at;
+    double value = 0;
+  };
+  struct Brush {
+    double radius = 10;
+    double strength = 0.5;
+    bool erase = false;
+  };
+  [[nodiscard]] double distance_to(std::span<const Vec> stroke, Vec at) noexcept;
+  [[nodiscard]] double share(const Brush& brush, double distance) noexcept;
+  [[nodiscard]] double stroked(double value, const Brush& brush, double distance) noexcept;
+  [[nodiscard]] std::vector<Vec> simplified(std::span<const Vec> stroke, double tolerance);
+}
+== omui.ui.manipulate:dock_area
+namespace omui {
+  void register_dock_area();
+  class DockArea : public DockAreaContract<DockArea> {
+    static constexpr bool focusable = true;
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    void paint_over(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    ActResult dock(ActContext& ctx, const DockArgs& args);
+  };
+}
+== omui.ui.manipulate:geometry
+namespace omui::manipulate {
+  struct Vec {
+    double x = 0, y = 0;
+    friend bool operator==(const Vec& a, const Vec& b) noexcept;
+  };
+  struct Box {
+    double x = 0, y = 0, width = 0, height = 0;
+    [[nodiscard]] double right() const noexcept;
+    [[nodiscard]] double bottom() const noexcept;
+    [[nodiscard]] double centre_x() const noexcept;
+    [[nodiscard]] double centre_y() const noexcept;
+    [[nodiscard]] bool contains(Vec point) const noexcept;
+    [[nodiscard]] bool intersects(const Box& other) const noexcept;
+    [[nodiscard]] bool encloses(const Box& other) const noexcept;
+    friend bool operator==(const Box& a, const Box& b) noexcept;
+  };
+  struct Item {
+    std::string id;
+    std::string name;
+    Box box;
+    bool locked = false;
+  };
+  [[nodiscard]] Box union_of(std::span<const Box> boxes) noexcept;
+  [[nodiscard]] Box union_of(std::span<const Item> items) noexcept;
+  enum class Handle : std::uint8_t { move, top_left, top, top_right, right, bottom_right, bottom, bottom_left, left };
+  inline constexpr std::array<Handle, 8> edge_handles{…};
+  [[nodiscard]] std::string_view name(Handle handle) noexcept;
+  [[nodiscard]] std::optional<Handle> parse_handle(std::string_view text) noexcept;
+  [[nodiscard]] Vec handle_point(const Box& box, Handle handle) noexcept;
+  struct Edges {
+    bool left = false, top = false, right = false, bottom = false;
+  };
+  [[nodiscard]] Edges edges_of(Handle handle) noexcept;
+  struct ResizeOptions {
+    bool keep_ratio = false;
+    bool from_centre = false;
+    double min_width = 1, min_height = 1;
+  };
+  [[nodiscard]] Box resize(const Box& from, Handle handle, Vec delta, ResizeOptions options = {…}) noexcept;
+  enum class Axis : std::uint8_t { x, y };
+  struct Line {
+    Axis axis = Axis::x;
+    double at = 0;
+    double from = 0, to = 0;
+    std::string source;
+    friend bool operator==(const Line& a, const Line& b) noexcept;
+  };
+  struct Targets {
+    std::vector<Line> lines;
+    double grid_x = 0, grid_y = 0;
+    static Targets of(std::span<const Item> others, const Box* frame = nullptr, std::span<const Line> guides = {…}, double grid_x = 0, double grid_y = 0);
+  };
+  struct Guide {
+    Axis axis = Axis::x;
+    double at = 0, from = 0, to = 0;
+    friend bool operator==(const Guide& a, const Guide& b) noexcept;
+  };
+  struct Snapped {
+    Box box;
+    std::vector<Guide> guides;
+    bool snapped_x = false, snapped_y = false;
+  };
+  [[nodiscard]] Snapped snap_move(const Box& proposed, const Targets& targets, double distance);
+  [[nodiscard]] Snapped snap_resize(const Box& proposed, Handle handle, const Targets& targets, double distance);
+  enum class Align : std::uint8_t { left, centre_x, right, top, centre_y, bottom };
+  [[nodiscard]] std::string_view name(Align align) noexcept;
+  [[nodiscard]] std::optional<Align> parse_align(std::string_view text) noexcept;
+  struct Change {
+    std::string id;
+    Box box;
+    friend bool operator==(const Change& a, const Change& b) noexcept;
+  };
+  [[nodiscard]] std::vector<Change> align(std::span<const Item> items, Align edge, const Box* to = nullptr);
+  enum class Spread : std::uint8_t { gaps, centres };
+  [[nodiscard]] std::expected<std::vector<Change>, std::string> distribute(std::span<const Item> items, Axis axis, Spread spread = Spread::gaps);
+  enum class Marquee : std::uint8_t { touch, contain };
+  [[nodiscard]] std::vector<std::string> inside(std::span<const Item> items, const Box& marquee, Marquee mode = Marquee::touch);
+  [[nodiscard]] Box between(Vec a, Vec b) noexcept;
+}
+== omui.ui.manipulate:items
+namespace omui::manipulate {
+  [[nodiscard]] std::expected<std::vector<Item>, std::string> read_items(const Value& items);
+  [[nodiscard]] Value write_items(std::span<const Item> items);
+  [[nodiscard]] Value write_change(std::string_view id, const Box& box);
+  [[nodiscard]] Value write_changes(std::span<const Change> changes);
+}
+== omui.ui.manipulate:point_brush
+namespace omui {
+  class PointBrush : public PointBrushContract<PointBrush> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(PointBrushProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    ActResult stroke(ActContext& ctx, const StrokeArgs& args);
+    ActResult set_brush(ActContext& ctx, const SetBrushArgs& args);
+    ActResult move_brush(ActContext& ctx, const MoveBrushArgs& args);
+    ActResult dab(ActContext& ctx);
+    [[nodiscard]] const std::vector<manipulate::ValuePoint>& points() const noexcept;
+    [[nodiscard]] double shown(std::size_t point) const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] manipulate::Vec brush_at() const noexcept;
+    struct Mapping {
+      double scale = 1, x = 0, y = 0;
+    };
+    [[nodiscard]] Mapping mapping() const noexcept;
+    [[nodiscard]] Point drawn(manipulate::Vec at) const noexcept;
+    [[nodiscard]] manipulate::Vec units_of(Point point) const noexcept;
+  };
+  void register_point_brush();
+}
+== omui.ui.manipulate:view
+namespace omui {
+  void register_manipulator();
+  class Manipulator : public ManipulatorContract<Manipulator> {
+    static constexpr bool focusable = true;
+    void mounted();
+    void prop_changed(ManipulatorProp p);
+    Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
+    void paint(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+    [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
+    ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
+    ActResult select(ActContext& ctx, const SelectArgs& args);
+    ActResult select_all(ActContext& ctx);
+    ActResult select_in(ActContext& ctx, const SelectInArgs& args);
+    ActResult next_item(ActContext& ctx);
+    ActResult previous_item(ActContext& ctx);
+    ActResult deselect(ActContext& ctx);
+    [[nodiscard]] bool takes_key(std::string_view action) const;
+    ActResult transform(ActContext& ctx, const TransformArgs& args);
+    ActResult move_by(ActContext& ctx, const MoveByArgs& args);
+    ActResult set_bounds(ActContext& ctx, const SetBoundsArgs& args);
+    ActResult resize(ActContext& ctx, const ResizeArgs& args);
+    ActResult align(ActContext& ctx, const AlignArgs& args);
+    ActResult distribute(ActContext& ctx, const DistributeArgs& args);
+    [[nodiscard]] const std::vector<manipulate::Item>& model() const noexcept;
+    [[nodiscard]] const std::string& problem() const noexcept;
+    [[nodiscard]] std::vector<std::string> chosen() const;
+    [[nodiscard]] std::optional<Point> handle_at(manipulate::Handle handle) const;
+    [[nodiscard]] const std::vector<manipulate::Guide>& guides() const noexcept;
+    static constexpr float handle_size = 8, hit_slack = 3;
+    struct Mapping {
+      double scale = 1, x = 0, y = 0;
+    };
+    [[nodiscard]] Mapping mapping() const noexcept;
+    [[nodiscard]] Rect drawn_rect(const manipulate::Box& box) const noexcept;
+    [[nodiscard]] manipulate::Vec units_of(Point point) const noexcept;
+  };
+}

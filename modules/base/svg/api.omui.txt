@@ -1,0 +1,202 @@
+== mlibs.svg
+namespace mlibs::svg {
+  enum class Kind : std::uint8_t { svg, g, defs, symbol, use, path, rect, circle, ellipse, line, polyline, polygon, text, tspan, text_path, image, linear_gradient, radial_gradient, stop, pattern, clip_path, mask, marker, filter, style, title, desc, metadata, a, switch_, other, };
+  [[nodiscard]] std::string_view name_of(Kind kind) noexcept;
+  struct Where {
+    std::size_t line = 0, column = 0;
+  };
+  struct Problem {
+    std::string file;
+    Where where;
+    std::string message;
+    [[nodiscard]] std::string text() const;
+  };
+  struct Length {
+    enum class Unit : std::uint8_t { none, px, pt, pc, mm, cm, in, em, ex, percent };
+    double value = 0;
+    Unit unit = Unit::none;
+  };
+  [[nodiscard]] std::optional<Length> parse_length(std::string_view text);
+  [[nodiscard]] std::optional<geom::AffineD> parse_transform(std::string_view text);
+  struct ViewBox {
+    double x = 0, y = 0, width = 0, height = 0;
+  };
+  struct AspectRatio {
+    enum class Align : std::uint8_t { none, x_min_y_min, x_mid_y_min, x_max_y_min, x_min_y_mid, x_mid_y_mid, x_max_y_mid, x_min_y_max, x_mid_y_max, x_max_y_max, };
+    Align align = Align::x_mid_y_mid;
+    bool slice = false;
+  };
+  [[nodiscard]] geom::AffineD fit(const ViewBox& box, double width, double height, const AspectRatio& ratio = {…});
+  [[nodiscard]] std::optional<geom::Color> parse_color(std::string_view text);
+  struct Paint {
+    enum class Kind : std::uint8_t { none, color, server, context_fill, context_stroke };
+    Kind kind = Kind::none;
+    geom::Color color = geom::Color::black();
+    std::string server;
+    bool fallback = false;
+    bool current_color = false;
+  };
+  enum class LineCap : std::uint8_t { butt, round, square };
+  enum class LineJoin : std::uint8_t { miter, miter_clip, round, bevel, arcs };
+  struct Style {
+    Paint fill{…};
+    float fill_opacity = 1;
+    geom::FillRule fill_rule = geom::FillRule::nonzero;
+    Paint stroke;
+    float stroke_opacity = 1;
+    double stroke_width = 1;
+    LineCap stroke_linecap = LineCap::butt;
+    LineJoin stroke_linejoin = LineJoin::miter;
+    double stroke_miterlimit = 4;
+    std::vector<double> stroke_dasharray;
+    double stroke_dashoffset = 0;
+    float opacity = 1;
+    bool display = true;
+    bool visible = true;
+    geom::Color color = geom::Color::black();
+    std::string font_family = "serif";
+    double font_size = 16;
+    int font_weight = 400;
+    enum class FontStyle : std::uint8_t { normal, italic, oblique } font_style = FontStyle::normal;
+    enum class Anchor : std::uint8_t { start, middle, end } text_anchor = Anchor::start;
+    std::string clip_path, mask, filter;
+    std::string marker_start, marker_mid, marker_end;
+    geom::Color stop_color = geom::Color::black();
+    float stop_opacity = 1;
+    enum class Overflow : std::uint8_t { visible, hidden } overflow = Overflow::visible;
+    enum class Interpolation : std::uint8_t { srgb, linear_rgb } color_interpolation = Interpolation::srgb;
+    geom::Color background = geom::Color::transparent();
+  };
+  inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+  struct Dashes {
+    std::vector<double> lengths;
+    double offset = 0;
+  };
+  enum class Units : std::uint8_t { object_bounding_box, user_space_on_use };
+  struct Stop {
+    double offset = 0;
+    geom::Color color = geom::Color::black();
+    float opacity = 1;
+  };
+  struct Gradient {
+    std::size_t element = none;
+    bool radial = false;
+    Units units = Units::object_bounding_box;
+    geom::AffineD transform;
+    enum class Spread : std::uint8_t { pad, reflect, repeat } spread = Spread::pad;
+    double x1 = 0, y1 = 0, x2 = 1, y2 = 0;
+    double cx = 0.5, cy = 0.5, r = 0.5, fx = 0.5, fy = 0.5, fr = 0;
+    std::vector<Stop> stops;
+  };
+  struct Pattern {
+    std::size_t element = none, content = none;
+    Units units = Units::object_bounding_box, content_units = Units::user_space_on_use;
+    geom::AffineD transform;
+    double x = 0, y = 0, width = 0, height = 0;
+    std::optional<ViewBox> view_box;
+    AspectRatio aspect_ratio;
+  };
+  struct Clip {
+    std::size_t element = none;
+    Units units = Units::user_space_on_use;
+    geom::AffineD transform;
+    std::vector<std::size_t> shapes;
+  };
+  struct Mask {
+    std::size_t element = none;
+    Units units = Units::object_bounding_box, content_units = Units::user_space_on_use;
+    double x = -0.1, y = -0.1, width = 1.2, height = 1.2;
+    bool luminance = true;
+  };
+  struct Use {
+    std::size_t target = none;
+    geom::AffineD transform;
+  };
+  struct Image {
+    std::string href;
+    std::string media_type;
+    std::vector<std::uint8_t> data;
+    double x = 0, y = 0, width = 0, height = 0;
+    AspectRatio aspect_ratio;
+  };
+  struct TextSpan {
+    std::size_t element = none;
+    std::size_t first = 0, count = 0;
+    std::size_t path = none;
+    Length start_offset;
+  };
+  struct Text {
+    std::size_t element = none;
+    std::u32string characters;
+    std::vector<TextSpan> spans;
+    std::vector<std::optional<double>> x, y;
+    std::vector<double> dx, dy, rotate;
+    std::optional<double> text_length;
+    bool spacing_and_glyphs = false;
+  };
+  struct Element {
+    Kind kind = Kind::other;
+    std::string name;
+    std::string id;
+    std::vector<std::pair<std::string, std::string>> attributes;
+    std::string text;
+    struct Content {
+      std::size_t child = std::numeric_limits<std::size_t>::max();
+      std::string characters;
+    };
+    std::vector<Content> content;
+    geom::AffineD transform;
+    std::size_t parent = none;
+    std::vector<std::size_t> children;
+    Where where;
+    [[nodiscard]] std::optional<std::string_view> attribute(std::string_view name) const;
+  };
+  struct Painted {
+    enum class Kind : std::uint8_t { none, color, linear, radial, pattern } kind = Kind::none;
+    geom::Color color = geom::Color::black();
+    float opacity = 1;
+    Gradient gradient;
+    Pattern pattern;
+  };
+  struct Drawn {
+    std::size_t element = none;
+    std::size_t parent = none;
+    std::size_t instance = none;
+    geom::AffineD local;
+    Style style;
+  };
+  struct Document {
+    std::string file;
+    std::vector<Element> elements;
+    double width = 0, height = 0;
+    std::optional<ViewBox> view_box;
+    AspectRatio aspect_ratio;
+    std::map<std::string, std::size_t, std::less<>> ids;
+    std::vector<Style> styles;
+    std::vector<std::vector<std::pair<std::string, std::string>>> declarations;
+    std::vector<Problem> problems;
+    [[nodiscard]] std::size_t find(std::string_view id) const;
+    [[nodiscard]] const Style& style(std::size_t at) const;
+    [[nodiscard]] Style style_in(std::size_t at, const Style& parent) const;
+    [[nodiscard]] double user_units(const Length& length, std::size_t at, char axis) const;
+    [[nodiscard]] double length_of(std::size_t at, std::string_view attribute, char axis, double otherwise = 0) const;
+    [[nodiscard]] geom::AffineD to_root(std::size_t at) const;
+    [[nodiscard]] std::optional<geom::PathData> outline(std::size_t at) const;
+    [[nodiscard]] Dashes dashes(std::size_t at) const;
+    [[nodiscard]] std::optional<geom::Rect> bounding_box(std::size_t at, const geom::AffineD& space = {…}) const;
+    [[nodiscard]] std::optional<Gradient> gradient(std::string_view id) const;
+    [[nodiscard]] std::optional<Pattern> pattern(std::string_view id) const;
+    [[nodiscard]] std::optional<Clip> clip(std::string_view id) const;
+    [[nodiscard]] std::optional<Mask> mask(std::string_view id) const;
+    [[nodiscard]] std::optional<Use> use(std::size_t at) const;
+    [[nodiscard]] std::optional<Image> image(std::size_t at) const;
+    [[nodiscard]] std::optional<Text> text(std::size_t at) const;
+    [[nodiscard]] Painted painted(const Paint& paint, float opacity, std::size_t at) const;
+    [[nodiscard]] std::vector<Drawn> drawn() const;
+  };
+  struct Limits {
+    std::size_t elements = 1 << 20;
+    std::size_t depth = 1024;
+  };
+  [[nodiscard]] std::expected<Document, std::vector<Problem>> read(std::string_view text, std::string_view file = "image.svg", const Limits& limits = {…});
+}

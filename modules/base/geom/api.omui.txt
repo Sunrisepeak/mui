@@ -1,0 +1,661 @@
+== mlibs.geom
+export import mlibs.geom.api;
+== mlibs.geom.api
+export import :primitives;
+export import :path;
+export import :measure;
+export import :arc;
+export import :sample;
+export import :rounded;
+export import :combine;
+export import :solid;
+export import :mesh;
+export import :form;
+export import :region;
+export import :stored;
+export import :turned;
+export import :bvh;
+export import :walk;
+export import :handle;
+export import :edit;
+export import :delaunay;
+export import :points;
+export import :ribbon;
+== mlibs.geom.api:arc
+namespace mlibs::geom {
+  template <class Point> concept PlanePoint = requires(const Point& point) {…};
+  template <PlanePoint Point> [[nodiscard]] double distance_between(const Point& from, const Point& to) noexcept;
+  class ArcTable {
+    ArcTable() = default;
+    template <class Curve> requires PlanePoint<std::invoke_result_t<const Curve&, double>> [[nodiscard]] static ArcTable measure(std::size_t steps, const Curve& point_at);
+    [[nodiscard]] static std::optional<ArcTable> of(std::vector<double> lengths);
+    [[nodiscard]] double length() const noexcept;
+    [[nodiscard]] std::size_t steps() const noexcept;
+    [[nodiscard]] std::span<const double> lengths() const noexcept;
+    [[nodiscard]] double parameter(double distance) const noexcept;
+    [[nodiscard]] bool valid() const noexcept;
+  };
+}
+== mlibs.geom.api:bvh
+namespace mlibs::geom {
+  [[nodiscard]] constexpr bool overlap(const Box3& one, const Box3& other) noexcept;
+  inline constexpr std::uint32_t bvh_version = 1;
+  struct Bvh {
+    struct Node {
+      Box3 bounds;
+      std::uint32_t first = 0, count = 0;
+    };
+    std::uint32_t version = bvh_version;
+    std::vector<Node> nodes;
+    std::vector<std::uint32_t> order;
+    std::uint32_t depth = 0;
+  };
+  struct BvhOptions {
+    std::uint32_t leaf = 4;
+  };
+  [[nodiscard]] Bvh bvh_of(std::span<const Box3> boxes, const BvhOptions& options = {…});
+  [[nodiscard]] Bvh bvh_of(const Mesh& mesh, const BvhOptions& options = {…});
+  [[nodiscard]] bool refit(Bvh& tree, std::span<const Box3> boxes);
+  [[nodiscard]] bool refit(Bvh& tree, const Mesh& mesh);
+  class BvhBuild {
+    BvhBuild() = default;
+    explicit BvhBuild(std::span<const Box3> boxes, const BvhOptions& options = {…});
+    void begin(std::span<const Box3> boxes, const BvhOptions& options = {…}, Bvh room = {…});
+    void drop() noexcept;
+    bool step(std::size_t things);
+    [[nodiscard]] bool begun() const noexcept;
+    [[nodiscard]] bool done() const noexcept;
+    [[nodiscard]] Bvh take() noexcept;
+  };
+  [[nodiscard]] std::expected<void, std::string> check(const Bvh& tree, std::span<const Box3> boxes, const BvhOptions& options = {…});
+  inline constexpr std::size_t bvh_stack = 64;
+  template <class Visit> requires std::invocable<Visit&, std::uint32_t> void each_within(const Bvh& tree, const Box3& region, Visit&& visit);
+  struct RayHit {
+    std::uint32_t item = 0;
+    float distance = 0;
+  };
+  template <class Meet> requires std::invocable<Meet&, std::uint32_t> [[nodiscard]] std::optional<RayHit> nearest(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max());
+  template <class Meet> requires std::invocable<Meet&, std::uint32_t> [[nodiscard]] bool blocked(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max());
+  [[nodiscard]] std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
+  [[nodiscard]] bool blocked(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
+}
+== mlibs.geom.api:combine
+namespace mlibs::geom {
+  enum class Combine : std::uint8_t { unite, subtract, intersect, exclude, };
+  inline constexpr std::array<std::string_view, 4> combine_names{…};
+  [[nodiscard]] constexpr std::string_view name_of(Combine how) noexcept;
+  [[nodiscard]] constexpr std::optional<Combine> combine_named(std::string_view name) noexcept;
+}
+== mlibs.geom.api:delaunay
+namespace mlibs::geom {
+  class Delaunay {
+    [[nodiscard]] static std::expected<Delaunay, std::string> of(std::span<const Vec2> points);
+    struct Place {
+      std::array<std::uint32_t, 3> points{…};
+      std::array<double, 3> shares{…};
+      std::size_t count = 0;
+    };
+    [[nodiscard]] Place place(Vec2 at) const noexcept;
+    [[nodiscard]] std::span<const Vec2> points() const noexcept;
+    [[nodiscard]] std::span<const std::array<std::uint32_t, 3>> triangles() const noexcept;
+    [[nodiscard]] std::span<const std::array<std::uint32_t, 2>> edge() const noexcept;
+  };
+}
+== mlibs.geom.api:edit
+namespace mlibs::geom {
+  enum class Side : std::uint8_t { in, out };
+  enum class Mirror : std::uint8_t { none, angle, angle_and_length };
+  enum class AnchorKind : std::uint8_t { corner, smooth, symmetric };
+  struct Anchor {
+    Point at;
+    std::optional<Point> in, out;
+    std::size_t contour = 0;
+    [[nodiscard]] AnchorKind kind() const noexcept;
+  };
+  [[nodiscard]] std::vector<Anchor> anchors(PathView path);
+  [[nodiscard]] std::size_t segments(PathView path);
+  [[nodiscard]] std::expected<PathData, std::string> move_anchor(PathView path, std::size_t anchor, Point to);
+  [[nodiscard]] std::expected<PathData, std::string> move_handle(PathView path, std::size_t anchor, Side side, Point to, Mirror mirror = Mirror::none);
+  [[nodiscard]] std::expected<PathData, std::string> insert_anchor(PathView path, std::size_t segment, double t);
+  [[nodiscard]] std::expected<PathData, std::string> remove_anchor(PathView path, std::size_t anchor);
+  [[nodiscard]] std::expected<PathData, std::string> set_anchor_kind(PathView path, std::size_t anchor, AnchorKind kind);
+  struct PenPoint {
+    Point at;
+    std::optional<Point> out;
+  };
+  [[nodiscard]] std::expected<PathData, std::string> pen(std::span<const PenPoint> points, bool closed = false);
+  [[nodiscard]] PathData rectangle_path(Rect rect, float radius = 0);
+  [[nodiscard]] PathData ellipse_path(Point centre, Point radii);
+  [[nodiscard]] std::expected<PathData, std::string> polygon_path(Point centre, float radius, int sides, float turn = 0);
+  [[nodiscard]] std::expected<PathData, std::string> star_path(Point centre, float outer, float inner, int points, float turn = 0);
+  [[nodiscard]] PathData top_left_starts(PathView path);
+  [[nodiscard]] std::string format_path_data(PathView path, int decimals = 3);
+}
+== mlibs.geom.api:form
+namespace mlibs::geom {
+  using mlibs::math::Vec3d;
+  struct Bounding {
+    Vec3d inward;
+    double offset = 0;
+  };
+  struct Cuts {
+    std::array<std::vector<double>, 3> at;
+    Vec3d middle;
+    bool even = true;
+    std::uint8_t poles = 1;
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept;
+  };
+  struct Cutting {
+    Cuts cuts;
+    std::vector<std::pair<double, double>> about;
+  };
+  struct Asked {
+    Vec3d size{…};
+    mlibs::math::Quat turn;
+    Vec3d eye;
+    double pixels = 1;
+    std::vector<Bounding> bounds;
+    double nearest = 1e-3;
+    double apart = 0.1;
+    mutable Cutting cutting{…};
+  };
+  struct Drawn {
+    ClusteredMesh mesh;
+    Box3 bounds;
+    Vec3d middle;
+    virtual ~Drawn() = default;
+  };
+  class Shape {
+    virtual ~Shape() = default;
+    [[nodiscard]] virtual Box3 bounds() const = 0;
+    [[nodiscard]] virtual std::shared_ptr<const Drawn> drawn_for(const Asked& asked, std::shared_ptr<const Drawn> before) const = 0;
+    [[nodiscard]] virtual std::string part_name(std::uint32_t part) const;
+  };
+  [[nodiscard]] std::shared_ptr<const Shape> shape_of(const ClusteredMesh& mesh);
+  enum class Form : std::uint8_t { box, sphere, cylinder, sheet };
+  [[nodiscard]] std::shared_ptr<const Shape> shape_of(Form form);
+  [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
+  [[nodiscard]] ClusteredMesh mesh_of(Form form, const Cuts& cuts);
+}
+== mlibs.geom.api:handle
+namespace mlibs::geom {
+  enum class DragRefusal : std::uint8_t { parallel, behind, degenerate };
+  [[nodiscard]] constexpr std::string_view text(DragRefusal why) noexcept;
+  inline constexpr double least_sine = 1e-3;
+  struct AxisDrag {
+    double along = 0;
+    mlibs::math::Vec3 point;
+    double gap = 0;
+    double ray = 0;
+    double sine = 0;
+  };
+  struct PlaneDrag {
+    double first = 0, second = 0;
+    mlibs::math::Vec3 point;
+    double ray = 0;
+    double sine = 0;
+  };
+  [[nodiscard]] inline std::expected<AxisDrag, DragRefusal> on_axis(const Ray& pointer, mlibs::math::Vec3 origin, mlibs::math::Vec3 axis, double least = least_sine) noexcept;
+  [[nodiscard]] inline std::expected<PlaneDrag, DragRefusal> on_plane(const Ray& pointer, mlibs::math::Vec3 origin, mlibs::math::Vec3 first, mlibs::math::Vec3 second, double least = least_sine) noexcept;
+}
+== mlibs.geom.api:measure
+namespace mlibs::geom {
+  template <class Curve> concept CubicCurve = requires(const Curve& curve) {…};
+  struct ContourMeasure {
+    double area = 0;
+    double centroid_x = 0, centroid_y = 0;
+  };
+  namespace detail {
+    inline std::array<double, 4> power_basis(double start, double control1, double control2, double end, double origin, double scale) noexcept;
+    template <CubicCurve Curve> std::array<double, 3> frame(std::span<const Curve> curves) noexcept;
+  }
+  template <CubicCurve Curve> [[nodiscard]] double normalized_signed_area(std::span<const Curve> curves) noexcept;
+  template <CubicCurve Curve> [[nodiscard]] ContourMeasure measure(std::span<const Curve> curves) noexcept;
+}
+== mlibs.geom.api:mesh
+namespace mlibs::geom {
+  using mlibs::math::Vec2;
+  using mlibs::math::Vec4;
+  using mlibs::math::Mat4;
+  struct MorphTarget {
+    std::vector<Vec3> positions;
+    std::vector<Vec3> normals;
+    std::vector<Vec3> tangents;
+  };
+  struct Mesh {
+    std::vector<Vec3> positions;
+    std::vector<Vec3> normals;
+    std::vector<Vec4> tangents;
+    std::vector<Vec2> uvs;
+    std::vector<Vec2> second_uvs;
+    std::vector<Vec4> colours;
+    std::vector<std::array<std::uint16_t, 4>> joints;
+    std::vector<Vec4> weights;
+    std::vector<MorphTarget> targets;
+    std::vector<std::uint32_t> indices;
+    [[nodiscard]] std::size_t triangles() const noexcept;
+  };
+  [[nodiscard]] std::expected<void, std::string> check(const Mesh& mesh);
+  [[nodiscard]] std::expected<void, std::string> append(Mesh& into, const Mesh& from, const Mat4& place);
+  [[nodiscard]] Box3 bounds(const Mesh& mesh) noexcept;
+  void compute_normals(Mesh& mesh);
+  struct Cluster {
+    std::uint32_t first_index = 0;
+    std::uint32_t triangle_count = 0;
+    Sphere bounds;
+    Vec3 cone_axis{…};
+    float cone_cutoff = 2;
+    float error = 0;
+    float parent_error = std::numeric_limits<float>::infinity();
+    std::uint32_t level = 0;
+    std::uint32_t part = 0;
+  };
+  struct ClusteredMesh {
+    static constexpr std::uint32_t version = 1;
+    Mesh mesh;
+    std::vector<Cluster> clusters;
+  };
+  [[nodiscard]] inline bool faces_away(const Cluster& cluster, Vec3 eye) noexcept;
+  inline constexpr std::uint32_t most_cluster_triangles = 124;
+  [[nodiscard]] inline std::uint32_t part_of(const ClusteredMesh& mesh, std::uint32_t triangle) noexcept;
+  [[nodiscard]] std::vector<std::uint32_t> parts_of(const ClusteredMesh& mesh);
+  [[nodiscard]] std::vector<std::uint32_t> places_of(const Mesh& mesh);
+  [[nodiscard]] std::vector<std::vector<std::uint32_t>> rims_of(const Mesh& mesh, std::span<const std::uint32_t> places, std::span<const std::uint8_t> chosen);
+  [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);
+  void refit(ClusteredMesh& mesh, std::vector<Vec3>& normals);
+  [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::span<const std::uint32_t> runs);
+  [[nodiscard]] Mesh box(Vec3 half);
+  [[nodiscard]] Mesh sheet(float width, float depth, std::uint32_t across = 1, std::uint32_t along = 1);
+  [[nodiscard]] Mesh sphere(float radius, std::uint32_t rings = 16, std::uint32_t sectors = 32);
+  [[nodiscard]] Mesh cylinder(float radius, float height, std::uint32_t sectors = 32);
+  [[nodiscard]] Mesh surface(const std::function<float(float x, float z)>& height, Vec2 x_range, Vec2 z_range, std::uint32_t across = 32, std::uint32_t along = 32);
+  [[nodiscard]] double volume(const Mesh& mesh) noexcept;
+}
+== mlibs.geom.api:path
+namespace mlibs::geom {
+  enum class PathVerb : std::uint8_t { move, line, quad, cubic, close };
+  enum class FillRule : std::uint8_t { nonzero, even_odd };
+  struct PathView {
+    std::span<const PathVerb> verbs;
+    std::span<const Point> points;
+  };
+  struct MutablePathView {
+    std::span<PathVerb> verbs;
+    std::span<Point> points;
+  };
+  struct PathLimits {
+    std::size_t max_verbs = 1u << 20, max_points = 3u << 20, max_contours = 1u << 16;
+  };
+  enum class PathError : std::uint8_t { verb_budget, point_budget, contour_budget, invalid_verb, missing_move, missing_points, trailing_points, nonfinite_coordinate };
+  [[nodiscard]] constexpr mlibs::error::Description describe(PathError e) noexcept;
+  struct PathWhere {
+    std::size_t verb = 0, point = 0;
+  };
+  [[nodiscard]] inline std::string describe_where(const PathWhere& w);
+  using PathFailure = mlibs::error::Error<PathError, PathWhere>;
+  struct PathInfo {
+    std::size_t contours = 0, segments = 0, closes = 0;
+  };
+  [[nodiscard]] constexpr std::expected<PathInfo,PathFailure> inspect_path(PathView path,PathLimits limits = {…}) noexcept;
+  struct PathCommand {
+    PathVerb verb;
+    std::size_t index=0, point_index=0, contour=0;
+    std::span<const Point> operands;
+    Point from{…}, end{…}, contour_start{…};
+    bool begins_contour=false;
+  };
+  class PathReader {
+    [[nodiscard]] static constexpr std::expected<PathReader,PathFailure> make(PathView path,PathLimits limits = {…}) noexcept;
+    [[nodiscard]] constexpr PathInfo info() const noexcept;
+    [[nodiscard]] constexpr std::optional<PathCommand> next() noexcept;
+  };
+  struct PathPolylines {
+    std::vector<Point> points;
+    std::vector<std::size_t> starts;
+    std::vector<bool> closed;
+    [[nodiscard]] std::size_t count() const noexcept;
+    [[nodiscard]] std::span<const Point> polygon(std::size_t i) const noexcept;
+    void begin();
+    void clear() noexcept;
+  };
+  struct PathData {
+    std::vector<PathVerb> verbs;
+    std::vector<Point> points;
+    [[nodiscard]] PathView view() const noexcept;
+  };
+  struct PathDataError {
+    std::size_t offset = 0;
+    std::string message;
+  };
+  [[nodiscard]] std::expected<PathData, PathDataError> parse_path_data(std::string_view text, PathLimits limits = {…});
+  void flatten_path(PathView path,const Affine& transform,PathPolylines& output,float tolerance=1.0f/32.0f);
+}
+== mlibs.geom.api:points
+namespace mlibs::geom {
+  struct Neighbour {
+    std::size_t index = 0;
+    double distance_squared = 0;
+    friend bool operator==(const Neighbour&, const Neighbour&);
+  };
+  class Kept {
+    explicit Kept(std::span<Neighbour> out) noexcept : out_(out);
+    void offer(double distance_squared, std::size_t index) noexcept;
+    [[nodiscard]] double beyond() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] bool full() const noexcept;
+  };
+  [[nodiscard]] std::expected<void, std::string> points_check(std::span<const double> points, std::size_t dimensions);
+  class NearestRuns {
+    [[nodiscard]] static std::expected<NearestRuns, std::string> build(std::span<const double> points, std::size_t dimensions);
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] std::size_t dimensions() const noexcept;
+    [[nodiscard]] std::span<const double> point(std::size_t index) const noexcept;
+    std::size_t nearest(std::span<const double> query, std::span<Neighbour> out, std::size_t near = 0) const;
+  };
+  std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions, std::span<const double> query, std::span<Neighbour> out);
+}
+== mlibs.geom.api:primitives
+namespace mlibs::geom {
+  struct Point {
+    float x = 0, y = 0;
+    friend constexpr bool operator==(const Point& a, const Point& b) noexcept;
+    friend constexpr Point operator+(Point a, Point b) noexcept;
+    friend constexpr Point operator-(Point a, Point b) noexcept;
+    friend constexpr Point operator*(Point a, float s) noexcept;
+  };
+  struct Size {
+    float width = 0, height = 0;
+    [[nodiscard]] constexpr bool empty() const noexcept;
+    friend constexpr bool operator==(const Size& a, const Size& b) noexcept;
+  };
+  struct Insets {
+    float top = 0, right = 0, bottom = 0, left = 0;
+    [[nodiscard]] static constexpr Insets all(float v) noexcept;
+    [[nodiscard]] static constexpr Insets symmetric(float vertical, float horizontal) noexcept;
+    [[nodiscard]] constexpr float horizontal() const noexcept;
+    [[nodiscard]] constexpr float vertical() const noexcept;
+    friend constexpr bool operator==(const Insets& a, const Insets& b) noexcept;
+  };
+  struct Rect {
+    float x = 0, y = 0, width = 0, height = 0;
+    [[nodiscard]] static constexpr Rect from(Point origin, Size size) noexcept;
+    [[nodiscard]] static constexpr Rect ltrb(float l, float t, float r, float b) noexcept;
+    [[nodiscard]] constexpr float left() const noexcept;
+    [[nodiscard]] constexpr float top() const noexcept;
+    [[nodiscard]] constexpr float right() const noexcept;
+    [[nodiscard]] constexpr float bottom() const noexcept;
+    [[nodiscard]] constexpr Point origin() const noexcept;
+    [[nodiscard]] constexpr Size size() const noexcept;
+    [[nodiscard]] constexpr Point center() const noexcept;
+    [[nodiscard]] constexpr bool empty() const noexcept;
+    [[nodiscard]] constexpr bool contains(Point p) const noexcept;
+    [[nodiscard]] constexpr bool contains(const Rect& r) const noexcept;
+    [[nodiscard]] constexpr bool intersects(const Rect& o) const noexcept;
+    [[nodiscard]] constexpr Rect intersection(const Rect& o) const noexcept;
+    [[nodiscard]] constexpr Rect united(const Rect& o) const noexcept;
+    [[nodiscard]] constexpr Rect inset(const Insets& i) const noexcept;
+    [[nodiscard]] constexpr Rect outset(const Insets& i) const noexcept;
+    [[nodiscard]] constexpr Rect offset(Point d) const noexcept;
+    friend constexpr bool operator==(const Rect& a, const Rect& b) noexcept;
+  };
+  struct PixelRect {
+    std::int32_t x = 0, y = 0, width = 0, height = 0;
+    [[nodiscard]] constexpr bool empty() const noexcept;
+    friend constexpr bool operator==(const PixelRect& a, const PixelRect& b) noexcept;
+  };
+  [[nodiscard]] constexpr std::int32_t snap(float v, float scale) noexcept;
+  [[nodiscard]] constexpr PixelRect snap(const Rect& r, float scale) noexcept;
+  struct CornerRadii {
+    float top_left = 0, top_right = 0, bottom_right = 0, bottom_left = 0;
+    float smoothing = 0;
+    [[nodiscard]] static constexpr CornerRadii all(float r) noexcept;
+    [[nodiscard]] constexpr bool zero() const noexcept;
+    [[nodiscard]] constexpr bool uniform() const noexcept;
+    [[nodiscard]] constexpr CornerRadii fitted(Size s) const noexcept;
+    [[nodiscard]] constexpr CornerRadii smoothed(float amount) const noexcept;
+    friend constexpr bool operator==(const CornerRadii& a, const CornerRadii& b) noexcept;
+  };
+  [[nodiscard]] std::optional<std::uint32_t> css_color(std::string_view name) noexcept;
+  struct Color {
+    float r = 0, g = 0, b = 0, a = 1;
+    [[nodiscard]] static constexpr Color rgba8(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a = 255) noexcept;
+    [[nodiscard]] static constexpr Color hex(std::uint32_t rgb, float alpha = 1.0f) noexcept;
+    [[nodiscard]] static constexpr Color transparent() noexcept;
+    [[nodiscard]] static constexpr Color white() noexcept;
+    [[nodiscard]] static constexpr Color black() noexcept;
+    [[nodiscard]] static constexpr std::optional<Color> parse(std::string_view text) noexcept;
+    [[nodiscard]] constexpr Color with_alpha(float alpha) const noexcept;
+    [[nodiscard]] constexpr std::array<std::uint8_t, 4> premultiplied8() const noexcept;
+    friend constexpr bool operator==(const Color& x, const Color& y) noexcept;
+  };
+  enum class HexAlpha { unless_opaque, always, never };
+  [[nodiscard]] std::string hex_text(const Color& color, HexAlpha alpha = HexAlpha::unless_opaque);
+  struct AffineD {
+    double a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
+    [[nodiscard]] static constexpr AffineD from(const std::array<double, 6>& matrix) noexcept;
+    [[nodiscard]] constexpr AffineD operator*(const AffineD& o) const noexcept;
+    [[nodiscard]] constexpr std::array<double, 2> apply(double x, double y) const noexcept;
+    [[nodiscard]] constexpr std::optional<AffineD> inverse() const noexcept;
+  };
+  struct Affine {
+    float a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
+    [[nodiscard]] static constexpr Affine translate(float x, float y) noexcept;
+    [[nodiscard]] static constexpr Affine scale(float sx, float sy) noexcept;
+    [[nodiscard]] static constexpr Affine rotation(float cos_a, float sin_a) noexcept;
+    [[nodiscard]] constexpr Affine operator*(const Affine& o) const noexcept;
+    [[nodiscard]] constexpr Point apply(Point p) const noexcept;
+    [[nodiscard]] constexpr std::optional<Affine> inverse() const noexcept;
+    [[nodiscard]] constexpr bool identity() const noexcept;
+    [[nodiscard]] constexpr bool translation_only() const noexcept;
+    [[nodiscard]] constexpr float max_scale() const noexcept;
+    [[nodiscard]] constexpr Rect map(const Rect& r) const noexcept;
+    friend constexpr bool operator==(const Affine& x, const Affine& y) noexcept;
+  };
+}
+== mlibs.geom.api:region
+namespace mlibs::geom {
+  using mlibs::math::Vec2d;
+  struct Edge {
+    enum class Kind : std::uint8_t { line, arc, quadratic, cubic };
+    Kind kind = Kind::line;
+    Vec2d to;
+    Vec2d first, second;
+    bool clockwise = false;
+    std::uint32_t part = 0;
+    friend bool operator==(const Edge& one, const Edge& other) noexcept;
+  };
+  struct Contour {
+    Vec2d from;
+    std::vector<Edge> edges;
+    friend bool operator==(const Contour& one, const Contour& other) noexcept;
+  };
+  struct Region {
+    std::vector<Contour> contours;
+    std::vector<std::string> parts;
+    friend bool operator==(const Region& one, const Region& other) noexcept;
+  };
+  [[nodiscard]] std::expected<void, std::string> check(const Region& region);
+  [[nodiscard]] Region rectangle(Vec2d low, Vec2d high);
+  [[nodiscard]] Region disc(Vec2d middle, double radius, std::string name = "edge");
+  [[nodiscard]] std::expected<Region, std::string> region_of(const Region& drawn, FillRule rule);
+  [[nodiscard]] std::expected<Region, std::string> region_of(PathView path, FillRule rule = FillRule::nonzero);
+  [[nodiscard]] PathData path_of(const Region& region);
+  [[nodiscard]] std::string text_of(const Region& region);
+  [[nodiscard]] std::vector<std::string> names_of(const Region& region);
+  [[nodiscard]] std::expected<Region, std::string> region_of(std::string_view path, std::span<const std::string> names = {…});
+  [[nodiscard]] std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how);
+  [[nodiscard]] std::expected<Region, std::string> combine(std::span<const Region> of, Combine how);
+  [[nodiscard]] double length(const Contour& contour, std::size_t edge);
+  [[nodiscard]] double area(const Region& region);
+  [[nodiscard]] Vec2d centroid(const Region& region);
+  [[nodiscard]] std::optional<double> radius(const Contour& contour, std::size_t edge);
+  [[nodiscard]] bool holds(const Region& region, Vec2d place);
+  [[nodiscard]] Vec2d point_at(Vec2d from, const Edge& edge, double t);
+  [[nodiscard]] Vec2d direction_at(Vec2d from, const Edge& edge, double t);
+  [[nodiscard]] Edge piece_of(Vec2d from, const Edge& edge, double begin, double end);
+  struct Meeting {
+    double one = 0, other = 0;
+    Vec2d at;
+  };
+  [[nodiscard]] std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other, double within);
+  struct Between {
+    double length = 0;
+    Vec2d one, other;
+  };
+  [[nodiscard]] Between distance_between(Vec2d from_one, const Edge& one, Vec2d from_other, const Edge& other);
+  [[nodiscard]] std::shared_ptr<const Shape> shape_of(const Region& region, double thickness);
+  [[nodiscard]] ClusteredMesh mesh_of(const Region& region, double thickness, double within);
+}
+== mlibs.geom.api:ribbon
+namespace mlibs::geom {
+  template <class Place, class Out> void ribbon(std::span<const Place> along, std::span<const double> halves, Out& out);
+}
+== mlibs.geom.api:rounded
+namespace mlibs::geom {
+  namespace rounded_detail {
+    struct Corner {
+      float p = 0, a = 0, b = 0, c = 0, d = 0, chord = 0, sweep = 0;
+    };
+    inline Corner corner(float radius, float smoothing, float budget) noexcept;
+    template <class Out> void arc(Out& out, Point from, Point to, Point centre, float sweep);
+  }
+  template <class Out> void rounded_rect(Out& out, const Rect& r, const CornerRadii& radii);
+}
+== mlibs.geom.api:sample
+namespace mlibs::geom {
+  struct CurvePoint {
+    double x = 0, y = 0;
+    double parameter = 0;
+  };
+  struct SampleOptions {
+    double tolerance = 0.25;
+    std::size_t most_points = 65536;
+    std::uint32_t deepest = 24;
+    std::uint32_t first_steps = 32;
+  };
+  struct SampledCurve {
+    std::vector<CurvePoint> points;
+    std::vector<std::size_t> pieces;
+    double worst = 0;
+    bool within = true;
+    std::size_t breaks = 0;
+  };
+  namespace detail {
+    struct Probe {
+      double x = 0, y = 0;
+      bool finite = false;
+    };
+    template <class Curve> Probe probe(const Curve& at, double parameter);
+    [[nodiscard]] double off_chord(const Probe& from, const Probe& to, const Probe& point) noexcept;
+    [[nodiscard]] double along_chord(const Probe& from, const Probe& to, const Probe& point) noexcept;
+    [[nodiscard]] double chord_length(const Probe& from, const Probe& to) noexcept;
+  }
+  template <class Curve> [[nodiscard]] SampledCurve sample_curve(double from, double to, const Curve& at, SampleOptions options = {…});
+  template <class Function> [[nodiscard]] SampledCurve sample_function(double from, double to, const Function& function, SampleOptions options = {…});
+}
+== mlibs.geom.api:solid
+namespace mlibs::geom {
+  using mlibs::math::Mat4;
+  using mlibs::math::Vec3;
+  struct Box3 {
+    Vec3 low{…};
+    Vec3 high{…};
+    [[nodiscard]] constexpr bool empty() const noexcept;
+    [[nodiscard]] constexpr Vec3 centre() const noexcept;
+    [[nodiscard]] constexpr Vec3 half() const noexcept;
+    constexpr void grow(Vec3 point) noexcept;
+    constexpr void join(const Box3& other) noexcept;
+    [[nodiscard]] constexpr bool holds(Vec3 point) const noexcept;
+    [[nodiscard]] static constexpr Box3 of(std::span<const Vec3> points) noexcept;
+  };
+  [[nodiscard]] constexpr Box3 moved(const Mat4& matrix, const Box3& box) noexcept;
+  struct Sphere {
+    Vec3 centre;
+    float radius = 0;
+  };
+  [[nodiscard]] inline Sphere sphere_of(std::span<const Vec3> points) noexcept;
+  struct Plane {
+    Vec3 normal{…};
+    float distance = 0;
+    [[nodiscard]] constexpr float above(Vec3 point) const noexcept;
+  };
+  struct Ray {
+    Vec3 from;
+    Vec3 along{…};
+  };
+  [[nodiscard]] constexpr std::optional<float> meet(const Ray& ray, const Box3& box) noexcept;
+  [[nodiscard]] inline std::optional<float> meet(const Ray& ray, const Sphere& sphere) noexcept;
+  [[nodiscard]] constexpr std::optional<float> meet(const Ray& ray, Vec3 first, Vec3 second, Vec3 third) noexcept;
+  struct Frustum {
+    std::array<Plane, 6> planes{…};
+    std::uint32_t count = 0;
+    [[nodiscard]] static Frustum of(const Mat4& world_to_clip) noexcept;
+    [[nodiscard]] constexpr bool holds(const Sphere& sphere) const noexcept;
+    [[nodiscard]] constexpr bool holds(const Box3& box) const noexcept;
+  };
+}
+== mlibs.geom.api:stored
+namespace mlibs::geom {
+  inline constexpr std::array<std::uint8_t, 4> stored_magic{…};
+  [[nodiscard]] std::vector<std::uint8_t> stored(const ClusteredMesh& mesh);
+  [[nodiscard]] std::expected<ClusteredMesh, std::string> read_stored(std::span<const std::uint8_t> bytes);
+}
+== mlibs.geom.api:turned
+namespace mlibs::geom {
+  [[nodiscard]] std::shared_ptr<const Shape> turned(const Region& region);
+  [[nodiscard]] std::shared_ptr<const Shape> capsule(double radius, double half_height);
+  [[nodiscard]] std::shared_ptr<const Shape> cone(double radius, double height);
+}
+== mlibs.geom.api:walk
+namespace mlibs::geom {
+  struct Lattice {
+    std::array<std::int32_t, 3> cells{…};
+    float cell = 1.0f;
+  };
+  struct Passed {
+    std::int32_t x = 0, y = 0, z = 0;
+    float entered = 0;
+    int face = -1;
+  };
+  template <class Visit> requires std::predicate<Visit&, const Passed&> std::size_t walk(const Ray& ray, const Lattice& lattice, Visit&& visit, float farthest = std::numeric_limits<float>::max());
+}
+== mlibs.geom.boolean
+export import mlibs.geom;
+namespace mlibs::geom {
+  [[nodiscard]] std::expected<Mesh, std::string> combine(const Mesh& one, const Mesh& other, Combine how);
+  [[nodiscard]] std::expected<void, std::string> closed(const Mesh& mesh);
+}
+== mlibs.geom.nearest
+export import mlibs.geom;
+namespace mlibs::geom {
+  struct NearestOptions {
+    std::size_t leaf_size = 10;
+  };
+  class NearestTree {
+    [[nodiscard]] static std::expected<NearestTree, std::string> build(std::span<const double> points, std::size_t dimensions, NearestOptions options = {…});
+    NearestTree(NearestTree&&) noexcept;
+    NearestTree& operator=(NearestTree&&) noexcept;
+    NearestTree(const NearestTree&) = delete;
+    NearestTree& operator=(const NearestTree&) = delete;
+    ~NearestTree();
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] std::size_t dimensions() const noexcept;
+    std::size_t nearest(std::span<const double> query, std::span<Neighbour> out) const;
+    [[nodiscard]] std::vector<Neighbour> within(std::span<const double> query, double radius) const;
+    [[nodiscard]] std::uint64_t digest() const noexcept;
+  };
+}
+== mlibs.geom.offset
+export import mlibs.geom;
+namespace mlibs::geom {
+  enum class Join : std::uint8_t { miter, round, bevel, square };
+  enum class Ends : std::uint8_t { closed, joined, butt, square, round, };
+  struct OffsetOptions {
+    Join join = Join::miter;
+    Ends ends = Ends::closed;
+    double miter_limit = 4;
+    float tolerance = 1.0f / 64;
+    double grid = 1.0 / 4096;
+  };
+  [[nodiscard]] std::expected<PathData, std::string> offset(PathView outline, double distance, OffsetOptions options = {…});
+}

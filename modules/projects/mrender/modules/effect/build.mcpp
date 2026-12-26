@@ -1,0 +1,9 @@
+// The sub-frame accumulation's compute shaders (shaders/accumulate_*.slang) become partitions of
+// mrender.effect.accumulate, for the formats this build's target takes: :<name>_shaders.
+import std;
+import mcpp;
+import mlibs.shader.rules;
+
+int main() {
+    return mlibs::shader::rules::shaders({.module = "mrender.effect.accumulate", .ns = "mrender::effect::shaders"}) ? 0 : 1;
+}

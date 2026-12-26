@@ -1,0 +1,78 @@
+== meng.agent.cts
+export import mlibs.cts;
+export import meng.agent;
+namespace meng::agent::cts {
+  inline constexpr std::string_view contract = "meng.agent.contract@1";
+  struct Probe {
+    std::function<std::unique_ptr<Subject>()> make;
+    std::string read;
+    std::string change;
+    std::string undo;
+    std::string preview;
+    std::vector<std::string> script;
+    std::string explain;
+    std::string source;
+    std::string budgeted;
+    std::size_t budget = 0;
+    std::function<std::vector<Subject*>(Subject&)> beside;
+  };
+  [[nodiscard]] bool has(const Capabilities& capabilities, std::string_view capability) noexcept;
+  void declare(const Probe& probe, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
+  [[nodiscard]] std::vector<std::string> unsupported(const Capabilities& capabilities);
+  [[nodiscard]] std::size_t case_count() noexcept;
+  inline constexpr std::string_view sources_contract = "meng.agent.sources@1";
+  struct SourcesProbe {
+    std::function<std::unique_ptr<Sources>()> make;
+    std::map<std::string, std::string> change, refused;
+  };
+  void declare_sources(const SourcesProbe& probe, mlibs::cts::Against who, std::source_location at = std::source_location::current());
+  inline constexpr std::string_view design_contract = design_protocol;
+  struct DesignProbe {
+    std::function<std::unique_ptr<DesignSubject>()> make;
+    std::string address, property, value;
+    std::string picture;
+    double x = 0, y = 0, time = 0;
+    std::string drawn;
+    std::string world;
+  };
+  void declare_design(const DesignProbe& probe, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
+  inline constexpr std::string_view participant_contract = "meng.agent.participant@1";
+  struct ParticipantProbe {
+    std::function<std::unique_ptr<Subject>()> make;
+    std::string start, lockstep;
+    std::string player, npc;
+    std::string act, observe, step;
+    std::string developer, write;
+    std::string replay;
+  };
+  void declare_participant(const ParticipantProbe& probe, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
+  class Poster final : public DesignSubject {
+    Poster();
+    ~Poster() override;
+    Poster(const Poster&) = delete;
+    Poster& operator=(const Poster&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const Request& request, Answer& answer) override;
+    [[nodiscard]] Facets facets() const noexcept override;
+    [[nodiscard]] Sources* sources() noexcept override;
+    [[nodiscard]] std::expected<std::vector<DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<Picture, std::string> preview(const PreviewAsk& ask) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
+    [[nodiscard]] std::optional<Place> place_of(const Request& request) const override;
+    [[nodiscard]] std::expected<std::unique_ptr<Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
+    [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;
+    [[nodiscard]] std::string text() const;
+    [[nodiscard]] static DesignProbe probe();
+    struct State;
+  };
+}

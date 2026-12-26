@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "size": [480, 200],
+  "background": "#101820",
+  "objects": [
+    { "id": "eq", "shape": { "formula": { "latex": "2x + 3 = 7", "size": 48 } }, "fill": "#f2f2f7", "at": [40, 110] },
+    { "id": "m", "shape": { "formula": { "latex": "\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}", "size": 40 } }, "fill": "#f2f2f7", "at": [300, 110] }
+  ],
+  "program": { "do": "sequence", "items": [{ "do": "wait", "duration": 0.5 }] }
+}

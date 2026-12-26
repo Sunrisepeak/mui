@@ -1,0 +1,111 @@
+# mstudio.cli — Meng Studio's command line, `mstudio` (D-294): Live Design's commands over omui's — the design's
+# history carried into git or made a film, the designer's verbs typed for a running application (`mstudio agent`)
+# and served over MCP (`mstudio mcp`). The commands moved here from `omui design` with the designer; omui's command
+# line carries none of them and finds Meng Studio's development player at run time.
+[package]
+namespace   = "mstudio"
+name        = "cli"
+version     = "0.1.0"
+description = "Meng Studio's command line: Live Design's history into git or a film, the designer's verbs to a running application and over MCP"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the mstudio command"
+reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure): Studio is an meng.agent Subject
+kind = "tool"
+agent = "tool"  # the subject `mstudio`, its catalog mstudio.ops.xdef.ts; the designer's verbs are its catalog's (design.ops.xdef.ts)
+
+[package.metadata.openmui.xdef]
+kinds = { plugins = 1 }  # a directory's catalogue of bundles (mstudio plugin index)
+
+# What it offers meng below it (D-313): `meng studio …` runs this program.
+[package.metadata.meng.contributes]
+toolkit = { name = "studio", program = "mstudio" }
+
+[targets.mstudio-cli]
+kind = "lib"  # the toolkit's library: what `mstudio` runs
+
+[targets.mstudio]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/work/*.cppm", "src/work/*.cpp"]
+
+[dependencies]
+# The tool kernel (T0): the subject `mstudio`, its command line and MCP entries.
+meng.agent      = { path = "../../../magent", features = ["code", "remote", "host"] }  # mstudio join | relay (CO1)
+"meng.agent.control" = { path = "../../../magent/modules/control" }  # what a film of work may do (D-455)
+openlifa.openas  = "0.2.8"
+# The development player found as omui dev finds it (design film).
+mlibs.project    = { path = "../../../../base/project" }
+# omui's agent command and MCP server, which carry the designer's catalog here.
+omui.cli         = { path = "../../../omui/apps/omui" }
+omui.core        = { path = "../../../omui", default-features = false, features = ["film"] }
+omui.lang.ts     = { path = "../../../omui/modules/lang/ts" }  # a cut, its direction and a table of acts declared in TypeScript
+omui.agent       = { path = "../../../omui/modules/agent" }  # what an agent says in a film of work; the endpoint's tests
+# The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
+mstudio.designer = { path = "../../modules/designer" }
+mcpplibs.os      = "0.4.24"
+# mstudio new | check | render: an entry of a project read and made by the engine's films, with hanim's animations and omui's views.
+meng.cli         = { path = "../../../meng/apps/meng" }
+# The types of "hanim", "meng/audio" and "meng/video", their owners', written beside a project for its editor and tsc.
+"sunrisepeak.hanim.document" = { path = "../../../hanim/modules/document" }
+meng.audio       = { path = "../../../meng/modules/kernel/audio" }
+meng.video       = { path = "../../../meng/modules/kernel/video" }
+"meng.video.tool" = { path = "../../../meng/modules/kernel/video/tool" }  # the subject `video`, with mstudio's source `work`
+# mstudio work: recorded work played again in a window without a screen (src/work), cut by the timeline, drawn, encoded.
+"meng.video.webm" = { path = "../../../meng/modules/kernel/video/webm" }
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
+sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
+mrender          = { path = "../../../mrender", default-features = false }
+"mrender.film"   = { path = "../../../mrender/modules/film" }     # what the project's animations are drawn on there (--device)
+"mrender.rhi.sdl"  = { path = "../../../mrender/modules/rhi/sdl" }
+mlibs.rhi        = { path = "../../../../gfx/rhi" }
+mlibs.ts         = { path = "../../../../base/ts" }  # what modules evaluated to, kept between two openings
+mlibs.image      = { path = "../../../../base/image" }
+mlibs.signal     = { path = "../../../../base/signal" }  # a film of work's loudness and true peak
+mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its window speaks
+"mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the project a file is in
+mlibs.xdef       = { path = "../../../../base/xdef" }
+# mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
+mstudio.editors  = { path = "../../modules/editors" }
+mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works", "content", "views"] }
+mstudio.assets   = { path = "../../modules/assets" }  # mstudio pack: what a bundle takes from the project's assets
+# mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
+mstudio.plugin.cts = { path = "../../modules/plugin/cts" }
+omui.sdk         = { path = "../../../omui/modules/sdk" }
+mlibs.json       = { path = "../../../../base/json" }
+# mstudio pack | install (the plan 2026-12-21's WB4): bundles signed by their publisher's key.
+mlibs.delivery   = { path = "../../../../base/delivery", features = ["bundle"] }
+mlibs.crypto     = { path = "../../../../base/crypto" }
+mlibs.http       = { path = "../../../../base/http", features = ["tls"] }  # open --share --tls, and joining one
+mlibs.utils      = { path = "../../../../base/utils" }  # mlibs.hash: a bundle's bytes as its catalogue says (PL4)
+
+[build-dependencies]
+mlibs.build = { path = "../../../../base/build", host-module = true }  # templates/ carried
+
+[test]
+programs = "directory"  # tests/cli/: one program, each file run and filtered as before
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+omui.mcp       = { path = "../../../omui/apps/omui-mcp" }
+# The domains themselves, where a test looks at one beside the window: documents, worlds, a material lab, behaviours, vector operations.
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
+meng.runtime    = { path = "../../../meng/modules/game/runtime", features = ["world"] }
+meng.matter.lab = { path = "../../../meng/modules/kernel/matter/lab" }
+omui.ui.canvas  = { path = "../../../omui/modules/components/canvas", features = ["design"] }
+mstudio.vector  = { path = "../../modules/vector" }
+mstudio.part    = { path = "../../modules/part" }
+# acceptance_test: the workbench's window headless, over hanim's documents (the design 2026-12-20 §20).
+omui.ui.manipulate = { path = "../../../omui/modules/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
+omui.accessibility = { path = "../../../omui/modules/accessibility" }  # ED10: the window as a screen reader reads it
+# acts_correct_test: the participants' layer over the workbench, and what lies under it drawn without it (D-437).
+omui.ui.base   = { path = "../../../omui/modules/components/base" }
+mrender.frame  = { path = "../../../mrender/modules/frame" }
+mrender.text   = { path = "../../../mrender/modules/text" }
+mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }

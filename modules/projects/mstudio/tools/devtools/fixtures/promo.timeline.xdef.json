@@ -1,0 +1,11 @@
+{"$format": "timeline@1", "timeline": {
+  "rate": 30,
+  "tracks": [
+    {"name": "picture", "kind": "video", "clips": [
+      {"name": "title", "source": "title.view.xdef.json", "at": "0f", "length": "2s", "properties": [
+        {"name": "opacity", "keys": [["0f", 0], ["15f", 1, "out_cubic"], ["45f", 1]]}
+      ]},
+      {"name": "fight", "source": "fight", "at": "2s", "length": "90f", "properties": [{"name": "opacity", "keys": [["0f", 0], ["9f", 1]]}]}
+    ]}
+  ]
+}}

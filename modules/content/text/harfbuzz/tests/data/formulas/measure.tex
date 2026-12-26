@@ -1,0 +1,31 @@
+% XeTeX's side of tests/formula_test.cpp: every line of corpus.txt set as a display (\displaystyle, and amsmath's
+% \if@display true: \pmod is a display's) in an \hbox, in Latin Modern Math — the same face as the test's, through
+% unicode-math, its text too — with amsmath for the environments; its width, height and depth written to xetex.txt in
+% points of a 10 pt em, one line a formula. Another face where \face, \facedir and \measures are defined first
+% (STIX Two Math: xetex-stix.txt). README.md says how it is run.
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage[mathrm=sym, mathit=sym, mathbf=sym, mathsf=sym, mathtt=sym]{unicode-math}
+\providecommand\face{latinmodern-math.otf}
+\providecommand\facedir{math}
+\providecommand\measures{xetex.txt}
+\newcommand\facepath{../../../../fonts/\facedir/}
+\setmainfont{\face}[Path=\facepath]
+\setmathfont{\face}[Path=\facepath]
+\newread\corpus
+\newwrite\out
+\newcount\formula
+\makeatletter
+\begin{document}
+\immediate\openin\corpus=corpus.txt
+\immediate\openout\out=\measures
+\endlinechar=-1
+\loop
+  \read\corpus to \line
+  \unless\ifeof\corpus
+  \advance\formula by 1
+  \setbox0\hbox{$\displaystyle\@displaytrue\line$}
+  \immediate\write\out{\the\formula \space\the\wd0 \space\the\ht0 \space\the\dp0 }
+\repeat
+\immediate\closeout\out
+\end{document}

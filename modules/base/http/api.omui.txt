@@ -1,0 +1,191 @@
+== mlibs.http
+namespace mlibs::http {
+  using Headers = std::vector<std::pair<std::string, std::string>>;
+  [[nodiscard]] std::string_view header(const Headers& headers, std::string_view name);
+  struct Request {
+    std::string method, path, query;
+    Headers headers;
+    std::string body;
+    bool keep_alive = false;
+    bool upgrade = false;
+    [[nodiscard]] std::string_view header(std::string_view name) const;
+  };
+  struct Response {
+    int status = 0;
+    std::string reason;
+    Headers headers;
+    std::string body;
+    bool keep_alive = false;
+    bool upgrade = false;
+    [[nodiscard]] std::string_view header(std::string_view name) const;
+  };
+  struct Limits {
+    std::size_t head = 64 * 1024;
+    std::size_t body = 8 * 1024 * 1024;
+  };
+  class RequestReader {
+    explicit RequestReader(Limits limits = {…});
+    RequestReader(RequestReader&&) noexcept;
+    RequestReader& operator=(RequestReader&&) noexcept;
+    ~RequestReader();
+    std::expected<void, std::string> feed(std::string_view arrived);
+    std::expected<void, std::string> end();
+    [[nodiscard]] std::optional<Request> next();
+    [[nodiscard]] bool inside() const noexcept;
+    [[nodiscard]] bool ended() const noexcept;
+    [[nodiscard]] std::string rest();
+    [[nodiscard]] bool too_large() const noexcept;
+  };
+  class ResponseReader {
+    explicit ResponseReader(Limits limits = {…});
+    ResponseReader(ResponseReader&&) noexcept;
+    ResponseReader& operator=(ResponseReader&&) noexcept;
+    ~ResponseReader();
+    std::expected<void, std::string> feed(std::string_view arrived);
+    std::expected<void, std::string> end();
+    [[nodiscard]] std::optional<Response> next();
+    [[nodiscard]] bool inside() const noexcept;
+    [[nodiscard]] bool ended() const noexcept;
+    [[nodiscard]] std::string rest();
+    void expect_head();
+  };
+  class Stream {
+    virtual ~Stream() = default;
+    [[nodiscard]] virtual std::expected<std::optional<std::string>, std::string> read_for(std::chrono::milliseconds timeout) = 0;
+    [[nodiscard]] virtual std::expected<void, std::string> write(std::string_view bytes) = 0;
+    virtual void shutdown_write() = 0;
+    virtual void shutdown() = 0;
+  };
+  [[nodiscard]] std::unique_ptr<Stream> plain(mcpplibs::os::ipc::connection connection);
+  [[nodiscard]] std::expected<std::optional<Request>, std::string> receive(Stream& stream, RequestReader& reader, std::chrono::milliseconds patience);
+  [[nodiscard]] std::expected<std::optional<Response>, std::string> receive(Stream& stream, ResponseReader& reader, std::chrono::milliseconds patience);
+  [[nodiscard]] std::expected<std::optional<Request>, std::string> receive(mcpplibs::os::ipc::connection& connection, RequestReader& reader, std::chrono::milliseconds patience);
+  [[nodiscard]] std::expected<std::optional<Response>, std::string> receive(mcpplibs::os::ipc::connection& connection, ResponseReader& reader, std::chrono::milliseconds patience);
+  [[nodiscard]] std::string query_value(std::string_view query, std::string_view key);
+  [[nodiscard]] std::string decoded(std::string_view text);
+  struct Options {
+    std::string_view type = "application/json";
+    Headers headers;
+    bool keep_alive = false;
+  };
+  [[nodiscard]] std::string response(int status, std::string_view body, const Options& options = {…});
+  [[nodiscard]] std::string request(std::string_view method, std::string_view target, std::string_view host, const Headers& headers = {…}, std::string_view body = {…});
+  [[nodiscard]] std::string_view reason(int status);
+  [[nodiscard]] std::string_view media_type(std::string_view extension);
+  [[nodiscard]] std::string websocket_key();
+  [[nodiscard]] std::string websocket_accept(std::string_view key);
+  [[nodiscard]] std::string websocket_request(std::string_view target, std::string_view host, std::string_view key, const Headers& headers = {…});
+  [[nodiscard]] std::expected<std::string, std::string> websocket_response(const Request& request, const Headers& headers = {…});
+  [[nodiscard]] std::expected<void, std::string> websocket_accepted(const Response& response, std::string_view key);
+  enum class Role : std::uint8_t { client, server };
+  struct SocketLimits {
+    std::size_t message = 16 * 1024 * 1024;
+    std::size_t queued = 64 * 1024 * 1024;
+    std::chrono::milliseconds heartbeat{…};
+    std::chrono::milliseconds silence{…};
+    std::chrono::milliseconds stall{…};
+  };
+  struct Message {
+    bool binary = false;
+    std::string data;
+  };
+  struct Closing {
+    std::uint16_t code = 1005;
+    std::string reason;
+  };
+  class Framing {
+    explicit Framing(Role role, SocketLimits limits = {…});
+    Framing(Framing&&) noexcept;
+    Framing& operator=(Framing&&) noexcept;
+    ~Framing();
+    std::expected<void, std::string> feed(std::string_view arrived);
+    [[nodiscard]] std::optional<Message> next();
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    std::expected<void, std::string> ping(std::string_view data = {…});
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {…});
+    [[nodiscard]] std::string outgoing();
+    [[nodiscard]] std::size_t queued() const;
+    [[nodiscard]] std::optional<Closing> closed() const;
+    [[nodiscard]] bool finished() const;
+  };
+  class Socket {
+    [[nodiscard]] static std::expected<Socket, std::string> connect(std::unique_ptr<Stream> stream, std::string_view target, std::string_view host, std::chrono::milliseconds patience, SocketLimits limits = {…}, const Headers& headers = {…});
+    [[nodiscard]] static std::expected<Socket, std::string> connect(mcpplibs::os::ipc::connection connection, std::string_view target, std::string_view host, std::chrono::milliseconds patience, SocketLimits limits = {…}, const Headers& headers = {…});
+    [[nodiscard]] static std::expected<Socket, std::string> accept(std::unique_ptr<Stream> stream, const Request& request, std::string rest, SocketLimits limits = {…}, const Headers& headers = {…});
+    [[nodiscard]] static std::expected<Socket, std::string> accept(mcpplibs::os::ipc::connection connection, const Request& request, std::string rest, SocketLimits limits = {…}, const Headers& headers = {…});
+    Socket(Socket&&) noexcept;
+    Socket& operator=(Socket&&) noexcept;
+    ~Socket();
+    [[nodiscard]] std::expected<std::optional<Message>, std::string> receive(std::chrono::milliseconds patience);
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    std::expected<void, std::string> ping(std::string_view data = {…});
+    [[nodiscard]] std::size_t queued() const;
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {…});
+    [[nodiscard]] std::optional<Closing> closed() const;
+    void shutdown();
+  };
+  struct SocketAddress {
+    mcpplibs::os::net::endpoint at;
+    std::string host, target;
+  };
+  [[nodiscard]] std::expected<SocketAddress, std::string> socket_address(std::string_view rest);
+  class Link {
+    [[nodiscard]] static std::expected<Link, std::string> open(std::string_view address, SocketLimits limits = {…});
+    explicit Link(Socket socket);
+    [[nodiscard]] static std::expected<Link, std::string> opening(std::function<std::expected<Socket, std::string>()> make);
+    Link(Link&&) noexcept;
+    Link& operator=(Link&&) noexcept;
+    ~Link();
+    [[nodiscard]] bool opened() const;
+    [[nodiscard]] std::expected<std::optional<Message>, std::string> receive(std::chrono::milliseconds patience);
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    [[nodiscard]] std::size_t queued() const;
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {…});
+    [[nodiscard]] std::optional<Closing> closed() const;
+    void shutdown();
+  };
+  struct Reply {
+    int status = 200;
+    std::string body;
+    std::string type = "application/json";
+    Headers headers;
+  };
+  struct ServerOptions {
+    mcpplibs::os::net::endpoint at{…};
+    Limits limits;
+    SocketLimits socket;
+    std::size_t connections = 256;
+    std::chrono::milliseconds idle{…};
+    std::function<std::expected<std::unique_ptr<Stream>, std::string>( mcpplibs::os::ipc::connection)> secure;
+  };
+  class Server {
+    using Handler = std::function<Reply(const Request&)>;
+    using Upgrade = std::function<void(Socket&, const Request&)>;
+    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(ServerOptions options, Handler handler, Upgrade upgrade = {…});
+    ~Server();
+    Server(const Server&) = delete;
+    Server& operator=(const Server&) = delete;
+    [[nodiscard]] mcpplibs::os::net::endpoint local() const;
+    [[nodiscard]] std::size_t open() const;
+    void close();
+    struct State;
+    explicit Server(std::unique_ptr<State> state);
+  };
+}
+== mlibs.http.tls
+namespace mlibs::http::tls {
+  struct Identity {
+    std::string certificate;
+    std::string key;
+  };
+  [[nodiscard]] std::expected<Identity, std::string> self_signed(std::span<const std::string> names, int days = 30);
+  [[nodiscard]] std::expected<Identity, std::string> self_signed(std::initializer_list<std::string> names, int days = 30);
+  using Secure = std::function<std::expected<std::unique_ptr<Stream>, std::string>( mcpplibs::os::ipc::connection)>;
+  [[nodiscard]] std::expected<Secure, std::string> server(const Identity& identity, std::chrono::milliseconds patience = std::chrono::seconds(10));
+  struct Trust {
+    std::string authorities;
+    bool verify = true;
+  };
+  [[nodiscard]] std::expected<std::unique_ptr<Stream>, std::string> connect(mcpplibs::os::ipc::connection connection, std::string_view host, const Trust& trust, std::chrono::milliseconds patience = std::chrono::seconds(10));
+  [[nodiscard]] std::expected<Link, std::string> open(std::string_view address, Trust trust, SocketLimits limits = {…});
+}

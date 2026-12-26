@@ -1,0 +1,68 @@
+# omui's site, one page (G5; the site's design, 2026-11-19): the logo, one
+# sentence, the Live Design key and the install, in four states of one
+# picture — at rest, Live Design (the page grown again step by step, the
+# progress along the logo's circle), waiting (the circle open, breathing, once
+# the prompt or the commands are copied) and connected (the circle closed,
+# Mui's head in it, with the visitor's agent and its omui). Made by an agent
+# in Live Design in TypeScript; Pages publishes it at the site's root.
+#
+#   omui dev                       design it (Meng Studio's development player, found in this workspace)
+#   mcpp run                       the page in a window
+#   omui build --web               the page on the Web (build.mcpp)
+[package]
+name        = "site"
+version     = "0.1.0"
+description = "omui's site, one page: the logo, one sentence, Live Design and the install, in four states"
+license     = "Apache-2.0"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: the site"
+kind  = "app"
+id    = "org.openmui.site"
+title = "omui"
+size  = "1280x800"
+
+[package.metadata.openmui.scripts]
+main = "src/main.ts"
+
+[package.metadata.openmui.runtime]
+openmui = "0.5"
+needs   = ["generate"]  # its design, played in place
+
+# The declared data kinds this package owns (mlibs.xdef registry, D-209): the brand's (assets/brand/), read by tools and
+# copied into the page (head16's rows).
+[package.metadata.openmui.xdef]
+kinds = { mark = 1, sprite = 1 }
+
+[targets.site]
+kind = "bin"
+main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
+
+# The page's exceptions are WebAssembly's own (Chrome 95, Firefox 100, Safari 15.2): no `invoke_*` trampoline in
+# JavaScript around a call that may throw, a smaller program and launcher.
+[target.'cfg(os = "emscripten")'.abi]
+exceptions = "wasm"
+
+[dependencies]
+omui.entry.player = { path = "../modules/projects/omui/apps/omui-player", features = ["no-aat-text"] }  # its faces are packed with it: OpenType layout, set horizontally
+# Its designer ships with it (omui.config.ts designer.release): dormant until the person links their own agent (D-149).
+mstudio.designer = { path = "../modules/projects/mstudio/modules/designer" }
+
+# Its build program (build.mcpp): the page on the Web (omui build --web).
+[build-dependencies]
+omui.build = { path = "../mcpp/build", host-module = true }
+# The show's sound (AG8): the engine's video command renders what the show's timeline states when the page is packed.
+meng.video.tool = { path = "../modules/projects/meng/modules/kernel/video/tool", tools = ["video"] }
+
+# Its tests drive the page without a window, as an agent does (omui doctor's app.headless-test), and design it
+# from what omui new writes through the designer's verbs (tests/design_test.cpp).
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+mcpplibs.os    = "0.4.24"
+mlibs.utils    = { path = "../modules/base/utils" }
+meng.agent    = { path = "../modules/projects/magent" }
+mlibs.image   = { path = "../modules/base/image" }  # the two pictures that differ, kept
+omui.player    = { path = "../modules/projects/omui/modules/player" }
+omui.lang.js   = { path = "../modules/projects/omui/modules/lang/js" }
+omui.lang.ts   = { path = "../modules/projects/omui/modules/lang/ts" }

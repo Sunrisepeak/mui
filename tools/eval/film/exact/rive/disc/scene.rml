@@ -1,0 +1,26 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="640" height="360" name="disc" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+        <Fill name="Background"><SolidColor colorValue="FFFFFFFF" name="Color"/></Fill>
+        <Shape x="120" y="180" name="disc" id="0:14">
+            <Ellipse width="80" height="80" name="Path"/>
+            <Fill name="Fill"><SolidColor colorValue="FF3366FF" name="Color"/></Fill>
+        </Shape>
+        <StateMachine name="State Machine 1" id="0:7">
+            <StateMachineLayer name="Layer 1" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState><StateTransition stateToId="0:12"/></EntryState>
+                <AnimationState x="200" animationId="0:6" id="0:12"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <LinearAnimation duration="120" fps="60" name="Animation 1" id="0:6">
+            <KeyedObject objectId="0:14">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble frame="0" value="120" interpolationType="linear"/>
+                    <KeyFrameDouble frame="120" value="520" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

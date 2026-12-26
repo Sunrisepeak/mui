@@ -1,0 +1,37 @@
+# mlibs.svg — static SVG as data: the document read into a model (elements, their attributes as
+# written and as values, lengths in user units, transforms, the shapes' outlines; then the style
+# cascade, paint servers, clipping, masks, `use` and images), every problem at its line and
+# column. Text stays data: its characters and the fonts asked for, shaped by whoever maps it
+# (D-377). The XML is pugixml's, through mwrap's collection. The format alone: hanim maps the
+# model (its feature `svg`), the asset importer reads it too; writing SVG stays with each renderer.
+[package]
+namespace   = "mlibs"
+name        = "svg"
+version     = "0.1.0"
+description = "Static SVG as data: the document model, read with every problem at its line and column; shapes as outlines, lengths and transforms resolved, text kept as data"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "closure: the format below every engine that reads it (hanim's mapping, the asset importer): XML and geometry alone, no renderer, animation engine or text layout"
+kind = "module"
+agent = { library = "a drawing is data: its SVG, the model read from it and the problems at their lines and columns; an agent reads and edits them through the catalog of the domain that imports it" }
+
+[targets.mlibs-svg]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
+# lengths and transforms are the same bits everywhere (lint `determinism`).
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["pugixml"] }
+mlibs.geom = { path = "../geom" }  # points, transforms, colours, path data
+mlibs.math = { path = "../math" }  # deterministic angles for rotate and skew
+mlibs.utils = { path = "../utils" }  # base64: an image's data URL
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

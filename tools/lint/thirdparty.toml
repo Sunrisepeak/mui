@@ -1,0 +1,3 @@
+# Members that still name a compat package, each with what takes it away (D-355; lint thirdparty). An entry no
+# member needs any more is reported: take it out with the change that removes the name.
+[owed]

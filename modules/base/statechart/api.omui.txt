@@ -1,0 +1,206 @@
+== mlibs.statechart
+export import :chart;
+export import :run;
+export import :recording;
+== mlibs.statechart.json
+export import mlibs.statechart;
+namespace mlibs::statechart {
+  struct Also {
+    std::span<const std::string_view> chart, state, transition;
+  };
+  [[nodiscard]] std::expected<Chart, Error> read(const mlibs::json::Document& document, const mlibs::json::Node& section, const Also& also = {…});
+  [[nodiscard]] std::expected<Chart, Error> read(std::string_view text, std::string file = "chart.json");
+  [[nodiscard]] std::string write(const Chart& chart);
+}
+== mlibs.statechart:chart
+namespace mlibs::statechart {
+  using Flicks = mlibs::time::Flicks;
+  struct StateId {
+    std::uint16_t index = 0;
+    bool operator==(const StateId&) const = default;
+  };
+  struct InputId {
+    std::uint16_t index = 0;
+    bool operator==(const InputId&) const = default;
+  };
+  struct EventId {
+    std::uint16_t index = 0;
+    bool operator==(const EventId&) const = default;
+  };
+  inline constexpr StateId root{…};
+  enum class StateKind : std::uint8_t { atomic, compound, parallel };
+  enum class InputKind : std::uint8_t { boolean, number, trigger, choice };
+  enum class Compare : std::uint8_t { equal, not_equal, less, less_equal, greater, greater_equal };
+  enum class Errc : std::uint8_t { unnamed, name_taken, unknown, initial, empty, condition, dwell, too_large, not_kept, format, internal, };
+  constexpr mlibs::error::Description describe(Errc code) noexcept;
+  using Error = mlibs::error::Error<Errc>;
+  class Condition {
+    struct Term {
+      enum class Op : std::uint8_t { compare, all, any, negate, program };
+      Op op = Op::compare;
+      Compare how = Compare::equal;
+      InputId input{…};
+      double value = 0;
+    };
+    Condition() = default;
+    [[nodiscard]] static Condition compare(InputId input, Compare how, double value);
+    [[nodiscard]] static Condition is(InputId input, bool value = true);
+    [[nodiscard]] static Condition fired(InputId trigger);
+    [[nodiscard]] static Condition program(mlibs::expr::Program program);
+    friend Condition operator&&(Condition a, Condition b);
+    friend Condition operator||(Condition a, Condition b);
+    friend Condition operator!(Condition a);
+    [[nodiscard]] bool always() const noexcept;
+    [[nodiscard]] std::span<const Term> terms() const noexcept;
+    [[nodiscard]] std::span<const std::shared_ptr<const mlibs::expr::Program>> programs() const noexcept;
+    [[nodiscard]] const std::string& source() const noexcept;
+    Condition& from_text(std::string text);
+  };
+  inline constexpr std::string_view truth_field = "$truth";
+  struct Transition {
+    StateId from{…};
+    StateId to{…};
+    std::optional<EventId> on;
+    Condition when;
+    std::optional<Flicks> after;
+    bool internal = false;
+  };
+  [[nodiscard]] inline Flicks flicks(double seconds) noexcept;
+  class Builder;
+  class Chart {
+    [[nodiscard]] std::size_t states() const noexcept;
+    [[nodiscard]] std::size_t inputs() const noexcept;
+    [[nodiscard]] std::size_t events() const noexcept;
+    [[nodiscard]] std::span<const Transition> transitions() const noexcept;
+    [[nodiscard]] std::string_view name(StateId state) const noexcept;
+    [[nodiscard]] std::string_view name(InputId input) const noexcept;
+    [[nodiscard]] std::string_view name(EventId event) const noexcept;
+    [[nodiscard]] std::optional<StateId> state(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<InputId> input(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<EventId> event(std::string_view name) const noexcept;
+    [[nodiscard]] StateKind kind(StateId state) const noexcept;
+    [[nodiscard]] StateId parent(StateId state) const noexcept;
+    [[nodiscard]] std::span<const StateId> children(StateId state) const noexcept;
+    [[nodiscard]] StateId initial(StateId state) const noexcept;
+    [[nodiscard]] InputKind kind(InputId input) const noexcept;
+    [[nodiscard]] double initial(InputId input) const noexcept;
+    [[nodiscard]] std::span<const std::string> choices(InputId input) const noexcept;
+    [[nodiscard]] double choice(InputId input, std::string_view name) const noexcept;
+    [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
+    [[nodiscard]] std::span<const StateId> order() const noexcept;
+    [[nodiscard]] std::uint16_t place(StateId state) const noexcept;
+    [[nodiscard]] std::uint16_t extent(StateId state) const noexcept;
+    [[nodiscard]] bool within(StateId state, StateId ancestor) const noexcept;
+    [[nodiscard]] std::span<const std::uint16_t> leaving(StateId state) const noexcept;
+    [[nodiscard]] StateId domain(std::size_t transition) const noexcept;
+    [[nodiscard]] std::span<const std::uint16_t> timed() const noexcept;
+  };
+  class Builder {
+    Builder();
+    InputId boolean(std::string_view name, bool initial = false);
+    InputId number(std::string_view name, double initial = 0);
+    InputId trigger(std::string_view name);
+    InputId choice(std::string_view name, std::vector<std::string> names, std::string_view initial = {…});
+    EventId event(std::string_view name);
+    StateId state(std::string_view name, StateId parent = root);
+    StateId parallel(std::string_view name, StateId parent = root);
+    void initial(StateId compound, StateId child);
+    [[nodiscard]] std::vector<mlibs::expr::Field> fields() const;
+    [[nodiscard]] std::optional<InputId> input(std::string_view name) const noexcept;
+    [[nodiscard]] InputKind kind(InputId input) const noexcept;
+    [[nodiscard]] StateId parent(StateId state) const noexcept;
+    [[nodiscard]] std::expected<Condition, Error> condition(const mlibs::expr::Expr& tree, std::string source = {…}) const;
+    void transition(Transition transition);
+    [[nodiscard]] std::expected<Chart, Error> build() const;
+  };
+}
+== mlibs.statechart:recording
+namespace mlibs::statechart {
+  struct Retention {
+    std::optional<Flicks> keep;
+    std::uint32_t every = 32;
+  };
+  struct Change {
+    enum class Kind : std::uint8_t { set, fire, send, stage, commit };
+    Flicks at = 0;
+    Kind kind = Kind::set;
+    std::uint16_t index = 0;
+    double value = 0;
+  };
+  class Recording {
+    explicit Recording(const Chart& chart, Retention retention = {…}, Flicks start = 0, RunOptions options = {…});
+    Recording(const Chart& chart, Retention retention, const Run& from);
+    void reserve(std::size_t changes);
+    std::expected<void, Error> set(Flicks at, InputId input, double value);
+    std::expected<void, Error> fire(Flicks at, InputId trigger);
+    std::expected<void, Error> send(Flicks at, EventId event);
+    std::expected<void, Error> apply(Flicks at, std::span<const Write> writes, std::optional<EventId> event = std::nullopt);
+    std::expected<void, Error> seek(Flicks at) noexcept;
+    [[nodiscard]] const Run& run() const noexcept;
+    [[nodiscard]] Flicks earliest() const noexcept;
+    [[nodiscard]] Flicks latest() const noexcept;
+    [[nodiscard]] std::span<const Change> changes() const noexcept;
+    [[nodiscard]] std::size_t checkpoints() const noexcept;
+  };
+}
+== mlibs.statechart:run
+namespace mlibs::statechart {
+  struct Taken {
+    std::uint16_t transition = 0;
+    Flicks at = 0;
+  };
+  struct Effect {
+    enum class Kind : std::uint8_t { exit, transition, enter };
+    Kind kind = Kind::enter;
+    std::uint16_t index = 0;
+    Flicks at = 0;
+  };
+  struct Write {
+    InputId input{…};
+    double value = 0;
+  };
+  struct RunOptions {
+    std::size_t taken = 256;
+    std::size_t effects = 0;
+    std::size_t steps = 1024;
+  };
+  class Run {
+    explicit Run(const Chart& chart, Flicks start = 0, RunOptions options = {…});
+    Run(const Chart& chart, const Run& before, RunOptions options = {…});
+    Run(const Run& other);
+    Run& operator=(const Run& other);
+    Run(Run&&) noexcept = default;
+    Run& operator=(Run&&) noexcept = default;
+    ~Run() = default;
+    [[nodiscard]] const Chart& chart() const noexcept;
+    [[nodiscard]] Flicks now() const noexcept;
+    [[nodiscard]] bool active(StateId state) const noexcept;
+    [[nodiscard]] Flicks entered(StateId state) const noexcept;
+    [[nodiscard]] double value(InputId input) const noexcept;
+    void set(InputId input, double value) noexcept;
+    void fire(InputId trigger) noexcept;
+    void send(EventId event) noexcept;
+    bool apply(std::span<const Write> writes, std::optional<EventId> event = std::nullopt) noexcept;
+    void stage(InputId input, double value) noexcept;
+    bool commit(std::optional<EventId> event) noexcept;
+    void advance(Flicks to) noexcept;
+    [[nodiscard]] std::span<const Taken> taken() const noexcept;
+    void clear_taken() noexcept;
+    [[nodiscard]] std::span<const Effect> effects() const noexcept;
+    void clear_effects() noexcept;
+    [[nodiscard]] std::size_t effects_lost() const noexcept;
+    [[nodiscard]] std::size_t lost() const noexcept;
+    [[nodiscard]] bool stalled() const noexcept;
+    [[nodiscard]] std::uint64_t digest() const noexcept;
+    [[nodiscard]] bool same(const Run& other) const noexcept;
+    struct Image {
+      Flicks now = 0;
+      std::vector<std::uint8_t> active;
+      std::vector<Flicks> entered;
+      std::vector<double> values;
+    };
+    [[nodiscard]] Image image() const;
+    void image(Image& out) const;
+    bool restore(const Image& image) noexcept;
+  };
+}

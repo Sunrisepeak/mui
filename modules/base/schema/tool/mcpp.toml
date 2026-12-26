@@ -1,0 +1,37 @@
+# mlibs.schema.tool — a schema's generator (stage 0 of D-205): `schema-gen <name>.schema.xdef.ts` evaluates the
+# declaration with its workspace's define modules and writes the C++ partition `<module>:schema` (plain structs, no
+# padding, each with its table) and the TypeScript declarations; `--check` says what is out of date. Its own package:
+# the evaluator (mlibs.ts, QuickJS) stays out of every reader of mlibs.schema.
+[package]
+namespace   = "mlibs.schema"
+name        = "tool"
+version     = "0.1.0"
+description = "schema-gen: a schema's C++ structs and tables and its TypeScript declarations"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "build-stage: stage 0's schema-gen, a schema evaluated to its generated code"
+kind = "module"
+
+[targets.mlibs-schema-tool]
+kind = "lib"
+
+[targets.schema-gen]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+[dependencies]
+mlibs.schema = { path = ".." }
+mlibs.ts = { path = "../../ts" }
+mlibs.xdef = { path = "../../xdef" }
+"mlibs.xdef.tool" = { path = "../../xdef/tool" }  # a declaration evaluated with its workspace's define modules
+mcpplibs.os = "0.4.24"
+mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

@@ -1,0 +1,14 @@
+== mrender.overlay.gpu
+export import mrender.overlay;
+export import mlibs.rhi;
+export import :grid_shaders;
+namespace mrender::overlay::gpu {
+  class GridPass {
+    [[nodiscard]] static mlibs::rhi::Result<GridPass> make(mlibs::rhi::Device& device);
+    GridPass(GridPass&& other) noexcept;
+    GridPass& operator=(GridPass&& other) noexcept;
+    ~GridPass();
+    void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture colour, mlibs::rhi::Texture deep, const View& view, const Grid& grid, std::uint32_t width, std::uint32_t height, const Depth& depth = {…});
+    [[nodiscard]] static mlibs::rhi::ShaderFormats shader_formats() noexcept;
+  };
+}

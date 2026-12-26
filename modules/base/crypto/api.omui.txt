@@ -1,0 +1,119 @@
+== mlibs.crypto
+namespace mlibs::crypto {
+  struct Error {
+    enum class Code : std::uint8_t { refused, malformed, unavailable, not_found, failed, };
+    Code code = Code::failed;
+    std::string message;
+    [[nodiscard]] std::string text() const;
+  };
+  template <class Value> using Result = std::expected<Value, Error>;
+  [[nodiscard]] std::string to_hex(std::span<const std::uint8_t> bytes);
+  [[nodiscard]] Result<std::vector<std::uint8_t>> from_hex(std::string_view text);
+  void random(std::span<std::uint8_t> out);
+  [[nodiscard]] std::vector<std::uint8_t> random(std::size_t count);
+  [[nodiscard]] bool equal(std::span<const std::uint8_t> left, std::span<const std::uint8_t> right);
+  class SecretBytes {
+    SecretBytes() = default;
+    explicit SecretBytes(std::span<const std::uint8_t> bytes);
+    SecretBytes(SecretBytes&& other) noexcept;
+    SecretBytes& operator=(SecretBytes&& other) noexcept;
+    SecretBytes(const SecretBytes&) = delete;
+    SecretBytes& operator=(const SecretBytes&) = delete;
+    ~SecretBytes();
+    [[nodiscard]] std::span<const std::uint8_t> view() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] bool empty() const noexcept;
+  };
+  inline constexpr std::size_t public_key_size = 32, seed_size = 32, signature_size = 64;
+  struct PublicKey {
+    std::array<std::uint8_t, public_key_size> bytes{…};
+    [[nodiscard]] std::string hex() const;
+    [[nodiscard]] static Result<PublicKey> from(std::span<const std::uint8_t> bytes);
+    [[nodiscard]] static Result<PublicKey> from_hex(std::string_view text);
+    friend bool operator==(const PublicKey& left, const PublicKey& right) noexcept;
+  };
+  struct Signature {
+    std::array<std::uint8_t, signature_size> bytes{…};
+    [[nodiscard]] std::string hex() const;
+    [[nodiscard]] static Result<Signature> from(std::span<const std::uint8_t> bytes);
+    [[nodiscard]] static Result<Signature> from_hex(std::string_view text);
+    friend bool operator==(const Signature& left, const Signature& right) noexcept;
+  };
+  class SigningKey {
+    [[nodiscard]] static SigningKey generate();
+    [[nodiscard]] static Result<SigningKey> from_seed(std::span<const std::uint8_t> seed);
+    [[nodiscard]] const PublicKey& public_key() const noexcept;
+    [[nodiscard]] Signature sign(std::span<const std::uint8_t> message) const;
+    [[nodiscard]] Signature sign(std::string_view message) const;
+    [[nodiscard]] SecretBytes seed() const;
+    [[nodiscard]] std::span<const std::uint8_t> secret() const noexcept;
+  };
+  [[nodiscard]] Result<void> verify(const PublicKey& key, std::span<const std::uint8_t> message, const Signature& signature);
+  [[nodiscard]] Result<void> verify(const PublicKey& key, std::string_view message, const Signature& signature);
+  enum class Aead : std::uint8_t { xchacha20_poly1305, chacha20_poly1305_ietf };
+  inline constexpr std::size_t aead_key_size = 32, aead_tag_size = 16;
+  [[nodiscard]] std::size_t nonce_size(Aead aead) noexcept;
+  class AeadKey {
+    [[nodiscard]] static AeadKey generate();
+    [[nodiscard]] static Result<AeadKey> from(std::span<const std::uint8_t> bytes);
+    [[nodiscard]] std::span<const std::uint8_t> view() const noexcept;
+  };
+  [[nodiscard]] std::vector<std::uint8_t> seal(const AeadKey& key, std::span<const std::uint8_t> message, std::span<const std::uint8_t> associated = {…});
+  [[nodiscard]] Result<std::vector<std::uint8_t>> open(const AeadKey& key, std::span<const std::uint8_t> sealed, std::span<const std::uint8_t> associated = {…});
+  [[nodiscard]] Result<std::vector<std::uint8_t>> encrypt(Aead aead, std::span<const std::uint8_t> key, std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> message, std::span<const std::uint8_t> associated = {…});
+  [[nodiscard]] Result<std::vector<std::uint8_t>> decrypt(Aead aead, std::span<const std::uint8_t> key, std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> ciphertext, std::span<const std::uint8_t> associated = {…});
+  struct KeyName {
+    std::string_view service;
+    std::string_view account;
+  };
+  [[nodiscard]] Result<std::string> keyring();
+  [[nodiscard]] Result<void> store(const SigningKey& key, const KeyName& name);
+  [[nodiscard]] Result<SigningKey> load(const KeyName& name);
+  [[nodiscard]] Result<void> forget(const KeyName& name);
+}
+== mlibs.crypto.noise
+export import mlibs.crypto;
+namespace mlibs::crypto::noise {
+  inline constexpr std::string_view default_protocol = "Noise_XX_25519_ChaChaPoly_SHA256";
+  inline constexpr std::size_t key_size = 32;
+  inline constexpr std::size_t max_message = 65535;
+  using Key = std::array<std::uint8_t, key_size>;
+  class StaticKey {
+    [[nodiscard]] static StaticKey generate();
+    [[nodiscard]] static Result<StaticKey> from_private(std::span<const std::uint8_t> bytes);
+    [[nodiscard]] static StaticKey from_identity(const SigningKey& identity);
+    [[nodiscard]] const Key& public_key() const noexcept;
+    [[nodiscard]] std::span<const std::uint8_t> private_key() const noexcept;
+  };
+  [[nodiscard]] Result<Key> channel_key(const PublicKey& identity);
+  struct Options {
+    std::string_view protocol = default_protocol;
+    std::span<const std::uint8_t> prologue;
+    std::span<const std::uint8_t> ephemeral;
+  };
+  class Transport {
+    Transport(Transport&& other) noexcept;
+    Transport& operator=(Transport&& other) noexcept;
+    Transport(const Transport&) = delete;
+    Transport& operator=(const Transport&) = delete;
+    ~Transport();
+    [[nodiscard]] Result<std::vector<std::uint8_t>> seal(std::span<const std::uint8_t> plaintext);
+    [[nodiscard]] Result<std::vector<std::uint8_t>> open(std::span<const std::uint8_t> ciphertext);
+  };
+  class Handshake {
+    [[nodiscard]] static Result<Handshake> initiator(const StaticKey& key, const Options& options = {…});
+    [[nodiscard]] static Result<Handshake> responder(const StaticKey& key, const Options& options = {…});
+    Handshake(Handshake&& other) noexcept;
+    Handshake& operator=(Handshake&& other) noexcept;
+    Handshake(const Handshake&) = delete;
+    Handshake& operator=(const Handshake&) = delete;
+    ~Handshake();
+    enum class Next : std::uint8_t { write, read, split, failed };
+    [[nodiscard]] Next next() const;
+    [[nodiscard]] Result<std::vector<std::uint8_t>> write(std::span<const std::uint8_t> payload = {…});
+    [[nodiscard]] Result<std::vector<std::uint8_t>> read(std::span<const std::uint8_t> message);
+    [[nodiscard]] std::optional<Key> remote_key() const;
+    [[nodiscard]] std::vector<std::uint8_t> hash() const;
+    [[nodiscard]] Result<Transport> split();
+  };
+}

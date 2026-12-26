@@ -1,0 +1,13 @@
+// The package's build program: its contract becomes the C++ base, the
+// builder, the stubs and the schema (component-binding §2); the kit's
+// built-in behaviour files (src/kit/behaviors/*.behavior.xdef.ts, D-401) are
+// carried as their JSON, partitions omui.ui.canvas.kit:<name>_behavior.
+import std;
+import mcpp;
+import omui.build.contracts;
+import omui.build.embed;
+
+int main() {
+    if (!omui::build::components({.module = "omui.ui.canvas", .ns = "omui"})) return 1;
+    return omui::build::behaviors({.module = "omui.ui.canvas.kit", .ns = "omui::world", .behaviors = "src/kit/behaviors"}) ? 0 : 1;
+}

@@ -1,0 +1,117 @@
+# mstudio.project — a project opened as a workbench: the built-in domains over its directory, its plugins, its layout,
+# and the studio a window draws. `mstudio open` is this in a window, the workbench's page this in a page (the plan's WB2).
+[package]
+namespace   = "mstudio"
+name        = "project"
+version     = "0.1.0"
+description = "A project opened as Meng Studio's workbench: its domains, its plugins, its layout, and the studio a window or a page draws"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "closure: the two programs that open a workbench — the mstudio command and its page — take their domains here, each by feature; the editors know no domain and carry none"
+kind = "tool"
+reexports = ["mstudio.editors"]  # what its interface re-exports (lint module-closure; mstudio is its family): what a project opens to is a workbench and its studio
+agent = { library = "what a project opens to, as a value; the workbench it holds is the subject" }
+
+[targets.mstudio-project]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+# What a workbench may open beside hanim's documents, a module each (`mstudio.project.worlds` …): a program names the
+# domains it opens, and carries those alone.
+[features]
+worlds    = { sources = ["src/worlds/*.cppm", "src/worlds/*.cpp"], description = "meng's worlds and a project's material lab" }
+behaviors = { sources = ["src/behaviors/*.cppm", "src/behaviors/*.cpp"], description = "canvas behaviours, the subject `behavior`" }
+assets    = { sources = ["src/assets/*.cppm", "src/assets/*.cpp"], description = "the project's assets and their browser" }
+films     = { sources = ["src/films/*.cppm", "src/films/*.cpp"], description = "films among the assets, read by the engine's media kernel" }
+designers = { sources = ["src/designers/*.cppm", "src/designers/*.cpp"], description = "the workbench's own designers (modules/plugins), carried in the program" }
+vector    = { sources = ["src/vector/*.cppm", "src/vector/*.cpp"], description = "the vector operations the vector tools compute with" }
+parts     = { sources = ["src/parts/*.cppm", "src/parts/*.cpp"], description = "a project's parts (part@1), the subject `part`" }
+works     = { sources = ["src/works/*.cppm", "src/works/*.cpp"], description = "the work done in a project, on record: read, cut and filmed, the subject `work`" }
+content   = { sources = ["src/content/*.cppm", "src/content/*.cpp"], description = "a project's code, films, banks and music: the subjects `code`, `film` and `sound`" }
+views     = { sources = ["src/views/*.cppm", "src/views/*.cpp"], description = "the interfaces a project writes as data: the subject `view`" }
+
+[feature-deps.worlds]
+meng.runtime    = { path = "../../../meng/modules/game/runtime", features = ["world"] }
+meng.matter.lab = { path = "../../../meng/modules/kernel/matter/lab" }
+mstudio.assets  = { path = "../assets" }  # what a world's entities look like: the project's store
+
+[feature-deps.behaviors]
+omui.ui.canvas = { path = "../../../omui/modules/components/canvas", features = ["design"] }
+
+[feature-deps.views]
+omui.viewdoc = { path = "../../../omui/modules/viewdoc", features = ["design"] }
+omui.theme   = { path = "../../../omui/modules/theme" }  # the looks a view is drawn in
+mrender        = { path = "../../../mrender" }
+
+[feature-deps.assets]
+mstudio.assets = { path = "../assets" }
+
+[feature-deps.films]
+mstudio.assets  = { path = "../assets" }
+meng.video.webm = { path = "../../../meng/modules/kernel/video/webm" }
+mlibs.image     = { path = "../../../../base/image" }
+
+[feature-deps.vector]
+mstudio.vector = { path = "../vector" }
+
+[feature-deps.parts]
+mstudio.part = { path = "../part" }
+
+[feature-deps.works]
+mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: what an undo names a file's bytes by
+mlibs.image = { path = "../../../../base/image" }  # the picture a process drew, read
+sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
+omui.ui.base = { path = "../../../omui/modules/components/base" }  # how long an act takes to be seen
+omui.lang.ts = { path = "../../../omui/modules/lang/ts" }  # the rules of a cut (`defineDirection`)
+
+[feature-deps.content]
+meng.audio      = { path = "../../../meng/modules/kernel/audio", features = ["design"] }
+meng.video.tool = { path = "../../../meng/modules/kernel/video/tool" }
+sunrisepeak.hanim.document = { path = "../../../hanim/modules/document" }
+mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }
+
+[feature-deps.designers]
+mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's directory named by its files
+
+[build-dependencies]
+mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
+
+[test]
+discover = ["tests/*.cpp", "tests/native/*.cpp"]
+features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works", "content", "views"]
+
+[dependencies]
+mstudio         = { path = "../.." }
+"mstudio.editors" = { path = "../editors" }
+meng.agent      = { path = "../../../magent", features = ["code"] }  # `code`: the projects its domains share
+openlifa.openas = "0.2.8"
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
+meng.audio      = { path = "../../../meng/modules/kernel/audio" }  # what a project's code imports from it, and from the next
+meng.video      = { path = "../../../meng/modules/kernel/video" }
+omui.core       = { path = "../../../omui", default-features = false, features = ["view"] }
+mlibs.rhi       = { path = "../../../../gfx/rhi" }  # what its pictures are drawn on where no window draws them
+mlibs.json      = { path = "../../../../base/json" }
+mlibs.project   = { path = "../../../../base/project" }  # what a project starts from, by its manifest
+mcpplibs.os     = "0.4.24"
+
+[dev-dependencies]
+mlibs.ts       = { path = "../../../../base/ts" }  # kept_answers_test: what modules evaluated to, kept and not
+mcpplibs.mtest = "0.11.7"
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
+mrender.asset  = { path = "../../../mrender/modules/asset" }  # content_test: One Dot reads each asset once
+mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a window's pixels hashed
+mlibs.i18n     = { path = "../../../../content/i18n" }  # the person's language set
+"mlibs.i18n.cldr" = { path = "../../../../content/i18n/cldr" }  # each language's counts, as an application carries them
+
+# tests/native/: One Dot's film drawn by the films' own sources, its cues mixed. meng's command draws on SDL's device,
+# which in a page reaches X11's wraps.
+[target.'cfg(os = "emscripten")'.test]
+discover = ["!tests/native/**"]
+
+[target.'cfg(not(os = "emscripten"))'.dev-dependencies]
+meng.cli = { path = "../../../meng/apps/meng" }

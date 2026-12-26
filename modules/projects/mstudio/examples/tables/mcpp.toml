@@ -1,0 +1,46 @@
+# mstudio.example.tables — a service plugin to begin from (the plan 2026-12-21's PL1): a project's CSV tables edited in
+# any editor of the workbench, served by a program of its own over the agent kernel's protocol. The library is the
+# subject, the program serves it over its standard streams, the plugin's directory is this one: its manifest, its catalog.
+[package]
+namespace   = "mstudio.example"
+name        = "tables"
+version     = "0.1.0"
+description = "A service plugin for Meng Studio: a project's CSV tables as a designed subject, in a program of its own"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+id = "org.openmui.tables"
+title = "Tables"
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: an example's program, and the plugin it is"
+kind = "app"
+agent = "subject"  # `tables`: its catalog tables.ops.xdef.ts
+
+[targets.mstudio-example-tables]
+kind = "lib"
+
+[targets.tables]
+kind = "bin"
+main = "src/main.cpp"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+
+[dependencies]
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas = "0.2.8"
+mlibs.json      = { path = "../../../../base/json" }
+mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: the tables' state
+mcpplibs.os     = "0.4.24"
+
+[dev-dependencies]
+mcpplibs.mtest  = "0.11.7"
+meng.agent.cts = { path = "../../../magent/modules/cts" }  # the subject's contract, and its design's
+mlibs.cts       = { path = "../../../../base/cts" }
+mstudio         = { path = "../.." }
+"mstudio.project" = { path = "../../modules/project" }  # the tables in the workbench's window
+omui.host.headless = { path = "../../../omui/modules/host/headless" }
+"mstudio.plugin.cts" = { path = "../../modules/plugin/cts" }

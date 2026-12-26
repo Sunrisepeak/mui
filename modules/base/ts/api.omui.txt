@@ -1,0 +1,290 @@
+== mlibs.ts
+export import :error;
+export import :strip;
+export import :host;
+export import :data;
+export import :kept;
+export import :source;
+== mlibs.ts:data
+namespace mlibs::ts {
+  struct NamedModule {
+    std::string name;
+    std::string source;
+  };
+  struct DataOptions {
+    std::filesystem::path root;
+    std::size_t memory_bytes = 64 * 1024 * 1024;
+    std::size_t stack_bytes = script_stack();
+    std::chrono::milliseconds time{…};
+    std::vector<NamedModule> modules;
+    std::string exported = "default";
+    std::map<std::filesystem::path, std::string> texts;
+    bool calls = false;
+  };
+  struct Address {
+    std::filesystem::path file;
+    std::string exported = "default";
+  };
+  [[nodiscard]] Address address_of(std::string_view written);
+  struct Data {
+    std::string kind;
+    std::string json;
+    std::string format;
+    [[nodiscard]] std::string snapshot() const;
+  };
+  struct DefinedKind {
+    std::string_view name;
+    int major = 1;
+  };
+  [[nodiscard]] std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options = {…});
+  [[nodiscard]] std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options = {…});
+  struct Held {
+    std::string pointer;
+    std::string address;
+  };
+  struct Export {
+    std::string address;
+    std::filesystem::path file;
+    std::string name;
+    Data data;
+    std::string problem;
+    std::vector<Held> held;
+    std::vector<std::uint32_t> made;
+    std::vector<std::uint32_t> called;
+  };
+  struct Knob {
+    std::string name;
+    double value = 0;
+    std::optional<double> min, max, step;
+    std::string file;
+    std::uint32_t line = 0, column = 0;
+  };
+  struct Literal {
+    std::string file;
+    std::size_t offset = 0;
+  };
+  struct Contents {
+    std::vector<Export> exports;
+    std::vector<std::filesystem::path> files;
+    std::vector<Knob> knobs;
+    std::vector<Literal> literals;
+    std::vector<std::vector<CalledAt>> calls;
+  };
+  [[nodiscard]] std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options = {…});
+  [[nodiscard]] std::string define_module(std::span<const DefinedKind> kinds);
+}
+== mlibs.ts:error
+namespace mlibs::ts {
+  enum class TsError : std::uint8_t { unreadable, syntax, not_here, evaluation_failed, unfinished };
+  [[nodiscard]] constexpr mlibs::error::Description describe(TsError error) noexcept;
+  using TsFailure = mlibs::error::Error<TsError>;
+}
+== mlibs.ts:host
+namespace mlibs::ts {
+  enum class Language : std::uint8_t { plain, full };
+  [[nodiscard]] std::size_t script_stack() noexcept;
+  [[nodiscard]] std::optional<std::filesystem::path> imported_file(const std::filesystem::path& from, std::string_view specifier);
+  struct Limits {
+    std::chrono::milliseconds time{…};
+    std::size_t memory_bytes = 64 * 1024 * 1024;
+    std::size_t stack_bytes = script_stack();
+  };
+  struct Position {
+    std::string file;
+    std::uint32_t line = 0, column = 0;
+  };
+  struct CalledAt {
+    std::string function;
+    Position at;
+  };
+  struct ScriptError {
+    std::string message;
+    Position at;
+    std::string stack;
+    bool out_of_time = false;
+    bool unfinished = false;
+    [[nodiscard]] std::string text() const;
+  };
+  enum class Ref : std::uint32_t { none = 0 };
+  struct Value {
+    std::variant<std::monostate, bool, std::int64_t, double, std::string> held;
+    Value() = default;
+    Value(bool b) : held(b);
+    Value(std::int64_t i) : held(i);
+    Value(double d) : held(d);
+    Value(std::string s) : held(std::move(s));
+  };
+  class Host;
+  class Call {
+    [[nodiscard]] std::size_t count() const noexcept;
+    [[nodiscard]] std::string text(std::size_t i) const;
+    [[nodiscard]] std::int64_t integer(std::size_t i) const;
+    [[nodiscard]] double number(std::size_t i) const;
+    [[nodiscard]] bool truthy(std::size_t i) const;
+    [[nodiscard]] bool is_function(std::size_t i) const;
+    [[nodiscard]] std::vector<Ref> functions(std::size_t i);
+    [[nodiscard]] Ref keep(std::size_t i);
+    [[nodiscard]] std::optional<Position> at();
+    [[nodiscard]] std::vector<CalledAt> called_from();
+    [[nodiscard]] Host& host() const noexcept;
+    struct Impl;
+    explicit Call(Impl& held) : impl(held);
+  };
+  class Settle {
+    void operator()(std::expected<std::string, std::string> outcome) const;
+    std::weak_ptr<void> of;
+    Ref resolve = Ref::none, reject = Ref::none;
+  };
+  struct Pending {
+    std::function<void(Settle)> begin;
+  };
+  using Answer = std::variant<Value, std::unexpected<std::string>, Pending>;
+  using Native = std::function<Answer(Call&)>;
+  struct Modules {
+    std::optional<std::filesystem::path> root;
+    std::function<std::string(std::string_view name)> refusal;
+    std::function<std::string(std::string_view name)> missing;
+    std::function<std::optional<std::expected<std::string, std::string>>(std::string_view name)> named;
+    std::function<std::string(std::string_view file, std::string code)> prepared = {…};
+  };
+  struct Module {
+    std::uint32_t id = 0;
+  };
+  class Host {
+    Host(Language language, Limits limits = {…}, Modules modules = {…});
+    ~Host();
+    Host(const Host&) = delete;
+    Host& operator=(const Host&) = delete;
+    void module(std::string name, std::string source);
+    void module(std::string name, std::function<std::optional<std::string>()> source);
+    void add(std::string_view global, std::string_view name, int arity, Native function);
+    void on_error(std::function<void(const ScriptError&)> report);
+    [[nodiscard]] std::expected<Module, ScriptError> run(std::string_view code, std::string_view name);
+    [[nodiscard]] std::expected<std::string, ScriptError> call_with_exports(std::string_view function, Module module);
+    [[nodiscard]] std::expected<void, ScriptError> prepare(std::string_view code, std::string_view name);
+    [[nodiscard]] std::expected<std::string, ScriptError> evaluate_text(std::string_view code);
+    [[nodiscard]] std::expected<std::string, ScriptError> call(Ref function, std::string_view argument, bool json);
+    [[nodiscard]] std::expected<std::string, ScriptError> call_global(std::string_view function, std::span<const std::string_view> arguments);
+    void release(Ref function);
+    void change(const std::filesystem::path& file, std::optional<std::string> text);
+    [[nodiscard]] std::vector<std::filesystem::path> loaded() const;
+    [[nodiscard]] std::vector<std::filesystem::path> dependents(const std::filesystem::path& file) const;
+    [[nodiscard]] std::size_t memory() const;
+    [[nodiscard]] bool running() const noexcept;
+    struct Impl;
+  };
+}
+== mlibs.ts:kept
+namespace mlibs::ts {
+  void keep_evaluated(std::filesystem::path directory, std::string made_by);
+}
+== mlibs.ts:source
+namespace mlibs::ts::source {
+  class Code {
+    enum class Kind : std::uint8_t { name, punct, literal };
+    struct Token {
+      Kind kind = Kind::punct;
+      std::size_t begin = 0, end = 0;
+    };
+    [[nodiscard]] static std::expected<Code, std::string> of(std::string_view text);
+    [[nodiscard]] static std::expected<Code, std::string> of_script(std::string_view text);
+    [[nodiscard]] std::string_view text() const noexcept;
+    [[nodiscard]] bool json() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] const Token& token(std::size_t index) const;
+    [[nodiscard]] std::string_view word(std::size_t index) const;
+    [[nodiscard]] bool is(std::size_t index, std::string_view word) const;
+    [[nodiscard]] std::size_t partner(std::size_t index) const;
+    [[nodiscard]] std::size_t at(std::size_t offset) const;
+    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> items(std::size_t open) const;
+    [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> member(std::size_t open, std::string_view name) const;
+    [[nodiscard]] std::pair<std::size_t, std::size_t> line_column(std::size_t offset) const;
+  };
+  [[nodiscard]] std::string with_member(const Code& code, std::size_t object, std::string_view name, std::string_view value);
+  [[nodiscard]] std::string with_item(const Code& code, std::size_t open, std::optional<std::size_t> index, std::string_view value);
+  [[nodiscard]] std::string without_item(const Code& code, std::size_t first, std::size_t last);
+  struct Place {
+    std::size_t begin = 0, end = 0;
+    std::size_t line = 0, column = 0;
+    bool literal = true;
+    std::string what;
+  };
+  [[nodiscard]] std::expected<Place, std::string> place(std::string_view text, std::string_view pointer);
+  [[nodiscard]] std::optional<std::string_view> value_at(std::string_view text, std::string_view pointer);
+  [[nodiscard]] std::expected<std::string, std::string> set(std::string_view text, std::string_view pointer, std::string_view value);
+  [[nodiscard]] std::expected<std::string, std::string> insert(std::string_view text, std::string_view array, std::size_t index, std::string_view value);
+  [[nodiscard]] std::expected<std::string, std::string> rename(std::string_view text, std::string_view pointer, std::string_view name);
+  [[nodiscard]] std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer);
+  [[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to, std::size_t index);
+  struct Module {
+    std::string file, text;
+  };
+  using Imports = std::function<std::optional<Module>(std::string_view file, std::string_view specifier)>;
+  struct Marked {
+    std::string code;
+    std::vector<std::size_t> literals;
+    std::vector<std::pair<std::size_t, std::size_t>> added;
+  };
+  [[nodiscard]] std::optional<Marked> marked(std::string_view script, std::size_t first);
+  struct Made {
+    std::string file;
+    std::size_t literal = 0;
+  };
+  struct From {
+    Module module;
+    std::string exported;
+    std::size_t literal = 0;
+    std::string pointer;
+    std::vector<Made> elements;
+  };
+  struct Written {
+    std::string file;
+    Place place;
+    bool absent = false;
+  };
+  [[nodiscard]] std::expected<Written, std::string> place(const From& from, const Imports& imports);
+  [[nodiscard]] std::expected<Module, std::string> set(const From& from, std::string_view value, const Imports& imports);
+  [[nodiscard]] std::expected<Module, std::string> unset(const From& from, const Imports& imports);
+  [[nodiscard]] std::expected<Module, std::string> insert(const From& list, std::size_t index, std::string_view value, const Imports& imports);
+  struct Taken {
+    Module module;
+    std::string item;
+  };
+  [[nodiscard]] std::expected<Taken, std::string> remove(const From& list, std::size_t index, const Imports& imports);
+  [[nodiscard]] std::expected<Module, std::string> move(const From& list, std::size_t index, std::size_t before, const Imports& imports);
+  struct Call {
+    std::size_t begin = 0, open = 0, end = 0;
+  };
+  [[nodiscard]] std::optional<Call> call_at(std::string_view text, std::size_t line, std::size_t column, std::string_view function);
+  struct InCall {
+    std::vector<Module> changed;
+    std::vector<Module> added;
+  };
+  [[nodiscard]] InCall in_call(const Module& module, const Call& call, std::string_view under, std::string_view value, std::string_view now, const Imports& imports);
+  struct Number {
+    std::size_t begin = 0, end = 0;
+    double value = 0;
+  };
+  [[nodiscard]] std::vector<Number> numbers(std::string_view text, std::size_t begin, std::size_t end);
+  [[nodiscard]] bool one_item(std::string_view text);
+  [[nodiscard]] bool same_code(std::string_view one, std::string_view other);
+  [[nodiscard]] std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value);
+}
+== mlibs.ts:strip
+namespace mlibs::ts {
+  struct TypeScriptProblem {
+    std::size_t line = 0, column = 0;
+    std::string text;
+  };
+  [[nodiscard]] std::expected<std::string, std::vector<TypeScriptProblem>> strip_types(std::string_view source);
+  struct Import {
+    std::string from;
+    std::vector<std::string> names;
+    bool everything = false;
+    std::size_t line = 0;
+  };
+  [[nodiscard]] std::expected<std::vector<Import>, std::vector<TypeScriptProblem>> imports(std::string_view source);
+  [[nodiscard]] std::string to_text(const std::vector<TypeScriptProblem>& problems);
+  [[nodiscard]] std::expected<std::string, TsFailure> compile(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<std::string, TsFailure> compile_source(std::string_view source, std::string_view name = "main.ts");
+}

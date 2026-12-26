@@ -1,0 +1,27 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "world",
+  "doc": "Play a world from its document and stop playing it: the documents stay designed meanwhile (`world.get`, `world.set` and the design facets), and what is played is the world as its document was when play began. An entity's `seat` is a seat of the game at its address (`level/entities/hero`): sit in it through the kernel's `sit` with `subject: \"world\"`, act and look from it with `world.act` and `world.observe`.",
+  "tools": [
+    {"name": "world.play", "description": "A world played from its document as it is now: its bodies and characters built, each entity's seat offered at the entity's address, from frame 0 at the pace asked. A world already played is played again from its document", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.stop", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.play","node":"level"}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a world (`level`)"}, "pace": {"type": "string", "description": "`live` (the world never waits), `lockstep` (it waits for every seated participant each step) or `turns` (live when none)"}}, "required": ["node"]}},
+    {"name": "world.playtest", "description": "A playtest: the world played from its document as a player plays one seat, on a copy — not the world played, not its document. The script's actions drive the seat's entity, each from its step on as world.act holds it (a character walks by axes 0 and 1 and jumps by button 0, a body is pushed); the answer is what that play leads to: its events and whether the world's expectations hold", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.playtest","node":"level","seat":"hero","script":[{"step":0,"axis":[1,0]}]}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a world (`level`)"}, "seat": {"type": "string", "description": "the entity whose seat is played: its id (`hero`) or its address (`level/entities/hero`)"}, "script": {"description": "the actions, in order: [{step, axis: [x, z], buttons: [0]}], each held until the next"}, "until": {"type": "number", "description": "seconds to play (the world's `duration` when none)"}}, "required": ["node", "seat"]}},
+    {"name": "world.stop", "description": "The world played no more: its seats are gone, its documents as they were designed", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.play of the world played", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"world.stop"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}}
+  ],
+  "tiers": [],
+  "tasks": [
+    {"name": "playtest-a-seat", "summary": "Play a seat of a world as a player would, on a copy, and see whether the world's expectations hold", "doc": "`world.playtest` plays the world from its document with a script of a player's actions on one seat (`step`, `axis`, `buttons`, each held until the next) and answers the consequences of that play: the events, and each of the world's `expectations` held or not with why. Nothing played and nothing written changes: change the document and playtest again, or compare two scripts.", "steps": [
+      {"op":"world.playtest","node":"level","seat":"hero","script":[{"step":0,"axis":[1,0]}]}
+    ]},
+    {"name": "play-what-you-made", "summary": "Play a world from its document, take a seat in it, act, and look from the seat", "doc": "`world.play` builds the world from its document now; `seats` with `subject: \"world\"` lists the entities' seats, at their addresses; `sit` takes one. `world.act` with `seat` drives the entity (a character walks by `axis` [x, z] and jumps by button 0; a body is pushed), `world.step` plays on, and `world.observe` with `seat` shows what the seat's sitter sees: a person's view, or the entity's senses. Change the document meanwhile and `world.play` again to play the change.", "steps": [
+      {"op":"world.play","node":"level"},
+      {"op":"world.stop"}
+    ]}
+  ]
+}

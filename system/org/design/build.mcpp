@@ -1,0 +1,6 @@
+// The page's program: the components its scripts name (B7b), and nothing else; the organisation's page shows its
+// boards as pictures (`meng-system org`), so it has no page on the Web of its own.
+import mcpp;
+import omui.build.closure;
+
+int main() { return omui::build::closure({.files = {"app"}}) ? 0 : 1; }

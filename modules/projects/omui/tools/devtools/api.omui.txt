@@ -1,0 +1,364 @@
+== omui.devtools.atspi
+namespace omui::devtools::atspi {
+  [[nodiscard]] std::string system_data_dirs();
+  [[nodiscard]] std::string role_name(std::uint32_t role);
+  struct Check {
+    bool ok = false;
+    std::string what;
+  };
+  struct Node {
+    std::string name, role;
+    std::int32_t depth = 0;
+  };
+  struct Report {
+    std::vector<Check> checks;
+    std::map<std::string, std::vector<Node>> trees;
+    std::vector<std::string> actions;
+    std::optional<double> goal_value;
+    std::string word_at_5;
+    std::string display;
+    [[nodiscard]] bool ok() const noexcept;
+    [[nodiscard]] std::string json() const;
+  };
+  struct Options {
+    std::string screen;
+    bool compose = false;
+    std::filesystem::path shots;
+  };
+  [[nodiscard]] Report check(const std::filesystem::path& tally, const std::filesystem::path& notes, const Options& options = {…});
+}
+== omui.devtools.browser
+namespace omui::devtools::browser {
+  struct Options {
+    std::filesystem::path chrome;
+    std::chrono::seconds timeout{…};
+    std::vector<std::string> flags;
+    std::vector<std::pair<std::filesystem::path, std::string>> preloads;
+    std::filesystem::path program;
+    std::vector<std::string> arguments;
+    bool headed = false;
+  };
+  [[nodiscard]] std::expected<int, std::string> run(const Options& options);
+  [[nodiscard]] std::optional<std::filesystem::path> chromium();
+  [[nodiscard]] std::optional<int> summary_failures(std::string_view line);
+}
+== omui.devtools.cdp
+namespace omui::devtools::cdp {
+  using json = nlohmann::json;
+  [[nodiscard]] bool accepts_gzip(std::string_view accept_encoding);
+  [[nodiscard]] std::string_view pages_type(std::string_view extension);
+  [[nodiscard]] std::string resolved_path(std::string_view target);
+  [[nodiscard]] std::expected<std::string, std::string> get(std::uint16_t port, std::string_view target, std::chrono::milliseconds timeout = std::chrono::seconds(10));
+  [[nodiscard]] std::expected<std::string, std::string> get(std::string_view url, std::chrono::milliseconds timeout = std::chrono::seconds(10));
+  struct Reply {
+    int status = 200;
+    std::string body;
+    std::string type = "application/octet-stream";
+    std::vector<std::pair<std::string, std::string>> headers;
+  };
+  struct Arrived {
+    std::string method, path, query;
+    std::vector<std::pair<std::string, std::string>> headers;
+    std::string body;
+    [[nodiscard]] std::string_view header(std::string_view name) const;
+  };
+  using Handler = std::function<Reply(const Arrived&)>;
+  [[nodiscard]] Handler pages(std::filesystem::path directory);
+  [[nodiscard]] Reply current_file(const std::filesystem::path& directory, const Arrived& request);
+  class Server {
+    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(Handler handler, std::uint16_t port = 0);
+    ~Server();
+    Server(const Server&) = delete;
+    Server& operator=(const Server&) = delete;
+    [[nodiscard]] std::string url() const;
+    [[nodiscard]] std::uint16_t port() const;
+    void close();
+    struct State;
+    explicit Server(std::unique_ptr<State> state);
+  };
+  struct Launch {
+    int width = 1280, height = 800;
+    std::vector<std::string> flags;
+    bool headed = false;
+  };
+  using Listener = std::function<void(const std::string& method, const json& params)>;
+  class Browser {
+    [[nodiscard]] static std::expected<std::unique_ptr<Browser>, std::string> launch(const std::filesystem::path& chrome, const Launch& launch = {…});
+    ~Browser();
+    Browser(const Browser&) = delete;
+    Browser& operator=(const Browser&) = delete;
+    [[nodiscard]] std::expected<json, std::string> call(std::string_view method, json params = json::object());
+    void post(std::string_view method, json params = json::object());
+    [[nodiscard]] std::expected<json, std::string> value(std::string_view expression);
+    [[nodiscard]] std::optional<std::string> wait_for(std::string_view expression, int tenths, std::string_view what);
+    void on(Listener listener);
+    void pump(std::chrono::milliseconds duration);
+    [[nodiscard]] const std::string& version() const;
+    void close();
+    struct State;
+    explicit Browser(std::unique_ptr<State> state);
+  };
+  [[nodiscard]] const json& at(const json& value, std::string_view key);
+  [[nodiscard]] const json& at(const json& value, std::size_t index);
+  template <class... Keys> [[nodiscard]] const json& dig(const json& value, Keys&&... keys);
+  [[nodiscard]] bool truthy(const json& value);
+  [[nodiscard]] double number(const json& value);
+  [[nodiscard]] std::string text(const json& value);
+  [[nodiscard]] bool includes(const json& value, std::string_view item);
+  [[nodiscard]] std::string q(std::string_view text);
+  [[nodiscard]] std::string stringify(const json& value);
+  [[nodiscard]] std::string pretty(const json& value, int indent = 2);
+  [[nodiscard]] const json& find_id(const json& nodes, std::string_view id);
+  [[nodiscard]] std::optional<std::array<double, 4>> box(const json& value);
+  [[nodiscard]] std::string js_number(double value);
+  bool write_base64(const std::filesystem::path& path, std::string_view base64);
+  [[nodiscard]] std::string from_base64(std::string_view base64);
+  [[nodiscard]] std::chrono::milliseconds deadline();
+  class Script {
+    explicit Script(bool detail_when_falsy = false);
+    json report = {…};
+    Browser* page = nullptr;
+    bool check(bool ok, std::string_view what, std::optional<json> detail = std::nullopt);
+    void record(json row);
+    void raise(std::string message);
+    [[nodiscard]] bool thrown() const;
+    [[nodiscard]] std::optional<std::string> take();
+    bool guard(std::string_view failed, const std::function<void()>& body);
+    bool attempt(const std::function<void()>& body, const std::function<void(const std::string&)>& handler);
+    void finally(const std::function<void()>& body);
+    json call(std::string_view method, json params = json::object());
+    json dispatch(std::string_view method, json params = json::object());
+    json value(std::string_view expression);
+    void post(std::string_view method, json params = json::object());
+    void sleep(int milliseconds);
+    bool until_count(std::string_view expression, int count, int step_ms);
+    bool until_count(const std::function<bool()>& predicate, int count, int step_ms);
+    bool until_time(const std::function<bool()>& predicate, int timeout_ms, int step_ms);
+    bool until_time(std::string_view expression, int timeout_ms, int step_ms);
+    std::string screenshot(const std::filesystem::path& path, json params = {…}, bool required = true);
+    [[nodiscard]] bool all_ok(bool at_least_one = false) const;
+  };
+  [[nodiscard]] std::string error_text(std::string_view message);
+}
+== omui.devtools.check
+namespace omui::devtools::check {
+  [[nodiscard]] int features(const std::filesystem::path& root);
+  [[nodiscard]] int templates(const std::filesystem::path& root, std::string_view only = {…});
+  [[nodiscard]] int reflect(const std::filesystem::path& root, std::string_view profile);
+  [[nodiscard]] int sweep(const std::filesystem::path& root, const std::vector<std::string>& profile_args);
+  [[nodiscard]] int toy(const std::filesystem::path& root, std::vector<std::string> packages);
+  [[nodiscard]] int tools_e2e(const std::filesystem::path& root, const std::vector<std::string>& profile_args);
+  [[nodiscard]] int agent_e2e(const std::filesystem::path& root, const std::vector<std::string>& profile_args);
+  [[nodiscard]] int media(const std::filesystem::path& root, std::vector<std::string> shows, bool check_only);
+  [[nodiscard]] int android(const std::filesystem::path& root, const std::filesystem::path& out);
+  [[nodiscard]] int distribution(const std::filesystem::path& root, const std::vector<std::string>& profile_args);
+  [[nodiscard]] int web(const std::filesystem::path& root, std::string_view profile);
+  [[nodiscard]] int browser_checks(const std::filesystem::path& root);
+  [[nodiscard]] std::expected<std::string, std::string> shader_check_script(std::span<const std::filesystem::path> partitions);
+  [[nodiscard]] int matrix(const std::filesystem::path& root, const std::vector<std::string>& members, const std::vector<std::string>& only = {…});
+  [[nodiscard]] int atspi(const std::filesystem::path& root, const std::vector<std::string>& profile_args, std::string_view screen = {…}, bool compose = false);
+  [[nodiscard]] int live_page(const std::filesystem::path& root, const std::filesystem::path& built);
+  [[nodiscard]] int dist_toy_loading(const std::filesystem::path& root, const std::filesystem::path& fixture);
+  [[nodiscard]] int takeover(const std::filesystem::path& root, const std::filesystem::path& page, std::string_view path, std::span<const int> widths);
+  [[nodiscard]] int doors(const std::filesystem::path& root, const std::filesystem::path& site, std::string_view path, const std::filesystem::path& oweb, const std::filesystem::path& omui);
+  struct Scroll {
+    std::filesystem::path page;
+    std::vector<std::string> paths;
+    int rounds = 2;
+    std::string screen;
+    int width = 1280, height = 900;
+    double speed = 3000;
+    std::string query;
+    std::vector<std::string> flags;
+    bool headless = false;
+    bool keep_trace = false;
+    bool spans = false;
+    bool gl_calls = false;
+    bool ways = false;
+  };
+  [[nodiscard]] int scroll(const std::filesystem::path& root, const Scroll& asked);
+  [[nodiscard]] std::expected<std::string, std::string> render(std::string_view text, const std::map<std::string, std::string>& values);
+}
+== omui.devtools.page
+namespace omui::devtools::page {
+  struct Split {
+    std::filesystem::path page;
+    std::vector<std::string> routes{…};
+    std::filesystem::path names, budget;
+  };
+  [[nodiscard]] int split(const std::filesystem::path& root, const Split& asked);
+  struct Profile {
+    std::filesystem::path page, out;
+    std::string route;
+    std::string renderer = "cpu";
+    int idle_ms = 4000;
+  };
+  [[nodiscard]] int profile(const Profile& asked);
+  struct Drive {
+    std::string url;
+    std::filesystem::path out;
+    double seconds = 6;
+    int width = 1280, height = 800;
+    std::string script;
+    std::vector<std::string> flags;
+    std::optional<std::pair<double, double>> click;
+    bool no_script = false;
+  };
+  [[nodiscard]] int drive(const Drive& asked);
+  [[nodiscard]] std::expected<std::string, std::string> with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t size);
+  [[nodiscard]] std::optional<std::filesystem::path> newest(std::vector<std::filesystem::path> paths);
+}
+== omui.devtools.pages
+namespace omui::devtools::pages {
+  namespace fs = std::filesystem;
+  using cdp::json;
+  struct Context {
+    fs::path root;
+    fs::path site;
+    fs::path chrome;
+  };
+  inline std::expected<std::unique_ptr<cdp::Browser>, std::string> open(const Context& context, int width, int height, std::vector<std::string> flags = {…});
+  inline std::string pathname(std::string_view url);
+  inline std::string zero_padded(int value, int width);
+  struct Perf {
+    int width = 1280, height = 800;
+    std::string network;
+    fs::path budget;
+    bool cache = true;
+    fs::path request_log;
+    std::string moves;
+  };
+  json perf(const Context& context, const Perf& asked);
+}
+== omui.devtools.program
+namespace omui::devtools::program {
+  [[nodiscard]] std::vector<mlibs::devtools::program::Command> commands();
+  struct AskPage {
+    std::string page;
+    std::filesystem::path profile;
+    std::vector<std::string> requests;
+    std::filesystem::path chrome;
+    std::chrono::milliseconds wait{…}, settle{…};
+  };
+  int ask_page(const AskPage& asked, std::ostream& out, std::ostream& err);
+}
+== omui.devtools.support
+namespace omui::devtools::support {
+  namespace fs = std::filesystem;
+  namespace run = mlibs::devtools::run;
+  inline int failed(std::string_view message);
+  inline std::pair<int, std::string> mcpp(const fs::path& root, std::vector<std::string> args, const fs::path& cwd = {…});
+  inline bool has_line(std::string_view text, std::string_view wanted, bool prefix);
+  inline std::string kib(std::uint64_t bytes);
+  struct Removed {
+    fs::path path;
+    ~Removed();
+  };
+  class Logged {
+    Logged(const fs::path& program, std::vector<std::string> args, const fs::path& log, decltype(mcpplibs::os::process::spawn_options::env) env = {…});
+    ~Logged();
+    Logged(const Logged&) = delete;
+    Logged& operator=(const Logged&) = delete;
+    [[nodiscard]] bool started() const;
+    void end(std::chrono::seconds patience);
+  };
+  class Expect {
+    explicit Expect(fs::path root) : root_(std::move(root));
+    bool status(int wanted, std::string program, std::vector<std::string> args, const run::How& how = {…});
+    bool has(std::string_view pattern);
+    bool holds(bool fact, std::string_view what);
+    [[nodiscard]] const std::string& last() const;
+    [[nodiscard]] int result(std::string_view done) const;
+  };
+}
+== omui.devtools.templates
+namespace omui::devtools::templates {
+  inline constexpr std::string_view templates_directory = "modules/projects/omui/modules/sdk/templates";
+  inline constexpr std::string_view template_package = "omui.sdk";
+  inline constexpr std::array<std::string_view, 6> template_names{…};
+  [[nodiscard]] std::map<std::string, std::string> member_paths(const std::filesystem::path& root);
+  [[nodiscard]] std::string pointed_at(std::string_view manifest, const std::map<std::string, std::string>& members, std::string_view checkout);
+  [[nodiscard]] std::string toml_problem(std::string_view manifest);
+}
+== omui.devtools.x11
+namespace omui::devtools::x11 {
+  using Clock = std::chrono::steady_clock;
+  struct Rect {
+    std::int32_t x = 0, y = 0, width = 0, height = 0;
+  };
+  struct Event {
+    enum class Kind { created, mapped, unmapped, configured, destroyed, damaged, other };
+    Kind kind = Kind::other;
+    std::uint32_t window = 0;
+    std::uint32_t parent = 0;
+    Rect area;
+    Clock::time_point at;
+  };
+  struct Monitor {
+    std::string name;
+    Rect area;
+    double hertz = 0;
+    bool primary = false;
+  };
+  [[nodiscard]] std::optional<std::string> cookie(std::string_view xauthority, int number, std::string_view hostname);
+  class Display {
+    [[nodiscard]] static std::expected<Display, std::string> open(int number);
+    Display(Display&&) noexcept;
+    Display& operator=(Display&&) noexcept;
+    Display(const Display&) = delete;
+    Display& operator=(const Display&) = delete;
+    ~Display();
+    [[nodiscard]] std::uint32_t root() const noexcept;
+    [[nodiscard]] Rect screen() const noexcept;
+    [[nodiscard]] std::expected<void, std::string> watch(bool screen = true);
+    [[nodiscard]] std::expected<void, std::string> follow(std::uint32_t window);
+    [[nodiscard]] std::expected<void, std::string> damage(std::uint32_t window);
+    [[nodiscard]] std::expected<std::optional<Event>, std::string> next(std::chrono::milliseconds wait);
+    struct Image {
+      std::vector<std::uint32_t> pixels;
+      Clock::time_point at;
+    };
+    [[nodiscard]] std::expected<Image, std::string> image(Rect area, std::uint32_t drawable = 0);
+    [[nodiscard]] std::expected<Rect, std::string> geometry(std::uint32_t window);
+    [[nodiscard]] std::expected<std::array<std::int32_t, 2>, std::string> origin(std::uint32_t window);
+    [[nodiscard]] std::expected<std::uint32_t, std::string> top_level(std::uint32_t window);
+    [[nodiscard]] std::expected<std::vector<std::uint32_t>, std::string> children(std::uint32_t window);
+    [[nodiscard]] std::expected<std::uint32_t, std::string> window_of(std::uint64_t process);
+    [[nodiscard]] std::expected<std::vector<std::uint32_t>, std::string> windows_of(std::uint64_t process);
+    struct Pointer {
+      std::int32_t x = 0, y = 0;
+      std::uint32_t over = 0;
+      std::uint32_t held = 0;
+    };
+    [[nodiscard]] std::expected<Pointer, std::string> where_pointer();
+    [[nodiscard]] std::expected<std::string, std::string> resources();
+    [[nodiscard]] std::expected<std::vector<Monitor>, std::string> monitors();
+    [[nodiscard]] std::expected<void, std::string> activate(std::uint32_t window);
+    [[nodiscard]] std::expected<std::chrono::milliseconds, std::string> idle();
+    [[nodiscard]] std::expected<std::uint32_t, std::string> active_window();
+    [[nodiscard]] std::expected<std::uint32_t, std::string> input_focus();
+    [[nodiscard]] std::expected<std::uint8_t, std::string> keycode(std::uint32_t keysym);
+    [[nodiscard]] std::expected<void, std::string> key(std::uint8_t keycode, bool down);
+    [[nodiscard]] std::expected<void, std::string> keep_above(std::uint32_t window);
+    [[nodiscard]] std::expected<void, std::string> move(std::uint32_t window, std::int32_t x, std::int32_t y);
+    [[nodiscard]] std::expected<std::uint64_t, std::string> process_of(std::uint32_t window);
+    [[nodiscard]] std::expected<std::string, std::string> class_of(std::uint32_t window);
+    [[nodiscard]] std::expected<std::string, std::string> title_of(std::uint32_t window);
+    [[nodiscard]] std::expected<void, std::string> resize(std::uint32_t window, std::int32_t width, std::int32_t height);
+    [[nodiscard]] std::expected<void, std::string> pointer(std::int32_t x, std::int32_t y);
+    [[nodiscard]] std::expected<void, std::string> button(bool down);
+    [[nodiscard]] std::expected<void, std::string> wheel(bool down);
+    [[nodiscard]] std::expected<void, std::string> sync();
+  };
+  class Shown {
+    [[nodiscard]] static std::expected<Shown, std::string> start(std::optional<std::uint64_t> process = {…});
+    Shown(Shown&&) noexcept;
+    Shown& operator=(Shown&&) noexcept;
+    ~Shown();
+    static constexpr std::chrono::milliseconds piece{…};
+    static constexpr std::chrono::milliseconds quiet{…};
+    [[nodiscard]] std::expected<std::vector<std::vector<double>>, std::string> stop();
+  };
+  [[nodiscard]] std::uint64_t hash(std::span<const std::uint32_t> pixels) noexcept;
+  [[nodiscard]] bool uniform(std::span<const std::uint32_t> pixels) noexcept;
+}

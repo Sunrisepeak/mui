@@ -1,0 +1,34 @@
+{
+  "kind": "omui.ops",
+  "version": 2,
+  "product": "review",
+  "doc": "A review: a round of marks on one held version of a design, then agents do them. While it is made it holds nothing and agents are told only that it is under way. A mark is an annotation: `annotate` {subject, at, text} with `asks` (change, question, keep), `box` [x, y, width, height] as fractions of the node's box, `ink` (lines x, y, x, y, … in the same fractions), `pictures` (files' names), `with` (other nodes), `puts` {property: value} (the change itself, as the reviewer would have it: put in as it is, or say why not), `seen` {size, scale, source, values, picture}; `remove` takes a draft out. Handed over, `reviews` lists every mark with what happened to its place since that version (`since`). A kept place is held from then until its reviewer resolves the mark; a taken one is its taker's until done. `mark` on any write records its batch on the mark.",
+  "tools": [
+    {"name": "review.begin", "description": "Begin a review of the picture as it is now, or take up one left; then `annotate` puts marks on it", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "review.leave", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"review.begin"}],
+     "inputSchema": {"type": "object", "properties": {"version": {"description": "what the window calls the version it holds; a number is the change book's place; none: now"}, "time": {"type": "number", "description": "the moment held, of what has time"}}, "required": []}},
+    {"name": "review.submit", "description": "Hand every mark over at once, with overall words; each names who last changed its place", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "resolve each mark (a person's)", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"review.submit","words":"the bar first"}],
+     "inputSchema": {"type": "object", "properties": {"words": {"type": "string", "description": "what is said of the whole"}}, "required": []}},
+    {"name": "review.leave", "description": "Leave the review without handing it over: its drafts are kept", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "review.begin", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"review.leave"}],
+     "inputSchema": {"type": "object", "properties": {}, "required": []}},
+    {"name": "review.take", "description": "Take a mark to do: its place is yours until you say done; answers the mark whole, with what changed there since", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "review.done, or a person resolves it", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"review.take","mark":7}],
+     "inputSchema": {"type": "object", "properties": {"mark": {"type": "integer", "description": "the mark's id, as `reviews` lists them"}}, "required": ["mark"]}},
+    {"name": "review.done", "description": "Say a mark you took is done; to ask its reviewer instead, `annotate` {id, text, ask: true}", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "a person opens it again (`resolve` {id, open: true})", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"review.done","mark":7,"text":"the width no longer follows the picture"}],
+     "inputSchema": {"type": "object", "properties": {"mark": {"type": "integer", "description": "the mark's id"}, "text": {"type": "string", "description": "what was done, to its reviewer"}}, "required": ["mark"]}}
+  ],
+  "tiers": [],
+  "tasks": [
+    {"name": "mark-and-hand-over", "summary": "Hold the picture, mark what to change or keep, and hand the marks to the agents", "doc": "review.begin; then `annotate` once for each mark (subject, at, text, asks); review.submit hands them over. Agents go on working meanwhile.", "steps": [
+      {"op":"review.begin"},
+      {"op":"review.submit","words":"see the marks"}
+    ]},
+    {"name": "do-a-mark", "summary": "Take a mark of a review handed over, change the design for it, and say it is done", "doc": "`reviews` lists the marks (or ui.wait {review: true} waits for them). review.take one; make its changes, each with `mark`: its id; review.done.", "steps": [
+      {"op":"review.take","mark":7},
+      {"op":"review.done","mark":7}
+    ]}
+  ]
+}

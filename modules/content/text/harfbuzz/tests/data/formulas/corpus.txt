@@ -1,0 +1,278 @@
+x^2
+x_i^2
+x_{ij}
+x^{2n}
+a^{b^{c}}
+e^{i\pi} + 1 = 0
+e^{-x^2/2}
+x' + y''
+f'(x)
+x_1, x_2, \ldots, x_n
+a_1 + a_2 + \cdots + a_n
+2^{10} = 1024
+10^{-3}
+\alpha^2 + \beta^2 = \gamma^2
+\sin^2\theta + \cos^2\theta = 1
+y = mx + b
+ax^2 + bx + c = 0
+x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}
+\frac{a+b}{c}
+\frac{1}{2}
+\frac{1}{\sqrt{x^2+1}}
+\frac{\frac{a}{b}}{c}
+\frac{a}{\frac{b}{c}}
+\frac{x^2}{y_1}
+\frac{dy}{dx}
+\frac{\partial f}{\partial x}
+\frac{\partial^2 u}{\partial t^2} = c^2 \frac{\partial^2 u}{\partial x^2}
+\dfrac{a}{b} + \tfrac{c}{d}
+\tfrac{1}{2}
+\frac{n!}{k!\,(n-k)!}
+\frac{1}{1+\frac{1}{x}}
+\cfrac{1}{1+\cfrac{1}{1+x}}
+\binom{n}{k}
+\binom{n}{k} = \binom{n}{n-k}
+\dbinom{n}{2}
+\tbinom{n}{2}
+{n \choose k}
+{a \atop b}
+{a+1 \over b+2}
+\genfrac{[}{]}{0pt}{}{n}{k}
+\sqrt{x}
+\sqrt{2}
+\sqrt[3]{x}
+\sqrt[n]{a^n}
+\sqrt{\frac{a}{b}}
+\sqrt{1+\sqrt{1+x}}
+\sqrt{x^2+y^2}
+\sqrt{\sum_{i=1}^n x_i^2}
+\sum_{i=1}^{n} i^2
+\sum_{k=0}^{\infty} \frac{x^k}{k!}
+\prod_{p} \frac{1}{1-p^{-s}}
+\int_0^1 f(x)\,dx
+\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
+\oint_C \mathbf{F} \cdot d\mathbf{r}
+\iint_D f\,dA
+\iiint_V \rho\,dV
+\lim_{n \to \infty} (1 + \frac{1}{n})^n
+\lim_{x \to 0} \frac{\sin x}{x} = 1
+\max_{x \in S} f(x)
+\min(a, b)
+\sup_{n} a_n
+\inf_{\epsilon > 0} g(\epsilon)
+\limsup_{n \to \infty} x_n
+\liminf_{n \to \infty} x_n
+\bigcup_{i=1}^{n} A_i
+\bigcap_{i} B_i
+\bigoplus_{k} V_k
+\bigotimes_{j=1}^{m} W_j
+\coprod_{i \in I} X_i
+\sum\limits_{i} a_i
+\sum\nolimits_{i} a_i
+\lim\limits_{x} f
+\int\limits_0^1 x\,dx
+\operatorname{rank}(A)
+\operatorname{tr} M
+\operatorname*{arg\,max}_{x} f(x)
+\log_2 n
+\ln x + \exp y
+\det(A - \lambda I) = 0
+\gcd(a, b)
+\Pr(X = x)
+\deg p + \dim V
+\ker T
+\tan\theta = \frac{\sin\theta}{\cos\theta}
+\arcsin x + \arccos x = \frac{\pi}{2}
+\sinh x + \cosh x
+\left( \frac{a}{b} \right)
+\left[ \frac{\frac{a}{b}}{c} \right]
+\left\{ x \mid x > 0 \right\}
+\left| x \right|
+\left\| v \right\|
+\left\langle u, v \right\rangle
+\left\lfloor \frac{n}{2} \right\rfloor
+\left\lceil \log_2 n \right\rceil
+\left( \sum_{i=1}^n x_i \right)^2
+\left. \frac{df}{dx} \right|_{x=0}
+\left( a \middle| b \right)
+\left( \begin{matrix} a \\ b \end{matrix} \right)
+\big( x \big)
+\Big[ x \Big]
+\bigg\{ x \bigg\}
+\Bigg( x \Bigg)
+\bigl( a \bigr)
+\Bigl[ \frac{a}{b} \Bigr]
+(a + b)^2 = a^2 + 2ab + b^2
+[0, 1)
+\{1, 2, 3\}
+|x - y| < \delta
+\|x\|_2
+\langle x, y \rangle
+\lfloor x \rfloor + \lceil y \rceil
+\hat{a} + \bar{x}
+\vec{v}
+\dot{x} + \ddot{y}
+\tilde{n}
+\check{c} + \breve{u}
+\acute{e} + \grave{a}
+\widehat{xyz}
+\widetilde{abc}
+\overline{z}
+\overline{x + y}
+\underline{x}
+\overrightarrow{AB}
+\overleftarrow{AB}
+\overleftrightarrow{AB}
+\overbrace{x+\cdots+x}^{n}
+\underbrace{x+\cdots+x}_{n}
+\overset{!}{=}
+\underset{x}{\arg}
+\stackrel{\text{def}}{=}
+\xrightarrow{f}
+\xleftarrow[a]{b}
+A \xrightarrow{\text{long label}} B
+\mathbb{R}^n
+\mathbb{N} \subset \mathbb{Z} \subset \mathbb{Q}
+\mathcal{L}
+\mathcal{F}(f)
+\mathfrak{g}
+\mathbf{v} \cdot \mathbf{w}
+\mathsf{Set}
+\mathtt{code}
+\mathrm{d}x
+\mathit{diff}
+\mathbf{F} = m\mathbf{a}
+\text{if } x > 0
+f(x) = \begin{cases} 1 & x > 0 \\ 0 & \text{otherwise} \end{cases}
+\begin{cases} a & b \\ c & d \end{cases}
+|x| = \begin{cases} x & x \geq 0 \\ -x & x < 0 \end{cases}
+\begin{matrix} a & b \\ c & d \end{matrix}
+\begin{pmatrix} a & b \\ c & d \end{pmatrix}
+\begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}
+\begin{vmatrix} a & b \\ c & d \end{vmatrix}
+\begin{Vmatrix} x \\ y \end{Vmatrix}
+\begin{Bmatrix} 1 & 2 & 3 \end{Bmatrix}
+\begin{pmatrix} a_{11} & a_{12} & a_{13} \\ a_{21} & a_{22} & a_{23} \\ a_{31} & a_{32} & a_{33} \end{pmatrix}
+\begin{pmatrix} \frac{1}{2} & 0 \\ 0 & \frac{1}{2} \end{pmatrix}
+\begin{bmatrix} x \\ y \\ z \end{bmatrix}
+\begin{array}{cc} a & b \\ c & d \end{array}
+\begin{array}{c|c} 1 & 2 \\ \hline 3 & 4 \end{array}
+\begin{array}{lcr} a & b & c \\ dd & ee & ff \end{array}
+\begin{aligned} a &= b + c \\ d &= e \end{aligned}
+\begin{aligned} x &= 1 \\ y &= 2 \\ z &= 3 \end{aligned}
+\begin{aligned} f(x) &= x^2 \\ &= x \cdot x \end{aligned}
+\begin{gathered} a = b \\ c = d \end{gathered}
+\begin{smallmatrix} a & b \\ c & d \end{smallmatrix}
+\begin{alignedat}{2} a &= b & c &= d \end{alignedat}
+\begin{aligned} a &= b \\ &= c \end{aligned}
+\begin{subarray}{c} i < n \\ j < m \end{subarray}
+\sum_{\substack{0 < i < m \\ 0 < j < n}} P(i, j)
+a \leq b \geq c
+a \neq b
+a \approx b \equiv c
+a \sim b \simeq c \cong d
+a \propto b
+x \in A \notin B
+A \subset B \subseteq C
+A \cup B \cap C
+A \setminus B
+\forall x \exists y
+\neg p \wedge q \vee r
+p \Rightarrow q \Leftrightarrow r
+f \colon A \to B
+x \mapsto x^2
+a \ll b \gg c
+a \prec b \succ c
+a \perp b \parallel c
+a \mid b
+\emptyset \ne \varnothing
+\infty + \aleph_0
+\nabla \cdot \mathbf{E} = \frac{\rho}{\varepsilon_0}
+\nabla \times \mathbf{B} = \mu_0 \mathbf{J}
+\hbar \omega
+\ell^2
+a \times b \div c
+a \pm b \mp c
+a \cdot b \circ c
+a \oplus b \otimes c
+a \ast b \star c
+a \not= b
+a \not\in B
+\neq \nleq \ngeq
+\leftarrow \rightarrow \leftrightarrow
+\Leftarrow \Rightarrow \Leftrightarrow
+\longrightarrow \Longrightarrow
+\uparrow \downarrow \updownarrow
+\hookrightarrow \twoheadrightarrow
+a \, b \: c \; d \quad e \qquad f
+a \! b
+a\,b
+\phantom{x} y
+x^{\phantom{2}} y
+\boxed{x^2}
+\boxed{E = mc^2}
+\displaystyle \sum_{n=1}^\infty \frac{1}{n^2} = \frac{\pi^2}{6}
+\textstyle \sum_{n=1}^\infty \frac{1}{n^2}
+\scriptstyle a + b
+x_{\scriptscriptstyle 0}
+a^{x_1^{y_2}}
+\sum_{i=1}^{n} \sum_{j=1}^{m} a_{ij}
+\int_0^\infty \frac{\sin x}{x}\,dx = \frac{\pi}{2}
+\zeta(s) = \sum_{n=1}^\infty \frac{1}{n^s}
+\Gamma(z) = \int_0^\infty t^{z-1} e^{-t}\,dt
+\mathbb{E}[X] = \sum_x x\,p(x)
+\operatorname{Var}(X) = \mathbb{E}[X^2] - \mathbb{E}[X]^2
+P(A \mid B) = \frac{P(B \mid A)\,P(A)}{P(B)}
+\binom{n}{k} p^k (1-p)^{n-k}
+f(x) = \frac{1}{\sigma\sqrt{2\pi}} e^{-\frac{(x-\mu)^2}{2\sigma^2}}
+\hat{f}(\xi) = \int f(x) e^{-2\pi i x \xi}\,dx
+e^{i\theta} = \cos\theta + i\sin\theta
+\det \begin{pmatrix} a & b \\ c & d \end{pmatrix} = ad - bc
+A^{-1} = \frac{1}{\det A} \operatorname{adj} A
+\mathbf{x}^\top A \mathbf{x}
+\| \mathbf{v} \| = \sqrt{v_1^2 + v_2^2}
+\frac{d}{dx} \left( \int_a^x f(t)\,dt \right) = f(x)
+\oint \frac{dz}{z} = 2\pi i
+\sum_{k=1}^n k = \frac{n(n+1)}{2}
+1 + 2 + \cdots + n
+a_0 + \cfrac{1}{a_1 + \cfrac{1}{a_2}}
+\left( 1 + \frac{x}{n} \right)^n
+\lim_{h \to 0} \frac{f(x+h) - f(x)}{h}
+\frac{\partial L}{\partial q} - \frac{d}{dt} \frac{\partial L}{\partial \dot{q}} = 0
+i\hbar \frac{\partial}{\partial t} \Psi = \hat{H} \Psi
+E = mc^2
+F = G \frac{m_1 m_2}{r^2}
+PV = nRT
+\Delta S \geq 0
+\sigma_x \sigma_p \geq \frac{\hbar}{2}
+R_{\mu\nu} - \frac{1}{2} R g_{\mu\nu} = 8\pi G T_{\mu\nu}
+\mathcal{O}(n \log n)
+T(n) = 2T(n/2) + O(n)
+\sum_{v \in V} \deg(v) = 2|E|
+\chi(G) \leq \Delta(G) + 1
+\neg (p \wedge q) \equiv \neg p \vee \neg q
+\exists! x \in \mathbb{R}
+x \equiv a \pmod{m}
+a \bmod b
+\gcd(a, b) \cdot \operatorname{lcm}(a, b) = ab
+\varphi(n) = n \prod_{p \mid n} \left( 1 - \frac{1}{p} \right)
+\Re z + \Im z
+\overline{z_1 z_2} = \overline{z_1}\,\overline{z_2}
+|z|^2 = z \bar{z}
+\vec{a} \times \vec{b}
+\mathbf{A}\mathbf{x} = \mathbf{b}
+\lambda_1 \geq \lambda_2 \geq \cdots \geq \lambda_n
+\ldots \cdots \vdots \ddots
+x_1^2 + x_2^2 + \dots + x_n^2
+\{ x \in \mathbb{R} : x^2 < 2 \}
+\left\{ \begin{array}{ll} a & b \\ c & d \end{array} \right.
+\underbrace{1 + 1 + \cdots + 1}_{n \text{ times}}
+\overbrace{a + b}^{2} + \underbrace{c}_{1}
+\sqrt[3]{\frac{x}{y}}
+\frac{a^2 - b^2}{a - b} = a + b
+\frac{1}{a} + \frac{1}{b} = \frac{a+b}{ab}
+x^{\frac{1}{2}}
+2^{2^{2^{2}}}
+e^{\int_0^x f}
+f^{(n)}(x)
+\sum_{i} x_i^{\,2}

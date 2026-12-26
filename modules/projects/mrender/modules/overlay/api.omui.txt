@@ -1,0 +1,97 @@
+== mrender.overlay
+export import mrender.scene;
+namespace mrender::overlay {
+  using scene::Box3;
+  using scene::Id;
+  using scene::Mat4;
+  using scene::Vec3;
+  using scene::View;
+  using mlibs::geom::Color;
+  using mlibs::geom::Point;
+  struct Viewport {
+    float width = 0, height = 0;
+  };
+  struct Screen {
+    Point at;
+    float depth = 0;
+    bool ahead = false;
+  };
+  [[nodiscard]] Screen project(const View& view, Viewport viewport, Vec3 world) noexcept;
+  [[nodiscard]] float world_length(const View& view, Viewport viewport, Vec3 world, float pixels) noexcept;
+  [[nodiscard]] std::optional<mlibs::geom::Ray> pointer_ray(const View& view, Viewport viewport, Point pixel) noexcept;
+  struct Depth {
+    int width = 0, height = 0;
+    std::span<const float> values;
+    bool reversed = false;
+    float tolerance = 2e-3f;
+    [[nodiscard]] bool empty() const noexcept;
+    [[nodiscard]] bool hides(Point pixel, float z) const noexcept;
+  };
+  struct LineStyle {
+    Color colour = Color::white();
+    float width = 1;
+    float behind = 0;
+    bool round = false;
+  };
+  void line(mrender::DisplayList& list, const View& view, Viewport viewport, Vec3 from, Vec3 to, const LineStyle& style, const Depth& depth = {…});
+  struct Grid {
+    Vec3 origin;
+    Vec3 up{…};
+    float spacing = 1;
+    int half_cells = 20;
+    int major_every = 5;
+    float reach = 0;
+    std::array<std::int64_t, 2> at{…};
+    float width = 1;
+    Color minor = Color{…};
+    Color major = Color{…};
+    Color strong = Color{…};
+    Color axis_first = Color{…};
+    Color axis_second = Color{…};
+  };
+  [[nodiscard]] Grid grid_about(double away, mlibs::math::Vec3d about, mlibs::math::Vec3d from);
+  struct GridFrame {
+    Vec3 up, first, second;
+    float extent = 0, reach = 0;
+  };
+  [[nodiscard]] std::optional<GridFrame> grid_frame(const Grid& grid) noexcept;
+  inline constexpr std::uint32_t grid_node = 0x7C000001;
+  void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth = {…});
+  void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View& view, const Grid& grid, const Depth& depth = {…});
+  inline constexpr std::uint32_t outline_node_base = 0x7E000000;
+  [[nodiscard]] constexpr std::uint32_t outline_node(Id id) noexcept;
+  void outline(mrender::DisplayList& list, const View& view, Viewport viewport, std::span<const std::vector<Vec3>> ways, const LineStyle& style, const Depth& depth = {…}, std::uint32_t node = 0);
+  enum class Tool : std::uint8_t { translate, rotate, scale };
+  enum class Handle : std::uint8_t { none, x, y, z, xy, yz, zx, free };
+  inline constexpr std::uint32_t handle_node_base = 0x7D000000;
+  [[nodiscard]] constexpr std::uint32_t handle_node(Handle handle) noexcept;
+  [[nodiscard]] constexpr Handle handle_of_node(std::uint32_t node) noexcept;
+  [[nodiscard]] std::string_view text(Handle handle) noexcept;
+  [[nodiscard]] std::string_view text(Tool tool) noexcept;
+  struct Manipulator {
+    Mat4 at;
+    Tool tool = Tool::translate;
+    bool local = false;
+    float size = 96;
+    Handle hovered = Handle::none;
+    Handle active = Handle::none;
+  };
+  struct Part {
+    Handle handle = Handle::none;
+    std::vector<Point> points;
+    std::vector<std::uint8_t> facing;
+    bool filled = false;
+    bool closed = false;
+  };
+  struct Gizmo {
+    bool valid = false;
+    Point centre;
+    std::array<Vec3, 3> axes{…};
+    float length = 0;
+    Vec3 origin;
+    std::vector<Part> parts;
+  };
+  void layout(Gizmo& out, const Manipulator& manipulator, const View& view, Viewport viewport);
+  void draw(mrender::DisplayList& list, const Gizmo& gizmo, const Manipulator& manipulator);
+  [[nodiscard]] Handle pick(const Gizmo& gizmo, Point pointer, float reach = 6) noexcept;
+}

@@ -1,0 +1,11 @@
+// The application on this program's terminal until Ctrl+C: Tab and Enter, or the mouse. No agent endpoint.
+import std;
+import omui.host.terminal;
+import app;
+
+int main() {
+    app::register_primitives();
+    omui::Terminal terminal({.app = "{{project.name}}", .agent = false});
+    terminal.mount("main", app::view());
+    return terminal.run();
+}

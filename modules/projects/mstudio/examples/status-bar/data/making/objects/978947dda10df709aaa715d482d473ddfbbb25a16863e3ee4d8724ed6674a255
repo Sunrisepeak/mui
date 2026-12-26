@@ -1,0 +1,72 @@
+// The bar over the window: a view document (openmui's), forty points tall. It is given what there is to show (signals the
+// window provides) and has the window's own items to place (slots); the room at its ends is the window's buttons' and Mui's.
+// A row that folds shows what has room for it, whole: the lowest `priority` leaves first, 0 never; `more` lists what left.
+import { defineView } from "openmui/define";
+
+const room = (end: "start" | "end") => ({ type: "box", props: { width: { expr: `room.${end}` }, shrink: 0 } });
+const side = { height: "100%", grow: 1, basis: 0, min_width: 0, align: "center", gap: 2, overflow: "fold" };
+const place = (slot: string, priority = 0) => ({ type: "row", id: `status-bar.${slot}`, props: { align: "center", shrink: 0, overflow: "fold", priority }, children: [{ slot }] });
+
+export default defineView({
+  omui: "0.1",
+  view: {
+    name: "status.bar",
+    signals: {
+      room: { type: "map", provided: true },
+      project: { type: "map", provided: true },
+      now: { type: "map", provided: true },
+      steps: { type: "map", provided: true },
+      keys: { type: "map", provided: true },
+    },
+    root: {
+      type: "row",
+      id: "status-bar",
+      props: { height: 40, grow: 1, align: "center" },
+      children: [
+        // What this is: the project, and the person's last step.
+        {
+          type: "row",
+          id: "status-bar.start",
+          props: side,
+          children: [
+            room("start"),
+            {
+              type: "tool_button",
+              id: "status-bar.project",
+              props: { label: { expr: "project.kept == '' ? project.title : project.title + ' · ' + project.kept" }, shrink: 1, min_width: 48 },
+              on: { activated: [{ verb: "studio.save" }] },
+              children: [{ type: "text", props: { text: { expr: "project.title" }, style: "label", wrap: false, max_lines: 1, min_width: 0 } }],
+            },
+            {
+              type: "tool_button",
+              id: "status-bar.undo",
+              props: { priority: 5, label: { expr: "steps.back == '' ? tr('status.bar.undo_none') : tr('status.bar.undo', {'what': steps.back})" }, disabled: { expr: "steps.back == ''" } },
+              on: { activated: [{ verb: "studio.undo" }] },
+              children: [{ type: "icon", props: { name: "undo" } }],
+            },
+            { type: "more", id: "status-bar.start.more", props: { label: { tr: "status.bar.more" } } },
+          ],
+        },
+        // What goes on, and the way to everything.
+        {
+          type: "tool_button",
+          id: "status-bar.now",
+          props: { width: "28%", min_width: 160, max_width: 420, shrink: 0, label: { tr: "status.bar.find" } },
+          on: { activated: [{ verb: "studio.find" }] },
+          children: [
+            { type: "icon", props: { name: "search", size: 14 } },
+            { type: "text", props: { text: { expr: "now.who == '' ? tr('status.bar.find') : now.words" }, style: "caption", wrap: false, max_lines: 1, grow: 1, min_width: 0 } },
+            { type: "text", props: { text: { expr: "keys.find" }, style: "caption", color: "text_disabled", wrap: false, priority: 1 } },
+          ],
+        },
+        // Who is here and what they may: the window's own items.
+        {
+          type: "row",
+          id: "status-bar.end",
+          props: { ...side, justify: "end" },
+          children: [place("people"), place("waiting"), place("level", 21), place("review", 20), place("stop"), { type: "more", id: "status-bar.end.more", props: { label: { tr: "status.bar.more" } } }, room("end")],
+        },
+      ],
+    },
+  },
+});

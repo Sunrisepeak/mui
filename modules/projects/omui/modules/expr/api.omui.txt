@@ -1,0 +1,23 @@
+== omui.expr
+export import openmui.spec;
+export import mlibs.expr;
+export import :eval;
+== omui.expr:eval
+namespace omui::expr {
+  using spec::Value;
+  using Resolve = std::function<std::optional<Value>(std::string_view name)>;
+  struct Context {
+    std::function<std::string(std::string_view key, const Value& args)> translate;
+  };
+  struct Result {
+    Value value;
+    std::vector<mlibs::expr::Diagnostic> errors;
+    [[nodiscard]] bool ok() const noexcept;
+  };
+  [[nodiscard]] Result evaluate(const mlibs::expr::Expr& e, const Resolve& names, const Context& context = {…});
+  [[nodiscard]] Result evaluate(const mlibs::expr::Expr& e, const Value::Map& names, const Context& context = {…});
+  [[nodiscard]] mlibs::expr::Expr literal(const Value& value);
+  [[nodiscard]] Value value_of(const mlibs::expr::Scalar& scalar);
+  [[nodiscard]] std::span<const std::string_view> functions() noexcept;
+  [[nodiscard]] std::string text_of(const Value& v);
+}

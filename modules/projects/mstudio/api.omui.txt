@@ -1,0 +1,728 @@
+== mstudio
+export import :plugin;
+export import :layout;
+export import :declared;
+export import :script;
+export import :service;
+export import :scaffold;
+export import :host;
+export import :plugin_files;
+export import :plugin_design;
+export import :plugin_catalog;
+export import :project_history;
+export import :project_catalog;
+export import :replay_design;
+export import :replay_catalog;
+export import :workbench;
+export import :status;
+export import :catalog;
+== mstudio:catalog
+namespace mstudio::catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_layout_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_workbench_area_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_close{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_area_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_detach{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_dock{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_show{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_resize{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_maximize{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_workbench_canvas_place{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_canvas_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_canvas_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_view{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_expand{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_collapse{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_designer_enter{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_view_get{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_view_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_role_define{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_role_remove{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_role_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_policy_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_grant{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_revoke{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_facts_verify{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_facts_export{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_enable{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_disable{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_reload{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_settings_get{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_settings_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_layout_get{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_layout_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_open{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_close{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_switch{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_detach{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_dock{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_resize{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_maximize{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_place{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_move{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_arrange{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_view{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_expand{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_collapse{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_designer_enter{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_designer_leave{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_editors{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_view_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_role_define{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_role_remove{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_role_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_policy_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_stop{…};
+  inline constexpr std::array<std::string_view, 2> examples_workbench_grant{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_revoke{…};
+  inline constexpr std::array<std::string_view, 2> examples_workbench_facts_verify{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_facts_export{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_describe{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_enable{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_status{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_shared{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
+  inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 49> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::catalog {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio:declared
+namespace mstudio {
+  inline constexpr std::string_view define_name = "mstudio/define";
+  [[nodiscard]] std::string define_module();
+  [[nodiscard]] std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind, mlibs::ts::DataOptions beside = {…});
+}
+== mstudio:host
+namespace mstudio {
+  class Plugin {
+    virtual ~Plugin() = default;
+    [[nodiscard]] virtual std::vector<meng::agent::Subject*> subjects();
+    [[nodiscard]] virtual bool owes() const;
+  };
+  using Builtin = std::function<std::unique_ptr<Plugin>(const Manifest&)>;
+  enum class PluginState : std::uint8_t { found, enabled, active, refused, failed, };
+  [[nodiscard]] std::string_view state_name(PluginState state) noexcept;
+  struct PluginUsage {
+    std::uint64_t calls = 0, failures = 0;
+    double seconds = 0, longest = 0;
+    std::size_t memory = 0;
+  };
+  struct ServiceNow {
+    ServiceState state = ServiceState::stopped;
+    bool met = false;
+    std::uint64_t process = 0;
+    std::size_t ends = 0;
+    std::string last;
+    ServiceBounds bounds;
+  };
+  struct PluginEntry {
+    Manifest manifest;
+    std::filesystem::path directory;
+    PluginState state = PluginState::found;
+    std::string why;
+    std::uint64_t code = 0;
+    bool builtin = false;
+    PluginUsage usage;
+    std::optional<ServiceNow> service;
+    std::string edited_by;
+    [[nodiscard]] const std::string& author() const noexcept;
+  };
+  struct HostOptions {
+    int workbench_major = mstudio::workbench_major;
+    std::function<std::string(const Manifest& plugin, std::string_view request)> request;
+    ScriptLimits limits;
+    ServiceLimits service_limits;
+    std::filesystem::path project;
+    std::filesystem::path agreements;
+    std::filesystem::path shipped;
+    std::function<void(std::string_view what, const PluginEntry& plugin)> told;
+    std::function<openas::Cap(const openas::Actor& author)> author_cap;
+  };
+  [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, meng::agent::SessionOptions books = {…});
+  [[nodiscard]] std::filesystem::path user_agreements();
+  void user_agreements_at(std::filesystem::path file);
+  class PluginHost {
+    explicit PluginHost(HostOptions options = {…});
+    ~PluginHost();
+    PluginHost(const PluginHost&) = delete;
+    PluginHost& operator=(const PluginHost&) = delete;
+    void add_builtin(Manifest manifest, Builtin make);
+    std::vector<mlibs::json::Problem> discover(const std::filesystem::path& directory);
+    std::expected<std::string, std::vector<mlibs::json::Problem>> discover_plugin(const std::filesystem::path& directory);
+    std::expected<void, std::string> enable(std::string_view name);
+    std::expected<void, std::string> disable(std::string_view name);
+    std::expected<void, std::string> activate(std::string_view name);
+    void deactivate(std::string_view name);
+    std::expected<void, std::string> reload(std::string_view name);
+    [[nodiscard]] bool changed(std::string_view name) const;
+    [[nodiscard]] bool agreed(std::string_view name) const;
+    std::expected<void, std::string> agree(std::string_view name);
+    void agrees_to_nothing() noexcept;
+    [[nodiscard]] const std::filesystem::path& project() const noexcept;
+    void bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap);
+    void edited(std::string_view name, const openas::Actor& by);
+    void on_change(std::function<void(std::string_view what, const PluginEntry& plugin)> told);
+    std::vector<std::string> opened(std::string_view kind);
+    std::vector<std::string> asked(std::string_view operation);
+    std::vector<std::string> declared(std::string_view domain);
+    std::expected<std::vector<std::string>, std::string> open_project(const std::filesystem::path& root);
+    [[nodiscard]] std::vector<const PluginEntry*> plugins() const;
+    [[nodiscard]] const PluginEntry* find(std::string_view name) const;
+    [[nodiscard]] std::vector<std::string> order() const;
+    [[nodiscard]] std::expected<ServiceLaunch, std::string> launch_of(std::string_view name) const;
+    bool poll();
+    void save();
+    [[nodiscard]] std::size_t unsaved() const;
+    [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
+    [[nodiscard]] std::vector<meng::agent::Subject*> subjects(std::string_view plugin);
+    [[nodiscard]] std::vector<std::string> editors() const;
+    struct Impl;
+  };
+}
+== mstudio:layout
+namespace mstudio {
+  struct Area {
+    std::string id, editor;
+    std::string of;
+    std::string state;
+    std::string subject{…};
+  };
+  struct LayoutNode {
+    enum class Kind : std::uint8_t { split, tabs, area };
+    Kind kind = Kind::area;
+    bool row = true;
+    std::vector<double> sizes;
+    std::vector<LayoutNode> children;
+    std::size_t active = 0;
+    Area area;
+  };
+  struct Window {
+    std::string id, title;
+    LayoutNode root;
+    std::string maximized;
+  };
+  struct Card {
+    std::string id, editor, of, state;
+    double x = 0, y = 0, w = 320, h = 240;
+    std::string subject{…};
+  };
+  struct Canvas {
+    std::vector<Card> cards;
+    double x = 0, y = 0, zoom = 1;
+  };
+  struct Layout {
+    std::string home = "canvas";
+    std::vector<Window> windows;
+    Canvas canvas;
+  };
+  [[nodiscard]] std::vector<const Area*> areas_of(const Layout& layout);
+  [[nodiscard]] Area* find_area(Layout& layout, std::string_view id);
+  [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> load_layout(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<LayoutNode, std::vector<mlibs::json::Problem>> designer_layout(std::string_view node);
+  void each_area(LayoutNode& node, const std::function<void(Area&)>& tell);
+  [[nodiscard]] std::string write_layout(const Layout& layout);
+  struct Personal {
+    std::optional<std::string> home;
+    std::optional<std::vector<Window>> windows;
+    std::optional<Canvas> canvas;
+    std::map<std::string, std::string> states;
+    std::map<std::string, std::string> settings;
+  };
+  [[nodiscard]] Layout overlay(Layout project, const Personal& personal);
+  [[nodiscard]] Personal personal_of(const Layout& project, const Layout& layout);
+  [[nodiscard]] std::string write_personal(const Personal& personal);
+  [[nodiscard]] std::expected<Personal, std::string> read_personal(std::string_view text, std::string_view file);
+  [[nodiscard]] std::vector<mlibs::json::Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
+}
+== mstudio:plugin
+export import mlibs.json;
+namespace mstudio {
+  inline constexpr std::string_view workbench_interface = "workbench@1";
+  inline constexpr int workbench_major = 1;
+  [[nodiscard]] std::string to_text(const std::vector<mlibs::json::Problem>& problems);
+  enum class Role : std::uint8_t { domain, view, service };
+  enum class Tier : std::uint8_t { builtin, script, service };
+  [[nodiscard]] std::string_view role_name(Role role) noexcept;
+  [[nodiscard]] std::string_view tier_name(Tier tier) noexcept;
+  struct Version {
+    int major = 0, minor = 0, patch = 0;
+    friend constexpr bool operator==(const Version& one, const Version& other) noexcept;
+    friend constexpr bool operator<(const Version& one, const Version& other) noexcept;
+    friend constexpr bool operator>=(const Version& one, const Version& other) noexcept;
+  };
+  [[nodiscard]] std::optional<Version> parse_version(std::string_view text);
+  [[nodiscard]] std::string version_text(const Version& version);
+  [[nodiscard]] bool dotted_name(std::string_view name);
+  struct Requirement {
+    std::string name;
+    std::string range;
+    [[nodiscard]] bool admits(const Version& version) const;
+  };
+  struct EditorContribution {
+    std::string id;
+    std::vector<std::string> opens;
+    std::string view;
+    std::string layout;
+  };
+  struct PanelContribution {
+    std::string id, view, place;
+  };
+  struct CardContribution {
+    std::string id, view;
+  };
+  struct WidgetContribution {
+    std::string type, view;
+  };
+  inline constexpr std::array<std::string_view, 5> bar_places{…};
+  inline constexpr std::array<std::string_view, 8> bar_given{…};
+  inline constexpr std::array<std::string_view, 3> bar_models{…};
+  struct Setting {
+    std::string name, type;
+    std::string value;
+  };
+  struct Manifest {
+    std::string name;
+    std::string summary;
+    Version version;
+    Role role = Role::view;
+    Tier tier = Tier::builtin;
+    std::string base = std::string(workbench_interface);
+    std::string design;
+    std::vector<std::string> catalogs;
+    std::string entry;
+    std::vector<std::string> arguments;
+    std::vector<EditorContribution> editors;
+    std::vector<PanelContribution> panels;
+    std::vector<CardContribution> cards;
+    std::vector<WidgetContribution> widgets;
+    std::string bar;
+    std::vector<std::string> importers, exporters;
+    std::vector<Setting> settings;
+    std::string acts;
+    std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>> messages;
+    std::vector<std::string> kinds, operations, domains;
+    std::vector<Requirement> requirements;
+    std::vector<std::string> effects;
+    std::vector<std::string> services;
+    std::string author;
+    std::chrono::milliseconds time_budget{…}, processor_budget{…};
+    std::size_t memory_budget = 0;
+    [[nodiscard]] bool has_face() const noexcept;
+  };
+  [[nodiscard]] std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<Manifest, std::vector<mlibs::json::Problem>> load_manifest(const std::filesystem::path& file);
+}
+== mstudio:plugin_catalog
+namespace mstudio::plugin_catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_plugin_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_commit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_branch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_plugin_history_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_revert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_diff{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_merge{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_plugin_history_offer{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_tag{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_sources{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_edit{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_commit{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_switch{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_revert{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_diff{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_merge{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_offer{…};
+  inline constexpr std::array<std::string_view, 1> examples_plugin_history_tag{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_plugin_history_offer{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_change_a_view{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::plugin_catalog {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio:plugin_design
+namespace mstudio {
+  class PluginDesign final : public meng::agent::DesignSubject {
+    PluginDesign(PluginHost& host, std::string name, std::filesystem::path history = {…});
+    ~PluginDesign() override;
+    PluginDesign(const PluginDesign&) = delete;
+    PluginDesign& operator=(const PluginDesign&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] const std::string& plugin() const noexcept;
+    [[nodiscard]] const std::filesystem::path& history_directory() const noexcept;
+    struct Impl;
+  };
+}
+== mstudio:plugin_files
+namespace mstudio {
+  class PluginFiles final : public meng::agent::Carded<meng::agent::DesignSubject> {
+    PluginFiles(PluginHost& host, std::filesystem::path project, std::vector<std::string> held);
+    ~PluginFiles() override;
+    PluginFiles(const PluginFiles&) = delete;
+    PluginFiles& operator=(const PluginFiles&) = delete;
+    void by(const std::optional<openas::Actor>& actor, bool elsewhere = false);
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+  };
+}
+== mstudio:project_catalog
+namespace mstudio::project_catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_project_history_commit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_branch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_project_history_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_project_history_revert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_diff{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_merge{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_project_history_offer{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_tag{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_edit{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_commit{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_switch{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_revert{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_diff{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_merge{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_offer{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_tag{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_project_history_offer{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_try_and_keep{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::project_catalog {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio:project_history
+namespace mstudio {
+  inline constexpr std::string_view passing_cut = ".catch-up";
+  class ProjectHistory final : public meng::agent::DesignSubject {
+    ProjectHistory(std::function<std::vector<meng::agent::Subject*>()> served, std::filesystem::path directory);
+    ~ProjectHistory() override;
+    ProjectHistory(const ProjectHistory&) = delete;
+    ProjectHistory& operator=(const ProjectHistory&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    void on_ask(std::function<void(const meng::agent::Request& request)> told);
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::set<std::string, std::less<>> domains() const;
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    [[nodiscard]] std::string branch() const;
+    struct Impl;
+  };
+}
+== mstudio:replay_catalog
+namespace mstudio::replay_catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_replay_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_move{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_cut{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_put{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_pace{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_film{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_steps{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_set{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_move{…};
+  inline constexpr std::array<std::string_view, 2> examples_replay_cut{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_put{…};
+  inline constexpr std::array<std::string_view, 2> examples_replay_pace{…};
+  inline constexpr std::array<std::string_view, 1> examples_replay_film{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 7> catalog{…};
+  inline constexpr std::array<std::string_view, 5> steps_edit_a_replay{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::replay_catalog {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio:replay_design
+namespace mstudio {
+  struct ReplayOwner {
+    std::function<std::expected<meng::agent::Picture, std::string>(const meng::agent::Replay& replay, double time, double scale)> picture;
+    std::function<std::expected<std::string, std::string>(const meng::agent::Replay& replay, const std::filesystem::path& out, int fps)> film;
+  };
+  class ReplayDesign final : public meng::agent::DesignSubject, public meng::agent::Sources {
+    [[nodiscard]] static std::expected<std::unique_ptr<ReplayDesign>, std::string> open(std::filesystem::path file, ReplayOwner owner = {…});
+    ~ReplayDesign() override;
+    ReplayDesign(const ReplayDesign&) = delete;
+    ReplayDesign& operator=(const ReplayDesign&) = delete;
+    [[nodiscard]] const meng::agent::Replay& replay() const noexcept;
+    [[nodiscard]] const std::filesystem::path& file() const noexcept;
+    [[nodiscard]] std::vector<double> starts() const;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::vector<std::string> formats() const override;
+    [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}
+== mstudio:scaffold
+namespace mstudio {
+  enum class Face : std::uint8_t { editor, bar };
+  struct PluginTemplate {
+    std::string name;
+    Role role = Role::view;
+    Face face = Face::editor;
+    Tier tier = Tier::script;
+    std::string author;
+  };
+  struct TemplateFile {
+    std::filesystem::path path;
+    std::string text;
+  };
+  [[nodiscard]] std::expected<std::vector<TemplateFile>, std::string> plugin_template(const PluginTemplate& ask);
+  [[nodiscard]] std::expected<std::vector<std::filesystem::path>, std::string> write_plugin(const std::filesystem::path& directory, const PluginTemplate& ask);
+  struct CaseStep {
+    std::string ask;
+    std::string gives;
+    std::string fails;
+  };
+  struct PluginCase {
+    std::string name;
+    std::vector<CaseStep> steps;
+  };
+  struct PluginCases {
+    std::string address, property, value;
+    std::vector<PluginCase> cases;
+  };
+  [[nodiscard]] std::expected<PluginCases, std::vector<mlibs::json::Problem>> read_cases(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<PluginCases, std::vector<mlibs::json::Problem>> load_cases(const std::filesystem::path& file);
+  [[nodiscard]] bool holds(std::string_view data, std::string_view wanted);
+}
+== mstudio:script
+namespace mstudio {
+  using ScriptRequest = std::function<std::string(std::string_view request)>;
+  struct ScriptLimits {
+    std::size_t memory_bytes = 32 * 1024 * 1024;
+    std::size_t stack_bytes = mlibs::ts::script_stack();
+    std::chrono::milliseconds time{…};
+  };
+  class ScriptContext {
+    [[nodiscard]] static std::expected<std::unique_ptr<ScriptContext>, std::string> open(const std::filesystem::path& entry, ScriptRequest request, ScriptLimits limits = {…});
+    ~ScriptContext();
+    ScriptContext(const ScriptContext&) = delete;
+    ScriptContext& operator=(const ScriptContext&) = delete;
+    [[nodiscard]] std::vector<std::string> operations() const;
+    [[nodiscard]] std::expected<std::string, std::string> call(std::string_view operation, std::string_view request);
+    [[nodiscard]] std::size_t memory() const;
+    [[nodiscard]] bool keeps_state() const;
+    [[nodiscard]] bool designs() const;
+    [[nodiscard]] std::expected<std::string, std::string> save();
+    [[nodiscard]] std::expected<void, std::string> restore(std::string_view json);
+    [[nodiscard]] std::expected<std::string, std::string> design(std::string_view facet, std::string_view argument);
+    struct Impl;
+  };
+  inline constexpr std::string_view plugin_module = "mstudio/plugin";
+}
+== mstudio:service
+namespace mstudio {
+  struct ServiceLaunch {
+    std::string name;
+    std::filesystem::path program;
+    std::vector<std::string> arguments;
+    std::filesystem::path directory;
+    std::vector<std::pair<std::string, std::string>> environment;
+    bool network = false;
+  };
+  struct ServiceLimits {
+    std::chrono::milliseconds start{…};
+    std::chrono::milliseconds answer{…};
+    std::uint64_t memory_bytes = 512u << 20;
+    std::chrono::milliseconds processor{…};
+    int exits = 3;
+    std::chrono::milliseconds within{…};
+  };
+  enum class ServiceState : std::uint8_t { stopped, starting, ready, waiting, given_up };
+  [[nodiscard]] std::string_view service_state_name(ServiceState state) noexcept;
+  struct ServiceBounds {
+    std::string_view memory, processor, network;
+  };
+  [[nodiscard]] ServiceBounds service_bounds() noexcept;
+  class Service final : public meng::agent::Session {
+    using Told = std::function<void(ServiceState state, std::string_view why)>;
+    Service(ServiceLaunch launch, ServiceLimits limits, Told told = {…});
+    ~Service() override;
+    Service(const Service&) = delete;
+    Service& operator=(const Service&) = delete;
+    void start();
+    void stop();
+    [[nodiscard]] ServiceState state() const noexcept;
+    [[nodiscard]] const std::string& why() const noexcept;
+    [[nodiscard]] std::size_t ends() const noexcept;
+    [[nodiscard]] std::uint64_t process() const noexcept;
+    [[nodiscard]] std::size_t asked() const noexcept;
+    void request(std::string_view line, const meng::agent::Reply& reply) override;
+    void poll() override;
+    struct Impl;
+  };
+}
+== mstudio:status
+namespace mstudio {
+  [[nodiscard]] std::string status_of(Workbench& workbench, std::string_view self = {…});
+}
+== mstudio:workbench
+namespace mstudio {
+  struct Roles {
+    std::map<std::string, std::shared_ptr<const meng::agent::Role>, std::less<>> defined;
+    std::map<std::string, std::string, std::less<>> held;
+    [[nodiscard]] std::shared_ptr<const meng::agent::Role> of(const openas::Actor& actor) const;
+  };
+  struct Governance {
+    std::shared_ptr<meng::agent::control::Access> access;
+    std::shared_ptr<meng::agent::control::Levels> levels;
+    std::shared_ptr<meng::agent::Approvals> approvals;
+    std::shared_ptr<meng::agent::Claims> claims;
+    std::shared_ptr<meng::agent::Facts> facts;
+    std::shared_ptr<meng::agent::Changes> changes;
+    std::shared_ptr<meng::agent::Annotations> annotations;
+    std::shared_ptr<meng::agent::Presence> presence;
+    std::shared_ptr<meng::agent::Acts> acts;
+    std::function<double()> clock;
+    std::shared_ptr<Roles> roles;
+    bool binds_person = false;
+  };
+  struct Unsaved {
+    std::size_t files = 0;
+    std::string why;
+    bool operator==(const Unsaved&) const = default;
+  };
+  struct Keeping {
+    std::string where = "disk";
+    std::function<Unsaved()> unsaved;
+    std::function<void()> save;
+  };
+  struct WindowStatus {
+    struct Doing {
+      std::string participant, words, at;
+      double since = 0;
+      bool under_way = false;
+    };
+    std::string runs;
+    std::vector<Doing> doing;
+  };
+  struct View {
+    std::string area;
+    double x = 0, y = 0, zoom = 1;
+  };
+  struct EditorType {
+    std::string id;
+    std::vector<std::string> opens;
+    std::string plugin;
+    bool follows = false;
+    std::string layout{…};
+    double share = 0.5;
+  };
+  struct ActsFault {
+    std::string pointer, message, hint;
+  };
+  class Workbench final : public meng::agent::Subject {
+    Workbench(Layout project, PluginHost& plugins);
+    ~Workbench() override;
+    Workbench(const Workbench&) = delete;
+    Workbench& operator=(const Workbench&) = delete;
+    [[nodiscard]] PluginHost& plugins() noexcept;
+    void add_editor(EditorType type);
+    [[nodiscard]] std::vector<EditorType> editors() const;
+    [[nodiscard]] const Layout& layout() const noexcept;
+    struct Designer {
+      std::string editor, of;
+    };
+    [[nodiscard]] std::expected<Designer, std::string> designer_of(std::string_view subject, std::string_view of) const;
+    [[nodiscard]] bool in_designer() const;
+    void shows_editor(std::string_view editor);
+    [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
+    [[nodiscard]] std::string selected_in(std::string_view participant) const;
+    [[nodiscard]] std::map<std::string, std::vector<std::string>> selections() const;
+    void on_change(std::function<void(std::string_view operation)> told);
+    void govern(Governance governance);
+    [[nodiscard]] const Governance& governance() const noexcept;
+    void keep(Keeping keeping);
+    void reads_acts(std::function<std::vector<ActsFault>(std::string_view table)> reads);
+    void sharing(std::function<std::string()> told);
+    void window_tells(std::function<WindowStatus()> told);
+    void status_tells(std::string member, std::function<std::string()> json);
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> status_told() const;
+    [[nodiscard]] std::optional<WindowStatus> window_status() const;
+    [[nodiscard]] std::optional<Unsaved> unsaved() const;
+    [[nodiscard]] Personal personal() const;
+    [[nodiscard]] std::string setting(std::string_view name) const;
+    void personalize(const Personal& personal);
+    [[nodiscard]] meng::agent::Sources& sources() noexcept;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    struct Impl;
+  };
+  namespace arrange {
+    enum class Side : std::uint8_t { tab, left, right, top, bottom };
+    [[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
+    [[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side, double share = 0.5);
+    [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
+    [[nodiscard]] std::expected<double, std::string> resize(Layout& layout, std::string_view area, std::string_view beside, double share);
+  }
+}

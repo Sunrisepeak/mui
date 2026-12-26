@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "size": [320, 200],
+  "background": "#ffffff",
+  "objects": [
+    { "id": "plain", "shape": { "rect": [120, 30] }, "fill": "#0f172a", "at": [160, 60] },
+    { "id": "faint", "shape": { "rect": [120, 20] }, "fill": "#e4e4e7", "at": [160, 110] },
+    { "id": "lost", "shape": { "circle": 10 }, "fill": "#b45309", "at": [900, 40] },
+    { "id": "coming", "shape": { "circle": 10 }, "fill": "#1d4ed8", "at": [400, 150] }
+  ],
+  "program": { "do": "move_to", "object": "coming", "to": [160, 150], "duration": 1 }
+}

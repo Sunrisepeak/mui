@@ -81,6 +81,7 @@ struct Settings {
     // on the pointer's monitor), and input goes to the window only while it is under the pointer.
     bool desktop = false;
     x11::Rect monitor{0, 0, 1920, 1080};
+    std::array<int, 2> opens{60, 60};  // where in the monitor a window opens
     std::vector<x11::Monitor> monitors;  // a desktop's: which a window opened on is said
     std::array<int, 2>
         park{1916, 1076};  // the harness's own server: the pointer between cases, off the window
@@ -146,10 +147,27 @@ struct Person {
     std::optional<Clock::time_point> sent;  // when the harness last sent input to the display
 };
 
-// Where a desktop's omui window is told to open (OMUI_OPEN_AT): in the monitor, 60 px from its
-// corner.
+// Where a desktop's window opens, on the screen.
+std::array<int, 2> opening(const Settings& settings) {
+    return {settings.monitor.x + settings.opens[0], settings.monitor.y + settings.opens[1]};
+}
+// The same as an omui window is told it (OMUI_OPEN_AT).
 std::string open_at(const Settings& settings) {
-    return std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60);
+    const auto [x, y] = opening(settings);
+    return std::format("{},{}", x, y);
+}
+// A place in the monitor, 60 px from one of its corners, where a window of this size does not open under the pointer
+// lying there: a sample with the pointer on its window is left out, and the pointer is its person's to move.
+std::array<int, 2> clear_of(const x11::Display::Pointer& pointer, const x11::Rect& monitor, int width, int height) {
+    constexpr int edge = 60;
+    for (const int y : {edge, monitor.height - height - edge})
+        for (const int x : {edge, monitor.width - width - edge}) {
+            const int over = pointer.x - monitor.x - x, down = pointer.y - monitor.y - y;
+            const bool under = over >= -edge && over < width + edge && down >= -edge && down < height + edge;
+            if (x >= 0 && y >= 0 && !under)
+                return {x, y};
+        }
+    return {edge, edge};
 }
 
 // The environment both sides' programs run in, and the PATH their builds see.
@@ -666,8 +684,8 @@ public:
     }
     // A desktop's: the window, mapped outside `monitor` (its window manager opens it where it
     // will), is moved there.
-    void bring_to(const x11::Rect& monitor) {
-        bring_ = monitor;
+    void bring_to(const x11::Rect& monitor, std::array<int, 2> place) {
+        bring_ = monitor, place_ = place;
     }
     // Where its window opened when it was brought; none where it opened on the monitor.
     [[nodiscard]] std::optional<std::array<std::int32_t, 2>> brought_from() const noexcept {
@@ -1027,7 +1045,7 @@ private:
                            (*corner)[0] >= bring_->x + bring_->width ||
                            (*corner)[1] >= bring_->y + bring_->height)) {
                 brought_ = *corner;
-                (void)display_.move(window, bring_->x + 60, bring_->y + 60);
+                (void)display_.move(window, place_[0], place_[1]);
             }
         }
         if (!mapped_at_)
@@ -1125,6 +1143,7 @@ private:
     const Settings& settings_;
     bool live_ = false;
     std::optional<x11::Rect> bring_;
+    std::array<int, 2> place_{};  // where on the screen a window is brought
     std::optional<std::array<std::int32_t, 2>> brought_;
     std::function<void()> look_;
     Keyboard* keyboard_ = nullptr;
@@ -1301,7 +1320,7 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         args.insert(args.end(), {"--agent-dir", utf8(agents)});
     }
     if (places_itself)
-        args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60)});
+        args.insert(args.end(), {"--position", open_at(settings)});
     if (whole && side.build == "omui" && !settings.trace.empty())
         args.insert(args.end(), {"--profile", utf8(settings.trace / std::format("{}-{}.trace.json",
                                                                                side.series, side.app))});
@@ -1333,7 +1352,7 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     }
     watch.expect(program->id());
     if (settings.desktop && !places_itself)
-        watch.bring_to(settings.monitor);
+        watch.bring_to(settings.monitor, opening(settings));
     // A desktop's pointer, looked at while the window is: where it is over the program's window,
     // its person has it there, and what is drawn may be their doing.
     Sight sight;
@@ -1424,7 +1443,7 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
             where && (where->x < settings.monitor.x || where->y < settings.monitor.y ||
                       where->x >= settings.monitor.x + settings.monitor.width ||
                       where->y >= settings.monitor.y + settings.monitor.height)) {
-            (void)display.move(watch.window(), settings.monitor.x + 60, settings.monitor.y + 60);
+            (void)display.move(watch.window(), opening(settings)[0], opening(settings)[1]);
             (void)watch.settle(Clock::now() + std::chrono::seconds{5}, settings.quiet, &*program);
             out.moved = true;
         }
@@ -2028,7 +2047,7 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
     }
     auto variables = environment.run;
     if (side.home.empty()) {
-        args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60)});
+        args.insert(args.end(), {"--position", open_at(settings)});
         variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
         variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     }
@@ -2043,7 +2062,7 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
         (void)keyboard.look(*active, false);
     watch.keep(keyboard);
     if (!side.home.empty())
-        watch.bring_to(settings.monitor);
+        watch.bring_to(settings.monitor, opening(settings));
     const auto started = Clock::now();
     auto program = process::process::spawn(options);
     if (!program) {
@@ -2060,7 +2079,7 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
         return out;
     };
     if (auto settled = watch.settle(started + settings.timeout, settings.quiet, &*program); !settled) return ended(settled.error());
-    if (!side.home.empty()) (void)display.move(watch.window(), settings.monitor.x + 60, settings.monitor.y + 60);
+    if (!side.home.empty()) (void)display.move(watch.window(), opening(settings)[0], opening(settings)[1]);
     (void)watch.count(milliseconds{3000});
     const x11::Rect window = watch.area();
     const x11::Rect part = saves.part.value_or(x11::Rect{window.width / 4, window.height / 4, window.width / 2, window.height / 2});
@@ -2114,7 +2133,7 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
         out.failure = copies.error();
         return out;
     }
-    args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60), "--agent-dir", utf8(agents)});
+    args.insert(args.end(), {"--position", open_at(settings), "--agent-dir", utf8(agents)});
     if (traced)
         args.insert(args.end(), {"--profile", utf8(trace)});
     auto variables = environment.run;
@@ -3048,6 +3067,8 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
         }
         settings.monitors = *monitors;
         settings.monitor = chosen->area;
+        if (const auto pointer = display->where_pointer())
+            settings.opens = clear_of(*pointer, settings.monitor, settings.width, settings.height);
         settings.screen_width = chosen->area.width;
         settings.screen_height = chosen->area.height;
         settings.park = {chosen->area.x + 4, chosen->area.y + chosen->area.height - 4};

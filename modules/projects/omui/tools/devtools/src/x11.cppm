@@ -1,8 +1,8 @@
 // omui.devtools.x11 — what a window shows, seen from outside its process (lead design §2a.1: start,
 // frames and interaction measured from outside). A small client of the X protocol over the
 // display's local socket (mcpplibs.os's local connections), with the extensions it needs:
-// DAMAGE, to be told when anything is drawn and when, XTEST, to press a button as a person does,
-// and RANDR, to know the monitors and their rates. A display is the harness's own (an Xvfb it
+// DAMAGE, to be told when anything is drawn and when, Present, to be told each refresh of the
+// monitor, XTEST, to press a button as a person does, and RANDR, to know the monitors and their rates. A display is the harness's own (an Xvfb it
 // started: every drawing on the screen is the program's under test), or a desktop's (RM1: this
 // machine's real display, its window manager and compositor, authorised by the session's
 // MIT-MAGIC-COOKIE-1): there only the program's own window is watched and read — its damage, its
@@ -25,11 +25,12 @@ struct Rect {
 
 // An event as this client received it.
 struct Event {
-    enum class Kind { created, mapped, unmapped, configured, destroyed, damaged, other };
+    enum class Kind { created, mapped, unmapped, configured, destroyed, damaged, refreshed, other };
     Kind kind = Kind::other;
     std::uint32_t window = 0;  // the window it is about (the root, for damage: the screen)
     std::uint32_t parent = 0;  // created: the parent
     Rect area;                 // damaged: what was drawn; created, configured: the window
+    std::uint64_t refresh = 0; // refreshed: the monitor's own count of its refreshes
     Clock::time_point at;      // when it was read
 };
 
@@ -72,6 +73,10 @@ public:
     // A damage report for every drawing into `window` (its inferiors included), in its own
     // coordinates; the event's `window` is it.
     [[nodiscard]] std::expected<void, std::string> damage(std::uint32_t window);
+    // An event for every refresh, from now on, of the monitor `window` is on (Present's NotifyMSC), with the monitor's
+    // own count. The server sends them in one order with the damage, so which refresh a drawing came before is the
+    // server's word, whenever this client reads it. One window at a time.
+    [[nodiscard]] std::expected<void, std::string> refreshes(std::uint32_t window);
     // The next event, waiting at most `wait` (nothing when none came).
     [[nodiscard]] std::expected<std::optional<Event>, std::string>
     next(std::chrono::milliseconds wait);
@@ -96,6 +101,9 @@ public:
     // The biggest window (at least 64 × 64) a process says is its (_NET_WM_PID), at the top or in
     // a window manager's frame there; 0 when it has none.
     [[nodiscard]] std::expected<std::uint32_t, std::string> window_of(std::uint64_t process);
+    // All of them, from the left of the screen to the right.
+    [[nodiscard]] std::expected<std::vector<std::uint32_t>, std::string>
+    windows_of(std::uint64_t process);
     // Where the pointer is on the screen, the root's child under it (0: none) and the buttons held
     // (bit 0: the first, bit 1: the second, bit 2: the third; a wheel's notches are not held).
     struct Pointer {
@@ -150,6 +158,26 @@ public:
     [[nodiscard]] std::expected<void, std::string> sync();
 private:
     Display();
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+// The refreshes in which windows were given new pictures, as the X server tells them: a connection and a thread of its
+// own beside whatever draws, from start() to stop(). Frames are judged by it (closing design §3.2): a refresh before
+// which nothing was drawn into a window showed no new frame of it, whatever the program's own clock says.
+class Shown {
+public:
+    // The drawings into a process's windows (this one's, when none is named) watched on the session's display
+    // ($DISPLAY), by the refreshes of the monitor the leftmost is on.
+    [[nodiscard]] static std::expected<Shown, std::string> start(std::optional<std::uint64_t> process = {});
+    Shown(Shown&&) noexcept;
+    Shown& operator=(Shown&&) noexcept;
+    ~Shown();
+    // For each window, from the left of the screen to the right, the refreshes that showed a new picture of it (ascending, each once), or why
+    // the watching ended early.
+    [[nodiscard]] std::expected<std::vector<std::vector<std::uint64_t>>, std::string> stop();
+private:
+    Shown();
     struct State;
     std::unique_ptr<State> state_;
 };

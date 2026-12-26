@@ -53,6 +53,13 @@ Pacing pacing(std::span<const double> intervals_ms, double refresh) {
     return out;
 }
 
+Pacing pacing_by_refresh(std::span<const std::uint64_t> refreshes, double refresh) {
+    std::vector<double> intervals;
+    for (std::size_t frame = 1; frame < refreshes.size(); ++frame)
+        intervals.push_back(static_cast<double>(refreshes[frame] - refreshes[frame - 1]) * 1000 / refresh);
+    return pacing(intervals, refresh);
+}
+
 std::vector<std::string> Pacing::wrong() const {
     std::vector<std::string> out;
     if (average < 0.99 * refresh) out.push_back(std::format("{:.1f} frames a second on average, at least {:.1f}", average, 0.99 * refresh));

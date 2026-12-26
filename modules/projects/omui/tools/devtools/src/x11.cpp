@@ -25,6 +25,12 @@ constexpr std::uint8_t randr_query_version = 0, randr_get_output_info = 9,
                        randr_get_crtc_info = 20, randr_get_screen_resources_current = 25,
                        randr_get_monitors = 42;
 constexpr std::uint8_t raw_rectangles = 0;  // DAMAGE's level: every drawing reported
+// Present's requests (version 1.2), its event, and the kind of it that answers NotifyMSC.
+constexpr std::uint8_t present_query_version = 0, present_notify_msc = 2, present_select_input = 3,
+                       generic_event = 35, notify_msc_kind = 1;
+constexpr std::uint16_t complete_notify = 1;
+constexpr std::uint32_t complete_notify_mask = 1u << 1;
+constexpr std::uint64_t refreshes_ahead = 240;  // asked for before they are due: a reader two seconds late misses none
 constexpr std::uint8_t button_press = 4, button_release = 5, motion_notify = 6;
 constexpr std::uint8_t z_pixmap = 2;
 
@@ -44,6 +50,9 @@ public:
     }
     Request& u32(std::uint32_t value) {
         return u16(static_cast<std::uint16_t>(value)).u16(static_cast<std::uint16_t>(value >> 16));
+    }
+    Request& u64(std::uint64_t value) {
+        return u32(static_cast<std::uint32_t>(value)).u32(static_cast<std::uint32_t>(value >> 32));
     }
     Request& pad(std::size_t count) {
         bytes_.append(count, '\0');
@@ -75,6 +84,10 @@ std::uint32_t u32_at(std::string_view bytes, std::size_t at) {
     return u16_at(bytes, at) | static_cast<std::uint32_t>(u16_at(bytes, at + 2)) << 16;
 }
 
+std::uint64_t u64_at(std::string_view bytes, std::size_t at) {
+    return u32_at(bytes, at) | static_cast<std::uint64_t>(u32_at(bytes, at + 4)) << 32;
+}
+
 }  // namespace
 
 struct Display::State {
@@ -86,6 +99,9 @@ struct Display::State {
     std::uint32_t root = 0;
     Rect screen;
     std::uint8_t damage_major = 0, damage_event = 0, xtest_major = 0;
+    std::uint8_t present_major = 0;
+    std::uint32_t refreshing = 0;                     // the window whose monitor's refreshes are told
+    std::uint64_t refresh_seen = 0, refresh_asked = 0;  // the last one told, the last one asked for
     std::uint8_t saver_major = 0;  // MIT-SCREEN-SAVER's, asked for when first needed
     std::uint32_t wm_pid = 0, cardinal = 6;
     std::uint8_t min_keycode = 8, max_keycode = 255;
@@ -125,7 +141,33 @@ struct Display::State {
         return true;
     }
 
-    // An event of 32 bytes, kept in the queue.
+    // An event's size, its first 32 bytes read: an extension's may be longer (GenericEvent).
+    [[nodiscard]] std::size_t event_size() const {
+        const bool longer = (static_cast<std::uint8_t>(input[0]) & 0x7f) == generic_event;
+        return 32 + (longer ? std::size_t{u32_at(input, 4)} * 4 : 0);
+    }
+
+    // The refreshes asked for kept `refreshes_ahead` of the last one told.
+    std::expected<void, std::string> ask_refreshes() {
+        while (refresh_seen != 0 && refresh_asked < refresh_seen + refreshes_ahead) {
+            refresh_asked = std::max(refresh_asked, refresh_seen) + 1;
+            if (auto sent = ask_refresh(refresh_asked); !sent)
+                return sent;
+        }
+        return {};
+    }
+    std::expected<void, std::string> ask_refresh(std::uint64_t count) {
+        return send(Request(present_major, present_notify_msc)
+                        .u32(refreshing)
+                        .u32(0)
+                        .pad(4)
+                        .u64(count)
+                        .u64(0)
+                        .u64(0)
+                        .done());
+    }
+
+    // An event's bytes, kept in the queue.
     void keep(std::string_view bytes) {
         Event event;
         event.at = Clock::now();
@@ -153,6 +195,13 @@ struct Display::State {
             event.window = u32_at(bytes, 8);
             event.area = {i16_at(bytes, 16), i16_at(bytes, 18), u16_at(bytes, 20),
                           u16_at(bytes, 22)};
+        } else if (code == generic_event && present_major &&
+                   static_cast<std::uint8_t>(bytes[1]) == present_major &&
+                   u16_at(bytes, 8) == complete_notify && bytes.size() >= 40 &&
+                   static_cast<std::uint8_t>(bytes[10]) == notify_msc_kind) {
+            event.kind = Event::Kind::refreshed;
+            event.window = u32_at(bytes, 16);
+            event.refresh = refresh_seen = u64_at(bytes, 32);
         } else {
             return;  // another event: not one this client asked about
         }
@@ -187,8 +236,11 @@ struct Display::State {
                     return out;
                 continue;
             }
-            keep(std::string_view(input).substr(0, 32));
-            input.erase(0, 32);
+            const std::size_t size = event_size();
+            if (filled = fill(size, std::nullopt); !filled)
+                return std::unexpected(filled.error());
+            keep(std::string_view(input).substr(0, size));
+            input.erase(0, size);
         }
     }
 
@@ -370,6 +422,30 @@ std::expected<void, std::string> Display::damage(std::uint32_t window) {
     return sync();
 }
 
+std::expected<void, std::string> Display::refreshes(std::uint32_t window) {
+    State& state = *state_;
+    if (!state.present_major) {
+        const auto found = state.extension("Present");
+        if (!found)
+            return std::unexpected(found.error());
+        state.present_major = found->first;
+        if (auto answer = state.ask(Request(state.present_major, present_query_version).u32(1).u32(2).done()); !answer)
+            return std::unexpected(answer.error());
+    }
+    state.refreshing = window, state.refresh_seen = state.refresh_asked = 0;
+    if (auto sent = state.send(Request(state.present_major, present_select_input)
+                                   .u32(state.make_id())
+                                   .u32(window)
+                                   .u32(complete_notify_mask)
+                                   .done());
+        !sent)
+        return sent;
+    // A refresh gone by is answered at once with the count now; next() asks for those that follow.
+    if (auto sent = state.ask_refresh(0); !sent)
+        return sent;
+    return sync();
+}
+
 std::expected<std::array<std::int32_t, 2>, std::string> Display::origin(std::uint32_t window) {
     State& state = *state_;
     auto answer = state.ask(
@@ -405,14 +481,25 @@ std::expected<std::vector<std::uint32_t>, std::string> Display::children(std::ui
 }
 
 std::expected<std::uint32_t, std::string> Display::window_of(std::uint64_t process) {
+    auto windows = windows_of(process);
+    if (!windows)
+        return std::unexpected(windows.error());
+    std::uint32_t found = 0;
+    std::int64_t biggest = 0;
+    for (const std::uint32_t window : *windows)
+        if (const auto place = geometry(window); place && std::int64_t{place->width} * place->height > biggest)
+            biggest = std::int64_t{place->width} * place->height, found = window;
+    return found;
+}
+
+std::expected<std::vector<std::uint32_t>, std::string> Display::windows_of(std::uint64_t process) {
     if (!state_->wm_pid) {
         auto pid = state_->atom("_NET_WM_PID");
         if (!pid)
             return std::unexpected(pid.error());
         state_->wm_pid = *pid;
     }
-    std::uint32_t found = 0;
-    std::int64_t biggest = 0;
+    std::vector<std::pair<std::int32_t, std::uint32_t>> found;  // each one's left edge on the screen
     const auto consider = [&](std::uint32_t window) {
         const auto owner = process_of(window);
         if (!owner || *owner != process)
@@ -420,9 +507,8 @@ std::expected<std::uint32_t, std::string> Display::window_of(std::uint64_t proce
         const auto place = geometry(window);
         if (!place || place->width < 64 || place->height < 64)
             return false;
-        const std::int64_t area = std::int64_t{place->width} * place->height;
-        if (area > biggest)
-            biggest = area, found = window;
+        const auto corner = origin(window);
+        found.emplace_back(corner ? (*corner)[0] : 0, window);
         return true;
     };
     auto tops = children(state_->root);
@@ -435,7 +521,8 @@ std::expected<std::uint32_t, std::string> Display::window_of(std::uint64_t proce
             for (const std::uint32_t child : *inside)
                 (void)consider(child);
     }
-    return found;
+    std::ranges::stable_sort(found, {}, &std::pair<std::int32_t, std::uint32_t>::first);
+    return found | std::views::values | std::ranges::to<std::vector>();
 }
 
 std::expected<Display::Pointer, std::string> Display::where_pointer() {
@@ -705,12 +792,18 @@ std::expected<std::optional<Event>, std::string> Display::next(std::chrono::mill
             state.input.erase(0, size);
             continue;
         }
+        const std::size_t size = kind != 0 ? state.event_size() : 32;
+        if (auto whole = state.fill(size, std::nullopt); !whole)
+            return std::unexpected(whole.error());
         if (kind != 0)
-            state.keep(std::string_view(state.input).substr(0, 32));
-        state.input.erase(0, 32);
+            state.keep(std::string_view(state.input).substr(0, size));
+        state.input.erase(0, size);
     }
     Event event = state.events.front();
     state.events.pop_front();
+    if (event.kind == Event::Kind::refreshed)
+        if (auto asked = state.ask_refreshes(); !asked)
+            return std::unexpected(asked.error());
     return event;
 }
 
@@ -851,6 +944,85 @@ std::expected<void, std::string> Display::sync() {
     if (!answer)
         return std::unexpected(answer.error());
     return {};
+}
+
+struct Shown::State {
+    std::vector<std::uint32_t> windows;
+    std::vector<std::vector<std::uint64_t>> refreshes;
+    std::optional<std::string> wrong;
+    std::jthread reader;
+};
+
+Shown::Shown() : state_(std::make_unique<State>()) {}
+Shown::Shown(Shown&&) noexcept = default;
+Shown& Shown::operator=(Shown&&) noexcept = default;
+Shown::~Shown() = default;
+
+std::expected<Shown, std::string> Shown::start(std::optional<std::uint64_t> process) {
+    const auto named = mcpplibs::os::env::get("DISPLAY");
+    int number = 0;
+    if (!named || !named->starts_with(':') ||
+        std::from_chars(named->data() + 1, named->data() + named->size(), number).ec != std::errc{})
+        return std::unexpected("no display of this machine's ($DISPLAY) to watch");
+    if (!process) {
+        const auto self = mcpplibs::os::process::self();
+        if (!self)
+            return std::unexpected(self.error().message());
+        process = self->id;
+    }
+    auto display = Display::open(number);
+    if (!display)
+        return std::unexpected(display.error());
+    if (auto watching = display->watch(false); !watching)
+        return std::unexpected(watching.error());
+    auto windows = display->windows_of(*process);
+    if (!windows)
+        return std::unexpected(windows.error());
+    if (windows->empty())
+        return std::unexpected(std::format("process {} has no window on display :{}", *process, number));
+    if (auto told = display->refreshes(windows->front()); !told)
+        return std::unexpected(told.error());
+    for (const std::uint32_t window : *windows)
+        if (auto told = display->damage(window); !told)
+            return std::unexpected(told.error());
+    Shown out;
+    State& state = *out.state_;
+    state.windows = std::move(*windows);
+    state.refreshes.resize(state.windows.size());
+    state.reader = std::jthread([&state, display = std::move(*display)](std::stop_token stopping) mutable {
+        std::uint64_t refresh = 0;
+        while (!stopping.stop_requested()) {
+            auto event = display.next(std::chrono::milliseconds{50});
+            if (!event) {
+                state.wrong = event.error();
+                return;
+            }
+            if (!*event)
+                continue;
+            if ((*event)->kind == Event::Kind::refreshed) {
+                refresh = (*event)->refresh;
+            } else if ((*event)->kind == Event::Kind::damaged && refresh != 0) {
+                const auto which = std::ranges::find(state.windows, (*event)->window);
+                if (which == state.windows.end())
+                    continue;
+                // Drawn after this refresh: the next one shows it.
+                auto& shown = state.refreshes[static_cast<std::size_t>(which - state.windows.begin())];
+                if (shown.empty() || shown.back() != refresh + 1)
+                    shown.push_back(refresh + 1);
+            }
+        }
+    });
+    return out;
+}
+
+std::expected<std::vector<std::vector<std::uint64_t>>, std::string> Shown::stop() {
+    State& state = *state_;
+    state.reader.request_stop();
+    if (state.reader.joinable())
+        state.reader.join();
+    if (state.wrong)
+        return std::unexpected(*state.wrong);
+    return std::move(state.refreshes);
 }
 
 std::optional<std::string> cookie(std::string_view xauthority, int number,

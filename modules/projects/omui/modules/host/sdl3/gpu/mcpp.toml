@@ -45,4 +45,5 @@ mcpplibs.mwrap.sdl3 = "3.4.18.2"  # the framed window's drive reads the window S
 mlibs.image    = { path = "../../../../../../base/image" }  # its pictures
 omui.ui.viewport = { path = "../../../components/viewport" }  # the 3D viewport on the device and its frame rate on a real display (OM4)
 mrender.mesh     = { path = "../../../../../mrender/modules/mesh" }  # the reference the viewport's picture on the device is held to
+omui.devtools  = { path = "../../../../tools/devtools" }  # the refreshes a window's pictures were shown in, by the X server's word (omui.devtools.x11)
 mlibs.text     = { path = "../../../../../../content/text" }   # the hosts' fonts

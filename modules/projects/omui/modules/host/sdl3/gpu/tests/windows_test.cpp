@@ -1,7 +1,7 @@
 // Several windows on devices (OM1): each window has a device of its own and draws on it; on a real display
 // (OMUI_REAL_WINDOW_AT=x,y, with OMUI_GPU_VIDEO_DRIVER the system's) two and three windows that all animate are paced
 // together: each window holds the frames' gate whatever the others do (D-402: the average, the
-// 1% low, the 0.1% low). On the machine's GPU (lavapipe in CI; required
+// 1% low, the 0.1% low), by the display's own refreshes and the drawings the X server had in each (closing design §3.2). On the machine's GPU (lavapipe in CI; required
 // with OMUI_REQUIRE_GPU=1), the real display's cases only when asked.
 import std;
 import mlibs.stats;
@@ -9,6 +9,7 @@ import mlibs.text.harfbuzz;
 import mcpplibs.os;
 import omui.host.sdl3;
 import omui.host.sdl3.gpu;  // the GPU path, installed as an application's SDK installs it
+import omui.devtools.x11;
 import mlibs.testing;
 import mlibs.trace;
 import mcpplibs.mtest;
@@ -54,7 +55,8 @@ View swatch(Signal<std::string> colour) {
                                          .background = Prop<Fill>(Source{std::nullopt, [colour] { return Value(colour.get()); }, {}})})});
 }
 
-// Steps the host for `seconds` with every window changing every turn, and says each window's pacing on a display of `hz`.
+// Steps the host for `seconds` with every window changing every turn, and says each window's pacing on a display of `hz` by
+// the times at which presenting returned: a diagnosis.
 std::vector<mlibs::stats::Pacing> pace(Desktop& d, std::vector<DesktopWindow*> windows, std::vector<Signal<std::string>> colours, double hz, double seconds, double warm = 0.5) {
     std::vector<std::size_t> shown(windows.size());
     std::vector<std::chrono::steady_clock::time_point> last(windows.size());
@@ -171,10 +173,15 @@ static UTest cases{"host.sdl3.gpu.windows", [] {
             }
             for (DesktopWindow* window : windows)
                 if (!window->gpu()) std::println("  window {} is still drawn by the CPU after {:.1f} s", window->id(), std::chrono::duration<double>(std::chrono::steady_clock::now() - warming).count());
-            const auto paces = pace(d, windows, colours, hz, seconds);
+            auto watch = devtools::x11::Shown::start();
+            const auto returned = pace(d, windows, colours, hz, seconds);
+            const auto seen = watch ? watch->stop() : std::unexpected(watch.error());
+            expect(fatal(seen.has_value() && seen->size() == windows.size())) << "the windows' refreshes seen from outside: " << (seen ? std::format("{} windows of {}", seen->size(), windows.size()) : seen.error());
+            std::vector<mlibs::stats::Pacing> paces;  // the windows stand from left to right in the order they were opened
+            for (const auto& refreshes : *seen) paces.push_back(mlibs::stats::pacing_by_refresh(refreshes, hz));
             std::string line;
             for (std::size_t i = 0; i < paces.size(); ++i) {
-                line += std::format("\n    window {}: {}", i, paces[i].text());
+                line += std::format("\n    window {}: {}\n      presenting returned: {}", i, paces[i].text(), returned[i].text());
                 // Each window holds the frames' gate (D-402) whatever the others do.
                 for (const std::string& wrong : paces[i].wrong()) expect(false) << std::format("{} windows, window {}: {}", count, i, wrong);
             }

@@ -59,6 +59,17 @@ static UTest cases{"stats", [] {
         expect(stats::pacing({}, 120).wrong().size() == 3u) << "nothing was shown";
     };
 
+    "by the display's own count of refreshes: one with no new frame is missed, and no clock's jitter is"_test = [] {
+        std::vector<std::uint64_t> refreshes(10001);
+        std::ranges::iota(refreshes, std::uint64_t{70000});
+        const stats::Pacing every = stats::pacing_by_refresh(refreshes, 120);
+        expect(eq(every.missed, std::size_t{0}) && eq(every.intervals, std::size_t{10000}) && near(*every.low1, 120) && near(*every.low01, 120) && every.wrong().empty()) << every.text();
+        for (std::uint64_t& later : refreshes | std::views::drop(400)) later += 2;
+        const stats::Pacing held = stats::pacing_by_refresh(refreshes, 120);
+        expect(eq(held.missed, std::size_t{2}) && eq(held.missed_in_a_row, std::size_t{2}) && near(held.worst_ms, 25)) << held.text();
+        expect(eq(stats::pacing_by_refresh(std::vector<std::uint64_t>{5}, 120).intervals, std::size_t{0}));
+    };
+
     "drift: a picture's time that advances as the display does has none"_test = [] {
         const std::vector<double> shown{0, 8, 16, 32, 40}, even{100, 108, 116, 132, 140}, stepped{0, 8, 16, 24, 32};
         expect(near(stats::drift(even, shown), 0) && near(stats::drift(stepped, shown), 8));

@@ -18,7 +18,7 @@ omui-devtools check atspi
 omui-devtools page split target/dist/app --budget size.budgets.xdef.json
 ```
 
-Frames are judged from outside the program (`omui.devtools.x11`): the display's own count of refreshes and the drawings the X server had in each. `tests/pacing/` holds the 3D viewport and one to three windows to the frames' gate so, on a real display (`OMUI_REAL_WINDOW_AT=x,y`).
+Frames are judged from outside the program (`omui.devtools.x11`): the times at which the X server had each new picture. `tests/pacing/` holds the 3D viewport and one to three windows to the frames' gate so, on a real display (`OMUI_REAL_WINDOW_AT=x,y`).
 
 Its page driver, `omui.devtools.browser`, serves other repositories' checks. A step whose browser or device is missing says so; under `OMUI_REQUIRE_BROWSER=1` it fails.
 

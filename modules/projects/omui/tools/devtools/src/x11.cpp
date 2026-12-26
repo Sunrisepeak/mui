@@ -25,12 +25,6 @@ constexpr std::uint8_t randr_query_version = 0, randr_get_output_info = 9,
                        randr_get_crtc_info = 20, randr_get_screen_resources_current = 25,
                        randr_get_monitors = 42;
 constexpr std::uint8_t raw_rectangles = 0;  // DAMAGE's level: every drawing reported
-// Present's requests (version 1.2), its event, and the kind of it that answers NotifyMSC.
-constexpr std::uint8_t present_query_version = 0, present_notify_msc = 2, present_select_input = 3,
-                       generic_event = 35, notify_msc_kind = 1;
-constexpr std::uint16_t complete_notify = 1;
-constexpr std::uint32_t complete_notify_mask = 1u << 1;
-constexpr std::uint64_t refreshes_ahead = 240;  // asked for before they are due: a reader two seconds late misses none
 constexpr std::uint8_t button_press = 4, button_release = 5, motion_notify = 6;
 constexpr std::uint8_t z_pixmap = 2;
 
@@ -50,9 +44,6 @@ public:
     }
     Request& u32(std::uint32_t value) {
         return u16(static_cast<std::uint16_t>(value)).u16(static_cast<std::uint16_t>(value >> 16));
-    }
-    Request& u64(std::uint64_t value) {
-        return u32(static_cast<std::uint32_t>(value)).u32(static_cast<std::uint32_t>(value >> 32));
     }
     Request& pad(std::size_t count) {
         bytes_.append(count, '\0');
@@ -84,10 +75,6 @@ std::uint32_t u32_at(std::string_view bytes, std::size_t at) {
     return u16_at(bytes, at) | static_cast<std::uint32_t>(u16_at(bytes, at + 2)) << 16;
 }
 
-std::uint64_t u64_at(std::string_view bytes, std::size_t at) {
-    return u32_at(bytes, at) | static_cast<std::uint64_t>(u32_at(bytes, at + 4)) << 32;
-}
-
 }  // namespace
 
 struct Display::State {
@@ -99,9 +86,6 @@ struct Display::State {
     std::uint32_t root = 0;
     Rect screen;
     std::uint8_t damage_major = 0, damage_event = 0, xtest_major = 0;
-    std::uint8_t present_major = 0;
-    std::uint32_t refreshing = 0;                     // the window whose monitor's refreshes are told
-    std::uint64_t refresh_seen = 0, refresh_asked = 0;  // the last one told, the last one asked for
     std::uint8_t saver_major = 0;  // MIT-SCREEN-SAVER's, asked for when first needed
     std::uint32_t wm_pid = 0, cardinal = 6;
     std::uint8_t min_keycode = 8, max_keycode = 255;
@@ -141,33 +125,7 @@ struct Display::State {
         return true;
     }
 
-    // An event's size, its first 32 bytes read: an extension's may be longer (GenericEvent).
-    [[nodiscard]] std::size_t event_size() const {
-        const bool longer = (static_cast<std::uint8_t>(input[0]) & 0x7f) == generic_event;
-        return 32 + (longer ? std::size_t{u32_at(input, 4)} * 4 : 0);
-    }
-
-    // The refreshes asked for kept `refreshes_ahead` of the last one told.
-    std::expected<void, std::string> ask_refreshes() {
-        while (refresh_seen != 0 && refresh_asked < refresh_seen + refreshes_ahead) {
-            refresh_asked = std::max(refresh_asked, refresh_seen) + 1;
-            if (auto sent = ask_refresh(refresh_asked); !sent)
-                return sent;
-        }
-        return {};
-    }
-    std::expected<void, std::string> ask_refresh(std::uint64_t count) {
-        return send(Request(present_major, present_notify_msc)
-                        .u32(refreshing)
-                        .u32(0)
-                        .pad(4)
-                        .u64(count)
-                        .u64(0)
-                        .u64(0)
-                        .done());
-    }
-
-    // An event's bytes, kept in the queue.
+    // An event of 32 bytes, kept in the queue.
     void keep(std::string_view bytes) {
         Event event;
         event.at = Clock::now();
@@ -195,13 +153,6 @@ struct Display::State {
             event.window = u32_at(bytes, 8);
             event.area = {i16_at(bytes, 16), i16_at(bytes, 18), u16_at(bytes, 20),
                           u16_at(bytes, 22)};
-        } else if (code == generic_event && present_major &&
-                   static_cast<std::uint8_t>(bytes[1]) == present_major &&
-                   u16_at(bytes, 8) == complete_notify && bytes.size() >= 40 &&
-                   static_cast<std::uint8_t>(bytes[10]) == notify_msc_kind) {
-            event.kind = Event::Kind::refreshed;
-            event.window = u32_at(bytes, 16);
-            event.refresh = refresh_seen = u64_at(bytes, 32);
         } else {
             return;  // another event: not one this client asked about
         }
@@ -236,11 +187,8 @@ struct Display::State {
                     return out;
                 continue;
             }
-            const std::size_t size = event_size();
-            if (filled = fill(size, std::nullopt); !filled)
-                return std::unexpected(filled.error());
-            keep(std::string_view(input).substr(0, size));
-            input.erase(0, size);
+            keep(std::string_view(input).substr(0, 32));
+            input.erase(0, 32);
         }
     }
 
@@ -418,30 +366,6 @@ std::expected<void, std::string> Display::damage(std::uint32_t window) {
                                    .pad(3)
                                    .done());
         !sent)
-        return sent;
-    return sync();
-}
-
-std::expected<void, std::string> Display::refreshes(std::uint32_t window) {
-    State& state = *state_;
-    if (!state.present_major) {
-        const auto found = state.extension("Present");
-        if (!found)
-            return std::unexpected(found.error());
-        state.present_major = found->first;
-        if (auto answer = state.ask(Request(state.present_major, present_query_version).u32(1).u32(2).done()); !answer)
-            return std::unexpected(answer.error());
-    }
-    state.refreshing = window, state.refresh_seen = state.refresh_asked = 0;
-    if (auto sent = state.send(Request(state.present_major, present_select_input)
-                                   .u32(state.make_id())
-                                   .u32(window)
-                                   .u32(complete_notify_mask)
-                                   .done());
-        !sent)
-        return sent;
-    // A refresh gone by is answered at once with the count now; next() asks for those that follow.
-    if (auto sent = state.ask_refresh(0); !sent)
         return sent;
     return sync();
 }
@@ -792,18 +716,12 @@ std::expected<std::optional<Event>, std::string> Display::next(std::chrono::mill
             state.input.erase(0, size);
             continue;
         }
-        const std::size_t size = kind != 0 ? state.event_size() : 32;
-        if (auto whole = state.fill(size, std::nullopt); !whole)
-            return std::unexpected(whole.error());
         if (kind != 0)
-            state.keep(std::string_view(state.input).substr(0, size));
-        state.input.erase(0, size);
+            state.keep(std::string_view(state.input).substr(0, 32));
+        state.input.erase(0, 32);
     }
     Event event = state.events.front();
     state.events.pop_front();
-    if (event.kind == Event::Kind::refreshed)
-        if (auto asked = state.ask_refreshes(); !asked)
-            return std::unexpected(asked.error());
     return event;
 }
 
@@ -960,9 +878,9 @@ std::expected<void, std::string> Display::sync() {
 
 struct Shown::State {
     std::vector<std::uint32_t> windows;
-    std::vector<std::vector<std::uint64_t>> refreshes;
+    std::vector<std::vector<Clock::time_point>> pictures;
     std::optional<std::string> wrong;
-    std::uint64_t first = 0, last = 0;       // the refreshes watched, from and to
+    Clock::time_point begun;
     std::atomic<Clock::rep> until{std::numeric_limits<Clock::rep>::max()};  // when stop() was called
     std::jthread reader;
 };
@@ -994,61 +912,59 @@ std::expected<Shown, std::string> Shown::start(std::optional<std::uint64_t> proc
         return std::unexpected(windows.error());
     if (windows->empty())
         return std::unexpected(std::format("process {} has no window on display :{}", *process, number));
-    if (auto told = display->refreshes(windows->front()); !told)
-        return std::unexpected(told.error());
     for (const std::uint32_t window : *windows)
         if (auto told = display->damage(window); !told)
             return std::unexpected(told.error());
     Shown out;
     State& state = *out.state_;
     state.windows = std::move(*windows);
-    state.refreshes.resize(state.windows.size());
+    state.pictures.resize(state.windows.size());
+    state.begun = Clock::now();
     state.reader = std::jthread([&state, display = std::move(*display)](std::stop_token stopping) mutable {
-        std::uint64_t refresh = 0;
         while (!stopping.stop_requested()) {
             auto event = display.next(std::chrono::milliseconds{50});
             if (!event) {
                 state.wrong = event.error();
                 return;
             }
-            if (!*event || (*event)->at.time_since_epoch().count() > state.until)
+            if (!*event || (*event)->kind != Event::Kind::damaged ||
+                (*event)->at.time_since_epoch().count() > state.until)
                 continue;
-            if ((*event)->kind == Event::Kind::refreshed) {
-                refresh = state.last = (*event)->refresh;
-                if (state.first == 0)
-                    state.first = refresh;
-            } else if ((*event)->kind == Event::Kind::damaged && refresh != 0) {
-                const auto which = std::ranges::find(state.windows, (*event)->window);
-                if (which == state.windows.end())
-                    continue;
-                // Drawn after this refresh: the next one shows it.
-                auto& shown = state.refreshes[static_cast<std::size_t>(which - state.windows.begin())];
-                if (shown.empty() || shown.back() != refresh + 1)
-                    shown.push_back(refresh + 1);
-            }
+            const auto which = std::ranges::find(state.windows, (*event)->window);
+            if (which == state.windows.end())
+                continue;
+            auto& pictures = state.pictures[static_cast<std::size_t>(which - state.windows.begin())];
+            if (pictures.empty() || (*event)->at - pictures.back() >= piece)
+                pictures.push_back((*event)->at);
         }
     });
     return out;
 }
 
-std::expected<std::vector<std::vector<std::uint64_t>>, std::string> Shown::stop() {
+std::expected<std::vector<std::vector<double>>, std::string> Shown::stop() {
     State& state = *state_;
-    state.until = Clock::now().time_since_epoch().count();
+    const auto ended = Clock::now();
+    state.until = ended.time_since_epoch().count();
     state.reader.request_stop();
     if (state.reader.joinable())
         state.reader.join();
     if (state.wrong)
         return std::unexpected(*state.wrong);
-    for (std::size_t window = 0; window < state.refreshes.size(); ++window) {
-        const auto& shown = state.refreshes[window];
-        if (shown.empty())
-            return std::unexpected(std::format("window {} was given no picture in refreshes {} to {}", window, state.first, state.last));
-        if (shown.front() > state.first + quiet_refreshes)
-            return std::unexpected(std::format("window {} was given no picture for the first {} refreshes", window, shown.front() - state.first));
-        if (shown.back() + quiet_refreshes < state.last)
-            return std::unexpected(std::format("window {} was given no picture for the last {} refreshes", window, state.last - shown.back()));
+    const auto milliseconds = [](Clock::duration between) { return std::chrono::duration<double, std::milli>(between).count(); };
+    std::vector<std::vector<double>> out;
+    for (std::size_t window = 0; window < state.pictures.size(); ++window) {
+        const auto& pictures = state.pictures[window];
+        if (pictures.empty())
+            return std::unexpected(std::format("window {} was given no picture in {:.0f} ms", window, milliseconds(ended - state.begun)));
+        if (pictures.front() - state.begun > quiet)
+            return std::unexpected(std::format("window {} was given no picture for the first {:.0f} ms", window, milliseconds(pictures.front() - state.begun)));
+        if (ended - pictures.back() > quiet)
+            return std::unexpected(std::format("window {} was given no picture for the last {:.0f} ms", window, milliseconds(ended - pictures.back())));
+        auto& between = out.emplace_back();
+        for (std::size_t picture = 1; picture < pictures.size(); ++picture)
+            between.push_back(milliseconds(pictures[picture] - pictures[picture - 1]));
     }
-    return std::move(state.refreshes);
+    return out;
 }
 
 std::optional<std::string> cookie(std::string_view xauthority, int number,

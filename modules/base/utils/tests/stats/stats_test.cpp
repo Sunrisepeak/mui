@@ -46,7 +46,7 @@ static UTest cases{"stats", [] {
         std::vector<double> intervals(10000, refresh);
         intervals[5000] = 4 * refresh, intervals[5001] = 3 * refresh;
         const stats::Pacing shown = stats::pacing(intervals, 60);
-        expect(eq(shown.missed, std::size_t{5}) && eq(shown.missed_in_a_row, std::size_t{5}));
+        expect(eq(shown.missed, std::size_t{5}) && eq(shown.missed_in_a_row, std::size_t{5}) && near(shown.worst_at, 5000.0 / 60));
         expect(near(shown.p1, 60)) << "the percentile sees nothing";
         expect(near(*shown.low01, 60 * 10.0 / 15));
         std::ranges::fill(intervals | std::views::take(10), 3 * refresh);
@@ -57,17 +57,6 @@ static UTest cases{"stats", [] {
         const stats::Pacing few = stats::pacing(std::vector<double>(999, 1000.0 / 120), 120);
         expect(!few.low1 && !few.low01 && eq(few.wrong().size(), std::size_t{2}) && few.wrong()[0].contains("not judged")) << few.text();
         expect(stats::pacing({}, 120).wrong().size() == 3u) << "nothing was shown";
-    };
-
-    "by the display's own count of refreshes: one with no new frame is missed, and no clock's jitter is"_test = [] {
-        std::vector<std::uint64_t> refreshes(10001);
-        std::ranges::iota(refreshes, std::uint64_t{70000});
-        const stats::Pacing every = stats::pacing_by_refresh(refreshes, 120);
-        expect(eq(every.missed, std::size_t{0}) && eq(every.intervals, std::size_t{10000}) && near(*every.low1, 120) && near(*every.low01, 120) && every.wrong().empty()) << every.text();
-        for (std::uint64_t& later : refreshes | std::views::drop(400)) later += 2;
-        const stats::Pacing held = stats::pacing_by_refresh(refreshes, 120);
-        expect(eq(held.missed, std::size_t{2}) && eq(held.missed_in_a_row, std::size_t{2}) && near(held.worst_ms, 25) && near(held.worst_at, 399.0 / 120)) << held.text();
-        expect(eq(stats::pacing_by_refresh(std::vector<std::uint64_t>{5}, 120).intervals, std::size_t{0}));
     };
 
     "drift: a picture's time that advances as the display does has none"_test = [] {

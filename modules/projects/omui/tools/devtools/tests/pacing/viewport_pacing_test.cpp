@@ -2,8 +2,8 @@
 // frame, in a window of 960 × 540 logical pixels on the machine's GPU. Asked for by OMUI_REAL_WINDOW_AT=x,y (screen 2,
 // HDMI-0 at 120 Hz: 0,1185 here, with the system's video driver in OMUI_GPU_VIDEO_DRIVER); skipped without it. Two runs.
 // Paced (vsync, a demand for the display's rate): the frames' gate (D-402: the average, the 1% low, the 0.1% low), by the
-// display's own refreshes and the drawings the X server had in each (closing design §3.2; the times at which presenting
-// returned are printed beside, a diagnosis) — the device's time counts here, a frame it is late with is a missed refresh. Free (no vsync, no
+// times at which the X server had each new picture (closing design §3.2; the times at which presenting returned are
+// printed beside, a diagnosis) — the device's time counts here, a frame it is late with is a missed refresh. Free (no vsync, no
 // demand, a frame as soon as the last is done, each waited for on the device): a step's p99 within the 8.3 ms of D-187 —
 // what the thread does for a frame (the picture's passes, the overlay, the list, the encoding) and then the device's
 // drawing, one after the other: more than a window's frame, which does the two at once. And a zoom (D-415): from forty
@@ -66,7 +66,7 @@ static UTest cases{"devtools.pacing.viewport", resource{"machine"}, [] {
         host::sdl3::gpu::install();
         struct Run {
             std::vector<double> steps, intervals;
-            std::expected<std::vector<std::vector<std::uint64_t>>, std::string> seen = std::unexpected("not watched");
+            std::expected<std::vector<std::vector<double>>, std::string> seen = std::unexpected("not watched");
             bool                gpu = false;
         };
         const auto run = [&](bool paced, bool zoomed = false) {
@@ -138,10 +138,10 @@ static UTest cases{"devtools.pacing.viewport", resource{"machine"}, [] {
         for (const bool zoomed : {false, true}) {
         const Run paced = run(true, zoomed);
         std::println("  viewport, 40 objects, {} each frame, paced, {}; presenting returned: {}", zoomed ? "zoomed" : "orbited", paced.gpu ? "the GPU" : "the CPU", mlibs::stats::pacing(paced.intervals, hz).text());
-        expect(paced.seen.has_value() && paced.seen->size() == 1u) << "the window's refreshes seen from outside: " << (paced.seen ? std::format("{} windows", paced.seen->size()) : paced.seen.error());
+        expect(paced.seen.has_value() && paced.seen->size() == 1u) << "the window's pictures seen from outside: " << (paced.seen ? std::format("{} windows", paced.seen->size()) : paced.seen.error());
         if (paced.seen && paced.seen->size() == 1u) {
-            const mlibs::stats::Pacing shown = mlibs::stats::pacing_by_refresh(paced.seen->front(), hz);
-            std::println("    by the display's refreshes: {}", shown.text());
+            const mlibs::stats::Pacing shown = mlibs::stats::pacing(paced.seen->front(), hz);
+            std::println("    as the X server had them: {}", shown.text());
             for (const std::string& wrong : shown.wrong()) expect(false) << wrong;
         }
         const Run free = run(false, zoomed);

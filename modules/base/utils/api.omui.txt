@@ -281,7 +281,6 @@ namespace mlibs::stats {
   };
   inline constexpr std::size_t frames_for_low1 = 1000, frames_for_low01 = 10000;
   [[nodiscard]] Pacing pacing(std::span<const double> intervals_ms, double refresh);
-  [[nodiscard]] Pacing pacing_by_refresh(std::span<const std::uint64_t> refreshes, double refresh);
   [[nodiscard]] double drift(std::span<const double> pictured_ms, std::span<const double> shown_ms);
 }
 == mlibs.testing

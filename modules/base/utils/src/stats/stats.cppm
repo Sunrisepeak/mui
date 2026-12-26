@@ -44,9 +44,6 @@ struct Pacing {
 };
 inline constexpr std::size_t frames_for_low1 = 1000, frames_for_low01 = 10000;
 [[nodiscard]] Pacing pacing(std::span<const double> intervals_ms, double refresh);
-// The same of the refreshes that showed a new frame, by the display's own count of them (ascending): from one to the next
-// is a whole number of refreshes, with no clock read.
-[[nodiscard]] Pacing pacing_by_refresh(std::span<const std::uint64_t> refreshes, double refresh);
 
 // How evenly what is shown moves: for each frame after the first, how far the time its picture is of advanced from how far
 // the display did (milliseconds, absolute), the 99th percentile.

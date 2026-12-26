@@ -49,7 +49,7 @@ programs = "directory"  # tests/devtools/ and tests/pacing/ (frames on a real di
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 mlibs.http     = { path = "../../../../base/http", features = ["tls"] }  # cdp_test: a real Chromium on an https page and its wss
-# tests/pacing/: windows of the desktop host drawn by the GPU, judged by the display's refreshes (x11)
+# tests/pacing/: windows of the desktop host drawn by the GPU, judged by when the X server had each picture (x11)
 omui.host.sdl3 = { path = "../../modules/host/sdl3" }
 "omui.host.sdl3.gpu" = { path = "../../modules/host/sdl3/gpu" }
 omui.ui.viewport = { path = "../../modules/components/viewport" }

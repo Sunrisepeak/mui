@@ -1,7 +1,8 @@
 // Several windows on a real display (OMUI_REAL_WINDOW_AT=x,y, with OMUI_GPU_VIDEO_DRIVER the system's; skipped without
 // it): one, two and three windows that all animate, each holding the frames' gate whatever the others do (D-402: the
-// average, the 1% low, the 0.1% low), by the display's own refreshes and the drawings the X server had in each (closing
-// design §3.2). The case holds the machine: another test's window over these would leave them undrawn. That each has a device of its own is omui.host.sdl3.gpu's windows_test.
+// average, the 1% low, the 0.1% low), by the times at which the X server had each new picture (closing
+// design §3.2). The case holds the machine: another test's window over these would leave them
+// undrawn. That each has a device of its own is omui.host.sdl3.gpu's windows_test.
 import std;
 import mlibs.stats;
 import mlibs.text.harfbuzz;
@@ -144,9 +145,9 @@ static UTest cases{"devtools.pacing.windows", resource{"machine"}, [] {
             auto watch = devtools::x11::Shown::start();
             const auto returned = pace(d, windows, colours, hz, seconds);
             const auto seen = watch ? watch->stop() : std::unexpected(watch.error());
-            expect(fatal(seen.has_value() && seen->size() == windows.size())) << "the windows' refreshes seen from outside: " << (seen ? std::format("{} windows of {}", seen->size(), windows.size()) : seen.error());
+            expect(fatal(seen.has_value() && seen->size() == windows.size())) << "the windows' pictures seen from outside: " << (seen ? std::format("{} windows of {}", seen->size(), windows.size()) : seen.error());
             std::vector<mlibs::stats::Pacing> paces;  // the windows stand from left to right in the order they were opened
-            for (const auto& refreshes : *seen) paces.push_back(mlibs::stats::pacing_by_refresh(refreshes, hz));
+            for (const auto& between : *seen) paces.push_back(mlibs::stats::pacing(between, hz));
             std::string line;
             for (std::size_t i = 0; i < paces.size(); ++i) {
                 line += std::format("\n    window {}: {}\n      presenting returned: {}", i, paces[i].text(), returned[i].text());

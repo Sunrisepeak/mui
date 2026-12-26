@@ -607,6 +607,7 @@ struct Runtime::Impl {
         std::uint32_t       finger = 0;  // whose the fields above are
         std::vector<Finger> fingers;
         std::vector<NodeId> hover_chain;  // the hovered node and its ancestors
+        std::vector<NodeId> hover_room;   // where a move's chain is made: most moves stay over what they were over
         NodeId        focus;
         std::vector<NodeId> before_focus;  // what the keyboard was at before it, nearest first: where it goes on from once that is gone
         bool          focus_visible = false;

@@ -100,7 +100,7 @@ void Runtime::Impl::person_pressed(NodeId node) {
     const NodeId named = with_id(node);
     person_book.press->node = self.path(named);
     for (NodeId cur = node; alive(cur) && cur != root; cur = at(cur).parent) {
-        if (!at(cur).type->overlay && (spec::interactive(self.semantic_node(cur).role) || is_focusable(cur))) {
+        if (!at(cur).type->overlay && (is_focusable(cur) || spec::interactive(self.semantic_node(cur).role))) {
             person_book.press->control = true;
             person_book.press->built = std::string(self.built_at(cur).empty() ? self.built_at(named) : self.built_at(cur));
             break;
@@ -123,7 +123,7 @@ PersonDeed Runtime::Impl::person_act(const ActionEntry& entry) {
 
 // A press at its release: what it set, else what it activated, else whether anything took it.
 void Runtime::Impl::person_released(const std::vector<const ActionEntry*>& did) {
-    const PersonBook::Press press = std::move(*person_book.press);
+    PersonBook::Press press = std::move(*person_book.press);
     person_book.press.reset();
     if (std::ranges::any_of(did, [](const ActionEntry* entry) { return given(entry->args); })) {
         for (const ActionEntry* entry : did) person_book.add(person_act(*entry));
@@ -132,9 +132,9 @@ void Runtime::Impl::person_released(const std::vector<const ActionEntry*>& did) 
     } else if (press.left) {
         // Let go elsewhere: nothing was pressed.
     } else if (press.refused && press.control) {
-        person_book.add({.what = "press", .node = press.node, .action = {}, .value = {}, .built = press.built, .taken = false}, true);
+        person_book.add({.what = "press", .node = std::move(press.node), .action = {}, .value = {}, .built = std::move(press.built), .taken = false}, true);
     } else {
-        person_book.add({.what = "press", .node = press.node, .action = {}, .value = {}, .built = {}, .taken = !press.refused});
+        person_book.add({.what = "press", .node = std::move(press.node), .action = {}, .value = {}, .built = {}, .taken = !press.refused});
     }
 }
 

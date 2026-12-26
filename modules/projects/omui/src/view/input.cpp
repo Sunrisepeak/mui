@@ -1119,9 +1119,10 @@ bool Runtime::Impl::key_binding(NodeId id, const KeyEvent& e) {
 
 void Runtime::Impl::set_hover(NodeId target) {
     ParticipantInput& in = *dispatching;
-    std::vector<NodeId> chain;
-    for (NodeId c = target; alive(c); c = at(c).parent) chain.push_back(c);
-    if (chain == in.hover_chain) return;
+    in.hover_room.clear();
+    for (NodeId c = target; alive(c); c = at(c).parent) in.hover_room.push_back(c);
+    if (in.hover_room == in.hover_chain) return;
+    const std::vector<NodeId> chain = in.hover_room;  // its own: what is told below may move the pointer or remove a node
     const std::vector<NodeId> old = std::move(in.hover_chain);
     in.hover_chain = chain;
     auto notify = [&](NodeId id, bool enter) {

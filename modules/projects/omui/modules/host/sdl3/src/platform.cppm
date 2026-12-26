@@ -199,6 +199,9 @@ void keep_shadow(void* hwnd);
 void cocoa_frame(void* window, bool framework);
 // X11's resize handshake (_NET_WM_SYNC_REQUEST): before the window manager changes the window's size it says a number,
 // and it shows the window at that size once the window has set its counter to it (TB8).
+// A window's title said to the window manager in UTF-8. SDL gives it none where the X library finds no data for the
+// process's locale (a libX11 of its own tree): the desktop then lists the window without a name.
+void name_window(const X11& w, std::string_view title);
 [[nodiscard]] std::uint64_t resize_counter(const X11& w);  // made and declared to the manager; 0: none to be had
 void resize_answer(const X11& w, std::uint64_t counter, std::int64_t value);
 void resize_forget(const X11& w, std::uint64_t counter);

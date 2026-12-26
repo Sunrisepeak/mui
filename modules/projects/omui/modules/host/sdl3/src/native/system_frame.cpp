@@ -206,6 +206,14 @@ std::optional<unsigned long> alpha_visual() {
     return there ? std::optional(found.id) : std::nullopt;
 }
 
+void name_window(const X11& w, std::string_view title) {
+    const Xlib* x = xlib();
+    if (!x || !w.display || !w.window) return;
+    x->change(w.display, w.window, x->intern(w.display, "_NET_WM_NAME", 0), x->intern(w.display, "UTF8_STRING", 0), 8, 0,
+              reinterpret_cast<const unsigned char*>(title.data()), static_cast<int>(title.size()));
+    x->flush(w.display);
+}
+
 std::uint64_t resize_counter(const X11& w) {
     const Xlib* x = xlib();
     const Xsync* sync = xsync();

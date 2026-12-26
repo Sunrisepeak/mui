@@ -345,6 +345,7 @@ namespace omui::devtools::x11 {
     [[nodiscard]] std::expected<void, std::string> move(std::uint32_t window, std::int32_t x, std::int32_t y);
     [[nodiscard]] std::expected<std::uint64_t, std::string> process_of(std::uint32_t window);
     [[nodiscard]] std::expected<std::string, std::string> class_of(std::uint32_t window);
+    [[nodiscard]] std::expected<std::string, std::string> title_of(std::uint32_t window);
     [[nodiscard]] std::expected<void, std::string> resize(std::uint32_t window, std::int32_t width, std::int32_t height);
     [[nodiscard]] std::expected<void, std::string> pointer(std::int32_t x, std::int32_t y);
     [[nodiscard]] std::expected<void, std::string> button(bool down);

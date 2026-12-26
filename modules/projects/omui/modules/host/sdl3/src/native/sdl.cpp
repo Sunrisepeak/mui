@@ -505,6 +505,7 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     if (o.framework) system_edge(w->window);
     if (video_driver() == "x11") {
         w->x11 = x11_of(w->window);
+        system::name_window(w->x11, o.title);
         w->counter = system::resize_counter(w->x11);
         listening.push_back(w.get());
         SDL_SetX11EventHook(&x11_events, nullptr);

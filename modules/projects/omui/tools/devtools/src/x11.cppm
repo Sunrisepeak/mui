@@ -145,6 +145,8 @@ public:
     // The class a window says it is of (WM_CLASS's second name), empty where it says none: a program whose window names no
     // process, or that opens it from a process of its own, is known by it.
     [[nodiscard]] std::expected<std::string, std::string> class_of(std::uint32_t window);
+    // The title a window has for the desktop (_NET_WM_NAME, UTF-8), empty where it has none.
+    [[nodiscard]] std::expected<std::string, std::string> title_of(std::uint32_t window);
     // A window's size set (no window manager: the server does it).
     [[nodiscard]] std::expected<void, std::string> resize(std::uint32_t window, std::int32_t width,
                                                           std::int32_t height);

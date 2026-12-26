@@ -850,6 +850,18 @@ std::expected<std::uint64_t, std::string> Display::process_of(std::uint32_t wind
     return std::uint64_t{u32_at(*answer, 32)};
 }
 
+std::expected<std::string, std::string> Display::title_of(std::uint32_t window) {
+    const auto name = state_->atom("_NET_WM_NAME");
+    if (!name)
+        return std::unexpected(name.error());
+    constexpr std::uint32_t any_type = 0, words = 256;
+    auto answer = state_->ask(Request(get_property, 0).u32(window).u32(*name).u32(any_type).u32(0).u32(words).done());
+    if (!answer)
+        return std::unexpected(answer.error());
+    const std::size_t length = static_cast<std::uint8_t>((*answer)[1]) == 8 ? u32_at(*answer, 16) : 0;
+    return answer->substr(32, std::min(length, answer->size() - 32));
+}
+
 std::expected<std::string, std::string> Display::class_of(std::uint32_t window) {
     constexpr std::uint32_t wm_class = 67, string = 31;  // both predefined
     auto answer = state_->ask(Request(get_property, 0).u32(window).u32(wm_class).u32(string).u32(0).u32(64).done());
